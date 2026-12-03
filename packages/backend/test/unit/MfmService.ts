@@ -47,6 +47,25 @@ describe('MfmService', () => {
 			const output = '<pre><code>&lt;p&gt;Hello, world!&lt;/p&gt;</code></pre>';
 			assert.equal(mfmService.toHtml(mfm.parse(input)), output);
 		});
+
+		// Mech-Misskey
+		test('TeX の $…$ / $$…$$ は式の原文を code で', () => {
+			assert.equal(mfmService.toHtml(mfm.parse('式 $a<b$ です')), '式 <code>a&lt;b</code> です');
+			assert.equal(mfmService.toHtml(mfm.parse('$$x$$')), '<pre><code>x</code></pre>');
+		});
+
+		test('naca は「NACA 2412」の文字', () => {
+			assert.equal(mfmService.toHtml(mfm.parse('翼型 $[naca 2412]')), '翼型 NACA 2412');
+			assert.equal(mfmService.toHtml(mfm.parse('$[naca 2012]')), '<i>2012</i>');
+		});
+
+		test('countdown は time 要素', () => {
+			assert.equal(
+				mfmService.toHtml(mfm.parse('$[countdown 2026-12-10T21:00+09:00]')),
+				'<time datetime="2026-12-10T12:00:00.000Z">2026-12-10T12:00:00.000Z</time>',
+			);
+			assert.equal(mfmService.toHtml(mfm.parse('$[countdown 2026-12-10T21:00]')), '<i>2026-12-10T21:00</i>');
+		});
 	});
 
 	describe('fromHtml', () => {

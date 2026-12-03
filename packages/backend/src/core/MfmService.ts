@@ -14,6 +14,7 @@ import type { IMentionedRemoteUsers } from '@/models/Note.js';
 import { bindThis } from '@/decorators.js';
 import { escapeHtml } from '@/misc/escape-html.js';
 import { parseUntrustedHtml } from '@/misc/parse-untrusted-html.js';
+import { fnChildText, parseCountdownTime, parseNacaCode } from '@/misc/mech-mfm.js';
 import type * as mfm from 'mfm-js';
 
 const urlRegex = /^https?:\/\/[\w\/:%#@$&?!()\[\]~.,=+\-]+/;
@@ -324,6 +325,25 @@ export class MfmService {
 						try {
 							const date = new Date(parseInt(text, 10) * 1000);
 							return `<time datetime="${escapeHtml(date.toISOString())}">${escapeHtml(date.toISOString())}</time>`;
+						} catch (_) {
+							return fnDefault(node);
+						}
+					}
+
+					// Mech-Misskey: 翼型は「NACA 2412」の文字で送る
+					case 'naca': {
+						const code = parseNacaCode(fnChildText(node));
+						if (code == null) return fnDefault(node);
+						return `NACA ${escapeHtml(code)}`;
+					}
+
+					// Mech-Misskey: カウントダウンは目標の時刻を <time> で送る（unixtime と同じ形）
+					case 'countdown': {
+						const time = parseCountdownTime(fnChildText(node));
+						if (time == null) return fnDefault(node);
+						try {
+							const iso = new Date(time).toISOString();
+							return `<time datetime="${escapeHtml(iso)}">${escapeHtml(iso)}</time>`;
 						} catch (_) {
 							return fnDefault(node);
 						}

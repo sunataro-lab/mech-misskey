@@ -7,6 +7,7 @@ import { h } from 'vue';
 import * as mfm from 'mfm-js';
 import * as Misskey from 'misskey-js';
 import { host } from './config.js';
+import { fnChildText, parseNacaCode, parseCountdownTime } from './mfm-extra.js';
 import type { Component, VNode, SetupContext } from 'vue';
 
 function safeParseFloat(str: unknown): number | null {
@@ -69,6 +70,12 @@ export type MfmRendererConfig = {
 		Search?: Component;
 		/** 省略時は sparkle を無視して子要素のみ描画する */
 		Sparkle?: Component;
+		/** 数式（props: formula, display）。省略時は `<code>` で描画する（Mech-Misskey で追加） */
+		Math?: Component;
+		/** `$[naca 2412]` の翼型（props: code）。省略時は関数の原文のまま（Mech-Misskey で追加） */
+		Naca?: Component;
+		/** `$[countdown …]` のカウントダウン（props: time = ミリ秒）。省略時は関数の原文のまま（Mech-Misskey で追加） */
+		Countdown?: Component;
 	};
 	/** 描画のたびに呼ばれる (設定の変更をリアクティブに反映するため) 。省略時はすべて有効 */
 	getOptions?: () => {
@@ -93,7 +100,7 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 		//provide('linkNavigationBehavior', props.linkNavigationBehavior);
 
 		const props = _props as P & MfmOptionalProps;
-		const { Url, Link, Mention, A, Time, Emoji, CustomEmoji, Code, CodeInline, Search, Sparkle } = config.components();
+		const { Url, Link, Mention, A, Time, Emoji, CustomEmoji, Code, CodeInline, Search, Sparkle, Math: MathFormula, Naca, Countdown } = config.components();
 
 		const isNote = props.isNote ?? true;
 		const shouldNyaize = props.nyaize ? props.nyaize === 'respect' ? props.author?.isCat : false : false;
@@ -357,6 +364,18 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 								}),
 							]);
 						}
+						case 'naca': {
+							// Mech-Misskey: NACA 4 桁の翼型
+							const code = parseNacaCode(fnChildText(token));
+							if (Naca == null || code == null) break;
+							return h(Naca, { code });
+						}
+						case 'countdown': {
+							// Mech-Misskey: カウントダウン
+							const time = parseCountdownTime(fnChildText(token));
+							if (Countdown == null || time == null) break;
+							return h(Countdown, { time });
+						}
 						case 'clickable': {
 							return h('span', {
 								style: 'user-select: none;',
@@ -494,11 +513,25 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 				}
 
 				case 'mathInline': {
-					return [h('code', token.props.formula)];
+					if (MathFormula == null) {
+						return [h('code', token.props.formula)];
+					}
+					// 太字の中などに書かれた $$…$$ / \[…\] / 環境は、文中のノードでも別行立てで描く
+					const display = token.props.delimiter === '$$' || token.props.delimiter === '\\[' || token.props.delimiter === 'env';
+					return [h(MathFormula, {
+						formula: token.props.formula,
+						display,
+					})];
 				}
 
 				case 'mathBlock': {
-					return [h('code', token.props.formula)];
+					if (MathFormula == null) {
+						return [h('code', token.props.formula)];
+					}
+					return [h(MathFormula, {
+						formula: token.props.formula,
+						display: true,
+					})];
 				}
 
 				case 'search': {
