@@ -1,0 +1,41 @@
+{
+	"name": "mfm-js",
+	"version": "0.28.0-mech.1",
+	"description": "An MFM parser implementation with TypeScript (vendored from misskey-dev/mfm.js v0.28.0, with TeX-style math delimiters)",
+	"type": "module",
+	"main": "./built/index.mjs",
+	"types": "./built/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./built/index.d.ts",
+			"import": "./built/index.mjs",
+			"require": "./built/index.cjs"
+		}
+	},
+	"scripts": {
+		"build": "node ./build.mjs",
+		"typecheck": "tsc --noEmit",
+		"vitest": "vitest run",
+		"test": "pnpm vitest"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/misskey-dev/mfm.js.git"
+	},
+	"author": "Marihachi",
+	"license": "MIT",
+	"dependencies": {
+		"@misskey-dev/emoji-data": "17.0.3"
+	},
+	"devDependencies": {
+		"@types/node": "26.6.6",
+		"esbuild": "0.28.2",
+		"tsd": "0.33.0",
+		"typescript": "6.0.3",
+		"vitest": "5.1.0"
+	},
+	"files": [
+		"built",
+		"CHANGELOG.md"
+	]
+}

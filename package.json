@@ -8,6 +8,7 @@
 	},
 	"packageManager": "pnpm@12.20.0",
 	"workspaces": [
+		"packages/mfm-js",
 		"packages/backend",
 		"packages/frontend-shared",
 		"packages/frontend",

@@ -510,8 +510,8 @@ importers:
         specifier: 0.63.0
         version: 0.63.0
       mfm-js:
-        specifier: 0.28.0
-        version: 0.28.0
+        specifier: workspace:*
+        version: link:../mfm-js
       mime-types:
         specifier: 3.0.2
         version: 3.0.2
@@ -899,8 +899,8 @@ importers:
         specifier: 1.65.2
         version: 1.65.2
       mfm-js:
-        specifier: 0.28.0
-        version: 0.28.0
+        specifier: workspace:*
+        version: link:../mfm-js
       misskey-bubble-game:
         specifier: workspace:*
         version: link:../misskey-bubble-game
@@ -1213,8 +1213,8 @@ importers:
         specifier: 2.2.3
         version: 2.2.3
       mfm-js:
-        specifier: 0.28.0
-        version: 0.28.0
+        specifier: workspace:*
+        version: link:../mfm-js
       misskey-js:
         specifier: workspace:*
         version: link:../misskey-js
@@ -1325,8 +1325,8 @@ importers:
         specifier: 2.2.3
         version: 2.2.3
       mfm-js:
-        specifier: 0.28.0
-        version: 0.28.0
+        specifier: workspace:*
+        version: link:../mfm-js
       misskey-js:
         specifier: workspace:*
         version: link:../misskey-js
@@ -1423,6 +1423,28 @@ importers:
       '@typescript-eslint/parser':
         specifier: 8.72.2
         version: 8.72.2(@typescript/typescript6@6.0.2)(eslint@9.39.5(supports-color@10.2.2))(supports-color@10.2.2)
+
+  packages/mfm-js:
+    dependencies:
+      '@misskey-dev/emoji-data':
+        specifier: 17.0.3
+        version: 17.0.3
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.6
+        version: 26.6.6
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
+      tsd:
+        specifier: 0.33.0
+        version: 0.33.0
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: 5.1.0
+        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(happy-dom@21.0.4(bufferutil@4.2.0)(utf-8-validate@6.0.6))(msw@3.0.5(@types/node@26.6.6)(supports-color@10.2.2)(typescript@6.0.3)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.15)))(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.15))
 
   packages/misskey-bubble-game:
     dependencies:
@@ -6652,9 +6674,6 @@ packages:
   merge2@1.4.1:
     resolution: {integrity: sha512-8q7VEgMJW4J8tcfVPy8g09NcQwZdbwFEqhe/WZkoIzjn/3TGDwtOCYtXGxA3O8tPzpczCCDgv+P2P5y00ZJOOg==}
     engines: {node: '>= 8'}
-
-  mfm-js@0.28.0:
-    resolution: {integrity: sha512-Ym54M3C1F5rqsqawi8BYEc/uCcbAlewSLiwLmJgB0Eow6QPJxm8I+pGjtRqJXf+BqoFyDFchr+dtFwesS22NHw==}
 
   micromark-core-commonmark@2.0.4:
     resolution: {integrity: sha512-wxEeE8v8XVvOrxn1TZj74qYhAtTQsSqufHVS3uNVyT1MupXxhyaHk8/9xDNPh9BmL77QNDgWTkZ3RsYHB2ry7w==}
@@ -14770,10 +14789,6 @@ snapshots:
   merge-stream@2.0.0: {}
 
   merge2@1.4.1: {}
-
-  mfm-js@0.28.0:
-    dependencies:
-      '@misskey-dev/emoji-data': 17.0.3
 
   micromark-core-commonmark@2.0.4:
     dependencies:
