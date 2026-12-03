@@ -23,8 +23,13 @@ const common = {
 await build({ ...common, format: 'esm', outfile: `${dirname}/built/index.mjs` });
 await build({ ...common, format: 'cjs', outfile: `${dirname}/built/index.cjs` });
 
-// 型の宣言（built/*.d.ts）
-const tsc = require.resolve('typescript/bin/tsc');
-execFileSync(process.execPath, [tsc, '-p', `${dirname}/tsconfig.json`, '--emitDeclarationOnly'], { stdio: 'inherit' });
+// 型の宣言（built/*.d.ts）。misskey-js と同じく、本番の組み立て（NODE_ENV=production）では作らない
+// （本番の組み立てでは型を見ず、devDependencies の typescript が入っていないことがある）
+if (process.env.NODE_ENV === 'production') {
+	console.log('[mfm-js] skip building d.ts because NODE_ENV is production.');
+} else {
+	const tsc = require.resolve('typescript/bin/tsc');
+	execFileSync(process.execPath, [tsc, '-p', `${dirname}/tsconfig.json`, '--emitDeclarationOnly'], { stdio: 'inherit' });
+}
 
 console.log('[mfm-js] build succeeded.');
