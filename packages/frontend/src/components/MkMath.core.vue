@@ -5,8 +5,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- MFM の数式を KaTeX で描く（Mech-Misskey で追加。MkMath.vue から遅延読み込みされる） -->
 <template>
-<div v-if="display" ref="el" :class="[$style.root, $style.display]" class="_selectable"></div>
-<span v-else ref="el" :class="$style.root"></span>
+<div v-if="display" ref="el" :class="$style.display" class="_selectable"></div>
+<span v-else ref="el"></span>
 </template>
 
 <script lang="ts" setup>
@@ -49,13 +49,6 @@ watch(() => [props.formula, props.display], render, { flush: 'post' });
 </script>
 
 <style module lang="scss">
-// 式の番号（align・equation の (1)(2)…）のカウンタを式ごとに 0 にする。
-// KaTeX は body で counter-reset するが、ノートの要素の contain（style containment）の内側には届かず、
-// 行ごとに別のカウンタになって全部 (1) になる。ここで 0 にすると、式ごとに 1, 2, … と数える
-.root {
-	counter-reset: katexEqnNo mmlEqnNo;
-}
-
 .display {
 	display: block;
 	max-width: 100%;

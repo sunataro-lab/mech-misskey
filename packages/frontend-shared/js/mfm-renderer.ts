@@ -556,9 +556,12 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 			}
 		}).flat(Infinity) as (VNode | string)[];
 
+		// 数式の番号（KaTeX の align・equation の (1)(2)…）は、1 つの本文の中で通して数え、本文ごとに 1 から数え直す（Mech-Misskey で追加）。
+		// KaTeX は body で counter-reset するが、ノートの要素の contain の内側には届かず、行ごとに別のカウンタになって全部 (1) になるため
+		const counterReset = ' counter-reset: katexEqnNo mmlEqnNo;';
 		return h('span', {
 			// https://codeday.me/jp/qa/20190424/690106.html
-			style: props.nowrap ? 'white-space: pre; word-wrap: normal; overflow: hidden; text-overflow: ellipsis;' : 'white-space: pre-wrap;',
+			style: (props.nowrap ? 'white-space: pre; word-wrap: normal; overflow: hidden; text-overflow: ellipsis;' : 'white-space: pre-wrap;') + counterReset,
 		}, genEl(rootAst, props.rootScale ?? 1));
 	};
 }
