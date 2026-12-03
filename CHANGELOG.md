@@ -1,3 +1,15 @@
+## 2026.11.1-mech.1
+
+Mech-Misskey（mech-misskey.com）の独自の版。本家 2026.11.1 に次を足したもの。
+
+### Client
+- Feat: 数式を KaTeX で描くように。書き方は TeX / LaTeX のまま（`$…$`・`$$…$$`・`\(…\)`・`\[…\]`・`\begin{align}` などの環境）。値段の `$5` などは数式にしない
+- Feat: MFM の関数 `$[naca 2412]`（NACA 4 桁の翼型を描く）と `$[countdown 2026-12-10T21:00:00+09:00]`（カウントダウン）
+
+### Server
+- Feat: 連合向けの HTML で、翼型は「NACA 2412」の文字、カウントダウンは `<time>` で送る
+- Enhance: mfm-js 0.28.0 を `packages/mfm-js` に取り込み、数式の区切りを TeX / LaTeX に合わせた
+
 ## 2026.11.1
 
 ### General
