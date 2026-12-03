@@ -36,14 +36,24 @@ export type MfmCodeBlock = {
 };
 export const CODE_BLOCK = (code: string, lang: string | null): NodeType<'blockCode'> => { return { type: 'blockCode', props: { code, lang } }; };
 
+/**
+ * 数式の元の区切り（Mech-Misskey で追加）。
+ * 省略したときは、上流と同じ `\(…\)`（文中）/ `\[…\]`（別行立て）。
+ * `env` は区切りの無い LaTeX の環境（`\begin{align}…\end{align}` など）で、formula に環境ごと入る。
+ */
+export type MathDelimiter = '$' | '$$' | '\\[' | 'env';
+
 export type MfmMathBlock = {
 	type: 'mathBlock';
 	props: {
 		formula: string;
+		delimiter?: Exclude<MathDelimiter, '$' | '\\['>;
 	};
 	children?: [];
 };
-export const MATH_BLOCK = (formula: string): NodeType<'mathBlock'> => { return { type: 'mathBlock', props: { formula } }; };
+export const MATH_BLOCK = (formula: string, delimiter?: Exclude<MathDelimiter, '$'>): NodeType<'mathBlock'> => {
+	return { type: 'mathBlock', props: delimiter == null || delimiter === '\\[' ? { formula } : { formula, delimiter } };
+};
 
 export type MfmCenter = {
 	type: 'center';
@@ -114,10 +124,14 @@ export type MfmMathInline = {
 	type: 'mathInline';
 	props: {
 		formula: string;
+		/** `$$` / `\[` / `env` は、太字の中など文中の位置に書かれた別行立ての数式 */
+		delimiter?: MathDelimiter;
 	};
 	children?: [];
 };
-export const MATH_INLINE = (formula: string): NodeType<'mathInline'> => { return { type: 'mathInline', props: { formula } }; };
+export const MATH_INLINE = (formula: string, delimiter?: MathDelimiter): NodeType<'mathInline'> => {
+	return { type: 'mathInline', props: delimiter == null ? { formula } : { formula, delimiter } };
+};
 
 export type MfmMention = {
 	type: 'mention';

@@ -46,7 +46,11 @@ export function stringifyNode(node: MfmNode): string {
 			return `\`\`\`${ node.props.lang ?? '' }\n${ node.props.code }\n\`\`\``;
 		}
 		case 'mathBlock': {
-			return `\\[\n${ node.props.formula }\n\\]`;
+			switch (node.props.delimiter) {
+				case '$$': return `$$\n${ node.props.formula }\n$$`;
+				case 'env': return node.props.formula;
+				default: return `\\[\n${ node.props.formula }\n\\]`;
+			}
 		}
 		case 'center': {
 			return `<center>\n${ stringifyTree(node.children) }\n</center>`;
@@ -74,7 +78,13 @@ export function stringifyNode(node: MfmNode): string {
 			return `\`${ node.props.code }\``;
 		}
 		case 'mathInline': {
-			return `\\(${ node.props.formula }\\)`;
+			switch (node.props.delimiter) {
+				case '$': return `$${ node.props.formula }$`;
+				case '$$': return `$$${ node.props.formula }$$`;
+				case '\\[': return `\\[${ node.props.formula }\\]`;
+				case 'env': return node.props.formula;
+				default: return `\\(${ node.props.formula }\\)`;
+			}
 		}
 		case 'mention': {
 			return node.props.acct;

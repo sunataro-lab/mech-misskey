@@ -12,6 +12,7 @@ export type {
 	MfmSimpleNode,
 	MfmBlock,
 	MfmInline,
+	MathDelimiter,
 } from './node.js';
 
 export type {

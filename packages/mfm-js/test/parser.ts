@@ -306,24 +306,28 @@ hoge`;
 			];
 			assert.deepStrictEqual(mfm.parse(input), output);
 		});
-		test('行末以外に閉じタグがある場合はマッチしない', () => {
+		// Mech-Misskey: LaTeX と同じく `\[…\]` を行の途中でも読む（上流では文字のまま）
+		test('行末以外に閉じタグがあってもマッチする（Mech-Misskey）', () => {
 			const input = '\\[aaa\\]after';
 			const output = [
-				TEXT('\\[aaa\\]after')
+				MATH_BLOCK('aaa'),
+				TEXT('after')
 			];
 			assert.deepStrictEqual(mfm.parse(input), output);
 		});
-		test('行頭以外に開始タグがある場合はマッチしない', () => {
+		test('行頭以外に開始タグがあってもマッチする（Mech-Misskey）', () => {
 			const input = 'before\\[aaa\\]';
 			const output = [
-				TEXT('before\\[aaa\\]')
+				TEXT('before'),
+				MATH_BLOCK('aaa')
 			];
 			assert.deepStrictEqual(mfm.parse(input), output);
 		});
-		test('with unclosed tag before', () => {
+		test('with unclosed tag before（Mech-Misskey）', () => {
 			const input = '\\[a\\]b\n\\[c\\]';
 			const output = [
-				TEXT('\\[a\\]b'),
+				MATH_BLOCK('a'),
+				TEXT('b'),
 				MATH_BLOCK('c')
 			];
 			assert.deepStrictEqual(mfm.parse(input), output);

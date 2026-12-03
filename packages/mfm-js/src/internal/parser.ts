@@ -80,6 +80,103 @@ function nest<T>(parser: P.Parser<T>, fallback?: P.Parser<string>): P.Parser<T |
 	});
 }
 
+//
+// 数式の TeX / LaTeX の区切り（Mech-Misskey で追加）
+//
+
+// 1 つの数式として読む長さの上限。閉じの区切りを探す走査が、長い入力で 2 乗の時間にならないようにする
+const MATH_INLINE_MAX = 1000;
+const MATH_DISPLAY_MAX = 4000;
+
+// 区切りの無い環境として読むもの（KaTeX 0.19 が描ける数式の環境。multline は KaTeX に無いので入れない）
+const MATH_ENVIRONMENTS = [
+	'equation', 'equation*', 'align', 'align*', 'alignat', 'alignat*',
+	'gather', 'gather*', 'CD',
+];
+
+// `$[名前 ` / `$[名前.引数 ` で始まるものは MFM の関数に譲る
+const FN_HEAD = /^\$\[[a-z0-9_]+(?:\.[a-z0-9_]+(?:=[a-z0-9_.-]+)?(?:,[a-z0-9_]+(?:=[a-z0-9_.-]+)?)*)? /i;
+
+const isSpaceChar = (c: string): boolean => /\s/.test(c);
+const isNewLineChar = (c: string): boolean => c === '\n' || c === '\r';
+
+type MathMatch = { end: number, formula: string, delimiter: M.MathDelimiter };
+
+/**
+ * `close` の位置を探す。`\` の次の 1 文字は飛ばす（`\$` や `\\` で閉じない）。
+ * 見つからなければ -1。
+*/
+function findMathClose(input: string, from: number, close: string, limit: number, singleLine: boolean): number {
+	const last = Math.min(input.length, from + limit);
+	let i = from;
+	while (i < last) {
+		const c = input.charAt(i);
+		if (singleLine && isNewLineChar(c)) return -1;
+		if (input.startsWith(close, i)) return i;
+		if (c === '\\') {
+			if (singleLine && isNewLineChar(input.charAt(i + 1))) return -1;
+			i += 2;
+			continue;
+		}
+		i++;
+	}
+	return -1;
+}
+
+/**
+ * `$…$`（Pandoc の tex_math_dollars と同じ規則）:
+ * 開きの `$` の直後が空白でない。閉じの `$` の直前が空白でなく、直後が数字でない。1 行の中だけ。
+*/
+function scanDollarInline(input: string, index: number): MathMatch | null {
+	if (input.charAt(index) !== '$') return null;
+	const first = input.charAt(index + 1);
+	if (first === '' || first === '$' || isSpaceChar(first)) return null;
+	if (FN_HEAD.test(input.slice(index, index + 200))) return null;
+	let from = index + 1;
+	while (true) {
+		const close = findMathClose(input, from, '$', MATH_INLINE_MAX - (from - index - 1), true);
+		if (close < 0) return null;
+		const before = input.charAt(close - 1);
+		const after = input.charAt(close + 1);
+		if (close > index + 1 && !isSpaceChar(before) && !/[0-9]/.test(after)) {
+			return { end: close + 1, formula: input.slice(index + 1, close), delimiter: '$' };
+		}
+		// 閉じにならず、次の数式の開きになれる `$`（前が空白で後ろが空白でない）に出会ったら、
+		// いまの開きは値段の `$5` などとみなしてあきらめる（Pandoc より狭い。`$5 と $10、式は $x$` の `$x$` を拾うため）
+		if (isSpaceChar(before) && after !== '' && !isSpaceChar(after)) return null;
+		from = close + 1;
+	}
+}
+
+/** 別行立て: `$$…$$`、`\[…\]`（行の途中・複数行も可）、`\begin{環境}…\end{環境}` */
+function scanDisplay(input: string, index: number): MathMatch | null {
+	if (input.startsWith('$$', index)) {
+		const close = findMathClose(input, index + 2, '$$', MATH_DISPLAY_MAX, false);
+		if (close < 0) return null;
+		const formula = input.slice(index + 2, close).replace(/^(\r\n|\r|\n)/, '').replace(/(\r\n|\r|\n)$/, '');
+		if (formula.trim() === '') return null;
+		return { end: close + 2, formula, delimiter: '$$' };
+	}
+	if (input.startsWith('\\[', index)) {
+		const close = findMathClose(input, index + 2, '\\]', MATH_DISPLAY_MAX, false);
+		if (close < 0) return null;
+		const formula = input.slice(index + 2, close).replace(/^(\r\n|\r|\n)/, '').replace(/(\r\n|\r|\n)$/, '');
+		if (formula.trim() === '') return null;
+		return { end: close + 2, formula, delimiter: '\\[' };
+	}
+	if (input.startsWith('\\begin{', index)) {
+		const nameEnd = input.indexOf('}', index + 7);
+		if (nameEnd < 0) return null;
+		const name = input.slice(index + 7, nameEnd);
+		if (!MATH_ENVIRONMENTS.includes(name)) return null;
+		const endTag = `\\end{${name}}`;
+		const close = input.indexOf(endTag, nameEnd + 1);
+		if (close < 0 || close - index > MATH_DISPLAY_MAX) return null;
+		return { end: close + endTag.length, formula: input.slice(index, close + endTag.length), delimiter: 'env' };
+	}
+	return null;
+}
+
 interface TypeTable {
 	fullParser: (M.MfmNode | string)[],
 	simpleParser: (M.MfmSimpleNode | string)[],
@@ -105,6 +202,7 @@ interface TypeTable {
 	fn: M.NodeType<'fn'> | string,
 	inlineCode: M.NodeType<'inlineCode'>,
 	mathInline: M.NodeType<'mathInline'>,
+	escapedDollar: string,
 	mention: M.NodeType<'mention'> | string,
 	hashtag: M.NodeType<'hashtag'>,
 	emojiCode: M.NodeType<'emojiCode'>,
@@ -158,10 +256,12 @@ export const language = P.createLanguage<TypeTable>({
 			P.first('`', r.inlineCode),
 			// ">" block
 			P.first('\r\n>', r.quote),
-			// "\\[" block
-			P.first('\r\n\\', r.mathBlock),
-			// "\\("
-			P.first('\\', r.mathInline),
+			// "\\[" / "$$" / "\\begin{…}" block
+			P.first('\r\n\\$', r.mathBlock),
+			// "\\(" / "$"
+			P.first('\\$', r.mathInline),
+			// "\\$"
+			P.first('\\', r.escapedDollar),
 			// "~~"
 			P.first('~', r.strikeWave),
 			// "$[""
@@ -219,8 +319,10 @@ export const language = P.createLanguage<TypeTable>({
 			P.first('_', r.italicUnder),
 			// "`"
 			P.first('`', r.inlineCode),
-			// "\\("
-			P.first('\\', r.mathInline),
+			// "\\(" / "$" / "$$" / "\\[" / "\\begin{…}"
+			P.first('\\$', r.mathInline),
+			// "\\$"
+			P.first('\\', r.escapedDollar),
 			// "~~"
 			P.first('~', r.strikeWave),
 			// "$[""
@@ -299,7 +401,8 @@ export const language = P.createLanguage<TypeTable>({
 	mathBlock: () => {
 		const open = P.str('\\[');
 		const close = P.str('\\]');
-		return P.seq(
+		// 上流の形（行頭の `\[` から行末の `\]` まで）
+		const upstream = P.seq(
 			newLine.option(),
 			P.lineBegin,
 			open,
@@ -313,6 +416,28 @@ export const language = P.createLanguage<TypeTable>({
 			const formula = result[4];
 			return M.MATH_BLOCK(formula);
 		});
+		// TeX の形: `$$…$$`、行の途中の `\[…\]`、`\begin{環境}…\end{環境}`。
+		// 前の改行は 1 つ食い、行末で終わるときは後ろの改行も 1 つ食う（ほかのブロックと同じ扱い）
+		const tex = new P.Parser<M.NodeType<'mathBlock'>>((input, index, state) => {
+			let start = index;
+			const nl = newLine.handler(input, index, state);
+			if (nl.success) {
+				start = nl.index;
+			}
+			const match = scanDisplay(input, start);
+			if (match == null) {
+				return P.failure();
+			}
+			let end = match.end;
+			if (P.lineEnd.handler(input, end, state).success) {
+				const after = newLine.handler(input, end, state);
+				if (after.success) {
+					end = after.index;
+				}
+			}
+			return P.success(end, M.MATH_BLOCK(match.formula, match.delimiter === '$' ? undefined : match.delimiter));
+		});
+		return P.alt([upstream, tex]);
 	},
 
 	centerTag: r => {
@@ -555,11 +680,25 @@ export const language = P.createLanguage<TypeTable>({
 	mathInline: () => {
 		const open = P.str('\\(');
 		const close = P.str('\\)');
-		return P.seq(
+		const upstream = P.seq(
 			open,
 			P.until(P.alt([close, newLine]), 1),
 			close,
 		).map(result => M.MATH_INLINE(result[1]));
+		// TeX の形: `$…$`。太字の中など文中の位置の `$$…$$` / `\[…\]` / 環境も、区切りを残してここで読む
+		const tex = new P.Parser<M.NodeType<'mathInline'>>((input, index, _state) => {
+			const match = scanDollarInline(input, index) ?? scanDisplay(input, index);
+			if (match == null) {
+				return P.failure();
+			}
+			return P.success(match.end, M.MATH_INLINE(match.formula, match.delimiter));
+		});
+		return P.alt([upstream, tex]);
+	},
+
+	escapedDollar: () => {
+		// 数式の外の `\$` は文字の `$`（TeX と同じ）
+		return P.str('\\$').map(() => '$');
 	},
 
 	mention: () => {
