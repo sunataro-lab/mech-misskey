@@ -3,6 +3,7 @@
 *.ai -diff -text
 *.mqo -diff -text
 *.glb -diff -text
+*.stl -diff -text
 *.blend -diff -text
 *.afdesign -diff -text
 * text=auto eol=lf

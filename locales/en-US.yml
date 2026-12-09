@@ -3495,3 +3495,24 @@ _qr:
   scanFile: "Scan image from device"
   raw: "Text"
   mfm: "MFM"
+
+_mech:
+  _linkage:
+    crankRocker: "Crank-rocker (the input link fully rotates, the output link rocks)"
+    rockerCrank: "Rocker-crank (the input link rocks, the output link fully rotates)"
+    doubleCrank: "Double crank (both the input and output links fully rotate)"
+    doubleRocker: "Double rocker (only the coupler fully rotates)"
+    changePoint: "Change-point mechanism (all links can become collinear)"
+    tripleRocker: "Non-Grashof mechanism (no link fully rotates)"
+    unassemblable: "These lengths cannot be assembled or cannot move"
+    invalid: "Could not read the linkage"
+    play: "Play"
+    pause: "Pause"
+  _model:
+    view3d: "View in 3D"
+    tooLarge: "Too large to view in 3D (limit {max})"
+    loadFailed: "Could not load the file. Files on other servers cannot be opened unless that server allows it"
+    loading: "Loading"
+    resetView: "Reset view"
+    triangles: "{n} faces"
+    close: "Close"

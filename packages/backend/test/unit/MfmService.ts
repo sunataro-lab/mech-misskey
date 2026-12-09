@@ -66,6 +66,13 @@ describe('MfmService', () => {
 			);
 			assert.equal(mfmService.toHtml(mfm.parse('$[countdown 2026-12-10T21:00]')), '<i>2026-12-10T21:00</i>');
 		});
+
+		test('linkage は書いた長さの文字のまま（ほかの関数と同じ扱い）', () => {
+			assert.equal(
+				mfmService.toHtml(mfm.parse('$[linkage ground=100 crank=40 coupler=120 rocker=80]')),
+				'<i>ground=100 crank=40 coupler=120 rocker=80</i>',
+			);
+		});
 	});
 
 	describe('fromHtml', () => {

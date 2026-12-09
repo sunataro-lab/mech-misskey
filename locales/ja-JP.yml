@@ -3609,3 +3609,25 @@ _qr:
   scanFile: "端末の画像をスキャン"
   raw: "テキスト"
   mfm: "MFM"
+
+# Mech-Misskey で足した機能の文言
+_mech:
+  _linkage:
+    crankRocker: "クランクロッカー（原動節が 1 回転し、従動節が揺れる）"
+    rockerCrank: "ロッカークランク（原動節が揺れ、従動節が 1 回転する）"
+    doubleCrank: "両クランク（原動節も従動節も 1 回転する）"
+    doubleRocker: "両てこ（中間節だけが 1 回転する）"
+    changePoint: "変化点の機構（全部の節が一直線に並ぶ姿勢がある）"
+    tripleRocker: "非グラスホフの機構（どの節も 1 回転しない）"
+    unassemblable: "この長さでは組み立てられないか、動きません"
+    invalid: "書き方が読めません"
+    play: "動かす"
+    pause: "止める"
+  _model:
+    view3d: "3D で見る"
+    tooLarge: "大きすぎるので 3D では表示しません（上限 {max}）"
+    loadFailed: "読み込めませんでした。ほかのサーバーのファイルは、相手のサーバーが許していないと開けません"
+    loading: "読み込み中"
+    resetView: "視点を戻す"
+    triangles: "{n} 面"
+    close: "閉じる"

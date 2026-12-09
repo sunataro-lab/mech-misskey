@@ -5,7 +5,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div :class="$style.root">
-	<XBanner v-for="media in medias.nonPreviewable" :key="media.id" :media="media"/>
+	<template v-for="media in medias.nonPreviewable" :key="media.id">
+		<!-- Mech-Misskey: STL は 3D で見られる帯にする -->
+		<XModel v-if="isStlFile(media)" :media="media"/>
+		<XBanner v-else :media="media"/>
+	</template>
 	<div v-if="count > 0" :class="$style.container">
 		<div
 			ref="gallery"
@@ -61,10 +65,12 @@ import XBanner from '@/components/MkMediaBanner.vue';
 import XAudio from '@/components/MkMediaAudio.vue';
 import XImage from '@/components/MkMediaImage.vue';
 import XVideo from '@/components/MkMediaVideo.vue';
+import XModel from '@/components/MkMediaModel.vue';
 import * as os from '@/os.js';
 import { prefer } from '@/preferences.js';
 import { isPreviewable, getType } from '@/utility/lightbox.js';
 import { genId } from '@/utility/id.js';
+import { isStlFile } from '@/utility/stl.js';
 
 const props = defineProps<{
 	mediaList: Misskey.entities.DriveFile[];

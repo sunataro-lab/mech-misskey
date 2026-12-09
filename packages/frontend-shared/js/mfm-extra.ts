@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-// Mech-Misskey で足した MFM の関数（$[naca …] / $[countdown …]）の中身の読み取り。
-// 連合向けの HTML（packages/backend/src/core/MfmService.ts）にも同じ規則の写しがある。直すときは両方を直す。
+// Mech-Misskey で足した MFM の関数（$[naca …] / $[countdown …] / $[linkage …]）の中身の読み取り。
+// naca と countdown は、連合向けの HTML（packages/backend/src/core/MfmService.ts）にも同じ規則の写しがある。直すときは両方を直す。
 
 import * as mfm from 'mfm-js';
 
@@ -52,4 +52,97 @@ export function parseCountdownTime(text: string): number | null {
 	if (Number(hour) > 23 || Number(minute) > 59 || Number(second ?? 0) > 59) return null;
 	const time = Date.parse(`${year}-${month}-${day}T${hour}:${minute}:${second ?? '00'}${fraction != null ? `.${fraction}` : ''}${offset}`);
 	return Number.isNaN(time) ? null : time;
+}
+
+/** `$[linkage …]` の 4 節リンク機構の長さ（Mech-Misskey で追加。連合向けの HTML では読まない） */
+export type LinkageParams = {
+	/** 固定節（原動節と従動節の支点の間） */
+	ground: number;
+	/** 原動節（クランク。これを回す） */
+	crank: number;
+	/** 中間節（連結棒） */
+	coupler: number;
+	/** 従動節（てこ） */
+	rocker: number;
+	/** 中間節の上の点（原動節の側の端から中間節に沿って along、左に offset）。軌跡を描く */
+	point: { along: number; offset: number } | null;
+};
+
+/** 長さの上限（大きすぎる値と桁の多い値は、描く前に断る） */
+export const LINKAGE_MAX_LENGTH = 10000;
+const LINKAGE_NUMBER = /^-?[0-9]{1,5}(?:\.[0-9]{1,3})?$/;
+
+const LINKAGE_KEYS: Record<string, keyof Omit<LinkageParams, 'point'>> = {
+	ground: 'ground',
+	d: 'ground',
+	crank: 'crank',
+	a: 'crank',
+	coupler: 'coupler',
+	b: 'coupler',
+	rocker: 'rocker',
+	c: 'rocker',
+};
+
+function parseLinkageNumber(text: string, allowNonPositive: boolean): number | null {
+	if (!LINKAGE_NUMBER.test(text)) return null;
+	const value = Number(text);
+	if (!Number.isFinite(value) || Math.abs(value) > LINKAGE_MAX_LENGTH) return null;
+	if (!allowNonPositive && value <= 0) return null;
+	return value;
+}
+
+/**
+ * `$[linkage …]` の中身。読めなければ null。
+ * 書き方: `ground=100 crank=40 coupler=120 rocker=80`（d / a / b / c とも書ける）か、4 つの数を固定節・原動節・中間節・従動節の順に。
+ * 先頭の `4bar` は省略できる。`point=60,20` で中間節の上の点の軌跡を描く。
+ * 組み立てられるかどうかはここでは見ない（描く部品が判定して表示する）。
+ */
+export function parseLinkage(text: string): LinkageParams | null {
+	const tokens = text.split(/\s+/).filter(t => t !== '');
+	if (tokens[0]?.toLowerCase() === '4bar') tokens.shift();
+	if (tokens.length === 0 || tokens.length > 8) return null;
+
+	const lengths: Partial<Record<keyof Omit<LinkageParams, 'point'>, number>> = {};
+	let point: LinkageParams['point'] = null;
+	const positional: number[] = [];
+
+	for (const token of tokens) {
+		const eq = token.indexOf('=');
+		if (eq === -1) {
+			const value = parseLinkageNumber(token, false);
+			if (value == null) return null;
+			positional.push(value);
+			continue;
+		}
+		const key = token.slice(0, eq).toLowerCase();
+		const raw = token.slice(eq + 1);
+		if (key === 'point' || key === 'p') {
+			if (point != null) return null;
+			const parts = raw.split(',');
+			if (parts.length < 1 || parts.length > 2) return null;
+			const along = parseLinkageNumber(parts[0], true);
+			const offset = parts.length === 2 ? parseLinkageNumber(parts[1], true) : 0;
+			if (along == null || offset == null) return null;
+			point = { along, offset };
+			continue;
+		}
+		const name = LINKAGE_KEYS[key] as keyof typeof lengths | undefined;
+		if (name == null || lengths[name] != null) return null;
+		const value = parseLinkageNumber(raw, false);
+		if (value == null) return null;
+		lengths[name] = value;
+	}
+
+	if (positional.length > 0) {
+		// 位置で書くときは 4 つとも位置で書く（名前つきと混ぜると順番が分からない）
+		if (positional.length !== 4 || Object.keys(lengths).length > 0) return null;
+		[lengths.ground, lengths.crank, lengths.coupler, lengths.rocker] = positional;
+	}
+
+	const { ground, crank, coupler, rocker } = lengths;
+	if (ground == null || crank == null || coupler == null || rocker == null) return null;
+	// 長さの比が大きすぎると、描いたときに片方が点か画面の外になる
+	const all = [ground, crank, coupler, rocker];
+	if (Math.max(...all) / Math.min(...all) > 1000) return null;
+	return { ground, crank, coupler, rocker, point };
 }

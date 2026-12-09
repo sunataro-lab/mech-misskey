@@ -95,6 +95,12 @@ export class FileInfoService {
 					mime: 'application/json',
 					ext: 'json',
 				};
+			} else if (ext?.toLowerCase() === 'stl') {
+				// Mech-Misskey: STL（ASCII もバイナリも file-type では判定できない）。画面で 3D 表示に使う
+				type = {
+					mime: 'model/stl',
+					ext: 'stl',
+				};
 			}
 		}
 

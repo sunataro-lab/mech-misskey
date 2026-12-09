@@ -13481,4 +13481,78 @@ export interface Locale extends ILocale {
          */
         "mfm": string;
     };
+    "_mech": {
+        "_linkage": {
+            /**
+             * クランクロッカー（原動節が 1 回転し、従動節が揺れる）
+             */
+            "crankRocker": string;
+            /**
+             * ロッカークランク（原動節が揺れ、従動節が 1 回転する）
+             */
+            "rockerCrank": string;
+            /**
+             * 両クランク（原動節も従動節も 1 回転する）
+             */
+            "doubleCrank": string;
+            /**
+             * 両てこ（中間節だけが 1 回転する）
+             */
+            "doubleRocker": string;
+            /**
+             * 変化点の機構（全部の節が一直線に並ぶ姿勢がある）
+             */
+            "changePoint": string;
+            /**
+             * 非グラスホフの機構（どの節も 1 回転しない）
+             */
+            "tripleRocker": string;
+            /**
+             * この長さでは組み立てられないか、動きません
+             */
+            "unassemblable": string;
+            /**
+             * 書き方が読めません
+             */
+            "invalid": string;
+            /**
+             * 動かす
+             */
+            "play": string;
+            /**
+             * 止める
+             */
+            "pause": string;
+        };
+        "_model": {
+            /**
+             * 3D で見る
+             */
+            "view3d": string;
+            /**
+             * 大きすぎるので 3D では表示しません（上限 {max}）
+             */
+            "tooLarge": ParameterizedString<"max">;
+            /**
+             * 読み込めませんでした。ほかのサーバーのファイルは、相手のサーバーが許していないと開けません
+             */
+            "loadFailed": string;
+            /**
+             * 読み込み中
+             */
+            "loading": string;
+            /**
+             * 視点を戻す
+             */
+            "resetView": string;
+            /**
+             * {n} 面
+             */
+            "triangles": ParameterizedString<"n">;
+            /**
+             * 閉じる
+             */
+            "close": string;
+        };
+    };
 }

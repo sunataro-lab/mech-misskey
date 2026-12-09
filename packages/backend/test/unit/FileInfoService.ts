@@ -309,4 +309,45 @@ describe('FileInfoService', () => {
 			});
 		});
 	});
+
+	// Mech-Misskey: STL は拡張子で model/stl にする
+	describe('STL', () => {
+		const stlInfo = async (file: string, fileName?: string) => {
+			const info = strip(await fileInfoService.getFileInfo(`${resources}/${file}`, { fileName, skipSensitiveDetection: true }));
+			delete info.width;
+			delete info.height;
+			delete info.orientation;
+			return info;
+		};
+
+		test('ASCII STL', async () => {
+			assert.deepStrictEqual(await stlInfo('tetra-ascii.stl', 'tetra-ascii.stl'), {
+				size: 974,
+				md5: '57b763a92eb0319381deb77e9a170b8e',
+				type: {
+					mime: 'model/stl',
+					ext: 'stl',
+				},
+			});
+		});
+
+		test('バイナリの STL（拡張子が大文字）', async () => {
+			assert.deepStrictEqual(await stlInfo('tetra-binary.stl', 'Part.STL'), {
+				size: 284,
+				md5: '6f77c4ff538fcc555cc5ac34ddbbe3a9',
+				type: {
+					mime: 'model/stl',
+					ext: 'stl',
+				},
+			});
+		});
+
+		test('ファイル名が無ければ今までどおり octet-stream', async () => {
+			const info = await stlInfo('tetra-binary.stl');
+			assert.deepStrictEqual(info.type, {
+				mime: 'application/octet-stream',
+				ext: null,
+			});
+		});
+	});
 });

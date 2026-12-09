@@ -19,6 +19,7 @@ import MkSparkle from '@/components/MkSparkle.vue';
 import MkMath from '@/components/MkMath.vue';
 import MkMfmNaca from '@/components/MkMfmNaca.vue';
 import MkMfmCountdown from '@/components/MkMfmCountdown.vue';
+import MkMfmLinkage from '@/components/MkMfmLinkage.vue';
 import MkA from '@/components/global/MkA.vue';
 import { prefer } from '@/preferences.js';
 
@@ -45,6 +46,7 @@ export default createMfmRenderer<MfmProps>({
 		Math: MkMath,
 		Naca: MkMfmNaca,
 		Countdown: MkMfmCountdown,
+		Linkage: MkMfmLinkage,
 	}),
 	getOptions: () => ({
 		advancedMfm: prefer.s.advancedMfm,
