@@ -13554,5 +13554,111 @@ export interface Locale extends ILocale {
              */
             "close": string;
         };
+        "_control": {
+            /**
+             * 伝達関数の書き方が読めません
+             */
+            "invalid": string;
+            /**
+             * 次数が大きすぎます（分母・分子とも 10 次まで）
+             */
+            "degree": string;
+            /**
+             * 分子の次数が分母より大きいので、時間の応答を描けません
+             */
+            "improper": string;
+            /**
+             * 分母が 0 になります
+             */
+            "zeroDenominator": string;
+            /**
+             * 計算が重すぎます（速い極と遅い極の差が大きすぎるか、見る時間が長すぎます）
+             */
+            "tooHeavy": string;
+            /**
+             * ω [rad/s]
+             */
+            "frequency": string;
+            /**
+             * ゲイン [dB]
+             */
+            "gain": string;
+            /**
+             * 位相 [°]
+             */
+            "phase": string;
+            /**
+             * t [s]
+             */
+            "time": string;
+            /**
+             * y
+             */
+            "output": string;
+            /**
+             * ゲイン余裕
+             */
+            "gainMargin": string;
+            /**
+             * 位相余裕
+             */
+            "phaseMargin": string;
+            /**
+             * なし
+             */
+            "none": string;
+            /**
+             * 単位フィードバックの閉ループは安定
+             */
+            "closedLoopStable": string;
+            /**
+             * 単位フィードバックの閉ループは不安定
+             */
+            "closedLoopUnstable": string;
+            /**
+             * 安定
+             */
+            "stable": string;
+            /**
+             * 不安定
+             */
+            "unstable": string;
+            /**
+             * 最終値
+             */
+            "finalValue": string;
+            /**
+             * 立ち上がり時間（10→90%）
+             */
+            "riseTime": string;
+            /**
+             * オーバーシュート
+             */
+            "overshoot": string;
+            /**
+             * 整定時間（±2%）
+             */
+            "settlingTime": string;
+            /**
+             * 見ている時間の中では整定しない
+             */
+            "notSettled": string;
+            /**
+             * 発散したので途中までを描いています
+             */
+            "diverged": string;
+            /**
+             * もう一度描く
+             */
+            "replay": string;
+            /**
+             * 閉ループのステップ応答
+             */
+            "closedLoop": string;
+            /**
+             * 制御対象
+             */
+            "plant": string;
+        };
     };
 }

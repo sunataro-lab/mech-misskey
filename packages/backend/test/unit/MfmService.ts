@@ -73,6 +73,12 @@ describe('MfmService', () => {
 				'<i>ground=100 crank=40 coupler=120 rocker=80</i>',
 			);
 		});
+
+		test('bode / step / pid は伝達関数の文字のまま', () => {
+			assert.equal(mfmService.toHtml(mfm.parse('$[bode (s+1)/(s^2+2s+10)]')), '<i>(s+1)/(s^2+2s+10)</i>');
+			assert.equal(mfmService.toHtml(mfm.parse('$[step 10/(s^2+2s+10)]')), '<i>10/(s^2+2s+10)</i>');
+			assert.equal(mfmService.toHtml(mfm.parse('$[pid 1/(s(s+1)) kp=2]')), '<i>1/(s(s+1)) kp=2</i>');
+		});
 	});
 
 	describe('fromHtml', () => {

@@ -20,6 +20,9 @@ import MkMath from '@/components/MkMath.vue';
 import MkMfmNaca from '@/components/MkMfmNaca.vue';
 import MkMfmCountdown from '@/components/MkMfmCountdown.vue';
 import MkMfmLinkage from '@/components/MkMfmLinkage.vue';
+import MkMfmBode from '@/components/MkMfmBode.vue';
+import MkMfmStep from '@/components/MkMfmStep.vue';
+import MkMfmPid from '@/components/MkMfmPid.vue';
 import MkA from '@/components/global/MkA.vue';
 import { prefer } from '@/preferences.js';
 
@@ -47,6 +50,9 @@ export default createMfmRenderer<MfmProps>({
 		Naca: MkMfmNaca,
 		Countdown: MkMfmCountdown,
 		Linkage: MkMfmLinkage,
+		Bode: MkMfmBode,
+		Step: MkMfmStep,
+		Pid: MkMfmPid,
 	}),
 	getOptions: () => ({
 		advancedMfm: prefer.s.advancedMfm,

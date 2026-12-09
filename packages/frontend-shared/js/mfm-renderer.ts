@@ -78,6 +78,10 @@ export type MfmRendererConfig = {
 		Countdown?: Component;
 		/** `$[linkage …]` の 4 節リンク機構（props: params = LinkageParams か null、source = 原文）。省略時は関数の原文のまま（Mech-Misskey で追加） */
 		Linkage?: Component;
+		/** `$[bode …]` / `$[step …]` / `$[pid …]` の制御の図（props: source = 原文）。省略時は関数の原文のまま（Mech-Misskey で追加） */
+		Bode?: Component;
+		Step?: Component;
+		Pid?: Component;
 	};
 	/** 描画のたびに呼ばれる (設定の変更をリアクティブに反映するため) 。省略時はすべて有効 */
 	getOptions?: () => {
@@ -102,7 +106,7 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 		//provide('linkNavigationBehavior', props.linkNavigationBehavior);
 
 		const props = _props as P & MfmOptionalProps;
-		const { Url, Link, Mention, A, Time, Emoji, CustomEmoji, Code, CodeInline, Search, Sparkle, Math: MathFormula, Naca, Countdown, Linkage } = config.components();
+		const { Url, Link, Mention, A, Time, Emoji, CustomEmoji, Code, CodeInline, Search, Sparkle, Math: MathFormula, Naca, Countdown, Linkage, Bode, Step, Pid } = config.components();
 
 		const isNote = props.isNote ?? true;
 		const shouldNyaize = props.nyaize ? props.nyaize === 'respect' ? props.author?.isCat : false : false;
@@ -383,6 +387,14 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 							if (Linkage == null) break;
 							const source = fnChildText(token);
 							return h(Linkage, { params: parseLinkage(source), source });
+						}
+						case 'bode':
+						case 'step':
+						case 'pid': {
+							// Mech-Misskey: 制御の図。式は部品の中で読む（読めないときは部品が原文とエラーを出す）
+							const component = token.props.name === 'bode' ? Bode : token.props.name === 'step' ? Step : Pid;
+							if (component == null) break;
+							return h(component, { source: fnChildText(token) });
 						}
 						case 'clickable': {
 							return h('span', {
