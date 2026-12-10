@@ -3711,6 +3711,7 @@ _mech:
     starEarned: "Within par"
     starHint: "Par is {par}. You can do it with fewer"
     solved: "Solved!"
+    notSolvedYet: "Turn the output at the target speed to solve it"
     nextPuzzle: "Next puzzle"
     resetPuzzle: "Start over"
     howToUse: "How to use"

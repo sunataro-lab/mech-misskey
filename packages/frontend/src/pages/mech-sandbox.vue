@@ -36,11 +36,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 						{{ stockLabel(s) }} × {{ s.count }}
 					</button>
 				</div>
-				<div v-if="solved" :class="$style.solved">
-					<i class="ti ti-circle-check"></i> {{ i18n.ts._mech._sandbox.solved }}
-					<span v-if="puzzleDef.par != null && partsUsed <= puzzleDef.par" :class="$style.star">★ {{ i18n.ts._mech._sandbox.starEarned }}</span>
-					<span v-else-if="puzzleDef.par != null" :class="$style.small">{{ i18n.tsx._mech._sandbox.starHint({ par: puzzleDef.par.toString() }) }}</span>
-					<MkButton v-if="puzzleIndex < GEAR_PUZZLES.length - 1" primary small rounded @click="gotoPuzzle(puzzleIndex + 1)">{{ i18n.ts._mech._sandbox.nextPuzzle }}</MkButton>
+				<!-- 解けた・解けていないの表示は、全部の形を同じ升に重ねて今のものだけ見せる（出し入れで下の画面が上下に揺れないよう） -->
+				<div :class="$style.status">
+					<div v-for="st in statusStates" :key="st" :class="[$style.statusLayer, st === 'pending' ? $style.pending : $style.solved]" :style="{ visibility: st === statusNow ? 'visible' : 'hidden' }" :aria-hidden="st !== statusNow">
+						<template v-if="st === 'pending'">
+							<i class="ti ti-target"></i> {{ i18n.ts._mech._sandbox.notSolvedYet }}
+						</template>
+						<template v-else>
+							<i class="ti ti-circle-check"></i> {{ i18n.ts._mech._sandbox.solved }}
+							<span v-if="st === 'star'" :class="$style.star">★ {{ i18n.ts._mech._sandbox.starEarned }}</span>
+							<span v-else-if="st === 'hint' && puzzleDef.par != null" :class="$style.small">{{ i18n.tsx._mech._sandbox.starHint({ par: puzzleDef.par.toString() }) }}</span>
+							<MkButton v-if="puzzleIndex < GEAR_PUZZLES.length - 1" primary small rounded :disabled="st !== statusNow" @click="gotoPuzzle(puzzleIndex + 1)">{{ i18n.ts._mech._sandbox.nextPuzzle }}</MkButton>
+						</template>
+					</div>
 				</div>
 			</div>
 
@@ -438,6 +446,14 @@ function rememberKey(storageKey: typeof SOLVED_KEY | typeof STAR_KEY, key: strin
 }
 
 const solved = computed(() => puzzleDef.value != null && puzzleSolved(puzzleDef.value, sol.value));
+type StatusState = 'pending' | 'star' | 'hint' | 'done';
+/** 重ねて置く形（目安のある問題は ★ と「もっと少なく」の 2 つ） */
+const statusStates = computed<StatusState[]>(() => (puzzleDef.value?.par != null ? ['pending', 'star', 'hint'] : ['pending', 'done']));
+const statusNow = computed<StatusState>(() => {
+	if (!solved.value) return 'pending';
+	const par = puzzleDef.value?.par;
+	return par == null ? 'done' : partsUsed.value <= par ? 'star' : 'hint';
+});
 const partsUsed = computed(() => puzzleDef.value == null ? 0 : usedParts(puzzleDef.value, doc.value));
 watch(solved, v => {
 	const p = puzzleDef.value;
@@ -1869,14 +1885,27 @@ definePage(() => ({
 	color: #e09a00;
 }
 
-.solved {
+.status {
+	display: grid;
+	margin-top: 10px;
+}
+
+.statusLayer {
+	grid-area: 1 / 1;
 	display: flex;
 	flex-wrap: wrap;
 	gap: 8px;
 	align-items: center;
-	margin-top: 10px;
 	padding: 8px 12px;
 	border-radius: 8px;
+}
+
+.pending {
+	background: var(--MI_THEME-bg);
+	opacity: 0.8;
+}
+
+.solved {
 	background: rgba(47, 179, 107, 0.15);
 	color: #1f8a50;
 	font-weight: bold;

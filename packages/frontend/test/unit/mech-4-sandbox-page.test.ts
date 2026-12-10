@@ -43,6 +43,12 @@ describe('歯車の砂場のページ', () => {
 		assert.include(text, 'z20 × 3');
 		assert.include(text, 'z30 × 2');
 		assert.include(text, '60 rpm (counterclockwise)');
+		// 解けた・解けていないの形を、解ける前から全部置いておく（出し入れで画面が揺れないよう）。見えるのは今の 1 つだけ
+		const layers = [...r.container.querySelectorAll('[aria-hidden]')].filter(e => e.textContent?.includes('Solved!') || e.textContent?.includes('target speed to solve'));
+		assert.equal(layers.length, 3);
+		const shown = layers.filter(e => (e as HTMLElement).style.visibility === 'visible');
+		assert.equal(shown.length, 1);
+		assert.include(shown[0].textContent ?? '', 'target speed to solve');
 	});
 
 	test('砂場: 空なら案内を出す', () => {

@@ -3826,6 +3826,7 @@ _mech:
     starEarned: "目安の数以内"
     starHint: "目安は {par} 個。もっと少なくできます"
     solved: "解けました！"
+    notSolvedYet: "出力をねらいの速さで回すと解けます"
     nextPuzzle: "次の問題へ"
     resetPuzzle: "最初から"
     howToUse: "使い方"

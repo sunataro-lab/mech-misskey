@@ -14312,6 +14312,10 @@ export interface Locale extends ILocale {
              */
             "solved": string;
             /**
+             * 出力をねらいの速さで回すと解けます
+             */
+            "notSolvedYet": string;
+            /**
              * 次の問題へ
              */
             "nextPuzzle": string;
