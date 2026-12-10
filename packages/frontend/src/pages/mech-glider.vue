@@ -158,15 +158,18 @@ let rafId: number | null = null;
 let startedAt: number | null = null;
 
 /** 見せる範囲 [m]。飛ぶ前は丘のまわり、飛んだあとは軌跡の全体（縦横の縮尺は同じ） */
-function viewBox(width: number, height: number): { x0: number; y0: number; scale: number } {
+function viewBox(width: number, height: number, ratio: number): { x0: number; y0: number; scale: number } {
 	const aspect = width / height;
+	// 地面の帯（距離の目盛りの札を描く所）の高さの割合。狭い画面（スマホ）でも札が下の枠にかからないよう、36 px を下限にする
+	const ground = Math.min(0.4, Math.max(0.12, 36 * ratio / height));
 	let w = 80;
 	if (flight.value != null) {
 		const r = flight.value.result;
 		const xMax = Math.max(...r.samples.map(s => s.x));
-		w = Math.max(w, xMax * 1.08 + 15, (r.maxHeight * 1.25 + 5) * aspect);
+		// 地面より上に、いちばん高い所まで収まるように
+		w = Math.max(w, xMax * 1.08 + 15, (r.maxHeight * 1.25 + 5) * aspect / (1 - ground) * 0.88);
 	}
-	return { x0: -15, y0: -w / aspect * 0.12, scale: width / w };
+	return { x0: -15, y0: -w / aspect * ground, scale: width / w };
 }
 
 function cloud(ctx: CanvasRenderingContext2D, x: number, y: number, s: number) {
@@ -224,7 +227,7 @@ function draw() {
 	}
 	const ctx = canvas.getContext('2d');
 	if (ctx == null) return;
-	const { x0, y0, scale } = viewBox(w, h);
+	const { x0, y0, scale } = viewBox(w, h, ratio);
 	const px = (x: number) => (x - x0) * scale;
 	const py = (y: number) => h - (y - y0) * scale;
 	const groundY = py(0);
