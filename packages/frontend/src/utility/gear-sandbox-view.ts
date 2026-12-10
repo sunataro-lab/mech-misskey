@@ -134,6 +134,7 @@ export function meshPhases(doc: SandboxDoc, links: Link[]): { gears: Record<stri
 					rackPhases[l.rack] = along + (0.5 - fa) * Math.PI * rack.m;
 					continue;
 				}
+				if (l.kind !== 'mesh') continue;
 				const otherId = l.a === id ? l.b : l.a;
 				if (otherId in phases) continue;
 				const b = parts.get(otherId) as GearPart | RingPart;

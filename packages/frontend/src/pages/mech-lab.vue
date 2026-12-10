@@ -1,0 +1,255 @@
+<!--
+SPDX-FileCopyrightText: syuilo and misskey-project
+SPDX-License-Identifier: AGPL-3.0-only
+-->
+
+<!-- 工房（Mech-Misskey で追加）: 機械の遊び場（砂場・パズル・グライダー）と、ノートで使える製図・計算の MFM の入口 -->
+<template>
+<PageWithHeader>
+	<div class="_spacer" style="--MI_SPACER-w: 800px;">
+		<div class="_gaps">
+			<div :class="$style.hero">
+				<div :class="$style.heroTitle"><i class="ti ti-tools"></i> {{ i18n.ts._mech._lab.title }}</div>
+				<div :class="$style.heroDesc">{{ i18n.ts._mech._lab.description }}</div>
+			</div>
+
+			<div :class="$style.cards">
+				<MkA to="/mech-sandbox" class="_panel" :class="$style.card">
+					<div :class="$style.cardIcon"><i class="ti ti-settings"></i></div>
+					<div>
+						<div :class="$style.cardTitle">{{ i18n.ts._mech._sandbox.title }}</div>
+						<div :class="$style.cardDesc">{{ i18n.ts._mech._lab.sandboxDesc }}</div>
+					</div>
+				</MkA>
+				<MkA to="/mech-glider" class="_panel" :class="$style.card">
+					<div :class="$style.cardIcon"><i class="ti ti-plane-tilt"></i></div>
+					<div>
+						<div :class="$style.cardTitle">{{ i18n.ts._mech._glider.title }}</div>
+						<div :class="$style.cardDesc">{{ i18n.ts._mech._lab.gliderDesc }}</div>
+					</div>
+				</MkA>
+			</div>
+
+			<div class="_panel" :class="$style.panel">
+				<div :class="$style.subtitle"><i class="ti ti-puzzle"></i> {{ i18n.ts._mech._gearPuzzle.title }}</div>
+				<div :class="$style.note">{{ i18n.ts._mech._lab.puzzleDesc }}</div>
+				<div :class="$style.puzzles">
+					<MkA v-for="(p, i) in GEAR_PUZZLES" :key="p.key" :to="`/mech-sandbox?puzzle=${p.key}`" :class="$style.puzzle">
+						<span :class="$style.puzzleNo">{{ i + 1 }}</span>
+						<span>{{ puzzleTitle(p.key) }}</span>
+						<i v-if="solvedKeys.includes(p.key)" class="ti ti-circle-check" :class="$style.done" :aria-label="i18n.ts._mech._lab.done"></i>
+					</MkA>
+				</div>
+			</div>
+
+			<div class="_panel" :class="$style.panel">
+				<div :class="$style.subtitle"><i class="ti ti-math-function"></i> {{ i18n.ts._mech._lab.mfmTitle }}</div>
+				<div :class="$style.note">{{ i18n.ts._mech._lab.mfmDesc }}</div>
+				<div v-for="m in MFM_EXAMPLES" :key="m.name" :class="$style.mfm">
+					<button class="_button" :class="$style.mfmHead" :aria-expanded="expanded === m.name" @click="expanded = expanded === m.name ? null : m.name">
+						<code :class="$style.code">{{ m.example }}</code>
+						<span :class="$style.mfmName">{{ mfmName(m.name) }}</span>
+						<i :class="expanded === m.name ? 'ti ti-chevron-up' : 'ti ti-chevron-down'"></i>
+					</button>
+					<div v-if="expanded === m.name" :class="$style.mfmBody">
+						<Mfm :text="m.example"/>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
+</PageWithHeader>
+</template>
+
+<script lang="ts" setup>
+import { ref } from 'vue';
+import { GEAR_PUZZLES } from '@/utility/gear-puzzles.js';
+import { miLocalStorage } from '@/local-storage.js';
+import { definePage } from '@/page.js';
+import { i18n } from '@/i18n.js';
+
+/** フォークで足した MFM と、そのまま描ける見本（使い方のページの例と同じもの） */
+const MFM_EXAMPLES = [
+	{ name: 'naca', example: '$[naca 2412]' },
+	{ name: 'windtunnel', example: '$[windtunnel 0012 aoa=-4]' },
+	{ name: 'linkage', example: '$[linkage 40 100 120 80 point=50,20]' },
+	{ name: 'gear', example: '$[gear m2 z20 z40]' },
+	{ name: 'ra', example: '$[ra 1.6]' },
+	{ name: 'gdt', example: '$[gdt position dia0.05(M) A B]' },
+	{ name: 'unit', example: '$[unit 10 N*m to=kgf*m,lbf*ft]' },
+	{ name: 'step', example: '$[step 10/(s^2+2s+10)]' },
+	{ name: 'bode', example: '$[bode 1/(s(s+1)(s+2))]' },
+	{ name: 'nyquist', example: '$[nyquist 2/((s+1)(s+2)(s+3))]' },
+	{ name: 'pzmap', example: '$[pzmap (s+3)/(s^2+2s+5)]' },
+	{ name: 'pid', example: '$[pid 1/((s+1)(s+2)(s+3)) kp=20]' },
+	{ name: 'pendulum', example: '$[pendulum kp=40 kd=8]' },
+	{ name: 'countdown', example: '$[countdown 2027-01-01T00:00:00+09:00]' },
+] as const;
+
+const expanded = ref<string | null>(null);
+
+function loadSolved(): string[] {
+	try {
+		const v = JSON.parse(miLocalStorage.getItem('miux:mechGearPuzzle') ?? '[]');
+		return Array.isArray(v) ? v.filter((k): k is string => typeof k === 'string') : [];
+	} catch {
+		return [];
+	}
+}
+
+const solvedKeys = ref(loadSolved());
+
+function puzzleTitle(key: string): string {
+	return (i18n.ts._mech._gearPuzzle as unknown as Record<string, { title: string } | undefined>)[key]?.title ?? key;
+}
+
+function mfmName(name: string): string {
+	return (i18n.ts._mech._lab.mfm as Record<string, string | undefined>)[name] ?? name;
+}
+
+definePage(() => ({
+	title: i18n.ts._mech._lab.title,
+	icon: 'ti ti-tools',
+}));
+</script>
+
+<style module lang="scss">
+.hero {
+	text-align: center;
+	padding: 16px 0 4px;
+}
+
+.heroTitle {
+	font-size: 1.6em;
+	font-weight: bold;
+}
+
+.heroDesc {
+	margin-top: 8px;
+	opacity: 0.85;
+}
+
+.cards {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+	gap: var(--MI-margin);
+}
+
+.card {
+	display: flex;
+	gap: 14px;
+	align-items: center;
+	padding: 16px;
+
+	&:hover {
+		text-decoration: none;
+		background: var(--MI_THEME-panelHighlight);
+	}
+}
+
+.cardIcon {
+	flex-shrink: 0;
+	display: grid;
+	place-items: center;
+	width: 52px;
+	height: 52px;
+	border-radius: 14px;
+	background: var(--MI_THEME-accentedBg);
+	color: var(--MI_THEME-accent);
+	font-size: 26px;
+}
+
+.cardTitle {
+	font-weight: bold;
+}
+
+.cardDesc {
+	margin-top: 2px;
+	font-size: 0.9em;
+	opacity: 0.8;
+}
+
+.panel {
+	padding: 16px;
+}
+
+.subtitle {
+	font-weight: bold;
+}
+
+.note {
+	margin-top: 4px;
+	font-size: 0.9em;
+	opacity: 0.8;
+}
+
+.puzzles {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+	gap: 8px;
+	margin-top: 12px;
+}
+
+.puzzle {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	padding: 10px 12px;
+	border-radius: 10px;
+	background: var(--MI_THEME-buttonBg);
+
+	&:hover {
+		text-decoration: none;
+		background: var(--MI_THEME-buttonHoverBg);
+	}
+}
+
+.puzzleNo {
+	display: grid;
+	place-items: center;
+	width: 1.6em;
+	height: 1.6em;
+	border-radius: 50%;
+	background: var(--MI_THEME-accent);
+	color: var(--MI_THEME-fgOnAccent);
+	font-size: 0.85em;
+	font-weight: bold;
+}
+
+.done {
+	margin-left: auto;
+	color: #2fb36b;
+}
+
+.mfm {
+	margin-top: 8px;
+	border-top: solid 0.5px var(--MI_THEME-divider);
+	padding-top: 8px;
+}
+
+.mfmHead {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 12px;
+	align-items: center;
+	width: 100%;
+	text-align: left;
+}
+
+.code {
+	font-size: 0.9em;
+	padding: 2px 6px;
+	border-radius: 4px;
+	background: var(--MI_THEME-bg);
+}
+
+.mfmName {
+	flex: 1;
+	font-size: 0.9em;
+	opacity: 0.8;
+}
+
+.mfmBody {
+	margin-top: 8px;
+}
+</style>

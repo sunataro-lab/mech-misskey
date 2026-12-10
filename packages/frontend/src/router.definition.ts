@@ -588,6 +588,19 @@ export const ROUTE_DEF = [{
 	component: page(() => import('@/pages/mech-glider.vue')),
 	loginRequired: false,
 }, {
+	// Mech-Misskey: 工房（機械の遊び場と、製図・計算の MFM の入口）
+	path: '/mech-lab',
+	component: page(() => import('@/pages/mech-lab.vue')),
+	loginRequired: false,
+}, {
+	// Mech-Misskey: 歯車の砂場と歯車のパズル（?puzzle=…。計算は画面だけ。共有はノートで、ログインしているときだけ）
+	path: '/mech-sandbox',
+	component: page(() => import('@/pages/mech-sandbox.vue')),
+	query: {
+		puzzle: 'puzzle',
+	},
+	loginRequired: false,
+}, {
 	path: '/reversi',
 	component: page(() => import('@/pages/reversi/index.vue')),
 	loginRequired: false,

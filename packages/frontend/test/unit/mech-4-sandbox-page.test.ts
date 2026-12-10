@@ -1,0 +1,66 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+// Mech-Misskey で足した歯車の砂場（/mech-sandbox）と工房（/mech-lab）のページが描けるかの試験
+
+import { afterEach, assert, describe, test } from 'vitest';
+import { cleanup, render } from '@testing-library/vue';
+import { directives } from '@/directives/index.js';
+import { components } from '@/components/index.js';
+import XSandbox from '@/pages/mech-sandbox.vue';
+import XLab from '@/pages/mech-lab.vue';
+import 'intersection-observer';
+
+class FakeResizeObserver {
+	observe() { /* 試験では大きさは変わらない */ }
+	disconnect() { /* 同上 */ }
+}
+(globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver ??= FakeResizeObserver;
+
+describe('歯車の砂場のページ', () => {
+	afterEach(() => {
+		cleanup();
+	});
+
+	test('遊星のパズル: 歯車 4 枚・内歯車・キャリアの腕 3 本・軸 6 本を描く', () => {
+		const r = render(XSandbox, { props: { puzzle: 'planetary' }, global: { directives, components } });
+		const svg = r.container.querySelector('svg[role="img"]');
+		assert.exists(svg);
+		// 歯車（外歯 4 枚と内歯車 1 枚）の path
+		const paths = svg!.querySelectorAll('g[transform^="translate"] > path');
+		assert.equal(paths.length, 5);
+		// 何も止めていないので、決まらないと出る
+		assert.include(r.container.textContent ?? '', 'Undetermined');
+		// 使える部品が無い課題なので、道具は「選ぶ」だけ
+		assert.equal(r.container.querySelectorAll('[aria-pressed]').length, 1 + 4);
+	});
+
+	test('半分の速さのパズル: 使える部品の札が出る', () => {
+		const r = render(XSandbox, { props: { puzzle: 'half' }, global: { directives, components } });
+		const text = r.container.textContent ?? '';
+		assert.include(text, 'z20 × 1');
+		assert.include(text, 'z30 × 2');
+		assert.include(text, '60 rpm (counterclockwise)');
+	});
+
+	test('砂場: 空なら案内を出す', () => {
+		const r = render(XSandbox, { props: {}, global: { directives, components } });
+		const text = r.container.textContent ?? '';
+		assert.include(text, 'Choose "Gear" above');
+		assert.notInclude(text, 'Gear puzzle');
+	});
+});
+
+describe('工房のページ', () => {
+	afterEach(() => {
+		cleanup();
+	});
+
+	test('パズルの一覧と MFM の見本の一覧を出す', () => {
+		const r = render(XLab, { global: { directives, components } });
+		assert.equal(r.container.querySelectorAll('a[href^="/mech-sandbox?puzzle="]').length, 5);
+		assert.equal(r.container.querySelectorAll('button[aria-expanded]').length, 14);
+	});
+});

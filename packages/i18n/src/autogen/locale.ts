@@ -14002,5 +14002,467 @@ export interface Locale extends ILocale {
              */
             "note": ParameterizedString<"fmax" | "min">;
         };
+        "_sandbox": {
+            /**
+             * 歯車の砂場
+             */
+            "title": string;
+            /**
+             * 選ぶ・動かす
+             */
+            "toolSelect": string;
+            /**
+             * 歯車
+             */
+            "toolGear": string;
+            /**
+             * 内歯車
+             */
+            "toolRing": string;
+            /**
+             * ベルト車
+             */
+            "toolPulley": string;
+            /**
+             * ベルト
+             */
+            "toolBelt": string;
+            /**
+             * ラック
+             */
+            "toolRack": string;
+            /**
+             * 遊星歯車
+             */
+            "toolPlanetary": string;
+            /**
+             * 層
+             */
+            "layer": string;
+            /**
+             * 取り消す
+             */
+            "undo": string;
+            /**
+             * やり直す
+             */
+            "redo": string;
+            /**
+             * 全体を見る
+             */
+            "fit": string;
+            /**
+             * 拡大
+             */
+            "zoomIn": string;
+            /**
+             * 縮小
+             */
+            "zoomOut": string;
+            /**
+             * 動かす
+             */
+            "play": string;
+            /**
+             * 止める
+             */
+            "pause": string;
+            /**
+             * 歯数
+             */
+            "teeth": string;
+            /**
+             * モジュール
+             */
+            "module": string;
+            /**
+             * 直径
+             */
+            "diameter": string;
+            /**
+             * 空いた所を押すと置きます。ほかの歯車の近くに置くと、かみ合う位置に吸い付きます。軸の上に置くと、同じ軸の（選んでいる）層に重ねます
+             */
+            "placeHint": string;
+            /**
+             * ベルトを掛ける 1 つ目のベルト車を押してください
+             */
+            "beltHint1": string;
+            /**
+             * 2 つ目のベルト車を押してください
+             */
+            "beltHint2": string;
+            /**
+             * 押した所に、長さ 200 mm のラックを置きます。歯は下側に出ます（向きと長さはあとで変えられます）
+             */
+            "rackHint": string;
+            /**
+             * 押した所に、遊星歯車のひとそろい（太陽 z24・遊星 z18 が 3 つ・内歯車 z60）を置きます。内歯車は止めてあり、太陽にモーター、キャリアに出力の目盛りが付いています
+             */
+            "planetaryHint": string;
+            /**
+             * 上の「歯車」を選んで、ここを押してみてください
+             */
+            "emptyHint": string;
+            /**
+             * 固着しています（つながりが食い違って回れません）
+             */
+            "jammed": string;
+            /**
+             * どれか 1 つを外すと回れます:
+             */
+            "jammedCulprits": string;
+            /**
+             * 歯車どうしがぶつかっています（赤い点線）。かみ合う位置まで離すか、層を変えてください
+             */
+            "collision": string;
+            /**
+             * 回転数の決まらない軸があります（遊星歯車なら、どれか 1 つを止めてください）
+             */
+            "free": string;
+            /**
+             * モーターがありません。軸を選んで「モーター」を入れてください
+             */
+            "noMotor": string;
+            /**
+             * 軸を選んで「出力」を入れると、回転数とトルクを大きく出します
+             */
+            "noOutput": string;
+            /**
+             * モーター
+             */
+            "motor": string;
+            /**
+             * 回転数
+             */
+            "motorRpm": string;
+            /**
+             * トルク
+             */
+            "motorTorque": string;
+            /**
+             * 出力（回転数とトルクを出す）
+             */
+            "output": string;
+            /**
+             * 止める（ブレーキ）
+             */
+            "brake": string;
+            /**
+             * 十字掛け（向きが逆になる）
+             */
+            "crossed": string;
+            /**
+             * 長さ
+             */
+            "rackLength": string;
+            /**
+             * 向き
+             */
+            "rackAngle": string;
+            /**
+             * キャリア（遊星の腕）
+             */
+            "carrier": string;
+            /**
+             * 軸
+             */
+            "shaft": string;
+            /**
+             * 時計回り
+             */
+            "clockwise": string;
+            /**
+             * 反時計回り
+             */
+            "counterClockwise": string;
+            /**
+             * 固着
+             */
+            "stateJammed": string;
+            /**
+             * 決まらない
+             */
+            "stateFree": string;
+            /**
+             * 止まっている
+             */
+            "stateStopped": string;
+            /**
+             * 速比
+             */
+            "ratio": string;
+            /**
+             * {rpm} rpm（{direction}）
+             */
+            "rpmWithDirection": ParameterizedString<"rpm" | "direction">;
+            /**
+             * 内歯車 z{z}
+             */
+            "ringName": ParameterizedString<"z">;
+            /**
+             * {a} と {b} のかみ合い
+             */
+            "culpritMesh": ParameterizedString<"a" | "b">;
+            /**
+             * {a} と {b} のベルト
+             */
+            "culpritBelt": ParameterizedString<"a" | "b">;
+            /**
+             * この軸のこの層には、もう部品があります。層を変えてください
+             */
+            "layerTaken": string;
+            /**
+             * 歯数（6〜200）か直径（5〜1000 mm）が範囲の外です
+             */
+            "invalidSize": string;
+            /**
+             * この部品はもう残っていません
+             */
+            "noStock": string;
+            /**
+             * 部品が多すぎます（軸は 60、部品は 120 まで）
+             */
+            "tooMany": string;
+            /**
+             * ベルトはベルト車（地面の軸のもの）にだけ掛けられます
+             */
+            "beltNeedsPulley": string;
+            /**
+             * 同じ軸のベルト車どうしには掛けられません
+             */
+            "beltSameShaft": string;
+            /**
+             * ファイルに保存
+             */
+            "saveFile": string;
+            /**
+             * ファイルから読む
+             */
+            "loadFile": string;
+            /**
+             * ドライブから読む
+             */
+            "loadDrive": string;
+            /**
+             * 読み込めませんでした（歯車の砂場の形式の JSON で、256 KB まで）
+             */
+            "loadFailed": string;
+            /**
+             * ノートで共有
+             */
+            "share": string;
+            /**
+             * 歯車の砂場で組みました。添えたファイルを /mech-sandbox の「ファイルから読む」で開けます
+             */
+            "shareText": string;
+            /**
+             * 歯車の砂場で組みました（出力 {output}）。添えたファイルを /mech-sandbox の「ファイルから読む」で開けます
+             */
+            "shareTextWithOutput": ParameterizedString<"output">;
+            /**
+             * 歯車のパズル {n}「{title}」を、部品 {parts} 個で解きました
+             */
+            "sharePuzzleText": ParameterizedString<"n" | "title" | "parts">;
+            /**
+             * 全部消す
+             */
+            "clear": string;
+            /**
+             * 置いたものを全部消しますか？（取り消すで戻せます）
+             */
+            "clearConfirm": string;
+            /**
+             * 使える部品
+             */
+            "stock": string;
+            /**
+             * ねらい: 出力の軸を {rpm} rpm（{direction}）で回す
+             */
+            "puzzleTarget": ParameterizedString<"rpm" | "direction">;
+            /**
+             * 解けました！
+             */
+            "solved": string;
+            /**
+             * 次の問題へ
+             */
+            "nextPuzzle": string;
+            /**
+             * 最初から
+             */
+            "resetPuzzle": string;
+            /**
+             * 使い方
+             */
+            "howToUse": string;
+            /**
+             * 道具を選んで画面を押すと置きます。「選ぶ・動かす」で部品や軸を押すと選べ、引っ張ると動かせます。何も無い所を引っ張ると画面が動き、ホイールか 2 本指で拡大します
+             */
+            "howTo1": string;
+            /**
+             * 同じモジュールの歯車は、中心の距離がピッチ円の半径の和（内歯車は差）になると、かみ合います。同じ軸に層を変えて 2 枚付けると段歯車になります
+             */
+            "howTo2": string;
+            /**
+             * 軸を選んでモーター・止める・出力を入れます。奇数枚の歯車を輪にすると固着します
+             */
+            "howTo3": string;
+            /**
+             * 置いたものはこの端末に自動で残ります。ファイルに保存したり、ノートに添えて共有したりできます
+             */
+            "howTo4": string;
+            /**
+             * 回転だけを解きます（重さ・摩擦・バックラッシは扱いません）。トルクは効率 100% として、モーターの動力を出力の軸の角速度で割ったものです。歯形は圧力角 20° の標準のもの
+             */
+            "model": string;
+        };
+        "_gearPuzzle": {
+            /**
+             * 歯車のパズル
+             */
+            "title": string;
+            "half": {
+                /**
+                 * 半分の速さ
+                 */
+                "title": string;
+                /**
+                 * モーターは 120 rpm で時計回り。60 mm 離れた出力の軸を、半分の速さで回してください
+                 */
+                "description": string;
+            };
+            "sameWay": {
+                /**
+                 * 同じ向き
+                 */
+                "title": string;
+                /**
+                 * 出力の軸を、モーターと同じ速さ・同じ向きで回します。軸の間は 100 mm で、2 枚ではとどきません
+                 */
+                "description": string;
+            };
+            "quarter": {
+                /**
+                 * 4 分の 1
+                 */
+                "title": string;
+                /**
+                 * 200 rpm を 50 rpm に落とします。出力の軸はななめの位置。同じ軸に層を変えて 2 枚付ける（段歯車）と、減速を重ねられます
+                 */
+                "description": string;
+            };
+            "belt": {
+                /**
+                 * ベルトで逆回し
+                 */
+                "title": string;
+                /**
+                 * 300 mm 離れた軸へ、ベルトで動力を送ります。速さは 3 分の 1、向きは逆に
+                 */
+                "description": string;
+            };
+            "planetary": {
+                /**
+                 * 遊星歯車
+                 */
+                "title": string;
+                /**
+                 * 太陽歯車にモーターが付いています。どれか 1 つを止めて、キャリア（出力）を回してください
+                 */
+                "description": string;
+            };
+        };
+        "_lab": {
+            /**
+             * 工房
+             */
+            "title": string;
+            /**
+             * 機械の遊び場と、ノートで使える製図・計算の MFM の入口です。計算はすべてこの画面の中で行います
+             */
+            "description": string;
+            /**
+             * 歯車・ベルト・ラック・遊星歯車を並べて、回転数とトルクを見ます
+             */
+            "sandboxDesc": string;
+            /**
+             * 翼型と迎角を選んで、グライダーを投げます
+             */
+            "gliderDesc": string;
+            /**
+             * 決まった部品で、出力の軸をねらいの回転数で回す問題です。/games からも遊べます
+             */
+            "puzzleDesc": string;
+            /**
+             * 解いた
+             */
+            "done": string;
+            /**
+             * 製図・計算の MFM
+             */
+            "mfmTitle": string;
+            /**
+             * ノートにそのまま書けます。押すと見本が開きます
+             */
+            "mfmDesc": string;
+            "mfm": {
+                /**
+                 * NACA 4 桁の翼型
+                 */
+                "naca": string;
+                /**
+                 * 翼型のまわりの流れ
+                 */
+                "windtunnel": string;
+                /**
+                 * 4 節リンクの動き
+                 */
+                "linkage": string;
+                /**
+                 * 平歯車の寸法とかみ合い
+                 */
+                "gear": string;
+                /**
+                 * 表面粗さの記号
+                 */
+                "ra": string;
+                /**
+                 * 幾何公差の記入枠
+                 */
+                "gdt": string;
+                /**
+                 * 単位の換算
+                 */
+                "unit": string;
+                /**
+                 * ステップ応答
+                 */
+                "step": string;
+                /**
+                 * ボード線図
+                 */
+                "bode": string;
+                /**
+                 * ナイキスト線図
+                 */
+                "nyquist": string;
+                /**
+                 * 極と零点の配置
+                 */
+                "pzmap": string;
+                /**
+                 * PID 制御のステップ応答
+                 */
+                "pid": string;
+                /**
+                 * 倒立振子の制御
+                 */
+                "pendulum": string;
+                /**
+                 * カウントダウン
+                 */
+                "countdown": string;
+            };
+        };
     };
 }

@@ -145,6 +145,12 @@ export const navbarItemDef = reactive<{
 		icon: 'ti ti-device-gamepad',
 		to: '/games',
 	},
+	// Mech-Misskey: 工房（砂場・パズル・グライダーと MFM の見本）
+	mechLab: {
+		title: i18n.ts._mech._lab.title,
+		icon: 'ti ti-tools',
+		to: '/mech-lab',
+	},
 	ui: {
 		title: i18n.ts.switchUi,
 		icon: 'ti ti-devices',

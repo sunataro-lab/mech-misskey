@@ -23,6 +23,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkMechGliderLogo :class="$style.gliderLogo"/>
 				</MkA>
 			</div>
+			<!-- Mech-Misskey: 歯車のパズル（砂場の課題。ロゴは SVG の部品で） -->
+			<div class="_panel" :class="$style.link">
+				<MkA to="/mech-sandbox?puzzle=half" :class="$style.glider" :aria-label="i18n.ts._mech._gearPuzzle.title">
+					<MkMechGearLogo :class="$style.gliderLogo" :label="i18n.ts._mech._gearPuzzle.title"/>
+				</MkA>
+			</div>
 		</div>
 	</div>
 </PageWithHeader>
@@ -30,6 +36,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import MkMechGliderLogo from '@/components/MkMechGliderLogo.vue';
+import MkMechGearLogo from '@/components/MkMechGearLogo.vue';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 
