@@ -13780,5 +13780,133 @@ export interface Locale extends ILocale {
              */
             "shareText": ParameterizedString<"distance" | "angle" | "speed" | "time">;
         };
+        "_unit": {
+            /**
+             * 単位の書き方が読めません（例: 9.81 m/s^2、100 km/h to=m/s）
+             */
+            "invalid": string;
+            /**
+             * 「{unit}」という単位は分かりません
+             */
+            "unknownUnit": ParameterizedString<"unit">;
+            /**
+             * 次元が違うので換算できません
+             */
+            "mismatch": string;
+            /**
+             * 数値のあとに単位を書いてください
+             */
+            "noUnit": string;
+        };
+        "_gear": {
+            /**
+             * 歯車の書き方が読めません（例: m2 z20、m2 z20 z40 pa=20 x=0.3,-0.3）
+             */
+            "invalid": string;
+            /**
+             * ピッチ円直径
+             */
+            "pitchDiameter": string;
+            /**
+             * 歯先円直径
+             */
+            "tipDiameter": string;
+            /**
+             * 歯底円直径
+             */
+            "rootDiameter": string;
+            /**
+             * 基礎円直径
+             */
+            "baseDiameter": string;
+            /**
+             * ピッチ円の歯厚
+             */
+            "thickness": string;
+            /**
+             * ピッチ p = πm
+             */
+            "pitch": string;
+            /**
+             * 中心距離 a
+             */
+            "centerDistance": string;
+            /**
+             * 速比 i = z2/z1
+             */
+            "ratio": string;
+            /**
+             * かみ合い率 ε
+             */
+            "contactRatio": string;
+            /**
+             * かみ合い圧力角
+             */
+            "operatingAngle": string;
+            /**
+             * z = {z} は切り下げが起きる歯数です（理論上の限界は {min} 枚）
+             */
+            "undercut": ParameterizedString<"z" | "min">;
+            /**
+             * z = {z} の歯先がとがっています（転位が大きすぎます）
+             */
+            "pointed": ParameterizedString<"z">;
+            /**
+             * かみ合い率が 1 より小さいので、かみ合いが続きません
+             */
+            "lowContact": string;
+            /**
+             * 回す
+             */
+            "play": string;
+            /**
+             * 止める
+             */
+            "pause": string;
+        };
+        "_ra": {
+            /**
+             * 表面粗さの書き方が読めません（例: 1.6、Rz 6.3、Ra 3.2 any、noremove）
+             */
+            "invalid": string;
+            /**
+             * 除去加工を要する
+             */
+            "remove": string;
+            /**
+             * 除去加工の要否を問わない
+             */
+            "any": string;
+            /**
+             * 除去加工を許さない
+             */
+            "noremove": string;
+            /**
+             * 標準数列にない値
+             */
+            "notInSeries": string;
+            /**
+             * 旧 JIS の仕上げ記号での目安
+             */
+            "oldJis": string;
+        };
+        "_gdt": {
+            /**
+             * 幾何公差の書き方が読めません（例: position dia0.05 A B C、平面度 0.01）
+             */
+            "invalid": string;
+            /**
+             * 幾何特性の種類が分かりません（flatness・perpendicularity・position など、または 平面度・直角度・位置度 など）
+             */
+            "unknownKind": string;
+            /**
+             * 形状の公差（真直度・平面度・真円度・円筒度）にはデータムを付けません
+             */
+            "datumNotAllowed": string;
+            /**
+             * この公差にはデータムが要ります
+             */
+            "datumRequired": string;
+        };
     };
 }

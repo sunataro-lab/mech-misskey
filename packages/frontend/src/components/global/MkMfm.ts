@@ -24,6 +24,10 @@ import MkMfmBode from '@/components/MkMfmBode.vue';
 import MkMfmStep from '@/components/MkMfmStep.vue';
 import MkMfmPid from '@/components/MkMfmPid.vue';
 import MkMfmWindtunnel from '@/components/MkMfmWindtunnel.vue';
+import MkMfmUnit from '@/components/MkMfmUnit.vue';
+import MkMfmGear from '@/components/MkMfmGear.vue';
+import MkMfmRa from '@/components/MkMfmRa.vue';
+import MkMfmGdt from '@/components/MkMfmGdt.vue';
 import MkA from '@/components/global/MkA.vue';
 import { prefer } from '@/preferences.js';
 
@@ -55,6 +59,10 @@ export default createMfmRenderer<MfmProps>({
 		Step: MkMfmStep,
 		Pid: MkMfmPid,
 		Windtunnel: MkMfmWindtunnel,
+		Unit: MkMfmUnit,
+		Gear: MkMfmGear,
+		Ra: MkMfmRa,
+		Gdt: MkMfmGdt,
 	}),
 	getOptions: () => ({
 		advancedMfm: prefer.s.advancedMfm,

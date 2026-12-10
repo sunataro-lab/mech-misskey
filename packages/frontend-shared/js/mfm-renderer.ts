@@ -84,6 +84,18 @@ export type MfmRendererConfig = {
 		Pid?: Component;
 		/** `$[windtunnel 2412 aoa=4]` の風洞（props: code、aoa = 初めの迎角 [°]）。省略時は関数の原文のまま（Mech-Misskey で追加） */
 		Windtunnel?: Component;
+		/**
+		 * mech.4 の MFM（props: source = 関数の中身の原文。読めないときは部品が原文とエラーを出す）。省略時は関数の原文のまま（Mech-Misskey で追加）
+		 * `$[unit …]` 単位の換算、`$[gear …]` 歯車、`$[ra …]` 表面粗さの記号、`$[gdt …]` 幾何公差の枠、
+		 * `$[nyquist …]` ナイキスト線図、`$[pzmap …]` 極・零点の配置、`$[pendulum …]` 倒立振子
+		 */
+		Unit?: Component;
+		Gear?: Component;
+		Ra?: Component;
+		Gdt?: Component;
+		Nyquist?: Component;
+		Pzmap?: Component;
+		Pendulum?: Component;
 	};
 	/** 描画のたびに呼ばれる (設定の変更をリアクティブに反映するため) 。省略時はすべて有効 */
 	getOptions?: () => {
@@ -108,7 +120,7 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 		//provide('linkNavigationBehavior', props.linkNavigationBehavior);
 
 		const props = _props as P & MfmOptionalProps;
-		const { Url, Link, Mention, A, Time, Emoji, CustomEmoji, Code, CodeInline, Search, Sparkle, Math: MathFormula, Naca, Countdown, Linkage, Bode, Step, Pid, Windtunnel } = config.components();
+		const { Url, Link, Mention, A, Time, Emoji, CustomEmoji, Code, CodeInline, Search, Sparkle, Math: MathFormula, Naca, Countdown, Linkage, Bode, Step, Pid, Windtunnel, Unit, Gear, Ra, Gdt, Nyquist, Pzmap, Pendulum } = config.components();
 
 		const isNote = props.isNote ?? true;
 		const shouldNyaize = props.nyaize ? props.nyaize === 'respect' ? props.author?.isCat : false : false;
@@ -403,6 +415,18 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 							const parsed = parseWindtunnel(fnChildText(token));
 							if (Windtunnel == null || parsed == null) break;
 							return h(Windtunnel, parsed);
+						}
+						case 'unit':
+						case 'gear':
+						case 'ra':
+						case 'gdt':
+						case 'nyquist':
+						case 'pzmap':
+						case 'pendulum': {
+							// Mech-Misskey（mech.4）: 中身は部品の中で読む
+							const component = { unit: Unit, gear: Gear, ra: Ra, gdt: Gdt, nyquist: Nyquist, pzmap: Pzmap, pendulum: Pendulum }[token.props.name];
+							if (component == null) break;
+							return h(component, { source: fnChildText(token) });
 						}
 						case 'clickable': {
 							return h('span', {
