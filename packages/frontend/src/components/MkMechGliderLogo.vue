@@ -60,8 +60,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<path d="M-30 -2 C-22 -14 10 -14 28 -3 C10 4 -20 4 -30 -2 Z" fill="#ffd93d" stroke="#25306b" stroke-width="3" stroke-linejoin="round"/>
 			<circle cx="-46" cy="0" r="5" fill="#ff6b6b" stroke="#25306b" stroke-width="3"/>
 		</g>
-		<!-- 題名 -->
-		<text x="300" y="158" text-anchor="middle" :class="$style.title" stroke="#25306b" stroke-width="12" stroke-linejoin="round" paint-order="stroke">MECH GLIDER</text>
+		<!-- 題名（1 文字ずつ色を変えて上下に弾ませ、濃い影を落とす。字体によらず同じ幅になるよう textLength で合わせる） -->
+		<g :class="$style.title" transform="rotate(-4 300 150)">
+			<text x="306" y="166" text-anchor="middle" textLength="470" lengthAdjust="spacingAndGlyphs" fill="#25306b" stroke="#25306b" stroke-width="14" stroke-linejoin="round">
+				<tspan v-for="(l, i) in letters" :key="i" :dy="l.dy">{{ l.ch }}</tspan>
+			</text>
+			<text x="300" y="158" text-anchor="middle" textLength="470" lengthAdjust="spacingAndGlyphs" stroke="#25306b" stroke-width="12" stroke-linejoin="round" paint-order="stroke">
+				<tspan v-for="(l, i) in letters" :key="i" :dy="l.dy" :fill="l.color">{{ l.ch }}</tspan>
+			</text>
+		</g>
 	</g>
 </svg>
 </template>
@@ -70,6 +77,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { genId } from '@/utility/id.js';
 
 const id = `mk-mech-glider-logo-${genId()}`;
+
+const COLORS = ['#ff6b6b', '#ffb627', '#ffd93d', '#6fd35c', '#3fd0ff', '#b48cff'];
+const BOUNCE = 5;
+
+// dy は前の文字からの相対なので、上下に ±BOUNCE で交互になるよう差を取る
+const letters = [...'MECH GLIDER'].map((ch, i) => {
+	const offset = i % 2 === 0 ? -BOUNCE : BOUNCE;
+	const prev = i === 0 ? 0 : (i - 1) % 2 === 0 ? -BOUNCE : BOUNCE;
+	return { ch, dy: offset - prev, color: COLORS[i % COLORS.length] };
+});
 </script>
 
 <style module lang="scss">
@@ -82,10 +99,10 @@ const id = `mk-mech-glider-logo-${genId()}`;
 }
 
 .title {
-	font-size: 64px;
+	/* 丸くて太い字体を優先し、無ければ太いゴシックで（字体のファイルは足さない） */
+	font-family: "Arial Rounded MT Bold", "Hiragino Maru Gothic ProN", "Hiragino Maru Gothic Pro", "M PLUS Rounded 1c", "Arial Black", "Segoe UI Black", sans-serif;
+	font-size: 60px;
 	font-weight: 900;
-	font-style: italic;
-	letter-spacing: 2px;
-	fill: #fff;
+	letter-spacing: 1px;
 }
 </style>

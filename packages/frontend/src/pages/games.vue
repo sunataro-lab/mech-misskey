@@ -50,7 +50,8 @@ definePage(() => ({
 }
 
 .gliderLogo {
-	/* ほかのゲームのロゴと同じく高さ 200px まで（600:220 の比） */
-	max-width: 545px;
+	/* ほかのゲームのロゴ（絵の部分が幅 370px・高さ 180px ほど）と見た目の大きさをそろえる */
+	max-width: 380px;
+	padding: 30px 0;
 }
 </style>

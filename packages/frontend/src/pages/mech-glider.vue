@@ -4,80 +4,79 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <!-- グライダーの滑空のゲーム（Mech-Misskey で追加）。計算は画面だけで、サーバーには記録を送らない（記録はノートで共有する） -->
+<!-- 泡のゲームと同じく、上の見出しの帯は出さない（ロゴが題名を兼ねる） -->
 <template>
-<PageWithHeader>
-	<div class="_spacer" style="--MI_SPACER-w: 800px;">
-		<div class="_gaps">
-			<div :class="$style.hero">
-				<MkMechGliderLogo/>
-				<div :class="$style.description">{{ i18n.ts._mech._glider.description }}</div>
-			</div>
+<div class="_spacer" style="--MI_SPACER-w: 800px;">
+	<div class="_gaps">
+		<div :class="$style.hero">
+			<MkMechGliderLogo/>
+			<div :class="$style.description">{{ i18n.ts._mech._glider.description }}</div>
+		</div>
 
-			<div :class="$style.stage">
-				<canvas ref="canvasEl" :class="$style.canvas" role="img" :aria-label="canvasLabel"></canvas>
-				<div v-if="flight != null" :class="$style.hud">
-					<span :class="$style.pill"><i class="ti ti-ruler-measure"></i> {{ liveDistance.toFixed(1) }} m</span>
-					<span :class="$style.pill"><i class="ti ti-clock"></i> {{ liveTime.toFixed(1) }} s</span>
-					<span :class="$style.pill"><i class="ti ti-arrow-up"></i> {{ liveHeight.toFixed(1) }} m</span>
-				</div>
-				<div v-if="flight != null && !flying" :key="flight.id" :class="$style.result">
-					<div v-if="isNewBest" :class="$style.newBest">NEW BEST!</div>
-					<div :class="$style.resultDistance">{{ flight.result.distance.toFixed(1) }}<span :class="$style.unit">m</span></div>
-					<div v-if="flight.result.stalled" :class="$style.resultStall"><i class="ti ti-alert-triangle"></i> {{ i18n.ts._mech._glider.stalled }}</div>
-				</div>
+		<div :class="$style.stage">
+			<canvas ref="canvasEl" :class="$style.canvas" role="img" :aria-label="canvasLabel"></canvas>
+			<div v-if="flight != null" :class="$style.hud">
+				<span :class="$style.pill"><i class="ti ti-ruler-measure"></i> {{ liveDistance.toFixed(1) }} m</span>
+				<span :class="$style.pill"><i class="ti ti-clock"></i> {{ liveTime.toFixed(1) }} s</span>
+				<span :class="$style.pill"><i class="ti ti-arrow-up"></i> {{ liveHeight.toFixed(1) }} m</span>
 			</div>
-
-			<div class="_panel _gaps_m" :class="$style.panel">
-				<div :class="$style.airfoilRow">
-					<MkInput v-model="codeInput" type="text" :class="$style.codeInput" :disabled="flying" inputmode="numeric">
-						<template #label>{{ i18n.ts._mech._glider.airfoil }}</template>
-						<template #prefix>NACA</template>
-						<template v-if="sol == null" #caption>{{ i18n.ts._mech._glider.invalidAirfoil }}</template>
-					</MkInput>
-					<MkMfmNaca v-if="sol != null" :code="code" :class="$style.preview"/>
-				</div>
-				<MkRange v-model="aoa" :min="GLIDER.minAoa" :max="GLIDER.maxAoa" :step="0.5" :disabled="flying" :textConverter="(v) => `${v.toFixed(1)}°`" continuousUpdate>
-					<template #label>{{ i18n.ts._mech._glider.angle }}</template>
-					<template #caption>
-						<span v-if="preview != null">
-							CL = {{ preview.cl.toFixed(2) }}, CD = {{ preview.cd.toFixed(3) }}, {{ i18n.ts._mech._glider.glideRatio }} ≈ {{ (preview.cl / preview.cd).toFixed(1) }}
-							<span v-if="preview.stalled" :class="$style.warn"> — {{ i18n.ts._mech._glider.stalled }}</span>
-						</span>
-					</template>
-				</MkRange>
-				<MkRange v-model="speed" :min="GLIDER.minSpeed" :max="GLIDER.maxSpeed" :step="1" :disabled="flying" :textConverter="(v) => `${v} m/s`" continuousUpdate>
-					<template #label>{{ i18n.ts._mech._glider.speed }}</template>
-				</MkRange>
-				<div :class="$style.buttons">
-					<MkButton primary gradate large rounded :disabled="sol == null || flying" @click="launch"><i class="ti ti-send"></i> {{ flight == null ? i18n.ts._mech._glider.launch : i18n.ts._mech._glider.again }}</MkButton>
-					<MkButton v-if="$i != null && flight != null && !flying" large rounded @click="share"><i class="ti ti-share"></i> {{ i18n.ts._mech._glider.share }}</MkButton>
-				</div>
-			</div>
-
-			<div v-if="records.length > 0" class="_panel" :class="$style.panel">
-				<div :class="$style.subtitle"><i class="ti ti-trophy"></i> {{ i18n.ts._mech._glider.history }}</div>
-				<div v-for="(h, i) in records" :key="h.id" :class="[$style.record, h.id === bestId ? $style.best : null]">
-					<span :class="$style.recordNo">{{ records.length - i }}</span>
-					<span>NACA {{ h.code }}</span>
-					<span>{{ h.aoa.toFixed(1) }}°</span>
-					<span>{{ h.speed }} m/s</span>
-					<b :class="$style.recordDistance">{{ h.distance.toFixed(1) }} m</b>
-					<span v-if="h.id === bestId" :class="$style.bestBadge"><i class="ti ti-crown"></i> {{ i18n.ts._mech._glider.best }}</span>
-				</div>
-			</div>
-
-			<div class="_panel" :class="$style.panel">
-				<div :class="$style.subtitle"><i class="ti ti-help-circle"></i> {{ i18n.ts._mech._glider.howToPlay }}</div>
-				<ol :class="$style.howTo">
-					<li>{{ i18n.ts._mech._glider.howToPlay1 }}</li>
-					<li>{{ i18n.ts._mech._glider.howToPlay2 }}</li>
-					<li>{{ i18n.ts._mech._glider.howToPlay3 }}</li>
-				</ol>
-				<div :class="$style.note">{{ i18n.ts._mech._glider.model }}</div>
+			<div v-if="flight != null && !flying" :key="flight.id" :class="$style.result">
+				<div v-if="isNewBest" :class="$style.newBest">NEW BEST!</div>
+				<div :class="$style.resultDistance">{{ flight.result.distance.toFixed(1) }}<span :class="$style.unit">m</span></div>
+				<div v-if="flight.result.stalled" :class="$style.resultStall"><i class="ti ti-alert-triangle"></i> {{ i18n.ts._mech._glider.stalled }}</div>
 			</div>
 		</div>
+
+		<div class="_panel _gaps_m" :class="$style.panel">
+			<div :class="$style.airfoilRow">
+				<MkInput v-model="codeInput" type="text" :class="$style.codeInput" :disabled="flying" inputmode="numeric">
+					<template #label>{{ i18n.ts._mech._glider.airfoil }}</template>
+					<template #prefix>NACA</template>
+					<template v-if="sol == null" #caption>{{ i18n.ts._mech._glider.invalidAirfoil }}</template>
+				</MkInput>
+				<MkMfmNaca v-if="sol != null" :code="code" :class="$style.preview"/>
+			</div>
+			<MkRange v-model="aoa" :min="GLIDER.minAoa" :max="GLIDER.maxAoa" :step="0.5" :disabled="flying" :textConverter="(v) => `${v.toFixed(1)}°`" continuousUpdate>
+				<template #label>{{ i18n.ts._mech._glider.angle }}</template>
+				<template #caption>
+					<span v-if="preview != null">
+						CL = {{ preview.cl.toFixed(2) }}, CD = {{ preview.cd.toFixed(3) }}, {{ i18n.ts._mech._glider.glideRatio }} ≈ {{ (preview.cl / preview.cd).toFixed(1) }}
+						<span v-if="preview.stalled" :class="$style.warn"> — {{ i18n.ts._mech._glider.stalled }}</span>
+					</span>
+				</template>
+			</MkRange>
+			<MkRange v-model="speed" :min="GLIDER.minSpeed" :max="GLIDER.maxSpeed" :step="1" :disabled="flying" :textConverter="(v) => `${v} m/s`" continuousUpdate>
+				<template #label>{{ i18n.ts._mech._glider.speed }}</template>
+			</MkRange>
+			<div :class="$style.buttons">
+				<MkButton primary gradate large rounded :disabled="sol == null || flying" @click="launch"><i class="ti ti-send"></i> {{ flight == null ? i18n.ts._mech._glider.launch : i18n.ts._mech._glider.again }}</MkButton>
+				<MkButton v-if="$i != null && flight != null && !flying" large rounded @click="share"><i class="ti ti-share"></i> {{ i18n.ts._mech._glider.share }}</MkButton>
+			</div>
+		</div>
+
+		<div v-if="records.length > 0" class="_panel" :class="$style.panel">
+			<div :class="$style.subtitle"><i class="ti ti-trophy"></i> {{ i18n.ts._mech._glider.history }}</div>
+			<div v-for="(h, i) in records" :key="h.id" :class="[$style.record, h.id === bestId ? $style.best : null]">
+				<span :class="$style.recordNo">{{ records.length - i }}</span>
+				<span>NACA {{ h.code }}</span>
+				<span>{{ h.aoa.toFixed(1) }}°</span>
+				<span>{{ h.speed }} m/s</span>
+				<b :class="$style.recordDistance">{{ h.distance.toFixed(1) }} m</b>
+				<span v-if="h.id === bestId" :class="$style.bestBadge"><i class="ti ti-crown"></i> {{ i18n.ts._mech._glider.best }}</span>
+			</div>
+		</div>
+
+		<div class="_panel" :class="$style.panel">
+			<div :class="$style.subtitle"><i class="ti ti-help-circle"></i> {{ i18n.ts._mech._glider.howToPlay }}</div>
+			<ol :class="$style.howTo">
+				<li>{{ i18n.ts._mech._glider.howToPlay1 }}</li>
+				<li>{{ i18n.ts._mech._glider.howToPlay2 }}</li>
+				<li>{{ i18n.ts._mech._glider.howToPlay3 }}</li>
+			</ol>
+			<div :class="$style.note">{{ i18n.ts._mech._glider.model }}</div>
+		</div>
 	</div>
-</PageWithHeader>
+</div>
 </template>
 
 <script lang="ts" setup>
