@@ -11,7 +11,6 @@ import type { Tick } from '@/utility/control-plot.js';
 import { ControlError, formatNumber, formatPoly } from '@/utility/control.js';
 import { niceRange, niceTicks } from '@/utility/control-plot.js';
 import { i18n } from '@/i18n.js';
-import { prefer } from '@/preferences.js';
 
 export function controlErrorMessage(err: unknown): string {
 	if (err instanceof ControlError) {
@@ -68,14 +67,11 @@ export function stepPlot(result: StepResult, tEnd: number): StepPlot {
 	};
 }
 
-/** アニメーションを減らす設定か（UI・MFM のどちらかを切っているか、OS で動きを減らしている） */
-export function reduceMotion(): boolean {
-	return !prefer.s.animation || !prefer.s.animatedMfm || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
-
 /**
  * 線を描き進める。play() で 0 から 1 まで duration ミリ秒かけて進む。
- * progress が null のときは全部描く（最初と、動きを減らす設定のとき）。
+ * progress が null のときは全部描く（最初と、描き終わったあと）。
+ * 自動では動かさず、押したときだけ動かす。押して始めるものなので、動きを減らす設定でも動かす
+ * （リンク機構・風洞と同じ扱い。2026-12-10 に、OS で動きを減らしている端末で押しても動かなかったのを直した）
  */
 export function useDrawProgress(duration = 1500) {
 	const progress = ref<number | null>(null);
@@ -88,10 +84,6 @@ export function useDrawProgress(duration = 1500) {
 
 	function play() {
 		stop();
-		if (reduceMotion()) {
-			progress.value = null;
-			return;
-		}
 		const start = performance.now();
 		const tick = (now: number) => {
 			const p = Math.min(1, (now - start) / duration);
