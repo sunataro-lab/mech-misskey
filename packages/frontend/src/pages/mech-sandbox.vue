@@ -306,7 +306,7 @@ import type { PuzzleStock } from '@/utility/gear-puzzles.js';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
-import { SANDBOX_LIMITS, emptyDoc, outputTorque, pitchRadius, ratioPath, snapToMesh, solveSandbox, validateDoc } from '@/utility/gear-sandbox.js';
+import { SANDBOX_LIMITS, emptyDoc, outputTorque, pitchRadius, ratioPath, snapShaftToMesh, snapToMesh, solveSandbox, validateDoc } from '@/utility/gear-sandbox.js';
 import { beltLines, meshPhases, outerRadius, rackPath, ringOutlinePath } from '@/utility/gear-sandbox-view.js';
 import { GEAR_PUZZLES, puzzleSolved, remainingStock, usedParts } from '@/utility/gear-puzzles.js';
 import { gearOutlinePath } from '@/utility/gear.js';
@@ -1014,13 +1014,16 @@ type Hit = Selection;
 /** 指した所にあるもの（選んでいる層を先に、小さいものを先に） */
 function hitTest(x: number, y: number): Hit | null {
 	const tol = 6 / scale.value;
-	for (const s of doc.value.shafts) {
+	// 同じ中心に軸がいくつもある（遊星の太陽・キャリア・内歯車）ときは、選んでいる層に部品がある軸を先に
+	const near = doc.value.shafts.filter(s => {
 		const [sx, sy] = shaftPos(s);
-		if (Math.hypot(x - sx, y - sy) < tol) {
-			const onLayer = doc.value.parts.find(p => p.kind !== 'rack' && p.kind !== 'carrier' && p.shaft === s.id && p.layer === layer.value);
-			return onLayer != null ? { type: 'part', id: onLayer.id } : { type: 'shaft', id: s.id };
-		}
+		return Math.hypot(x - sx, y - sy) < tol;
+	});
+	for (const s of near) {
+		const onLayer = doc.value.parts.find(p => p.kind !== 'rack' && p.shaft === s.id && p.layer === layer.value);
+		if (onLayer != null) return { type: 'part', id: onLayer.id };
 	}
+	if (near.length > 0) return { type: 'shaft', id: near[0].id };
 	const candidates: { hit: Hit; size: number; onLayer: boolean }[] = [];
 	for (const p of doc.value.parts) {
 		const onLayer = p.layer === layer.value;
@@ -1032,7 +1035,13 @@ function hitTest(x: number, y: number): Hit | null {
 			if (along >= 0 && along <= p.length && side > -4 * p.m && side < 1.5 * p.m) candidates.push({ hit: { type: 'part', id: p.id }, size: 4 * p.m, onLayer });
 			continue;
 		}
-		if (p.kind === 'carrier') continue;
+		if (p.kind === 'carrier') {
+			// 腕（中心から遊星の軸への線）の近く
+			if (carrierArms(p).some(arm => distToSegment(x, y, arm.from, arm.to) < tol)) {
+				candidates.push({ hit: { type: 'part', id: p.id }, size: Math.max(...carrierArms(p).map(arm => Math.hypot(arm.to[0] - arm.from[0], arm.to[1] - arm.from[1]))), onLayer });
+			}
+			continue;
+		}
 		const s = shaftById(p.shaft);
 		if (s == null) continue;
 		const [sx, sy] = shaftPos(s);
@@ -1307,18 +1316,17 @@ function onPointerMove(ev: PointerEvent) {
 		time.value = 0;
 		return;
 	}
-	// 掴んだ軸の、選んでいる層の歯車（無ければどれか）をかみ合いに吸い付ける
+	// 掴んだ軸の歯車を、層ごとにかみ合いに吸い付ける（段歯車は 2 つの層が両方かみ合う点を先に選ぶ）
 	const md = drag;
 	const lead = md.shafts.find(s => s.id === md.snapShaft);
 	if (lead != null) {
 		const moving = new Set(drag.shafts.map(s => s.id));
-		const gears = doc.value.parts.filter(p => p.kind === 'gear' && p.shaft === lead.id);
-		const g = gears.find(p => p.layer === layer.value) ?? gears.at(0);
+		const gears = doc.value.parts.flatMap(p => (p.kind === 'gear' && p.shaft === lead.id ? [{ z: p.z, m: p.m, layer: p.layer }] : []));
 		let tx = Math.round((lead.x + dx) / 5) * 5;
 		let ty = Math.round((lead.y + dy) / 5) * 5;
-		if (g?.kind === 'gear') {
+		if (gears.length > 0) {
 			const others = { ...doc.value, parts: doc.value.parts.filter(p => p.kind === 'rack' || !moving.has(p.shaft)) };
-			const snap = snapToMesh(others, lead.x + dx, lead.y + dy, g.z, g.m, g.layer);
+			const snap = snapShaftToMesh(others, lead.x + dx, lead.y + dy, gears);
 			if (snap != null) {
 				tx = snap.x;
 				ty = snap.y;

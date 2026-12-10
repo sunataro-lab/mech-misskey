@@ -49,7 +49,8 @@ const geo = computed(() => {
 	const ax = H * k + 1;
 	const base = 2 * H + 2;
 	const longX = ax + 2 * H * k;
-	const textX = ax + 6;
+	// 文字は長い脚の右、延ばした水平線の下（脚の斜めの線に重ねない）
+	const textX = longX + 1;
 	const textW = label.value.length * FONT * 0.6;
 	const lineEnd = label.value !== '' ? Math.max(longX + 2, textX + textW + 0.5) : longX;
 	let symbol = `M ${ax - H * k} ${base - H} L ${ax} ${base} L ${longX} ${base - 2 * H}`;

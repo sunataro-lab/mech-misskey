@@ -6,7 +6,7 @@
 // Mech-Misskey で足した歯車のパズルと、砂場の描く側（歯の向きのそろえ方）の試験
 
 import { assert, describe, test } from 'vitest';
-import { findLinks, snapToMesh, solveSandbox } from '@/utility/gear-sandbox.js';
+import { findLinks, snapShaftToMesh, snapToMesh, solveSandbox } from '@/utility/gear-sandbox.js';
 import type { GearPart, RingPart, SandboxDoc, SandboxPart } from '@/utility/gear-sandbox.js';
 import { GEAR_PUZZLES, puzzleSolved, remainingStock, usedParts } from '@/utility/gear-puzzles.js';
 import { beltLines, meshPhases } from '@/utility/gear-sandbox-view.js';
@@ -24,7 +24,7 @@ describe('パズルの答えがある', () => {
 		const d = p.start();
 		d.parts.push(gear('a', 'motor', 20), gear('b', 'out', 40));
 		assert.isTrue(puzzleSolved(p, solveSandbox(d)));
-		assert.deepEqual(remainingStock(p, d).map(s => s.count), [0, 2, 0]);
+		assert.deepEqual(remainingStock(p, d).map(s => s.count), [2, 2, 0]);
 		// 向きが違えば解けていない
 		const wrong = p.start();
 		wrong.parts.push(gear('a', 'motor', 30), gear('b', 'out', 30));
@@ -153,6 +153,144 @@ describe('足した 5 問の答えがある', () => {
 	});
 });
 
+describe('目安より多い部品でも解ける（★ が付くかは数しだい）', () => {
+	type P = [number, number];
+	const rad = (deg: number) => deg * Math.PI / 180;
+	const on = (c: P, r: number, deg: number): P => [c[0] + r * Math.cos(rad(deg)), c[1] + r * Math.sin(rad(deg))];
+	/** 2 つの円の交点 */
+	function meet(a: P, ra: number, b: P, rb: number): P[] {
+		const dx = b[0] - a[0];
+		const dy = b[1] - a[1];
+		const d = Math.hypot(dx, dy);
+		if (d === 0 || d > ra + rb || d < Math.abs(ra - rb)) return [];
+		const along = (ra * ra - rb * rb + d * d) / (2 * d);
+		const h = Math.sqrt(Math.max(0, ra * ra - along * along));
+		const mx = a[0] + dx / d * along;
+		const my = a[1] + dy / d * along;
+		return [[mx - dy / d * h, my + dx / d * h], [mx + dy / d * h, my - dx / d * h]];
+	}
+	const addShaft = (d: SandboxDoc, id: string, [x, y]: P) => d.shafts.push({ id, x, y, mount: null, motor: null, brake: false, output: false });
+	const posOf = (d: SandboxDoc, id: string): P => {
+		const s = d.shafts.find(t => t.id === id)!;
+		return [s.x, s.y];
+	};
+	/** 角度を 5° おきに変えて、解けて・部品が目安より多く・使える数に収まる形を探す */
+	function search(key: string, build: (d: SandboxDoc, a: number, b: number) => boolean, twoAngles = false): SandboxDoc | null {
+		const p = puzzle(key);
+		for (let a = 0; a < 360; a += 5) {
+			for (let b = 0; b < (twoAngles ? 360 : 1); b += 5) {
+				const d = p.start();
+				if (!build(d, a, b)) continue;
+				if (!puzzleSolved(p, solveSandbox(d))) continue;
+				if (usedParts(p, d) <= p.par! || remainingStock(p, d).some(s => s.count < 0)) continue;
+				return d;
+			}
+		}
+		return null;
+	}
+
+	test('半分の速さ: アイドラ 2 枚を挟む', () => {
+		const d = search('half', (d, a) => {
+			const i1 = on([0, 0], 40, a);
+			const i2 = meet(i1, 40, [60, 0], 60)[0] as P | undefined;
+			if (i2 == null) return false;
+			addShaft(d, 'i1', i1);
+			addShaft(d, 'i2', i2);
+			d.parts.push(gear('a', 'motor', 20), gear('b', 'i1', 20), gear('c', 'i2', 20), gear('e', 'out', 40));
+			return true;
+		});
+		assert.isNotNull(d);
+	});
+
+	test('同じ向き: アイドラ 3 枚を挟む', () => {
+		const d = search('sameWay', (d, a) => {
+			const i1 = on([0, 0], 50, a);
+			const i3 = on([100, 0], 50, 180 - a);
+			const i2 = meet(i1, 60, i3, 60)[0] as P | undefined;
+			if (i2 == null) return false;
+			addShaft(d, 'i1', i1);
+			addShaft(d, 'i2', i2);
+			addShaft(d, 'i3', i3);
+			d.parts.push(gear('a', 'motor', 20), gear('b', 'i1', 30), gear('c', 'i2', 30), gear('e', 'i3', 30), gear('f', 'out', 20));
+			return true;
+		});
+		assert.isNotNull(d);
+	});
+
+	test('4 分の 1: 1 段目にアイドラ 2 枚', () => {
+		const d = search('quarter', (d, a, b) => {
+			const mid = on([60, 60], 60, a);
+			const i1 = on([0, 0], 40, b);
+			const i2 = meet(i1, 40, mid, 60)[0] as P | undefined;
+			if (i2 == null) return false;
+			addShaft(d, 'mid', mid);
+			addShaft(d, 'i1', i1);
+			addShaft(d, 'i2', i2);
+			d.parts.push(gear('a', 'motor', 20), gear('b', 'i1', 20), gear('c', 'i2', 20), gear('e', 'mid', 40), gear('f', 'mid', 20, 1), gear('g', 'out', 40, 1));
+			return true;
+		}, true);
+		assert.isNotNull(d);
+	});
+
+	test('ベルトで逆回し: 段のベルト車で 2 本掛け', () => {
+		const p = puzzle('belt');
+		const d = p.start();
+		addShaft(d, 'mid', [150, 120]);
+		d.parts.push(
+			{ id: 'a', kind: 'pulley', shaft: 'motor', layer: 0, d: 30 },
+			{ id: 'b', kind: 'pulley', shaft: 'mid', layer: 0, d: 60 },
+			{ id: 'c', kind: 'pulley', shaft: 'mid', layer: 1, d: 60 },
+			{ id: 'e', kind: 'pulley', shaft: 'out', layer: 1, d: 90 },
+		);
+		d.belts.push({ id: 'b1', a: 'a', b: 'b', crossed: false }, { id: 'b2', a: 'c', b: 'e', crossed: true });
+		assert.isTrue(puzzleSolved(p, solveSandbox(d)));
+		assert.isAbove(usedParts(p, d), p.par!);
+		assert.isTrue(remainingStock(p, d).every(s => s.count >= 0));
+	});
+
+	test('わな: 層 2 でアイドラ 2 枚', () => {
+		const d = search('trap', (d, a) => {
+			const i1 = on(posOf(d, 'a'), 40, a);
+			const i2 = meet(i1, 40, posOf(d, 'out'), 40)[0] as P | undefined;
+			if (i2 == null) return false;
+			addShaft(d, 'i1', i1);
+			addShaft(d, 'i2', i2);
+			d.parts.push(gear('a1', 'a', 20, 1), gear('b', 'i1', 20, 1), gear('c', 'i2', 20, 1), gear('o', 'out', 20, 1));
+			return true;
+		});
+		assert.isNotNull(d);
+	});
+
+	test('組み合わせ: 2 段目にアイドラ 3 枚', () => {
+		const d = search('compound', (d, a, b) => {
+			addShaft(d, 'mid', [60, 0]);
+			const j1 = on([60, 0], 54, a);
+			const j3 = on([60, 100], 64, b);
+			const j2 = meet(j1, 48, j3, 48)[0] as P | undefined;
+			if (j2 == null) return false;
+			addShaft(d, 'j1', j1);
+			addShaft(d, 'j2', j2);
+			addShaft(d, 'j3', j3);
+			d.parts.push(gear('a', 'motor', 20), gear('b', 'mid', 40), gear('c', 'mid', 30, 1), gear('e', 'j1', 24, 1), gear('f', 'j2', 24, 1), gear('g', 'j3', 24, 1), gear('h', 'out', 40, 1));
+			return true;
+		}, true);
+		assert.isNotNull(d);
+	});
+
+	test('ラック: 段のアイドラで層を越える', () => {
+		const d = search('rack', (d, a) => {
+			const i1 = on([0, 0], 50, a);
+			const i2 = meet(i1, 60, [0, -60], 70)[0] as P | undefined;
+			if (i2 == null) return false;
+			addShaft(d, 'i1', i1);
+			addShaft(d, 'i2', i2);
+			d.parts.push(gear('a', 'motor', 20), gear('b', 'i1', 30), gear('c', 'i1', 30, 2), gear('e', 'i2', 30, 2), gear('f', 'mid', 40, 2), gear('g', 'mid', 20, 1));
+			return true;
+		});
+		assert.isNotNull(d);
+	});
+});
+
 describe('2 つと同時にかみ合う位置への吸い付き', () => {
 	test('同じ向きの問題: 2 枚の間のアイドラの位置', () => {
 		const p = puzzle('sameWay');
@@ -160,6 +298,19 @@ describe('2 つと同時にかみ合う位置への吸い付き', () => {
 		d.parts.push(gear('a', 'motor', 20), gear('b', 'out', 20));
 		const s = snapToMesh(d, 50, 6, 30, 2, 0)!;
 		assert.isTrue(Math.abs(s.x - 50) < 1e-6 && Math.abs(s.y) < 1e-6, `${s.x}, ${s.y}`);
+	});
+
+	test('段歯車: 2 つの層が両方かみ合う点に吸い付く', () => {
+		const p = puzzle('quarter');
+		const d = p.start();
+		d.parts.push(gear('a', 'motor', 20), gear('e', 'out', 40, 1));
+		// 層 1 の z40（モーターとかみ合う）と層 2 の z20（出力とかみ合う）を載せた軸を、（60, 0）の近くへ
+		const gears = [{ z: 40, m: 2, layer: 0 }, { z: 20, m: 2, layer: 1 }];
+		const s = snapShaftToMesh(d, 58, 3, gears)!;
+		assert.isTrue(Math.abs(s.x - 60) < 1e-6 && Math.abs(s.y) < 1e-6, `${s.x}, ${s.y}`);
+		// 選んでいる層の 1 枚だけで吸い付けると、もう片方の層はかみ合わない所に止まる
+		const one = snapToMesh(d, 58, 3, 40, 2, 0)!;
+		assert.isFalse(Math.abs(Math.hypot(one.x - 60, one.y - 60) - 60) < 0.02);
 	});
 
 	test('ラックのピッチ線から歯車の半径だけ離れた所', () => {

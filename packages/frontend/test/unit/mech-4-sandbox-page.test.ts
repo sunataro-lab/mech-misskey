@@ -40,7 +40,7 @@ describe('歯車の砂場のページ', () => {
 	test('半分の速さのパズル: 使える部品の札が出る', () => {
 		const r = render(XSandbox, { props: { puzzle: 'half' }, global: { directives, components } });
 		const text = r.container.textContent ?? '';
-		assert.include(text, 'z20 × 1');
+		assert.include(text, 'z20 × 3');
 		assert.include(text, 'z30 × 2');
 		assert.include(text, '60 rpm (counterclockwise)');
 	});

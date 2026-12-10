@@ -3553,7 +3553,7 @@ _mech:
     legend: "Dark line: upper surface / light line: lower surface. −Cp is plotted upward (lower pressure)"
     inviscid: "Computed with an inviscid vortex panel method. It predicts neither drag nor stall"
   _glider:
-    title: "Glider flight"
+    title: "MECH GLIDER"
     description: "Choose an airfoil, an angle of attack and a launch speed, then throw a glider from the top of a hill. How far will it fly?"
     airfoil: "Airfoil (NACA 4-digit)"
     angle: "Angle of attack"
@@ -3735,7 +3735,7 @@ _mech:
       description: "Send the power 300 mm away by belt, at one third of the speed and in the opposite direction"
     planetary:
       title: "Planetary"
-      description: "The sun gear has a motor. Brake one member to turn the carrier (the output)"
+      description: "The sun gear has a motor. Brake one member to turn the carrier (the output). Select it and turn on Brake (the carrier is on layer 2: pick layer 2 and tap its center or an arm)"
     trap:
       title: "Trap"
       description: "Another gear already meshes with the motor gear. The output shaft sits next to both of them. Turn the output at the motor's speed and direction"
@@ -3747,7 +3747,7 @@ _mech:
       description: "The gear on the fixed bearing (the upper shaft) pushes the rack. Only z20 reaches it. Match the speed"
     planetaryReverse:
       title: "Planetary reverse"
-      description: "With the same planetary set, turn the ring gear (the output) in reverse this time"
+      description: "With the same planetary set, turn the ring gear (the output) in reverse this time. Try braking a different member from the last puzzle (the carrier is on layer 2)"
     economy:
       title: "Fewer parts"
       description: "Reduce 180 rpm by 1/6 to 30 rpm. There are many ways to solve it. Can you do it with par, 4 parts?"

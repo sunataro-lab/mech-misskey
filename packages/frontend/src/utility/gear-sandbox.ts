@@ -341,6 +341,20 @@ function intersectLoci(a: Locus, b: Locus): [number, number][] {
  * 無ければ、1 つとかみ合う近い（モジュールの 1.5 倍以内）位置。どれも無ければ null。
  */
 export function snapToMesh(doc: SandboxDoc, x: number, y: number, z: number, m: number, layer: number, ignoreShaft?: string): { x: number; y: number; partner: string } | null {
+	return snapShaftToMesh(doc, x, y, [{ z, m, layer }], ignoreShaft);
+}
+
+/**
+ * 軸に載った歯車（段歯車なら層ごとに 1 枚ずつ）を、それぞれの層の相手とかみ合う位置に吸い付ける。
+ * 2 つの層が両方かみ合う点（2 つの円の交点）があれば、そちらを先に選ぶ
+ */
+export function snapShaftToMesh(doc: SandboxDoc, x: number, y: number, gears: { z: number; m: number; layer: number }[], ignoreShaft?: string): { x: number; y: number; partner: string } | null {
+	const loci: Locus[] = [];
+	for (const g of gears) loci.push(...meshLoci(doc, g.z, g.m, g.layer, ignoreShaft));
+	return pickSnap(loci, x, y, Math.max(...gears.map(g => g.m)));
+}
+
+function meshLoci(doc: SandboxDoc, z: number, m: number, layer: number, ignoreShaft?: string): Locus[] {
 	const r = m * z / 2;
 	const loci: Locus[] = [];
 	for (const p of doc.parts) {
@@ -359,6 +373,10 @@ export function snapToMesh(doc: SandboxDoc, x: number, y: number, z: number, m: 
 		if (target <= 0) continue;
 		loci.push({ kind: 'circle', cx: s.x, cy: s.y, r: target, partner: p.id });
 	}
+	return loci;
+}
+
+function pickSnap(loci: Locus[], x: number, y: number, m: number): { x: number; y: number; partner: string } | null {
 	const nearest = (cands: SnapCandidate[]) => cands.reduce<SnapCandidate | null>((best, c) => (best == null || c.dist < best.dist ? c : best), null);
 	const doubles: SnapCandidate[] = [];
 	for (let i = 0; i < loci.length; i++) {

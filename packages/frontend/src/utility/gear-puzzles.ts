@@ -26,7 +26,7 @@ export type GearPuzzle = {
 	/** 止める（ブレーキ）を変えられる軸。遊星の課題だけ */
 	brakeable?: string[];
 	module: number;
-	/** 部品の数の目安（足した部品とベルトの数がこれ以内で解くと星）。部品を足さない課題には無い */
+	/** 部品の数の目安（足した部品とベルトの数がこれ以内で解くと星）。部品を足さない課題には無い。使える部品は、目安より多い数でも解ける（遠回りの解き方がある）だけ渡す（試験で確かめる） */
 	par?: number;
 };
 
@@ -40,7 +40,7 @@ export const GEAR_PUZZLES: GearPuzzle[] = [
 		fixed: ['motor', 'out'],
 		output: 'out',
 		target: -60,
-		stock: [{ kind: 'gear', z: 20, count: 1 }, { kind: 'gear', z: 30, count: 2 }, { kind: 'gear', z: 40, count: 1 }],
+		stock: [{ kind: 'gear', z: 20, count: 3 }, { kind: 'gear', z: 30, count: 2 }, { kind: 'gear', z: 40, count: 1 }],
 		module: 2,
 		par: 2,
 	},
@@ -50,7 +50,7 @@ export const GEAR_PUZZLES: GearPuzzle[] = [
 		fixed: ['motor', 'out'],
 		output: 'out',
 		target: 100,
-		stock: [{ kind: 'gear', z: 20, count: 2 }, { kind: 'gear', z: 30, count: 1 }, { kind: 'gear', z: 40, count: 1 }],
+		stock: [{ kind: 'gear', z: 20, count: 2 }, { kind: 'gear', z: 30, count: 3 }, { kind: 'gear', z: 40, count: 1 }],
 		module: 2,
 		par: 3,
 	},
@@ -60,7 +60,7 @@ export const GEAR_PUZZLES: GearPuzzle[] = [
 		fixed: ['motor', 'out'],
 		output: 'out',
 		target: 50,
-		stock: [{ kind: 'gear', z: 20, count: 2 }, { kind: 'gear', z: 40, count: 2 }],
+		stock: [{ kind: 'gear', z: 20, count: 4 }, { kind: 'gear', z: 40, count: 2 }],
 		module: 2,
 		par: 4,
 	},
@@ -70,7 +70,7 @@ export const GEAR_PUZZLES: GearPuzzle[] = [
 		fixed: ['motor', 'out'],
 		output: 'out',
 		target: -100,
-		stock: [{ kind: 'pulley', d: 30, count: 1 }, { kind: 'pulley', d: 60, count: 1 }, { kind: 'pulley', d: 90, count: 1 }, { kind: 'belt', count: 1 }],
+		stock: [{ kind: 'pulley', d: 30, count: 1 }, { kind: 'pulley', d: 60, count: 2 }, { kind: 'pulley', d: 90, count: 1 }, { kind: 'belt', count: 2 }],
 		module: 2,
 		par: 3,
 	},
@@ -88,7 +88,7 @@ export const GEAR_PUZZLES: GearPuzzle[] = [
 		fixed: ['motor', 'a', 'out'],
 		output: 'out',
 		target: 100,
-		stock: [{ kind: 'gear', z: 20, count: 2 }, { kind: 'gear', z: 30, count: 1 }, { kind: 'gear', z: 40, count: 1 }],
+		stock: [{ kind: 'gear', z: 20, count: 4 }, { kind: 'gear', z: 30, count: 1 }, { kind: 'gear', z: 40, count: 1 }],
 		module: 2,
 		par: 2,
 	},
@@ -99,7 +99,7 @@ export const GEAR_PUZZLES: GearPuzzle[] = [
 		output: 'out',
 		// 3/8 = (20/40)·(30/40)。向きを逆にするには、2 段目にアイドラ（z24）を挟む
 		target: -60,
-		stock: [{ kind: 'gear', z: 20, count: 1 }, { kind: 'gear', z: 24, count: 1 }, { kind: 'gear', z: 30, count: 1 }, { kind: 'gear', z: 40, count: 2 }],
+		stock: [{ kind: 'gear', z: 20, count: 1 }, { kind: 'gear', z: 24, count: 3 }, { kind: 'gear', z: 30, count: 1 }, { kind: 'gear', z: 40, count: 2 }],
 		module: 2,
 		par: 5,
 	},
@@ -116,7 +116,7 @@ export const GEAR_PUZZLES: GearPuzzle[] = [
 		outputKind: 'rack',
 		// z20 → z40 で mid は −30 rpm（−π rad/s）、ラックは 20 mm × −π = −20π mm/s（左向き）
 		target: -20 * Math.PI,
-		stock: [{ kind: 'gear', z: 20, count: 2 }, { kind: 'gear', z: 30, count: 2 }, { kind: 'gear', z: 40, count: 1 }],
+		stock: [{ kind: 'gear', z: 20, count: 2 }, { kind: 'gear', z: 30, count: 3 }, { kind: 'gear', z: 40, count: 1 }],
 		module: 2,
 		par: 3,
 	},

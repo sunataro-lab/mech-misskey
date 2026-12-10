@@ -13696,7 +13696,7 @@ export interface Locale extends ILocale {
         };
         "_glider": {
             /**
-             * グライダーの滑空
+             * MECH GLIDER
              */
             "title": string;
             /**
@@ -14395,7 +14395,7 @@ export interface Locale extends ILocale {
                  */
                 "title": string;
                 /**
-                 * 太陽歯車にモーターが付いています。どれか 1 つを止めて、キャリア（出力）を回してください
+                 * 太陽歯車にモーターが付いています。どれか 1 つを止めて、キャリア（出力）を回してください。止めるものを選んで「止める」を入れます（キャリアは層 2 にあり、層 2 を選んで中心か腕を押すと選べます）
                  */
                 "description": string;
             };
@@ -14435,7 +14435,7 @@ export interface Locale extends ILocale {
                  */
                 "title": string;
                 /**
-                 * 同じ遊星歯車で、今度は内歯車（出力）を逆向きに回します
+                 * 同じ遊星歯車で、今度は内歯車（出力）を逆向きに回します。前の問題とは別のものを止めてみましょう（キャリアは層 2）
                  */
                 "description": string;
             };
