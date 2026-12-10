@@ -14280,6 +14280,34 @@ export interface Locale extends ILocale {
              */
             "puzzleTarget": ParameterizedString<"rpm" | "direction">;
             /**
+             * ねらい: ラックを {speed} mm/s（{direction}）で動かす
+             */
+            "puzzleTargetRack": ParameterizedString<"speed" | "direction">;
+            /**
+             * 右向き
+             */
+            "rackRight": string;
+            /**
+             * 左向き
+             */
+            "rackLeft": string;
+            /**
+             * {speed} mm/s（{direction}）
+             */
+            "speedWithDirection": ParameterizedString<"speed" | "direction">;
+            /**
+             * 使った部品 {used} 個（{par} 個以内で解くと ★）
+             */
+            "parText": ParameterizedString<"used" | "par">;
+            /**
+             * 目安の数以内
+             */
+            "starEarned": string;
+            /**
+             * 目安は {par} 個。もっと少なくできます
+             */
+            "starHint": ParameterizedString<"par">;
+            /**
              * 解けました！
              */
             "solved": string;
@@ -14371,6 +14399,56 @@ export interface Locale extends ILocale {
                  */
                 "description": string;
             };
+            "trap": {
+                /**
+                 * わな
+                 */
+                "title": string;
+                /**
+                 * モーターの歯車に、もう 1 枚かみ合っています。出力の軸はその 2 枚の両方のとなり。出力を、モーターと同じ速さ・同じ向きで回してください
+                 */
+                "description": string;
+            };
+            "compound": {
+                /**
+                 * 組み合わせ
+                 */
+                "title": string;
+                /**
+                 * 160 rpm を 3/8 の 60 rpm に落とし、向きを逆にします。1 段では歯数が足りず、段歯車だけでは向きが合いません
+                 */
+                "description": string;
+            };
+            "rack": {
+                /**
+                 * ラックを押す
+                 */
+                "title": string;
+                /**
+                 * 動かせない軸受け（上の軸）の歯車でラックを押します。ラックに届くのは z20 だけ。速さを合わせてください
+                 */
+                "description": string;
+            };
+            "planetaryReverse": {
+                /**
+                 * 遊星で逆回し
+                 */
+                "title": string;
+                /**
+                 * 同じ遊星歯車で、今度は内歯車（出力）を逆向きに回します
+                 */
+                "description": string;
+            };
+            "economy": {
+                /**
+                 * 少ない部品で
+                 */
+                "title": string;
+                /**
+                 * 180 rpm を 1/6 の 30 rpm に。解くだけなら何通りもあります。目安の 4 個で解けるでしょうか
+                 */
+                "description": string;
+            };
         };
         "_lab": {
             /**
@@ -14390,13 +14468,17 @@ export interface Locale extends ILocale {
              */
             "gliderDesc": string;
             /**
-             * 決まった部品で、出力の軸をねらいの回転数で回す問題です。/games からも遊べます
+             * 決まった部品で、出力の軸をねらいの回転数で回す問題です。部品の数を目安以内に抑えると ★。/games からも遊べます
              */
             "puzzleDesc": string;
             /**
              * 解いた
              */
             "done": string;
+            /**
+             * 目安の数以内で解いた
+             */
+            "starred": string;
             /**
              * 製図・計算の MFM
              */

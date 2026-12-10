@@ -3703,6 +3703,13 @@ _mech:
     clearConfirm: "Remove everything you placed? (Undo brings it back)"
     stock: "Parts"
     puzzleTarget: "Goal: turn the output shaft at {rpm} rpm ({direction})"
+    puzzleTargetRack: "Goal: move the rack at {speed} mm/s ({direction})"
+    rackRight: "to the right"
+    rackLeft: "to the left"
+    speedWithDirection: "{speed} mm/s ({direction})"
+    parText: "Parts used: {used} (★ for {par} or fewer)"
+    starEarned: "Within par"
+    starHint: "Par is {par}. You can do it with fewer"
     solved: "Solved!"
     nextPuzzle: "Next puzzle"
     resetPuzzle: "Start over"
@@ -3729,13 +3736,29 @@ _mech:
     planetary:
       title: "Planetary"
       description: "The sun gear has a motor. Brake one member to turn the carrier (the output)"
+    trap:
+      title: "Trap"
+      description: "Another gear already meshes with the motor gear. The output shaft sits next to both of them. Turn the output at the motor's speed and direction"
+    compound:
+      title: "Combination"
+      description: "Reduce 160 rpm by 3/8 to 60 rpm and reverse it. One stage lacks the teeth, and a compound gear alone gives the wrong direction"
+    rack:
+      title: "Push the rack"
+      description: "The gear on the fixed bearing (the upper shaft) pushes the rack. Only z20 reaches it. Match the speed"
+    planetaryReverse:
+      title: "Planetary reverse"
+      description: "With the same planetary set, turn the ring gear (the output) in reverse this time"
+    economy:
+      title: "Fewer parts"
+      description: "Reduce 180 rpm by 1/6 to 30 rpm. There are many ways to solve it. Can you do it with par, 4 parts?"
   _lab:
     title: "Workshop"
     description: "A playground for machines and the entry to the drawing and calculation MFM functions. Everything is computed on this screen"
     sandboxDesc: "Arrange gears, belts, racks and planetary sets and see speeds and torques"
     gliderDesc: "Choose an airfoil and angle of attack and throw a glider"
-    puzzleDesc: "Turn the output shaft at the target speed with the given parts. Also on /games"
+    puzzleDesc: "Turn the output shaft at the target speed with the given parts. Use par or fewer parts for a ★. Also on /games"
     done: "Solved"
+    starred: "Solved within par"
     mfmTitle: "Drawing and calculation MFM"
     mfmDesc: "Write them in a note as they are. Tap one to open an example"
     mfm:

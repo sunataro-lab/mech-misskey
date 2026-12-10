@@ -287,27 +287,89 @@ export function findLinks(doc: SandboxDoc): { links: Link[]; collisions: Collisi
 	return { links, collisions };
 }
 
+/** かみ合う中心が乗る所: 相手の歯車のまわりの円か、ラックに沿った直線 */
+type Locus =
+	| { kind: 'circle'; cx: number; cy: number; r: number; partner: string }
+	| { kind: 'line'; px: number; py: number; ux: number; uy: number; length: number; partner: string };
+
+type SnapCandidate = { x: number; y: number; partner: string; dist: number };
+
+function projectLocus(l: Locus, x: number, y: number): SnapCandidate {
+	if (l.kind === 'circle') {
+		const dx = x - l.cx;
+		const dy = y - l.cy;
+		const d = Math.hypot(dx, dy) || 1e-9;
+		const px = l.cx + dx / d * l.r;
+		const py = l.cy + dy / d * l.r;
+		return { x: px, y: py, partner: l.partner, dist: Math.hypot(x - px, y - py) };
+	}
+	const t = Math.max(0, Math.min(l.length, (x - l.px) * l.ux + (y - l.py) * l.uy));
+	const px = l.px + l.ux * t;
+	const py = l.py + l.uy * t;
+	return { x: px, y: py, partner: l.partner, dist: Math.hypot(x - px, y - py) };
+}
+
+/** 2 つの所が交わる点（円と円、円と直線。直線どうしは扱わない） */
+function intersectLoci(a: Locus, b: Locus): [number, number][] {
+	if (a.kind === 'line' && b.kind === 'line') return [];
+	if (a.kind === 'line') return intersectLoci(b, a);
+	if (b.kind === 'circle') {
+		const dx = b.cx - a.cx;
+		const dy = b.cy - a.cy;
+		const d = Math.hypot(dx, dy);
+		if (d < 1e-9 || d > a.r + b.r || d < Math.abs(a.r - b.r)) return [];
+		const along = (a.r * a.r - b.r * b.r + d * d) / (2 * d);
+		const h = Math.sqrt(Math.max(0, a.r * a.r - along * along));
+		const mx = a.cx + dx / d * along;
+		const my = a.cy + dy / d * along;
+		return [[mx - dy / d * h, my + dx / d * h], [mx + dy / d * h, my - dx / d * h]];
+	}
+	// 円と直線: |p + u·t − c| = r
+	const fx = b.px - a.cx;
+	const fy = b.py - a.cy;
+	const bb = fx * b.ux + fy * b.uy;
+	const cc = fx * fx + fy * fy - a.r * a.r;
+	const disc = bb * bb - cc;
+	if (disc < 0) return [];
+	const sq = Math.sqrt(disc);
+	return [-bb - sq, -bb + sq].filter(t => t >= 0 && t <= b.length).map(t => [b.px + b.ux * t, b.py + b.uy * t]);
+}
+
 /**
- * 歯車を軸の近くに置いたとき、ほかの歯車とかみ合う位置に吸い付ける。
- * 置きたい位置 (x, y) に近い（モジュールの 1.5 倍以内）かみ合いの位置があれば、そこを返す。無ければ null。
+ * 歯車を置く・動かすとき、ほかの歯車（内歯車・ラックも）とかみ合う位置に吸い付ける。
+ * 2 つと同時にかみ合う位置（アイドラなど）が近く（モジュールの 4 倍以内）にあれば、それを先に選ぶ。
+ * 無ければ、1 つとかみ合う近い（モジュールの 1.5 倍以内）位置。どれも無ければ null。
  */
 export function snapToMesh(doc: SandboxDoc, x: number, y: number, z: number, m: number, layer: number, ignoreShaft?: string): { x: number; y: number; partner: string } | null {
 	const r = m * z / 2;
-	let best: { x: number; y: number; partner: string; dist: number } | null = null;
+	const loci: Locus[] = [];
 	for (const p of doc.parts) {
-		if ((p.kind !== 'gear' && p.kind !== 'ring') || p.layer !== layer || Math.abs(p.m - m) > 1e-9 || p.shaft === ignoreShaft) continue;
+		if (p.layer !== layer || p.kind === 'pulley' || p.kind === 'carrier' || Math.abs(p.m - m) > 1e-9) continue;
+		if (p.kind === 'rack') {
+			const ux = Math.cos(p.angle);
+			const uy = Math.sin(p.angle);
+			// 歯は進む向きの左側（−sin, cos）。ピニオンの中心はピッチ線から r だけその側
+			loci.push({ kind: 'line', px: p.x - uy * r, py: p.y + ux * r, ux, uy, length: p.length, partner: p.id });
+			continue;
+		}
+		if (p.shaft === ignoreShaft) continue;
 		const s = shaftOf(doc, p.shaft);
 		if (s == null) continue;
 		const target = p.kind === 'gear' ? pitchRadius(p) + r : pitchRadius(p) - r;
 		if (target <= 0) continue;
-		const dx = x - s.x;
-		const dy = y - s.y;
-		const d = Math.hypot(dx, dy) || 1e-9;
-		const off = Math.abs(d - target);
-		if (off > 1.5 * m) continue;
-		const cand = { x: s.x + dx / d * target, y: s.y + dy / d * target, partner: p.id, dist: off };
-		if (best == null || cand.dist < best.dist) best = cand;
+		loci.push({ kind: 'circle', cx: s.x, cy: s.y, r: target, partner: p.id });
 	}
+	const nearest = (cands: SnapCandidate[]) => cands.reduce<SnapCandidate | null>((best, c) => (best == null || c.dist < best.dist ? c : best), null);
+	const doubles: SnapCandidate[] = [];
+	for (let i = 0; i < loci.length; i++) {
+		for (let j = i + 1; j < loci.length; j++) {
+			for (const [px, py] of intersectLoci(loci[i], loci[j])) {
+				const dist = Math.hypot(x - px, y - py);
+				if (dist <= 4 * m) doubles.push({ x: px, y: py, partner: loci[i].partner, dist });
+			}
+		}
+	}
+	const best = nearest(doubles) ?? nearest(loci.map(l => projectLocus(l, x, y)).filter(c => c.dist <= 1.5 * m));
 	return best == null ? null : { x: best.x, y: best.y, partner: best.partner };
 }
 

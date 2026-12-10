@@ -14,8 +14,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div>
 						<div :class="$style.puzzleTitle"><i class="ti ti-puzzle"></i> {{ puzzleIndex + 1 }}. {{ puzzleText(puzzleDef.key).title }}</div>
 						<div :class="$style.puzzleDesc">{{ puzzleText(puzzleDef.key).description }}</div>
-						<div :class="$style.puzzleTarget">
-							{{ i18n.tsx._mech._sandbox.puzzleTarget({ rpm: Math.abs(puzzleDef.target).toString(), direction: directionText(puzzleDef.target) }) }}
+						<div :class="$style.puzzleTarget">{{ targetText }}</div>
+						<div v-if="puzzleDef.par != null" :class="$style.small">
+							{{ i18n.tsx._mech._sandbox.parText({ used: partsUsed.toString(), par: puzzleDef.par.toString() }) }}
 						</div>
 					</div>
 					<div :class="$style.puzzleNav">
@@ -37,6 +38,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 				<div v-if="solved" :class="$style.solved">
 					<i class="ti ti-circle-check"></i> {{ i18n.ts._mech._sandbox.solved }}
+					<span v-if="puzzleDef.par != null && partsUsed <= puzzleDef.par" :class="$style.star">★ {{ i18n.ts._mech._sandbox.starEarned }}</span>
+					<span v-else-if="puzzleDef.par != null" :class="$style.small">{{ i18n.tsx._mech._sandbox.starHint({ par: puzzleDef.par.toString() }) }}</span>
 					<MkButton v-if="puzzleIndex < GEAR_PUZZLES.length - 1" primary small rounded @click="gotoPuzzle(puzzleIndex + 1)">{{ i18n.ts._mech._sandbox.nextPuzzle }}</MkButton>
 				</div>
 			</div>
@@ -199,7 +202,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 					<div v-if="o.ratioText != null" :class="$style.small">{{ o.ratioText }}</div>
 				</div>
-				<div v-if="outputs.length === 0 && doc.parts.length > 0" :class="$style.small">{{ i18n.ts._mech._sandbox.noOutput }}</div>
+				<div v-if="rackOutput != null" :class="$style.output">
+					<div :class="$style.outputMain"><span :class="$style.badgeInline">★</span><b>{{ rackOutput }}</b></div>
+				</div>
+				<div v-if="outputs.length === 0 && rackOutput == null && doc.parts.length > 0" :class="$style.small">{{ i18n.ts._mech._sandbox.noOutput }}</div>
 			</div>
 
 			<!-- 選んだもの -->
@@ -302,7 +308,7 @@ import MkInput from '@/components/MkInput.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import { SANDBOX_LIMITS, emptyDoc, outputTorque, pitchRadius, ratioPath, snapToMesh, solveSandbox, validateDoc } from '@/utility/gear-sandbox.js';
 import { beltLines, meshPhases, outerRadius, rackPath, ringOutlinePath } from '@/utility/gear-sandbox-view.js';
-import { GEAR_PUZZLES, puzzleSolved, remainingStock } from '@/utility/gear-puzzles.js';
+import { GEAR_PUZZLES, puzzleSolved, remainingStock, usedParts } from '@/utility/gear-puzzles.js';
 import { gearOutlinePath } from '@/utility/gear.js';
 import { fetchWithLimit } from '@/utility/stl.js';
 import { chooseDriveFile, uploadFile } from '@/utility/drive.js';
@@ -329,6 +335,8 @@ const MODULES = [0.5, 1, 1.5, 2, 3, 4, 5] as const;
 const RPM_TO_RAD = 2 * Math.PI / 60;
 const STORAGE_KEY = 'miux:mechSandbox';
 const SOLVED_KEY = 'miux:mechGearPuzzle';
+/** 目安の数以内で解いた課題（星） */
+const STAR_KEY = 'miux:mechGearPuzzleStar';
 /** 読み込む JSON の大きさの上限（部品の上限に収まるものは、これより十分小さい） */
 const MAX_FILE_BYTES = 256 * 1024;
 const UNDO_LIMIT = 100;
@@ -414,24 +422,52 @@ function newId(prefix: string): string {
 
 //#region パズル
 
-const solvedKeys = ref<string[]>(loadSolved());
-
-function loadSolved(): string[] {
+function loadKeys(key: typeof SOLVED_KEY | typeof STAR_KEY): string[] {
 	try {
-		const v = JSON.parse(miLocalStorage.getItem(SOLVED_KEY) ?? '[]');
+		const v = JSON.parse(miLocalStorage.getItem(key) ?? '[]');
 		return Array.isArray(v) ? v.filter((k): k is string => typeof k === 'string') : [];
 	} catch {
 		return [];
 	}
 }
 
+function rememberKey(storageKey: typeof SOLVED_KEY | typeof STAR_KEY, key: string) {
+	const keys = loadKeys(storageKey);
+	if (keys.includes(key)) return;
+	miLocalStorage.setItem(storageKey, JSON.stringify([...keys, key]));
+}
+
 const solved = computed(() => puzzleDef.value != null && puzzleSolved(puzzleDef.value, sol.value));
+const partsUsed = computed(() => puzzleDef.value == null ? 0 : usedParts(puzzleDef.value, doc.value));
 watch(solved, v => {
-	const key = puzzleDef.value?.key;
-	if (!v || key == null || solvedKeys.value.includes(key)) return;
-	solvedKeys.value = [...solvedKeys.value, key];
-	miLocalStorage.setItem(SOLVED_KEY, JSON.stringify(solvedKeys.value));
+	const p = puzzleDef.value;
+	if (!v || p == null) return;
+	rememberKey(SOLVED_KEY, p.key);
+	if (p.par != null && partsUsed.value <= p.par) rememberKey(STAR_KEY, p.key);
 });
+
+const targetText = computed(() => {
+	const p = puzzleDef.value;
+	if (p == null) return '';
+	if (p.outputKind === 'rack') return i18n.tsx._mech._sandbox.puzzleTargetRack({ speed: fmt(Math.abs(p.target)), direction: rackDirectionText(p.target) });
+	return i18n.tsx._mech._sandbox.puzzleTarget({ rpm: Math.abs(p.target).toString(), direction: directionText(p.target) });
+});
+
+/** 課題の出力がラックのとき、その速さ（課題のラックは右向きに置いてある） */
+const rackOutput = computed(() => {
+	const p = puzzleDef.value;
+	if (p?.outputKind !== 'rack') return null;
+	const st = sol.value.racks[p.output] as RackSol | undefined;
+	if (st == null) return null;
+	if (sol.value.jammed) return i18n.ts._mech._sandbox.stateJammed;
+	if (st.state === 'free') return i18n.ts._mech._sandbox.stateFree;
+	if (st.state === 'idle' || st.speed === 0) return i18n.ts._mech._sandbox.stateStopped;
+	return i18n.tsx._mech._sandbox.speedWithDirection({ speed: fmt(Math.abs(st.speed)), direction: rackDirectionText(st.speed) });
+});
+
+function rackDirectionText(v: number): string {
+	return v >= 0 ? i18n.ts._mech._sandbox.rackRight : i18n.ts._mech._sandbox.rackLeft;
+}
 
 const stock = computed(() => puzzleDef.value == null ? [] : remainingStock(puzzleDef.value, doc.value));
 
@@ -1429,7 +1465,7 @@ async function share() {
 function sharePuzzle() {
 	const p = puzzleDef.value;
 	if (p == null) return;
-	const parts = doc.value.parts.length - p.start().parts.length;
+	const parts = partsUsed.value;
 	os.post({
 		initialText: `${i18n.tsx._mech._sandbox.sharePuzzleText({ n: (puzzleIndex.value + 1).toString(), title: puzzleText(p.key).title, parts: parts.toString() })}\n#MechGearPuzzle`,
 		instant: true,
@@ -1819,6 +1855,10 @@ definePage(() => ({
 
 .stockEmpty {
 	opacity: 0.4;
+}
+
+.star {
+	color: #e09a00;
 }
 
 .solved {

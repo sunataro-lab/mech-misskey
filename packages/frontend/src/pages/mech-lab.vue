@@ -37,7 +37,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkA v-for="(p, i) in GEAR_PUZZLES" :key="p.key" :to="`/mech-sandbox?puzzle=${p.key}`" :class="$style.puzzle">
 						<span :class="$style.puzzleNo">{{ i + 1 }}</span>
 						<span>{{ puzzleTitle(p.key) }}</span>
-						<i v-if="solvedKeys.includes(p.key)" class="ti ti-circle-check" :class="$style.done" :aria-label="i18n.ts._mech._lab.done"></i>
+						<span v-if="starKeys.includes(p.key)" :class="$style.starDone" :title="i18n.ts._mech._lab.starred">★</span>
+						<i v-else-if="solvedKeys.includes(p.key)" class="ti ti-circle-check" :class="$style.done" :aria-label="i18n.ts._mech._lab.done"></i>
 					</MkA>
 				</div>
 			</div>
@@ -88,16 +89,17 @@ const MFM_EXAMPLES = [
 
 const expanded = ref<string | null>(null);
 
-function loadSolved(): string[] {
+function loadKeys(key: 'miux:mechGearPuzzle' | 'miux:mechGearPuzzleStar'): string[] {
 	try {
-		const v = JSON.parse(miLocalStorage.getItem('miux:mechGearPuzzle') ?? '[]');
+		const v = JSON.parse(miLocalStorage.getItem(key) ?? '[]');
 		return Array.isArray(v) ? v.filter((k): k is string => typeof k === 'string') : [];
 	} catch {
 		return [];
 	}
 }
 
-const solvedKeys = ref(loadSolved());
+const solvedKeys = ref(loadKeys('miux:mechGearPuzzle'));
+const starKeys = ref(loadKeys('miux:mechGearPuzzleStar'));
 
 function puzzleTitle(key: string): string {
 	return (i18n.ts._mech._gearPuzzle as unknown as Record<string, { title: string } | undefined>)[key]?.title ?? key;
@@ -213,6 +215,12 @@ definePage(() => ({
 	background: var(--MI_THEME-accent);
 	color: var(--MI_THEME-fgOnAccent);
 	font-size: 0.85em;
+	font-weight: bold;
+}
+
+.starDone {
+	margin-left: auto;
+	color: #e09a00;
 	font-weight: bold;
 }
 

@@ -3818,6 +3818,13 @@ _mech:
     clearConfirm: "置いたものを全部消しますか？（取り消すで戻せます）"
     stock: "使える部品"
     puzzleTarget: "ねらい: 出力の軸を {rpm} rpm（{direction}）で回す"
+    puzzleTargetRack: "ねらい: ラックを {speed} mm/s（{direction}）で動かす"
+    rackRight: "右向き"
+    rackLeft: "左向き"
+    speedWithDirection: "{speed} mm/s（{direction}）"
+    parText: "使った部品 {used} 個（{par} 個以内で解くと ★）"
+    starEarned: "目安の数以内"
+    starHint: "目安は {par} 個。もっと少なくできます"
     solved: "解けました！"
     nextPuzzle: "次の問題へ"
     resetPuzzle: "最初から"
@@ -3844,13 +3851,29 @@ _mech:
     planetary:
       title: "遊星歯車"
       description: "太陽歯車にモーターが付いています。どれか 1 つを止めて、キャリア（出力）を回してください"
+    trap:
+      title: "わな"
+      description: "モーターの歯車に、もう 1 枚かみ合っています。出力の軸はその 2 枚の両方のとなり。出力を、モーターと同じ速さ・同じ向きで回してください"
+    compound:
+      title: "組み合わせ"
+      description: "160 rpm を 3/8 の 60 rpm に落とし、向きを逆にします。1 段では歯数が足りず、段歯車だけでは向きが合いません"
+    rack:
+      title: "ラックを押す"
+      description: "動かせない軸受け（上の軸）の歯車でラックを押します。ラックに届くのは z20 だけ。速さを合わせてください"
+    planetaryReverse:
+      title: "遊星で逆回し"
+      description: "同じ遊星歯車で、今度は内歯車（出力）を逆向きに回します"
+    economy:
+      title: "少ない部品で"
+      description: "180 rpm を 1/6 の 30 rpm に。解くだけなら何通りもあります。目安の 4 個で解けるでしょうか"
   _lab:
     title: "工房"
     description: "機械の遊び場と、ノートで使える製図・計算の MFM の入口です。計算はすべてこの画面の中で行います"
     sandboxDesc: "歯車・ベルト・ラック・遊星歯車を並べて、回転数とトルクを見ます"
     gliderDesc: "翼型と迎角を選んで、グライダーを投げます"
-    puzzleDesc: "決まった部品で、出力の軸をねらいの回転数で回す問題です。/games からも遊べます"
+    puzzleDesc: "決まった部品で、出力の軸をねらいの回転数で回す問題です。部品の数を目安以内に抑えると ★。/games からも遊べます"
     done: "解いた"
+    starred: "目安の数以内で解いた"
     mfmTitle: "製図・計算の MFM"
     mfmDesc: "ノートにそのまま書けます。押すと見本が開きます"
     mfm:

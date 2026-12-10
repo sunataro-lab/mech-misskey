@@ -60,7 +60,7 @@ describe('工房のページ', () => {
 
 	test('パズルの一覧と MFM の見本の一覧を出す', () => {
 		const r = render(XLab, { global: { directives, components } });
-		assert.equal(r.container.querySelectorAll('a[href^="/mech-sandbox?puzzle="]').length, 5);
+		assert.equal(r.container.querySelectorAll('a[href^="/mech-sandbox?puzzle="]').length, 10);
 		assert.equal(r.container.querySelectorAll('button[aria-expanded]').length, 14);
 	});
 });
