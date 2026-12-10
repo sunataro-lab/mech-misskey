@@ -7,7 +7,7 @@ import { h } from 'vue';
 import * as mfm from 'mfm-js';
 import * as Misskey from 'misskey-js';
 import { host } from './config.js';
-import { fnChildText, parseNacaCode, parseCountdownTime, parseLinkage } from './mfm-extra.js';
+import { fnChildText, parseNacaCode, parseCountdownTime, parseLinkage, parseWindtunnel } from './mfm-extra.js';
 import type { Component, VNode, SetupContext } from 'vue';
 
 function safeParseFloat(str: unknown): number | null {
@@ -82,6 +82,8 @@ export type MfmRendererConfig = {
 		Bode?: Component;
 		Step?: Component;
 		Pid?: Component;
+		/** `$[windtunnel 2412 aoa=4]` の風洞（props: code、aoa = 初めの迎角 [°]）。省略時は関数の原文のまま（Mech-Misskey で追加） */
+		Windtunnel?: Component;
 	};
 	/** 描画のたびに呼ばれる (設定の変更をリアクティブに反映するため) 。省略時はすべて有効 */
 	getOptions?: () => {
@@ -106,7 +108,7 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 		//provide('linkNavigationBehavior', props.linkNavigationBehavior);
 
 		const props = _props as P & MfmOptionalProps;
-		const { Url, Link, Mention, A, Time, Emoji, CustomEmoji, Code, CodeInline, Search, Sparkle, Math: MathFormula, Naca, Countdown, Linkage, Bode, Step, Pid } = config.components();
+		const { Url, Link, Mention, A, Time, Emoji, CustomEmoji, Code, CodeInline, Search, Sparkle, Math: MathFormula, Naca, Countdown, Linkage, Bode, Step, Pid, Windtunnel } = config.components();
 
 		const isNote = props.isNote ?? true;
 		const shouldNyaize = props.nyaize ? props.nyaize === 'respect' ? props.author?.isCat : false : false;
@@ -395,6 +397,12 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 							const component = token.props.name === 'bode' ? Bode : token.props.name === 'step' ? Step : Pid;
 							if (component == null) break;
 							return h(component, { source: fnChildText(token) });
+						}
+						case 'windtunnel': {
+							// Mech-Misskey: 翼型の風洞（パネル法）。読めないときは naca と同じく関数の原文のまま
+							const parsed = parseWindtunnel(fnChildText(token));
+							if (Windtunnel == null || parsed == null) break;
+							return h(Windtunnel, parsed);
 						}
 						case 'clickable': {
 							return h('span', {

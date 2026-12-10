@@ -23,6 +23,7 @@ import MkMfmLinkage from '@/components/MkMfmLinkage.vue';
 import MkMfmBode from '@/components/MkMfmBode.vue';
 import MkMfmStep from '@/components/MkMfmStep.vue';
 import MkMfmPid from '@/components/MkMfmPid.vue';
+import MkMfmWindtunnel from '@/components/MkMfmWindtunnel.vue';
 import MkA from '@/components/global/MkA.vue';
 import { prefer } from '@/preferences.js';
 
@@ -53,6 +54,7 @@ export default createMfmRenderer<MfmProps>({
 		Bode: MkMfmBode,
 		Step: MkMfmStep,
 		Pid: MkMfmPid,
+		Windtunnel: MkMfmWindtunnel,
 	}),
 	getOptions: () => ({
 		advancedMfm: prefer.s.advancedMfm,

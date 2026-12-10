@@ -13660,5 +13660,125 @@ export interface Locale extends ILocale {
              */
             "plant": string;
         };
+        "_windtunnel": {
+            /**
+             * NACA {code} の風洞
+             */
+            "title": ParameterizedString<"code">;
+            /**
+             * 流す
+             */
+            "play": string;
+            /**
+             * 迎角
+             */
+            "angle": string;
+            /**
+             * Cl（パネル法）
+             */
+            "clPanel": string;
+            /**
+             * Cm（1/4 翼弦）
+             */
+            "cm": string;
+            /**
+             * 失速の先です。Cl は簡易のモデルで約 {cl}。流れの絵と Cp は、はがれない流れ（パネル法）のままです
+             */
+            "stalled": ParameterizedString<"cl">;
+            /**
+             * 濃い線: 上面 / 薄い線: 下面。上が −Cp（圧力が低い向き）
+             */
+            "legend": string;
+            /**
+             * 渦パネル法（粘性なし）で計算しています。抗力と失速はパネル法では出ません
+             */
+            "inviscid": string;
+        };
+        "_glider": {
+            /**
+             * グライダーの滑空
+             */
+            "title": string;
+            /**
+             * 翼型と迎角と投げる速さを選んで、丘の上からグライダーを投げます。どこまで飛ぶでしょうか
+             */
+            "description": string;
+            /**
+             * 翼型（NACA 4 桁）
+             */
+            "airfoil": string;
+            /**
+             * 迎角
+             */
+            "angle": string;
+            /**
+             * 投げる速さ
+             */
+            "speed": string;
+            /**
+             * 投げる
+             */
+            "launch": string;
+            /**
+             * もう一度
+             */
+            "again": string;
+            /**
+             * 記録をノートする
+             */
+            "share": string;
+            /**
+             * 飛んだ距離
+             */
+            "distance": string;
+            /**
+             * 飛んでいた時間
+             */
+            "time": string;
+            /**
+             * この画面での最高
+             */
+            "best": string;
+            /**
+             * これまでの記録
+             */
+            "history": string;
+            /**
+             * 4 桁の NACA の番号を入れてください（例: 2412）
+             */
+            "invalidAirfoil": string;
+            /**
+             * 失速しています（簡易のモデル）
+             */
+            "stalled": string;
+            /**
+             * 揚抗比（定常の滑空の目安）
+             */
+            "glideRatio": string;
+            /**
+             * 揚力は渦パネル法、抗力と失速は簡易のモデルです。翼はアスペクト比 8 として誘導抗力を足し、胴体などの抗力も一定の値で足しています。風は無く、空気の密度は一定です
+             */
+            "model": string;
+            /**
+             * 遊び方
+             */
+            "howToPlay": string;
+            /**
+             * 翼型の 4 桁を入れると、形と揚力の傾きがその場で変わります
+             */
+            "howToPlay1": string;
+            /**
+             * 迎角を大きくすると揚力は増えますが、抗力も増え、大きすぎると失速します
+             */
+            "howToPlay2": string;
+            /**
+             * 速く投げると高く上がりますが、ゆっくりした滑空に移れるかは迎角しだいです
+             */
+            "howToPlay3": string;
+            /**
+             * グライダーで {distance} m 飛びました（迎角 {angle}°、投げる速さ {speed} m/s、{time} 秒）
+             */
+            "shareText": ParameterizedString<"distance" | "angle" | "speed" | "time">;
+        };
     };
 }

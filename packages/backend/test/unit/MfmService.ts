@@ -79,6 +79,10 @@ describe('MfmService', () => {
 			assert.equal(mfmService.toHtml(mfm.parse('$[step 10/(s^2+2s+10)]')), '<i>10/(s^2+2s+10)</i>');
 			assert.equal(mfmService.toHtml(mfm.parse('$[pid 1/(s(s+1)) kp=2]')), '<i>1/(s(s+1)) kp=2</i>');
 		});
+
+		test('windtunnel は書いた翼型と迎角の文字のまま（ほかの関数と同じ扱い）', () => {
+			assert.equal(mfmService.toHtml(mfm.parse('$[windtunnel 2412 aoa=4]')), '<i>2412 aoa=4</i>');
+		});
 	});
 
 	describe('fromHtml', () => {

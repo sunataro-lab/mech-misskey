@@ -583,6 +583,11 @@ export const ROUTE_DEF = [{
 	component: page(() => import('@/pages/drop-and-fusion.vue')),
 	loginRequired: true,
 }, {
+	// Mech-Misskey: グライダーの滑空のゲーム（計算は画面だけ。記録の共有はノートで、ログインしているときだけ）
+	path: '/mech-glider',
+	component: page(() => import('@/pages/mech-glider.vue')),
+	loginRequired: false,
+}, {
 	path: '/reversi',
 	component: page(() => import('@/pages/reversi/index.vue')),
 	loginRequired: false,

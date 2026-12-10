@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-// Mech-Misskey で足した MFM の関数（$[naca …] / $[countdown …] / $[linkage …]）の中身の読み取り。
+// Mech-Misskey で足した MFM の関数（$[naca …] / $[countdown …] / $[linkage …] / $[windtunnel …]）の中身の読み取り。
 // naca と countdown は、連合向けの HTML（packages/backend/src/core/MfmService.ts）にも同じ規則の写しがある。直すときは両方を直す。
 
 import * as mfm from 'mfm-js';
@@ -27,6 +27,29 @@ export function parseNacaCode(text: string): string | null {
 	if (m > 0 && p === 0) return null;
 	if (t === 0) return null;
 	return code;
+}
+
+/** `$[windtunnel …]` の迎角の範囲 [°]（Mech-Misskey で追加。失速の先は簡易のモデルになる） */
+export const WINDTUNNEL_MIN_AOA = -10;
+export const WINDTUNNEL_MAX_AOA = 20;
+
+/**
+ * `$[windtunnel 2412]` / `$[windtunnel NACA 2412 aoa=4]` の中身。読めなければ null（連合向けの HTML では読まない）。
+ * 迎角（aoa= か a=、度）は省略すると 4°。小数 1 桁まで、範囲は WINDTUNNEL_MIN_AOA〜WINDTUNNEL_MAX_AOA。
+ */
+export function parseWindtunnel(text: string): { code: string; aoa: number } | null {
+	const tokens = text.replace(/^NACA\s+/i, '').split(/\s+/).filter(t => t !== '');
+	if (tokens.length === 0 || tokens.length > 2) return null;
+	const code = parseNacaCode(tokens[0]);
+	if (code == null) return null;
+	let aoa = 4;
+	if (tokens.length === 2) {
+		const match = /^(?:aoa|a)=(-?[0-9]{1,2}(?:\.[0-9])?)$/i.exec(tokens[1]);
+		if (match == null) return null;
+		aoa = Number(match[1]);
+		if (!(aoa >= WINDTUNNEL_MIN_AOA && aoa <= WINDTUNNEL_MAX_AOA)) return null;
+	}
+	return { code, aoa };
 }
 
 // 時差つきの ISO 8601（秒・小数秒は省略可。日付と時刻の間は T か空白）
