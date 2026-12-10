@@ -14456,7 +14456,7 @@ export interface Locale extends ILocale {
              */
             "title": string;
             /**
-             * 機械の遊び場と、ノートで使える製図・計算の MFM の入口です。計算はすべてこの画面の中で行います
+             * 機械の遊び場と、ノートで使える製図・計算の MFM の入口です
              */
             "description": string;
             /**
@@ -14545,6 +14545,36 @@ export interface Locale extends ILocale {
                  */
                 "countdown": string;
             };
+            /**
+             * 数式の書き方
+             */
+            "mathTitle": string;
+            /**
+             * TeX / LaTeX の書き方がそのまま使えます（KaTeX）。ほかのサーバーの人からは、元の書き方のまま見えます
+             */
+            "mathDesc": string;
+            "math": {
+                /**
+                 * 文中に書く
+                 */
+                "inline": string;
+                /**
+                 * 別の行に書く
+                 */
+                "display": string;
+                /**
+                 * 環境（align・equation・gather・cases・pmatrix など）。式の番号は (1) から数えます
+                 */
+                "env": string;
+                /**
+                 * 値段の $ は数式になりません。文字の $ は前に \ を付けて書けます
+                 */
+                "dollar": string;
+            };
+            /**
+             * 数式の中では、@ や # や * は MFM として読まれません。リンク（href など）と 2,000 字を超える式は使えません。書き間違いは赤い字で出ます
+             */
+            "mathNote": string;
         };
     };
 }

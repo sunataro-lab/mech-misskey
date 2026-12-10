@@ -48,14 +48,25 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div :class="$style.note">{{ i18n.ts._mech._lab.mfmDesc }}</div>
 				<div v-for="m in MFM_EXAMPLES" :key="m.name" :class="$style.mfm">
 					<button class="_button" :class="$style.mfmHead" :aria-expanded="expanded === m.name" @click="expanded = expanded === m.name ? null : m.name">
-						<code :class="$style.code">{{ m.example }}</code>
 						<span :class="$style.mfmName">{{ mfmName(m.name) }}</span>
-						<i :class="expanded === m.name ? 'ti ti-chevron-up' : 'ti ti-chevron-down'"></i>
+						<i :class="[$style.mfmChevron, expanded === m.name ? 'ti ti-chevron-up' : 'ti ti-chevron-down']"></i>
+						<code :class="$style.code">{{ m.example }}</code>
 					</button>
 					<div v-if="expanded === m.name" :class="$style.mfmBody">
 						<Mfm :text="m.example"/>
 					</div>
 				</div>
+			</div>
+
+			<div class="_panel" :class="$style.panel">
+				<div :class="$style.subtitle"><i class="ti ti-math"></i> {{ i18n.ts._mech._lab.mathTitle }}</div>
+				<div :class="$style.note">{{ i18n.ts._mech._lab.mathDesc }}</div>
+				<div v-for="m in MATH_EXAMPLES" :key="m.name" :class="$style.mfm">
+					<div :class="$style.mfmName">{{ i18n.ts._mech._lab.math[m.name] }}</div>
+					<pre :class="[$style.code, $style.codeBlock]">{{ m.example }}</pre>
+					<div :class="$style.mfmBody"><Mfm :text="m.example"/></div>
+				</div>
+				<div :class="[$style.note, $style.mathNote]">{{ i18n.ts._mech._lab.mathNote }}</div>
 			</div>
 		</div>
 	</div>
@@ -85,6 +96,14 @@ const MFM_EXAMPLES = [
 	{ name: 'pid', example: '$[pid 1/((s+1)(s+2)(s+3)) kp=20]' },
 	{ name: 'pendulum', example: '$[pendulum kp=40 kd=8]' },
 	{ name: 'countdown', example: '$[countdown 2027-01-01T00:00:00+09:00]' },
+] as const;
+
+/** 数式の書き方の見本（使い方のページと同じ書き方） */
+const MATH_EXAMPLES = [
+	{ name: 'inline', example: 'E = $\\frac{1}{2}mv^2$, \\(F = ma\\)' },
+	{ name: 'display', example: '$$\\int_0^1 x^2\\,dx = \\frac{1}{3}$$' },
+	{ name: 'env', example: '\\begin{align}\nF &= ma \\\\\n\\tau &= I\\alpha \\tag{A}\n\\end{align}' },
+	{ name: 'dollar', example: '\\$5' },
 ] as const;
 
 const expanded = ref<string | null>(null);
@@ -235,16 +254,26 @@ definePage(() => ({
 	padding-top: 8px;
 }
 
+/* 1 行目に名前と矢印、2 行目に見本（狭い画面で名前が縦に潰れないよう） */
 .mfmHead {
-	display: flex;
-	flex-wrap: wrap;
+	display: grid;
+	grid-template-columns: 1fr auto;
 	gap: 4px 12px;
 	align-items: center;
 	width: 100%;
 	text-align: left;
 }
 
+.mfmChevron {
+	grid-column: 2;
+	grid-row: 1;
+}
+
 .code {
+	justify-self: start;
+	grid-column: 1 / -1;
+	max-width: 100%;
+	overflow-wrap: anywhere;
 	font-size: 0.9em;
 	padding: 2px 6px;
 	border-radius: 4px;
@@ -259,5 +288,16 @@ definePage(() => ({
 
 .mfmBody {
 	margin-top: 8px;
+}
+
+.codeBlock {
+	display: block;
+	margin: 4px 0 0;
+	white-space: pre-wrap;
+	font-family: var(--MI-monospace, monospace);
+}
+
+.mathNote {
+	margin-top: 12px;
 }
 </style>

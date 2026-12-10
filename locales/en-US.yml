@@ -3753,7 +3753,7 @@ _mech:
       description: "Reduce 180 rpm by 1/6 to 30 rpm. There are many ways to solve it. Can you do it with par, 4 parts?"
   _lab:
     title: "Workshop"
-    description: "A playground for machines and the entry to the drawing and calculation MFM functions. Everything is computed on this screen"
+    description: "A playground for machines and the entry to the drawing and calculation MFM functions"
     sandboxDesc: "Arrange gears, belts, racks and planetary sets and see speeds and torques"
     gliderDesc: "Choose an airfoil and angle of attack and throw a glider"
     puzzleDesc: "Turn the output shaft at the target speed with the given parts. Use par or fewer parts for a ★. Also on /games"
@@ -3776,3 +3776,11 @@ _mech:
       pid: "PID step response"
       pendulum: "Inverted pendulum control"
       countdown: "Countdown"
+    mathTitle: "Writing math"
+    mathDesc: "TeX / LaTeX works as it is (KaTeX). People on other servers see the source as written"
+    math:
+      inline: "In a sentence"
+      display: "On its own line"
+      env: "Environments (align, equation, gather, cases, pmatrix and more). Equations are numbered from (1)"
+      dollar: "A price with $ does not become math. Write a literal $ with a backslash before it"
+    mathNote: "Inside math, @, # and * are not read as MFM. Links (such as href) and formulas over 2,000 characters are not allowed. Mistakes show in red"
