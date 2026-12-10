@@ -28,6 +28,9 @@ import MkMfmUnit from '@/components/MkMfmUnit.vue';
 import MkMfmGear from '@/components/MkMfmGear.vue';
 import MkMfmRa from '@/components/MkMfmRa.vue';
 import MkMfmGdt from '@/components/MkMfmGdt.vue';
+import MkMfmNyquist from '@/components/MkMfmNyquist.vue';
+import MkMfmPzmap from '@/components/MkMfmPzmap.vue';
+import MkMfmPendulum from '@/components/MkMfmPendulum.vue';
 import MkA from '@/components/global/MkA.vue';
 import { prefer } from '@/preferences.js';
 
@@ -63,6 +66,9 @@ export default createMfmRenderer<MfmProps>({
 		Gear: MkMfmGear,
 		Ra: MkMfmRa,
 		Gdt: MkMfmGdt,
+		Nyquist: MkMfmNyquist,
+		Pzmap: MkMfmPzmap,
+		Pendulum: MkMfmPendulum,
 	}),
 	getOptions: () => ({
 		advancedMfm: prefer.s.advancedMfm,

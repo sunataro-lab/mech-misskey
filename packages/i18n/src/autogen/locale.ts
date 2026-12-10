@@ -13908,5 +13908,99 @@ export interface Locale extends ILocale {
              */
             "datumRequired": string;
         };
+        "_nyquist": {
+            /**
+             * 実線: ω > 0、点線: ω < 0。矢印は ω が増える向き
+             */
+            "legend": string;
+            /**
+             * 開ループの右半面の極 P = {n}
+             */
+            "openPoles": ParameterizedString<"n">;
+            /**
+             * 虚軸の上の開ループの極が {n} 個（右に小さく避けて数える）
+             */
+            "openAxis": ParameterizedString<"n">;
+            /**
+             * −1 を時計回りに囲む回数 N = {n}
+             */
+            "encirclements": ParameterizedString<"n">;
+            /**
+             * 閉ループの右半面の極 Z = N + P = {n}
+             */
+            "closedPoles": ParameterizedString<"n">;
+            /**
+             * 閉ループの極が虚軸の上にあります（安定限界。線図が −1 を通ります）
+             */
+            "marginal": string;
+        };
+        "_pzmap": {
+            /**
+             * 極（×）
+             */
+            "poles": string;
+            /**
+             * 零点（○）
+             */
+            "zeros": string;
+            /**
+             * 色の付いた左半面に極が全部あれば安定
+             */
+            "legend": string;
+            /**
+             * {n} 重
+             */
+            "multiple": ParameterizedString<"n">;
+            /**
+             * 極が全部左半面にあるので安定
+             */
+            "stable": string;
+            /**
+             * 虚軸の上に極があるので安定限界
+             */
+            "marginal": string;
+            /**
+             * 右半面に極があるので不安定
+             */
+            "unstable": string;
+        };
+        "_pendulum": {
+            /**
+             * 倒立振子の書き方が読めません（例: kp=40 ki=0 kd=8 angle=6 fmax=20）
+             */
+            "invalid": string;
+            /**
+             * 倒立振子を、角度の PID で台車を押して立てる
+             */
+            "title": string;
+            /**
+             * 始める
+             */
+            "start": string;
+            /**
+             * 止める
+             */
+            "pause": string;
+            /**
+             * 弾く
+             */
+            "push": string;
+            /**
+             * 最初から
+             */
+            "reset": string;
+            /**
+             * {t} 秒で倒れました
+             */
+            "fallen": ParameterizedString<"t">;
+            /**
+             * 立っています（直近 3 秒の傾きが ±0.5° の中）
+             */
+            "standing": string;
+            /**
+             * 台車 1 kg、長さ 1 m・0.1 kg の一様な棒、摩擦なし。押す力の上限は {fmax} N。Kp が {min} より小さいと立ちません。台車の位置は制御しないので、立っていても台車は流れていきます
+             */
+            "note": ParameterizedString<"fmax" | "min">;
+        };
     };
 }
