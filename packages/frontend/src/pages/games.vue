@@ -17,11 +17,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<img src="/client-assets/reversi/logo.png" style="display: block; max-width: 100%; max-height: 200px; margin: auto;"/>
 				</MkA>
 			</div>
-			<!-- Mech-Misskey: グライダーの滑空のゲーム（ロゴの画像は無いので、翼型の絵と題名で） -->
+			<!-- Mech-Misskey: グライダーの滑空のゲーム（ロゴは画像のファイルを足さず SVG の部品で） -->
 			<div class="_panel" :class="$style.link">
-				<MkA to="/mech-glider" :class="$style.glider">
-					<MkMfmNaca code="2412"/>
-					<span :class="$style.gliderTitle"><i class="ti ti-plane-tilt"></i> {{ i18n.ts._mech._glider.title }}</span>
+				<MkA to="/mech-glider" :class="$style.glider" :aria-label="i18n.ts._mech._glider.title">
+					<MkMechGliderLogo :class="$style.gliderLogo"/>
 				</MkA>
 			</div>
 		</div>
@@ -30,7 +29,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import MkMfmNaca from '@/components/MkMfmNaca.vue';
+import MkMechGliderLogo from '@/components/MkMechGliderLogo.vue';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 
@@ -47,16 +46,11 @@ definePage(() => ({
 }
 
 .glider {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 4px;
-	padding: 16px;
-	font-size: 1.4em;
+	display: block;
 }
 
-.gliderTitle {
-	font-weight: bold;
-	font-size: 0.8em;
+.gliderLogo {
+	/* ほかのゲームのロゴと同じく高さ 200px まで（600:220 の比） */
+	max-width: 545px;
 }
 </style>

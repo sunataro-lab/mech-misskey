@@ -8,18 +8,22 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader>
 	<div class="_spacer" style="--MI_SPACER-w: 800px;">
 		<div class="_gaps">
-			<div class="_panel" :class="$style.panel">
-				<div :class="$style.title"><i class="ti ti-plane-tilt"></i> {{ i18n.ts._mech._glider.title }}</div>
+			<div :class="$style.hero">
+				<MkMechGliderLogo/>
 				<div :class="$style.description">{{ i18n.ts._mech._glider.description }}</div>
 			</div>
 
-			<div class="_panel" :class="$style.panel">
-				<div :class="$style.view">
-					<canvas ref="canvasEl" :class="$style.canvas" role="img" :aria-label="canvasLabel"></canvas>
-					<div v-if="flight != null" :class="$style.hud">
-						<span>{{ i18n.ts._mech._glider.distance }} <b>{{ liveDistance.toFixed(1) }} m</b></span>
-						<span>{{ liveTime.toFixed(1) }} s</span>
-					</div>
+			<div :class="$style.stage">
+				<canvas ref="canvasEl" :class="$style.canvas" role="img" :aria-label="canvasLabel"></canvas>
+				<div v-if="flight != null" :class="$style.hud">
+					<span :class="$style.pill"><i class="ti ti-ruler-measure"></i> {{ liveDistance.toFixed(1) }} m</span>
+					<span :class="$style.pill"><i class="ti ti-clock"></i> {{ liveTime.toFixed(1) }} s</span>
+					<span :class="$style.pill"><i class="ti ti-arrow-up"></i> {{ liveHeight.toFixed(1) }} m</span>
+				</div>
+				<div v-if="flight != null && !flying" :key="flight.id" :class="$style.result">
+					<div v-if="isNewBest" :class="$style.newBest">NEW BEST!</div>
+					<div :class="$style.resultDistance">{{ flight.result.distance.toFixed(1) }}<span :class="$style.unit">m</span></div>
+					<div v-if="flight.result.stalled" :class="$style.resultStall"><i class="ti ti-alert-triangle"></i> {{ i18n.ts._mech._glider.stalled }}</div>
 				</div>
 			</div>
 
@@ -44,30 +48,26 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkRange v-model="speed" :min="GLIDER.minSpeed" :max="GLIDER.maxSpeed" :step="1" :disabled="flying" :textConverter="(v) => `${v} m/s`" continuousUpdate>
 					<template #label>{{ i18n.ts._mech._glider.speed }}</template>
 				</MkRange>
-				<div class="_buttons">
-					<MkButton primary rounded :disabled="sol == null || flying" @click="launch"><i class="ti ti-send"></i> {{ flight == null ? i18n.ts._mech._glider.launch : i18n.ts._mech._glider.again }}</MkButton>
-					<MkButton v-if="$i != null && flight != null && !flying" rounded @click="share"><i class="ti ti-share"></i> {{ i18n.ts._mech._glider.share }}</MkButton>
-				</div>
-				<div v-if="flight != null && !flying" :class="$style.result">
-					<div>{{ i18n.ts._mech._glider.distance }}: <b>{{ flight.result.distance.toFixed(1) }} m</b> / {{ i18n.ts._mech._glider.time }}: {{ flight.result.time.toFixed(1) }} s</div>
-					<div v-if="flight.result.stalled" :class="$style.warn"><i class="ti ti-alert-triangle"></i> {{ i18n.ts._mech._glider.stalled }}</div>
+				<div :class="$style.buttons">
+					<MkButton primary gradate large rounded :disabled="sol == null || flying" @click="launch"><i class="ti ti-send"></i> {{ flight == null ? i18n.ts._mech._glider.launch : i18n.ts._mech._glider.again }}</MkButton>
+					<MkButton v-if="$i != null && flight != null && !flying" large rounded @click="share"><i class="ti ti-share"></i> {{ i18n.ts._mech._glider.share }}</MkButton>
 				</div>
 			</div>
 
 			<div v-if="records.length > 0" class="_panel" :class="$style.panel">
-				<div :class="$style.subtitle">{{ i18n.ts._mech._glider.history }}</div>
+				<div :class="$style.subtitle"><i class="ti ti-trophy"></i> {{ i18n.ts._mech._glider.history }}</div>
 				<div v-for="(h, i) in records" :key="h.id" :class="[$style.record, h.id === bestId ? $style.best : null]">
-					<span>{{ records.length - i }}.</span>
+					<span :class="$style.recordNo">{{ records.length - i }}</span>
 					<span>NACA {{ h.code }}</span>
 					<span>{{ h.aoa.toFixed(1) }}°</span>
 					<span>{{ h.speed }} m/s</span>
-					<b>{{ h.distance.toFixed(1) }} m</b>
-					<span v-if="h.id === bestId">{{ i18n.ts._mech._glider.best }}</span>
+					<b :class="$style.recordDistance">{{ h.distance.toFixed(1) }} m</b>
+					<span v-if="h.id === bestId" :class="$style.bestBadge"><i class="ti ti-crown"></i> {{ i18n.ts._mech._glider.best }}</span>
 				</div>
 			</div>
 
 			<div class="_panel" :class="$style.panel">
-				<div :class="$style.subtitle">{{ i18n.ts._mech._glider.howToPlay }}</div>
+				<div :class="$style.subtitle"><i class="ti ti-help-circle"></i> {{ i18n.ts._mech._glider.howToPlay }}</div>
 				<ol :class="$style.howTo">
 					<li>{{ i18n.ts._mech._glider.howToPlay1 }}</li>
 					<li>{{ i18n.ts._mech._glider.howToPlay2 }}</li>
@@ -85,21 +85,39 @@ import { computed, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watc
 import { parseNacaCode } from '@@/js/mfm-extra.js';
 import type { GlideResult } from '@/utility/glider.js';
 import type { AirfoilSolution } from '@/utility/panel.js';
+import type { Point } from '@/utility/naca4.js';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkRange from '@/components/MkRange.vue';
 import MkMfmNaca from '@/components/MkMfmNaca.vue';
+import MkMechGliderLogo from '@/components/MkMechGliderLogo.vue';
 import { GLIDER, gliderCoefficients, sampleAt, simulateGlide } from '@/utility/glider.js';
 import { naca4Params } from '@/utility/naca4.js';
 import { solveAirfoil } from '@/utility/panel.js';
 import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
-import { prefer } from '@/preferences.js';
 import * as os from '@/os.js';
 
 /** 再生の速さ（実際の時間の何倍で見せるか） */
 const PLAYBACK = 3;
+
+// ゲームの絵の色（テーマによらず、空と草原の明るい色で描く）
+const COLOR = {
+	skyTop: '#3fa9ff',
+	skyBottom: '#d6f3ff',
+	sun: '#ffd34d',
+	cloud: '#ffffff',
+	grass: '#6fd35c',
+	hill: '#4cbf4a',
+	edge: '#2f9a3a',
+	ink: '#25306b',
+	trail: '#ff4f8b',
+	wing: '#ffd93d',
+	tail: '#4d7cff',
+	nose: '#ff6b6b',
+	best: '#ffb627',
+} as const;
 
 const codeInput = ref('2412');
 const aoa = ref(4);
@@ -113,7 +131,7 @@ const sol = computed<AirfoilSolution | null>(() => {
 });
 const preview = computed(() => sol.value == null ? null : gliderCoefficients(sol.value, aoa.value));
 
-type Flight = { code: string; aoa: number; speed: number; result: GlideResult; outline: [number, number][] };
+type Flight = { id: number; code: string; aoa: number; speed: number; result: GlideResult; outline: Point[] };
 const flight = shallowRef<Flight | null>(null);
 const flying = ref(false);
 const playTime = ref(0);
@@ -121,31 +139,24 @@ const playTime = ref(0);
 const liveSample = computed(() => flight.value == null ? null : sampleAt(flight.value.result.samples, playTime.value));
 const liveDistance = computed(() => Math.max(0, liveSample.value?.x ?? 0));
 const liveTime = computed(() => liveSample.value?.t ?? 0);
+const liveHeight = computed(() => Math.max(0, liveSample.value?.y ?? 0));
 
 type GlideRecord = { id: number; code: string; aoa: number; speed: number; distance: number };
 const records = ref<GlideRecord[]>([]);
 const bestId = computed(() => records.value.reduce<GlideRecord | null>((best, h) => best == null || h.distance > best.distance ? h : best, null)?.id ?? null);
+// 2 回目以降で、いま飛んだものが最高を更新した
+const isNewBest = computed(() => flight.value != null && records.value.length > 1 && bestId.value === flight.value.id);
 let nextId = 1;
 
 const canvasLabel = computed(() => flight.value == null
 	? i18n.ts._mech._glider.title
 	: `NACA ${flight.value.code} ${flight.value.aoa}° ${flight.value.speed} m/s: ${flight.value.result.distance.toFixed(1)} m`);
 
-const reduceMotion = !prefer.s.animation || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
 //#region 描画
 
 const canvasEl = useTemplateRef('canvasEl');
 let rafId: number | null = null;
 let startedAt: number | null = null;
-let colors = { fg: '#888', accent: '#86b300', divider: '#8884', bg: '#fff' };
-
-function readColors() {
-	if (canvasEl.value == null) return;
-	const style = window.getComputedStyle(canvasEl.value);
-	const get = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback;
-	colors = { fg: get('--MI_THEME-fg', colors.fg), accent: get('--MI_THEME-accent', colors.accent), divider: get('--MI_THEME-divider', colors.divider), bg: get('--MI_THEME-panel', colors.bg) };
-}
 
 /** 見せる範囲 [m]。飛ぶ前は丘のまわり、飛んだあとは軌跡の全体（縦横の縮尺は同じ） */
 function viewBox(width: number, height: number): { x0: number; y0: number; scale: number } {
@@ -154,9 +165,52 @@ function viewBox(width: number, height: number): { x0: number; y0: number; scale
 	if (flight.value != null) {
 		const r = flight.value.result;
 		const xMax = Math.max(...r.samples.map(s => s.x));
-		w = Math.max(w, xMax * 1.08 + 15, (r.maxHeight * 1.15 + 5) * aspect);
+		w = Math.max(w, xMax * 1.08 + 15, (r.maxHeight * 1.25 + 5) * aspect);
 	}
-	return { x0: -15, y0: -w / aspect * 0.08, scale: width / w };
+	return { x0: -15, y0: -w / aspect * 0.12, scale: width / w };
+}
+
+function cloud(ctx: CanvasRenderingContext2D, x: number, y: number, s: number) {
+	ctx.beginPath();
+	ctx.arc(x, y + 8 * s, 16 * s, 0, Math.PI * 2);
+	ctx.arc(x + 20 * s, y, 22 * s, 0, Math.PI * 2);
+	ctx.arc(x + 44 * s, y + 8 * s, 16 * s, 0, Math.PI * 2);
+	ctx.rect(x, y + 8 * s, 44 * s, 16 * s);
+	ctx.fill();
+}
+
+/** 丸い札（距離の目盛り・着地の距離） */
+function label(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, ratio: number, fill: string, color: string) {
+	ctx.font = `bold ${Math.round(11 * ratio)}px sans-serif`;
+	const w = ctx.measureText(text).width + 12 * ratio;
+	const h = 18 * ratio;
+	ctx.fillStyle = fill;
+	ctx.beginPath();
+	ctx.roundRect(x - w / 2, y - h / 2, w, h, h / 2);
+	ctx.fill();
+	ctx.fillStyle = color;
+	ctx.textAlign = 'center';
+	ctx.textBaseline = 'middle';
+	ctx.fillText(text, x, y + ratio * 0.5);
+}
+
+/** 旗（着地・最高の印） */
+function flag(ctx: CanvasRenderingContext2D, x: number, groundY: number, ratio: number, color: string) {
+	const h = 34 * ratio;
+	ctx.strokeStyle = '#5b3a1e';
+	ctx.lineWidth = 3 * ratio;
+	ctx.lineCap = 'round';
+	ctx.beginPath();
+	ctx.moveTo(x, groundY);
+	ctx.lineTo(x, groundY - h);
+	ctx.stroke();
+	ctx.fillStyle = color;
+	ctx.beginPath();
+	ctx.moveTo(x, groundY - h);
+	ctx.lineTo(x + 20 * ratio, groundY - h + 7 * ratio);
+	ctx.lineTo(x, groundY - h + 14 * ratio);
+	ctx.closePath();
+	ctx.fill();
 }
 
 function draw() {
@@ -174,101 +228,156 @@ function draw() {
 	const { x0, y0, scale } = viewBox(w, h);
 	const px = (x: number) => (x - x0) * scale;
 	const py = (y: number) => h - (y - y0) * scale;
-	ctx.clearRect(0, 0, w, h);
+	const groundY = py(0);
+
+	// 空・太陽・雲
+	const sky = ctx.createLinearGradient(0, 0, 0, h);
+	sky.addColorStop(0, COLOR.skyTop);
+	sky.addColorStop(1, COLOR.skyBottom);
+	ctx.fillStyle = sky;
+	ctx.fillRect(0, 0, w, h);
+	const sunX = w - 48 * ratio;
+	const sunY = 44 * ratio;
+	ctx.strokeStyle = COLOR.sun;
+	ctx.globalAlpha = 0.7;
+	ctx.lineWidth = 4 * ratio;
+	ctx.lineCap = 'round';
+	for (let i = 0; i < 8; i++) {
+		const a = i * Math.PI / 4;
+		ctx.beginPath();
+		ctx.moveTo(sunX + Math.cos(a) * 30 * ratio, sunY + Math.sin(a) * 30 * ratio);
+		ctx.lineTo(sunX + Math.cos(a) * 40 * ratio, sunY + Math.sin(a) * 40 * ratio);
+		ctx.stroke();
+	}
+	ctx.globalAlpha = 1;
+	ctx.fillStyle = COLOR.sun;
+	ctx.beginPath();
+	ctx.arc(sunX, sunY, 22 * ratio, 0, Math.PI * 2);
+	ctx.fill();
+	ctx.fillStyle = COLOR.cloud;
+	ctx.globalAlpha = 0.9;
+	cloud(ctx, w * 0.12, h * 0.16, ratio);
+	cloud(ctx, w * 0.48, h * 0.1, ratio * 0.8);
+	cloud(ctx, w * 0.7, h * 0.3, ratio * 0.6);
+	ctx.globalAlpha = 1;
 
 	// 地面と丘
-	ctx.fillStyle = colors.divider;
+	ctx.fillStyle = COLOR.grass;
+	ctx.fillRect(0, groundY, w, h - groundY);
+	ctx.fillStyle = COLOR.hill;
 	ctx.beginPath();
 	ctx.moveTo(0, h);
-	ctx.lineTo(0, py(GLIDER.hillHeight));
-	ctx.lineTo(px(0), py(GLIDER.hillHeight));
-	ctx.lineTo(px(0), py(0));
-	ctx.lineTo(w, py(0));
-	ctx.lineTo(w, h);
+	ctx.lineTo(0, py(GLIDER.hillHeight * 0.9));
+	ctx.quadraticCurveTo(px(-8), py(GLIDER.hillHeight * 1.08), px(0), py(GLIDER.hillHeight));
+	ctx.lineTo(px(0) + 4 * ratio, groundY);
+	ctx.lineTo(px(0) + 4 * ratio, h);
 	ctx.closePath();
 	ctx.fill();
+	ctx.strokeStyle = COLOR.edge;
+	ctx.lineWidth = 3 * ratio;
+	ctx.beginPath();
+	ctx.moveTo(0, groundY);
+	ctx.lineTo(w, groundY);
+	ctx.stroke();
 
 	// 距離の目盛り（きりのよい間隔で）
 	const span = w / scale;
-	const tick = [10, 20, 50, 100, 200].find(t => span / t <= 10) ?? 500;
-	ctx.fillStyle = colors.fg;
-	ctx.globalAlpha = 0.6;
-	ctx.font = `${Math.round(10 * ratio)}px sans-serif`;
-	ctx.textAlign = 'center';
+	const tick = [10, 20, 50, 100, 200].find(t => span / t <= 8) ?? 500;
 	for (let x = tick; x < x0 + span; x += tick) {
-		ctx.fillRect(px(x) - ratio / 2, py(0), ratio, 4 * ratio);
-		ctx.fillText(`${x} m`, px(x), py(0) + 15 * ratio);
+		label(ctx, `${x} m`, px(x), groundY + 16 * ratio, ratio, 'rgba(255, 255, 255, 0.85)', COLOR.ink);
 	}
-	ctx.globalAlpha = 1;
 
 	const f = flight.value;
 	if (f == null) {
-		drawGlider(ctx, px(0), py(GLIDER.hillHeight) - 6 * ratio, 0, aoa.value, sol.value?.nodes ?? null, ratio);
+		drawGlider(ctx, px(0), py(GLIDER.hillHeight) - 10 * ratio, 0, aoa.value, sol.value?.nodes ?? null, ratio);
 		return;
 	}
 
-	// 軌跡（ここまで飛んだ分）
+	// これまでの最高の旗（いま飛んでいるもの以外）
+	const best = records.value.find(r => r.id === bestId.value);
+	if (best != null && best.id !== f.id && best.distance > 0) {
+		flag(ctx, px(best.distance), groundY, ratio, COLOR.best);
+		label(ctx, `BEST ${best.distance.toFixed(0)} m`, px(best.distance), groundY - 44 * ratio, ratio, COLOR.best, COLOR.ink);
+	}
+
+	// 軌跡（ここまで飛んだ分。白い縁どりの上に濃い色）
 	const t = playTime.value;
-	ctx.strokeStyle = colors.accent;
-	ctx.lineWidth = 2 * ratio;
-	ctx.setLineDash([]);
-	ctx.beginPath();
-	let started = false;
+	const now = sampleAt(f.result.samples, t);
+	const trail: Point[] = [];
 	for (const s of f.result.samples) {
 		if (s.t > t) break;
-		if (!started) ctx.moveTo(px(s.x), py(s.y));
-		else ctx.lineTo(px(s.x), py(s.y));
-		started = true;
+		trail.push([px(s.x), py(s.y)]);
 	}
-	const now = sampleAt(f.result.samples, t);
-	ctx.lineTo(px(now.x), py(now.y));
-	ctx.stroke();
-
-	// これまでの最高の印
-	const best = records.value.find(r => r.id === bestId.value);
-	if (best != null && best.distance > 0) {
-		ctx.strokeStyle = colors.fg;
-		ctx.globalAlpha = 0.5;
-		ctx.setLineDash([4 * ratio, 4 * ratio]);
+	trail.push([px(now.x), py(now.y)]);
+	for (const [color, width] of [['#ffffff', 7], [COLOR.trail, 3.5]] as const) {
+		ctx.strokeStyle = color;
+		ctx.lineWidth = width * ratio;
+		ctx.lineCap = 'round';
+		ctx.lineJoin = 'round';
 		ctx.beginPath();
-		ctx.moveTo(px(best.distance), py(0));
-		ctx.lineTo(px(best.distance), py(0) - 30 * ratio);
+		trail.forEach(([x, y], i) => {
+			if (i === 0) ctx.moveTo(x, y);
+			else ctx.lineTo(x, y);
+		});
 		ctx.stroke();
-		ctx.setLineDash([]);
-		ctx.globalAlpha = 1;
+	}
+
+	if (!flying.value) {
+		// 着地の旗と距離
+		flag(ctx, px(f.result.distance), groundY, ratio, COLOR.trail);
+		label(ctx, `${f.result.distance.toFixed(1)} m`, px(f.result.distance), groundY - 44 * ratio, ratio, COLOR.trail, '#ffffff');
 	}
 
 	drawGlider(ctx, px(now.x), py(now.y), Math.atan2(now.vy, now.vx), f.aoa, f.outline, ratio);
 }
 
-/** グライダー（翼型の形を、飛ぶ向き + 迎角だけ傾けて描く。大きさは画面で一定） */
-function drawGlider(ctx: CanvasRenderingContext2D, cx: number, cy: number, pathAngle: number, aoaDeg: number, outline: [number, number][] | null, ratio: number) {
-	const size = 36 * ratio;
+/** グライダー（機首が進む向き。翼型の形を、飛ぶ向き + 迎角だけ傾けて描く。大きさは画面で一定） */
+function drawGlider(ctx: CanvasRenderingContext2D, cx: number, cy: number, pathAngle: number, aoaDeg: number, outline: Point[] | null, ratio: number) {
+	const size = 40 * ratio;
 	const pitch = pathAngle + aoaDeg * Math.PI / 180;
 	ctx.save();
 	ctx.translate(cx, cy);
+	// 画面の y は下向きなので、頭上げ（反時計回り）は負の回転
 	ctx.rotate(-pitch);
-	// 胴体と尾翼
-	ctx.strokeStyle = colors.fg;
-	ctx.lineWidth = 1.5 * ratio;
+	ctx.lineJoin = 'round';
+	ctx.lineCap = 'round';
+	// 胴体（機首が +x、尾が −x）
+	ctx.strokeStyle = COLOR.ink;
+	ctx.lineWidth = 4 * ratio;
 	ctx.beginPath();
-	ctx.moveTo(-0.3 * size, 0);
-	ctx.lineTo(1.2 * size, 0);
-	ctx.lineTo(1.35 * size, -0.25 * size);
+	ctx.moveTo(0.45 * size, 0);
+	ctx.lineTo(-1.1 * size, 0);
 	ctx.stroke();
+	// 垂直尾翼
+	ctx.fillStyle = COLOR.tail;
+	ctx.lineWidth = 2 * ratio;
+	ctx.beginPath();
+	ctx.moveTo(-0.85 * size, -0.02 * size);
+	ctx.lineTo(-1.2 * size, -0.42 * size);
+	ctx.lineTo(-1.18 * size, -0.02 * size);
+	ctx.closePath();
+	ctx.fill();
+	ctx.stroke();
+	// 主翼（翼型の形。前縁が機首の側。1/4 翼弦の点を重心に合わせる。厚みは見やすいよう 1.5 倍）
 	if (outline != null) {
-		// 1/4 翼弦の点を重心に合わせる。翼型は少し大きめに描く
 		ctx.beginPath();
 		outline.forEach(([x, y], i) => {
-			const X = (x - 0.25) * size * 0.8;
-			const Y = -y * size * 0.8 * 1.5;
+			const X = -(x - 0.25) * size * 0.9;
+			const Y = -y * size * 0.9 * 1.5;
 			if (i === 0) ctx.moveTo(X, Y);
 			else ctx.lineTo(X, Y);
 		});
 		ctx.closePath();
-		ctx.fillStyle = colors.accent;
+		ctx.fillStyle = COLOR.wing;
 		ctx.fill();
+		ctx.stroke();
 	}
+	// 機首
+	ctx.fillStyle = COLOR.nose;
+	ctx.beginPath();
+	ctx.arc(0.45 * size, 0, 4.5 * ratio, 0, Math.PI * 2);
+	ctx.fill();
+	ctx.stroke();
 	ctx.restore();
 }
 
@@ -278,27 +387,21 @@ function frame(now: number) {
 	if (f == null || !flying.value) return;
 	startedAt ??= now;
 	playTime.value = Math.min(f.result.time, (now - startedAt) / 1000 * PLAYBACK);
-	draw();
 	if (playTime.value >= f.result.time) {
 		finish();
 		return;
 	}
+	draw();
 	rafId = window.requestAnimationFrame(frame);
 }
 
 //#endregion
 
+// 投げたあとの飛ぶ様子は、押して始めるものなので、動きを減らす設定でも動かす（3 倍の速さで、長くても数十秒）
 function launch() {
 	if (sol.value == null || flying.value) return;
 	const result = simulateGlide(sol.value, aoa.value, speed.value);
-	flight.value = { code: code.value, aoa: aoa.value, speed: speed.value, result, outline: sol.value.nodes };
-	readColors();
-	if (reduceMotion) {
-		// 動きを減らす設定では、軌跡を全部描いたまま出す
-		playTime.value = result.time;
-		finish();
-		return;
-	}
+	flight.value = { id: nextId++, code: code.value, aoa: aoa.value, speed: speed.value, result, outline: sol.value.nodes };
 	flying.value = true;
 	playTime.value = 0;
 	startedAt = null;
@@ -309,7 +412,7 @@ function finish() {
 	const f = flight.value;
 	flying.value = false;
 	if (f == null) return;
-	records.value.unshift({ id: nextId++, code: f.code, aoa: f.aoa, speed: f.speed, distance: f.result.distance });
+	records.value.unshift({ id: f.id, code: f.code, aoa: f.aoa, speed: f.speed, distance: f.result.distance });
 	if (records.value.length > 20) records.value.pop();
 	draw();
 }
@@ -336,7 +439,6 @@ watch([aoa, sol], () => {
 
 let resizeObserver: ResizeObserver | null = null;
 onMounted(() => {
-	readColors();
 	draw();
 	if (canvasEl.value != null) {
 		resizeObserver = new ResizeObserver(() => {
@@ -359,43 +461,124 @@ definePage(() => ({
 </script>
 
 <style module lang="scss">
-.panel {
-	padding: 16px;
-}
-
-.title {
-	font-weight: bold;
-	font-size: 1.2em;
-}
-
-.subtitle {
-	font-weight: bold;
-	margin-bottom: 8px;
+.hero {
+	text-align: center;
 }
 
 .description {
-	margin-top: 4px;
-	opacity: 0.8;
+	margin-top: 8px;
+	font-weight: bold;
+	opacity: 0.85;
 }
 
-.view {
+.stage {
 	position: relative;
+	border-radius: 20px;
+	overflow: hidden;
+	border: solid 4px #25306b;
+	box-shadow: 0 6px 0 #25306b;
 }
 
 .canvas {
 	display: block;
 	width: 100%;
-	aspect-ratio: 2.5 / 1;
+	aspect-ratio: 2.2 / 1;
 }
 
 .hud {
 	position: absolute;
-	top: 6px;
-	left: 8px;
+	top: 10px;
+	left: 10px;
 	display: flex;
-	gap: 1em;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.pill {
+	padding: 2px 10px;
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.88);
+	color: #25306b;
+	font-weight: bold;
 	font-size: 90%;
 	font-variant-numeric: tabular-nums;
+	box-shadow: 0 2px 0 rgba(37, 48, 107, 0.35);
+}
+
+.result {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	transform: translate(-50%, -60%);
+	text-align: center;
+	color: #fff;
+	pointer-events: none;
+	animation: pop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+
+.resultDistance {
+	font-size: clamp(36px, 9vw, 72px);
+	font-weight: 900;
+	font-style: italic;
+	line-height: 1;
+	-webkit-text-stroke: 6px #25306b;
+	paint-order: stroke fill;
+	font-variant-numeric: tabular-nums;
+}
+
+.unit {
+	margin-left: 4px;
+	font-size: 50%;
+}
+
+.newBest {
+	display: inline-block;
+	margin-bottom: 6px;
+	padding: 2px 14px;
+	border-radius: 999px;
+	background: #ffb627;
+	color: #25306b;
+	font-weight: 900;
+	letter-spacing: 1px;
+	box-shadow: 0 3px 0 #25306b;
+	transform: rotate(-4deg);
+}
+
+.resultStall {
+	margin-top: 6px;
+	display: inline-block;
+	padding: 2px 10px;
+	border-radius: 999px;
+	background: rgba(37, 48, 107, 0.8);
+	font-size: 85%;
+	font-weight: bold;
+}
+
+@keyframes pop {
+	from {
+		opacity: 0;
+		transform: translate(-50%, -60%) scale(0.4);
+	}
+	to {
+		opacity: 1;
+		transform: translate(-50%, -60%) scale(1);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.result {
+		animation: none;
+	}
+}
+
+.panel {
+	padding: 16px;
+	border-radius: 16px;
+}
+
+.subtitle {
+	font-weight: bold;
+	margin-bottom: 8px;
 }
 
 .airfoilRow {
@@ -413,8 +596,11 @@ definePage(() => ({
 	font-size: 90%;
 }
 
-.result {
-	font-variant-numeric: tabular-nums;
+.buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	justify-content: center;
 }
 
 .warn {
@@ -423,14 +609,39 @@ definePage(() => ({
 
 .record {
 	display: flex;
+	align-items: center;
 	gap: 0.8em;
-	padding: 2px 0;
+	padding: 4px 0;
 	font-variant-numeric: tabular-nums;
 	font-size: 90%;
 }
 
-.best {
-	color: var(--MI_THEME-accent);
+.recordNo {
+	display: inline-grid;
+	place-items: center;
+	min-width: 1.8em;
+	height: 1.8em;
+	border-radius: 999px;
+	background: var(--MI_THEME-buttonBg);
+	font-weight: bold;
+}
+
+.recordDistance {
+	margin-left: auto;
+}
+
+.best .recordNo {
+	background: #ffb627;
+	color: #25306b;
+}
+
+.bestBadge {
+	padding: 0 8px;
+	border-radius: 999px;
+	background: #ffb627;
+	color: #25306b;
+	font-weight: bold;
+	font-size: 85%;
 }
 
 .howTo {

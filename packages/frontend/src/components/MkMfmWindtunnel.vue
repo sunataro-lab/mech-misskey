@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<span :class="$style.title">{{ i18n.tsx._mech._windtunnel.title({ code }) }}</span>
 	<span :class="$style.tunnel" @click="toggle">
 		<canvas ref="canvasEl" :class="$style.canvas" role="img" :aria-label="`NACA ${code} α=${angle}°`"></canvas>
-		<span v-if="!playing && !reduceMotion" :class="$style.overlay">
+		<span v-if="!playing" :class="$style.overlay">
 			<i class="ti ti-player-play"></i> {{ i18n.ts._mech._windtunnel.play }}
 		</span>
 	</span>
@@ -53,7 +53,6 @@ import { naca4Params } from '@/utility/naca4.js';
 import { simpleAero, solveAirfoil, surfaceAt } from '@/utility/panel.js';
 import { VIEW, WindtunnelFlow, spawnParticle, stepParticles, streamline, toWind } from '@/utility/windtunnel.js';
 import { niceRange, niceTicks } from '@/utility/control-plot.js';
-import { prefer } from '@/preferences.js';
 import { i18n } from '@/i18n.js';
 
 const props = defineProps<{
@@ -99,8 +98,7 @@ const cpPlot = computed(() => {
 
 //#region 描画
 
-// 動かすかどうか。押すと動き出す。アニメーションを減らす設定と、OS の動きを減らす設定のときは流線だけを描く
-const reduceMotion = !prefer.s.animation || !prefer.s.animatedMfm || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+// 自動では動かさず、押したときだけ流す（動きを減らす設定でも、押したら流す。リンク機構と同じ扱い）。止まっているときは流線を描く
 const playing = ref(false);
 const visible = ref(false);
 
@@ -235,7 +233,6 @@ function schedule() {
 }
 
 function toggle() {
-	if (reduceMotion) return;
 	playing.value = !playing.value;
 	if (playing.value && particles.length === 0) {
 		particles = Array.from({ length: PARTICLES }, () => spawnParticle(rand, true));
