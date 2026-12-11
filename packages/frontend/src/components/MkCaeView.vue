@@ -1,0 +1,430 @@
+<!--
+SPDX-FileCopyrightText: syuilo and misskey-project
+SPDX-License-Identifier: AGPL-3.0-only
+-->
+
+<!-- 2 次元の CAE の結果の図（応力の色分け・変形・固有振動のモード・トポロジー最適化の密度）。$[cae] と /mech-cae で使う（Mech-Misskey で追加。mech.5） -->
+<template>
+<div ref="rootEl" :class="$style.root">
+	<canvas ref="canvasEl" :class="$style.canvas" role="img" :aria-label="ariaLabel" @pointerdown="pick"></canvas>
+	<div v-if="legend != null" :class="$style.legend">
+		<span :class="$style.legendLabel">{{ legend.min }}</span>
+		<span :class="$style.bar"></span>
+		<span :class="$style.legendLabel">{{ legend.max }} {{ legend.unit }}</span>
+	</div>
+	<div v-if="picked != null" :class="$style.picked">{{ picked }}</div>
+</div>
+</template>
+
+<script lang="ts" setup>
+import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue';
+import type { CaeMesh } from '@/utility/cae-mesh.js';
+import type { CaeField, CaeMode } from '@/utility/cae-fem.js';
+import type { CaeModel } from '@/utility/cae-model.js';
+import type { CaeQuantity } from '@/utility/cae-presets.js';
+import { fmt } from '@/utility/mech-expr.js';
+
+const props = defineProps<{
+	model: CaeModel;
+	/** 結果が無ければ、形（とメッシュ）だけを描く */
+	mesh?: CaeMesh | null;
+	field?: CaeField | null;
+	show?: CaeQuantity;
+	/** 変形の倍率（null なら自動） */
+	scale?: number | null;
+	/** 固有振動のモード（あれば形を描き、playing なら揺らす） */
+	mode?: CaeMode | null;
+	playing?: boolean;
+	/** トポロジー最適化の要素の密度 */
+	density?: Float64Array | null;
+	showMesh?: boolean;
+	/** 選んでいる辺・穴（編集ページ） */
+	highlight?: { kind: 'edge' | 'hole' | 'vertex'; i: number } | null;
+	ariaLabel?: string;
+}>();
+
+const emit = defineEmits<{
+	(ev: 'pick', p: { x: number; y: number }): void;
+	(ev: 'stopped'): void;
+}>();
+
+const rootEl = useTemplateRef('rootEl');
+const canvasEl = useTemplateRef('canvasEl');
+const picked = ref<string | null>(null);
+
+/** 値の色（青 → 水色 → 緑 → 黄 → 赤） */
+function colorOf(t: number): string {
+	const stops = [[48, 18, 200], [30, 150, 230], [60, 200, 100], [240, 210, 40], [220, 40, 30]];
+	const x = Math.max(0, Math.min(1, t)) * (stops.length - 1);
+	const i = Math.min(stops.length - 2, Math.floor(x));
+	const f = x - i;
+	const c = stops[i].map((v, k) => Math.round(v + (stops[i + 1][k] - v) * f));
+	return `rgb(${c[0]},${c[1]},${c[2]})`;
+}
+
+const values = computed((): Float64Array | null => {
+	const f = props.field;
+	if (f == null) return null;
+	switch (props.show ?? 'mises') {
+		case 'mises': return f.mises;
+		case 'sx': return f.sx;
+		case 'sy': return f.sy;
+		case 'txy': return f.txy;
+		case 'disp': {
+			const n = f.u.length / 2;
+			const out = new Float64Array(n);
+			for (let i = 0; i < n; i++) out[i] = Math.hypot(f.u[i * 2], f.u[i * 2 + 1]);
+			return out;
+		}
+	}
+	return null;
+});
+
+const range = computed((): [number, number] | null => {
+	const v = values.value;
+	if (v == null) return null;
+	let lo = Infinity;
+	let hi = -Infinity;
+	for (const x of v) { lo = Math.min(lo, x); hi = Math.max(hi, x); }
+	if (props.show === 'mises' || props.show === 'disp' || props.show == null) lo = 0;
+	if (hi - lo < 1e-12) hi = lo + 1;
+	return [lo, hi];
+});
+
+const legend = computed(() => {
+	const r = range.value;
+	if (r == null) return null;
+	return { min: fmt(r[0], 3), max: fmt(r[1], 3), unit: props.show === 'disp' ? 'mm' : 'MPa' };
+});
+
+/** 形の大きさ（変形の倍率の自動の値に使う） */
+const extent = computed(() => {
+	let minX = Infinity; let minY = Infinity; let maxX = -Infinity; let maxY = -Infinity;
+	for (const [x, y] of props.model.outline) {
+		minX = Math.min(minX, x); minY = Math.min(minY, y);
+		maxX = Math.max(maxX, x); maxY = Math.max(maxY, y);
+	}
+	return { minX, minY, maxX, maxY, size: Math.max(maxX - minX, maxY - minY) || 1 };
+});
+
+const autoScale = computed(() => {
+	const f = props.field;
+	if (f == null || f.maxDisp <= 0) return 0;
+	return 0.06 * extent.value.size / f.maxDisp;
+});
+
+let phase = 0;
+let raf: number | null = null;
+let visible = true;
+let playStart = 0;
+// 揺らし続けるのは 1 分まで
+const MAX_PLAY_MS = 60_000;
+
+function cssVar(name: string, fallback: string): string {
+	const el = rootEl.value;
+	if (el == null) return fallback;
+	const v = getComputedStyle(el).getPropertyValue(name).trim();
+	return v === '' ? fallback : v;
+}
+
+let toScreen: (x: number, y: number) => [number, number] = (x, y) => [x, y];
+let fromScreen: (x: number, y: number) => [number, number] = (x, y) => [x, y];
+
+function draw() {
+	const canvas = canvasEl.value;
+	const root = rootEl.value;
+	if (canvas == null || root == null) return;
+	const dpr = Math.min(2, window.devicePixelRatio || 1);
+	const cssW = Math.max(120, root.clientWidth);
+	const e = extent.value;
+	const pad = 0.08 * e.size;
+	const w = e.maxX - e.minX + 2 * pad;
+	const h = e.maxY - e.minY + 2 * pad;
+	const cssH = Math.min(cssW * h / w, 420);
+	const s = Math.min(cssW / w, cssH / h);
+	canvas.style.height = `${cssH}px`;
+	canvas.width = Math.round(cssW * dpr);
+	canvas.height = Math.round(cssH * dpr);
+	const ctx = canvas.getContext('2d');
+	if (ctx == null) return;
+	ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+	ctx.clearRect(0, 0, cssW, cssH);
+	const ox = (cssW - w * s) / 2;
+	const oy = (cssH - h * s) / 2;
+	// y は上向き（画面は下向きなので反転する）
+	toScreen = (x, y) => [ox + (x - e.minX + pad) * s, oy + (e.maxY + pad - y) * s];
+	fromScreen = (px, py) => [(px - ox) / s + e.minX - pad, e.maxY + pad - (py - oy) / s];
+	const fg = cssVar('--MI_THEME-fg', '#888');
+	const accent = cssVar('--MI_THEME-accent', '#3a8');
+
+	const mesh = props.mesh;
+	// 変形（静解析の変位、またはモードの形）
+	let du: Float64Array | null = null;
+	let k = 0;
+	if (props.mode != null && mesh != null) {
+		du = props.mode.shape;
+		k = 0.08 * e.size * (props.playing ? Math.sin(phase) : 1);
+	} else if (props.field != null) {
+		du = props.field.u;
+		k = props.scale ?? autoScale.value;
+	}
+	const pos = (n: number): [number, number] => {
+		const x = mesh!.xy[n * 2] + (du != null ? k * du[n * 2] : 0);
+		const y = mesh!.xy[n * 2 + 1] + (du != null ? k * du[n * 2 + 1] : 0);
+		return toScreen(x, y);
+	};
+
+	if (mesh != null) {
+		const ne = mesh.tri.length / 6;
+		const v = values.value;
+		const r = range.value;
+		// 6 節点の三角形を 4 つの小さな三角形に分けて塗る
+		const sub = [[0, 3, 5], [3, 1, 4], [5, 4, 2], [3, 4, 5]];
+		for (let el = 0; el < ne; el++) {
+			const nodes = mesh.tri.subarray(el * 6, el * 6 + 6);
+			for (const [a, b, c] of sub) {
+				const pa = pos(nodes[a]); const pb = pos(nodes[b]); const pc = pos(nodes[c]);
+				ctx.beginPath();
+				ctx.moveTo(pa[0], pa[1]);
+				ctx.lineTo(pb[0], pb[1]);
+				ctx.lineTo(pc[0], pc[1]);
+				ctx.closePath();
+				if (props.density != null) {
+					const d = Math.max(0, Math.min(1, props.density[el]));
+					ctx.fillStyle = `rgba(${Math.round(30 + 200 * (1 - d))},${Math.round(30 + 200 * (1 - d))},${Math.round(40 + 200 * (1 - d))},${0.15 + 0.85 * d})`;
+				} else if (v != null && r != null) {
+					const t = ((v[nodes[a]] + v[nodes[b]] + v[nodes[c]]) / 3 - r[0]) / (r[1] - r[0]);
+					ctx.fillStyle = colorOf(t);
+				} else {
+					ctx.fillStyle = 'rgba(128,128,128,0.18)';
+				}
+				ctx.fill();
+				// 塗りの間の細い隙間を埋める
+				ctx.strokeStyle = ctx.fillStyle;
+				ctx.lineWidth = 0.5;
+				ctx.stroke();
+			}
+			if (props.showMesh) {
+				const p0 = pos(nodes[0]); const p1 = pos(nodes[1]); const p2 = pos(nodes[2]);
+				const m0 = pos(nodes[3]); const m1 = pos(nodes[4]); const m2 = pos(nodes[5]);
+				ctx.beginPath();
+				ctx.moveTo(p0[0], p0[1]);
+				ctx.lineTo(m0[0], m0[1]); ctx.lineTo(p1[0], p1[1]);
+				ctx.lineTo(m1[0], m1[1]); ctx.lineTo(p2[0], p2[1]);
+				ctx.lineTo(m2[0], m2[1]); ctx.closePath();
+				ctx.strokeStyle = 'rgba(128,128,128,0.55)';
+				ctx.lineWidth = 0.5;
+				ctx.stroke();
+			}
+		}
+	}
+
+	// 変形の前の形（細い線）
+	ctx.strokeStyle = fg;
+	ctx.globalAlpha = du != null ? 0.35 : 0.9;
+	ctx.lineWidth = 1;
+	ctx.setLineDash(du != null ? [4, 3] : []);
+	ctx.beginPath();
+	props.model.outline.forEach(([x, y], i) => {
+		const [px, py] = toScreen(x, y);
+		if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+	});
+	ctx.closePath();
+	ctx.stroke();
+	for (const hole of props.model.holes) {
+		const [cx, cy] = toScreen(hole.x, hole.y);
+		ctx.beginPath();
+		ctx.arc(cx, cy, hole.r * s, 0, 2 * Math.PI);
+		ctx.stroke();
+	}
+	ctx.setLineDash([]);
+	ctx.globalAlpha = 1;
+
+	// 支え（太い線）と荷重（矢印）
+	const targetPath = (t: CaeModel['supports'][number]['target']) => {
+		const o = props.model.outline;
+		if (t.kind === 'edge') {
+			const [ax, ay] = toScreen(...o[t.i]);
+			const [bx, by] = toScreen(...o[(t.i + 1) % o.length]);
+			ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+		} else if (t.kind === 'hole') {
+			const hole = props.model.holes[t.i];
+			const [cx, cy] = toScreen(hole.x, hole.y);
+			ctx.beginPath(); ctx.arc(cx, cy, hole.r * s, 0, 2 * Math.PI); ctx.stroke();
+		} else {
+			const [cx, cy] = toScreen(...o[t.i]);
+			ctx.beginPath(); ctx.arc(cx, cy, 4, 0, 2 * Math.PI); ctx.stroke();
+		}
+	};
+	ctx.lineWidth = 3;
+	ctx.strokeStyle = fg;
+	for (const sp of props.model.supports) targetPath(sp.target);
+	ctx.strokeStyle = accent;
+	ctx.fillStyle = accent;
+	for (const l of props.model.loads) {
+		const len = Math.hypot(l.fx, l.fy);
+		if (len === 0) continue;
+		const o = props.model.outline;
+		let p: [number, number];
+		if (l.target.kind === 'edge') {
+			const a = o[l.target.i];
+			const b = o[(l.target.i + 1) % o.length];
+			p = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+		} else if (l.target.kind === 'hole') {
+			const hole = props.model.holes[l.target.i];
+			p = [hole.x, hole.y];
+		} else {
+			p = [o[l.target.i][0], o[l.target.i][1]];
+		}
+		const [px, py] = toScreen(p[0], p[1]);
+		const ux = l.fx / len;
+		const uy = -l.fy / len;
+		const L = 28;
+		// 引っ張りは外向き、押しは内向きに見えるよう、矢印の先を作用点に置かない（作用点から力の向きへ）
+		const tx = px + ux * L; const ty = py + uy * L;
+		ctx.lineWidth = 2;
+		ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(tx, ty); ctx.stroke();
+		ctx.beginPath();
+		ctx.moveTo(tx, ty);
+		ctx.lineTo(tx - ux * 8 - uy * 4, ty - uy * 8 + ux * 4);
+		ctx.lineTo(tx - ux * 8 + uy * 4, ty - uy * 8 - ux * 4);
+		ctx.closePath();
+		ctx.fill();
+	}
+	if (props.highlight != null) {
+		ctx.strokeStyle = accent;
+		ctx.lineWidth = 5;
+		ctx.globalAlpha = 0.6;
+		targetPath(props.highlight);
+		ctx.globalAlpha = 1;
+	}
+	// 最大の点
+	if (props.field != null && mesh != null && props.mode == null && props.density == null) {
+		const v = values.value!;
+		let best = 0;
+		for (let n = 1; n < v.length; n++) if (Math.abs(v[n]) > Math.abs(v[best])) best = n;
+		const [mx, my] = pos(best);
+		ctx.strokeStyle = fg;
+		ctx.lineWidth = 1.5;
+		ctx.beginPath(); ctx.arc(mx, my, 5, 0, 2 * Math.PI); ctx.stroke();
+	}
+}
+
+function pick(ev: PointerEvent) {
+	const canvas = canvasEl.value;
+	if (canvas == null) return;
+	const rect = canvas.getBoundingClientRect();
+	const [x, y] = fromScreen(ev.clientX - rect.left, ev.clientY - rect.top);
+	emit('pick', { x, y });
+	const mesh = props.mesh;
+	const v = values.value;
+	if (mesh == null || v == null) {
+		picked.value = null;
+		return;
+	}
+	let best = -1;
+	let bestD = Infinity;
+	for (let n = 0; n < v.length; n++) {
+		const d = Math.hypot(mesh.xy[n * 2] - x, mesh.xy[n * 2 + 1] - y);
+		if (d < bestD) { bestD = d; best = n; }
+	}
+	if (best < 0 || bestD > 0.1 * extent.value.size) {
+		picked.value = null;
+		return;
+	}
+	picked.value = `(${fmt(mesh.xy[best * 2], 4)}, ${fmt(mesh.xy[best * 2 + 1], 4)}) mm: ${fmt(v[best], 4)} ${props.show === 'disp' ? 'mm' : 'MPa'}`;
+}
+
+function frame(now: number) {
+	raf = null;
+	if (!props.playing || !visible) return;
+	if (now - playStart > MAX_PLAY_MS) {
+		emit('stopped');
+		return;
+	}
+	phase = (now - playStart) / 1000 * 2 * Math.PI * 0.8;
+	draw();
+	raf = window.requestAnimationFrame(frame);
+}
+
+function schedule() {
+	if (raf == null && props.playing && visible) raf = window.requestAnimationFrame(frame);
+}
+
+watch(() => props.playing, (p) => {
+	if (p) {
+		playStart = performance.now();
+		schedule();
+	} else {
+		if (raf != null) window.cancelAnimationFrame(raf);
+		raf = null;
+		draw();
+	}
+});
+
+watch(() => [props.model, props.mesh, props.field, props.show, props.scale, props.mode, props.density, props.showMesh, props.highlight], () => {
+	picked.value = null;
+	draw();
+}, { deep: true });
+
+let resize: ResizeObserver | null = null;
+let observer: IntersectionObserver | null = null;
+onMounted(() => {
+	draw();
+	if (rootEl.value == null) return;
+	resize = new ResizeObserver(() => draw());
+	resize.observe(rootEl.value);
+	// 画面の外にあるときは揺らさない
+	observer = new IntersectionObserver((entries) => {
+		visible = entries.some(entry => entry.isIntersecting);
+		schedule();
+	});
+	observer.observe(rootEl.value);
+});
+
+onUnmounted(() => {
+	resize?.disconnect();
+	observer?.disconnect();
+	if (raf != null) window.cancelAnimationFrame(raf);
+	raf = null;
+});
+</script>
+
+<style module lang="scss">
+.root {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	width: 100%;
+}
+
+.canvas {
+	width: 100%;
+	touch-action: manipulation;
+}
+
+.legend {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 80%;
+}
+
+.legendLabel {
+	font-family: monospace;
+	white-space: nowrap;
+}
+
+.bar {
+	flex: 1;
+	height: 8px;
+	border-radius: 4px;
+	background: linear-gradient(to right, rgb(48, 18, 200), rgb(30, 150, 230), rgb(60, 200, 100), rgb(240, 210, 40), rgb(220, 40, 30));
+}
+
+.picked {
+	font-size: 80%;
+	font-family: monospace;
+	opacity: 0.8;
+}
+</style>

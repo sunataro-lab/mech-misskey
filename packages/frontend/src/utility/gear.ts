@@ -133,6 +133,8 @@ export type GearResult = {
 	pitch: number;
 	gears: GearDims[];
 	pair: GearPair | null;
+	/** 2 枚の転位の組でかみ合いが成り立たない（inv αw ≤ 0）。このときは pair を出さない */
+	noMesh: boolean;
 };
 
 /** 歯先の歯厚 [mm] */
@@ -165,17 +167,21 @@ export function gearDims(params: GearParams): GearResult {
 	});
 
 	let pair: GearPair | null = null;
+	let noMesh = false;
 	if (gears.length === 2) {
 		const [g1, g2] = gears;
 		const zs = g1.z + g2.z;
-		// かみ合い圧力角: inv αw = 2 tan α (x1 + x2) / (z1 + z2) + inv α
-		const alphaW = invInverse(2 * Math.tan(alpha) * (g1.x + g2.x) / zs + inv(alpha));
+		// かみ合い圧力角: inv αw = 2 tan α (x1 + x2) / (z1 + z2) + inv α。
+		// inv αw ≤ 0 なら、その組はかみ合わない（負の転位が大きすぎる）ので、寸法を出さない
+		const invW = 2 * Math.tan(alpha) * (g1.x + g2.x) / zs + inv(alpha);
+		if (!(invW > 0)) return { params, pitch: Math.PI * m, gears, pair: null, noMesh: true };
+		const alphaW = invInverse(invW);
 		const a = (zs * m / 2) * Math.cos(alpha) / Math.cos(alphaW);
 		const contact = (Math.sqrt((g1.da / 2) ** 2 - (g1.db / 2) ** 2) + Math.sqrt((g2.da / 2) ** 2 - (g2.db / 2) ** 2) - a * Math.sin(alphaW))
 			/ (Math.PI * m * Math.cos(alpha));
 		pair = { a, operatingAngle: alphaW * 180 / Math.PI, ratio: g2.z / g1.z, contactRatio: contact };
 	}
-	return { params, pitch: Math.PI * m, gears, pair };
+	return { params, pitch: Math.PI * m, gears, pair, noMesh };
 }
 
 /**

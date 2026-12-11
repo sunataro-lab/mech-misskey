@@ -1,0 +1,68 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+// 2 次元の CAE の 1 回の計算（メッシュを作って解く）。Web Worker の中でも、画面の側でも同じものを使う（Mech-Misskey で追加。mech.5）
+
+import { MeshError, buildMesh } from '@/utility/cae-mesh.js';
+import type { CaeMesh } from '@/utility/cae-mesh.js';
+import { CaeSolveError, optimizeTopology, solveModes, solveStatic } from '@/utility/cae-fem.js';
+import type { CaeField, CaeMode, TopoStep } from '@/utility/cae-fem.js';
+import { checkGeometry } from '@/utility/cae-model.js';
+import type { CaeModel } from '@/utility/cae-model.js';
+import type { CaeAnalysis } from '@/utility/cae-presets.js';
+
+/** 節点の数の上限（静解析・固有振動。トポロジー最適化は繰り返すので小さく） */
+export const CAE_MAX_NODES = { static: 6000, modal: 4000, topology: 1600 } as const;
+
+export type CaeRequest = {
+	analysis: CaeAnalysis;
+	model: CaeModel;
+	/** 固有振動の数 */
+	modes?: number;
+	volFrac?: number;
+	iterations?: number;
+};
+
+export type CaeErrorCode = 'geometry' | 'tooMany' | 'mesh' | 'unstable' | 'noSupport' | 'noLoad' | 'failed' | 'timeout' | 'cancelled';
+
+export type CaeResult =
+	| { ok: true; analysis: 'static'; mesh: CaeMesh; field: CaeField }
+	| { ok: true; analysis: 'modal'; mesh: CaeMesh; modes: CaeMode[] }
+	| { ok: true; analysis: 'topology'; mesh: CaeMesh; topo: TopoStep }
+	| { ok: false; code: CaeErrorCode };
+
+export type CaeProgress = { p: number; mesh?: CaeMesh; density?: Float64Array };
+
+export function runCae(req: CaeRequest, onProgress?: (p: CaeProgress) => void): CaeResult {
+	if (checkGeometry(req.model) !== 'ok') return { ok: false, code: 'geometry' };
+	let mesh: CaeMesh;
+	try {
+		mesh = buildMesh(req.model, { maxNodes: CAE_MAX_NODES[req.analysis] });
+	} catch (err) {
+		if (err instanceof MeshError) return { ok: false, code: err.code === 'tooMany' ? 'tooMany' : 'mesh' };
+		return { ok: false, code: 'mesh' };
+	}
+	onProgress?.({ p: 0.05, mesh });
+	try {
+		switch (req.analysis) {
+			case 'static':
+				return { ok: true, analysis: 'static', mesh, field: solveStatic(req.model, mesh) };
+			case 'modal':
+				return { ok: true, analysis: 'modal', mesh, modes: solveModes(req.model, mesh, Math.min(6, Math.max(1, req.modes ?? 4)), p => onProgress?.({ p: 0.05 + 0.95 * p })) };
+			case 'topology': {
+				const iterations = Math.min(80, Math.max(1, req.iterations ?? 40));
+				const topo = optimizeTopology(req.model, mesh, {
+					volFrac: req.volFrac,
+					iterations,
+					onStep: s => onProgress?.({ p: 0.05 + 0.95 * s.iteration / iterations, density: s.density }),
+				});
+				return { ok: true, analysis: 'topology', mesh, topo };
+			}
+		}
+	} catch (err) {
+		if (err instanceof CaeSolveError) return { ok: false, code: err.code };
+		return { ok: false, code: 'failed' };
+	}
+}

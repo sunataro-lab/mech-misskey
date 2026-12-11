@@ -96,6 +96,19 @@ export type MfmRendererConfig = {
 		Nyquist?: Component;
 		Pzmap?: Component;
 		Pendulum?: Component;
+		/**
+		 * mech.5 の MFM（props: source = 関数の中身の原文。mech.4 と同じ渡し方）（Mech-Misskey で追加）
+		 * `$[beam …]` はり、`$[mohr …]` モールの応力円、`$[truss …]` 平面トラス、`$[buckling …]` 柱の座屈、
+		 * `$[fft …]` フーリエ変換、`$[uncertainty …]` 不確かさの合成、`$[bridge …]` ひずみゲージのブリッジ、`$[cae …]` 2 次元の CAE
+		 */
+		Beam?: Component;
+		Mohr?: Component;
+		Truss?: Component;
+		Buckling?: Component;
+		Fft?: Component;
+		Uncertainty?: Component;
+		Bridge?: Component;
+		Cae?: Component;
 	};
 	/** 描画のたびに呼ばれる (設定の変更をリアクティブに反映するため) 。省略時はすべて有効 */
 	getOptions?: () => {
@@ -120,7 +133,7 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 		//provide('linkNavigationBehavior', props.linkNavigationBehavior);
 
 		const props = _props as P & MfmOptionalProps;
-		const { Url, Link, Mention, A, Time, Emoji, CustomEmoji, Code, CodeInline, Search, Sparkle, Math: MathFormula, Naca, Countdown, Linkage, Bode, Step, Pid, Windtunnel, Unit, Gear, Ra, Gdt, Nyquist, Pzmap, Pendulum } = config.components();
+		const { Url, Link, Mention, A, Time, Emoji, CustomEmoji, Code, CodeInline, Search, Sparkle, Math: MathFormula, Naca, Countdown, Linkage, Bode, Step, Pid, Windtunnel, Unit, Gear, Ra, Gdt, Nyquist, Pzmap, Pendulum, Beam, Mohr, Truss, Buckling, Fft, Uncertainty, Bridge, Cae } = config.components();
 
 		const isNote = props.isNote ?? true;
 		const shouldNyaize = props.nyaize ? props.nyaize === 'respect' ? props.author?.isCat : false : false;
@@ -425,6 +438,19 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 						case 'pendulum': {
 							// Mech-Misskey（mech.4）: 中身は部品の中で読む
 							const component = { unit: Unit, gear: Gear, ra: Ra, gdt: Gdt, nyquist: Nyquist, pzmap: Pzmap, pendulum: Pendulum }[token.props.name];
+							if (component == null) break;
+							return h(component, { source: fnChildText(token) });
+						}
+						case 'beam':
+						case 'mohr':
+						case 'truss':
+						case 'buckling':
+						case 'fft':
+						case 'uncertainty':
+						case 'bridge':
+						case 'cae': {
+							// Mech-Misskey（mech.5）: 中身は部品の中で読む
+							const component = { beam: Beam, mohr: Mohr, truss: Truss, buckling: Buckling, fft: Fft, uncertainty: Uncertainty, bridge: Bridge, cae: Cae }[token.props.name];
 							if (component == null) break;
 							return h(component, { source: fnChildText(token) });
 						}

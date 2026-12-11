@@ -21,6 +21,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<div :class="$style.cardDesc">{{ i18n.ts._mech._lab.sandboxDesc }}</div>
 					</div>
 				</MkA>
+				<MkA to="/mech-cae" class="_panel" :class="$style.card">
+					<div :class="$style.cardIcon"><i class="ti ti-chart-dots-3"></i></div>
+					<div>
+						<div :class="$style.cardTitle">{{ i18n.ts._mech._caeEditor.title }}</div>
+						<div :class="$style.cardDesc">{{ i18n.ts._mech._lab.caeDesc }}</div>
+					</div>
+				</MkA>
 				<MkA to="/mech-glider" class="_panel" :class="$style.card">
 					<div :class="$style.cardIcon"><i class="ti ti-plane-tilt"></i></div>
 					<div>
@@ -95,6 +102,14 @@ const MFM_EXAMPLES = [
 	{ name: 'pzmap', example: '$[pzmap (s+3)/(s^2+2s+5)]' },
 	{ name: 'pid', example: '$[pid 1/((s+1)(s+2)(s+3)) kp=20]' },
 	{ name: 'pendulum', example: '$[pendulum kp=40 kd=8]' },
+	{ name: 'beam', example: '$[beam simple L=6 w=2 P=10@3]' },
+	{ name: 'mohr', example: '$[mohr sx=80 sy=-20 txy=30]' },
+	{ name: 'truss', example: '$[truss warren panels=4 span=12 h=3 P=10]' },
+	{ name: 'buckling', example: '$[buckling L=1000 d=20 end=pinned]' },
+	{ name: 'fft', example: '$[fft sin(2*pi*50*t)+0.5*sin(2*pi*120*t) fs=1000 n=1024]' },
+	{ name: 'uncertainty', example: '$[uncertainty R=V/I V=5±0.01 I=0.1±0.001]' },
+	{ name: 'bridge', example: '$[bridge half V=5 K=2.1 e=500]' },
+	{ name: 'cae', example: '$[cae plate-hole w=200 h=100 r=10 load=10kN]' },
 	{ name: 'countdown', example: '$[countdown 2027-01-01T00:00:00+09:00]' },
 ] as const;
 

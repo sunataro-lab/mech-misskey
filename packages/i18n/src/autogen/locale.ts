@@ -13863,6 +13863,10 @@ export interface Locale extends ILocale {
              * 止める
              */
             "pause": string;
+            /**
+             * 負の転位が大きすぎて、この組はかみ合いません（かみ合い圧力角が成り立たない）
+             */
+            "noMesh": string;
         };
         "_ra": {
             /**
@@ -14454,6 +14458,638 @@ export interface Locale extends ILocale {
                 "description": string;
             };
         };
+        "_beam": {
+            /**
+             * はりの書き方が読めません（例: simple L=6 w=2 P=10@3、cantilever L=2 P=5@2 EI=2000）
+             */
+            "invalid": string;
+            /**
+             * 支えが足りず、はりが動いてしまいます
+             */
+            "unstable": string;
+            /**
+             * せん断力図
+             */
+            "shear": string;
+            /**
+             * 曲げモーメント図
+             */
+            "moment": string;
+            /**
+             * たわみ
+             */
+            "deflection": string;
+            /**
+             * x = {x} m の反力
+             */
+            "reaction": ParameterizedString<"x">;
+            /**
+             * 最大の曲げモーメント
+             */
+            "maxMoment": string;
+            /**
+             * 最大のせん断力
+             */
+            "maxShear": string;
+            /**
+             * 最大のたわみ
+             */
+            "maxDeflection": string;
+            /**
+             * 静定のはり（つり合いの式だけで解けます）
+             */
+            "determinate": string;
+            /**
+             * 不静定のはり（たわみの条件も使って解いています）。EI は一様と考えます
+             */
+            "indeterminate": string;
+            "supports": {
+                /**
+                 * 片持ちはり
+                 */
+                "cantilever": string;
+                /**
+                 * 単純支持はり
+                 */
+                "simple": string;
+                /**
+                 * 両端固定はり
+                 */
+                "fixed": string;
+                /**
+                 * 一端固定・他端支持のはり
+                 */
+                "propped": string;
+            };
+        };
+        "_mohr": {
+            /**
+             * モールの応力円の書き方が読めません（例: sx=80 sy=-20 txy=30、unit=MPa）
+             */
+            "invalid": string;
+            /**
+             * 円の中心
+             */
+            "center": string;
+            /**
+             * 主応力の向き。x 軸から反時計回り
+             */
+            "principalAngle": string;
+            /**
+             * 最大せん断応力の向き
+             */
+            "shearAngle": string;
+            /**
+             * ミーゼス相当応力（平面応力）
+             */
+            "mises": string;
+            /**
+             * 引張が正。τxy は x 面で y の正の向きを正とし、円の上では時計回りのせん断を上に描きます
+             */
+            "convention": string;
+        };
+        "_truss": {
+            /**
+             * トラスの書き方が読めません（例: warren panels=4 span=12 h=3 P=10、n=0,0;4,0;2,3 m=1-2,2-3,3-1 pin=1 roll=2 load=3,0,-10）
+             */
+            "invalid": string;
+            /**
+             * 支えか部材が足りず、トラスが動いてしまいます
+             */
+            "unstable": string;
+            /**
+             * 平面トラス（節点 {nodes}・部材 {members}）
+             */
+            "title": ParameterizedString<"nodes" | "members">;
+            /**
+             * 引張
+             */
+            "tension": string;
+            /**
+             * 圧縮
+             */
+            "compression": string;
+            /**
+             * 点線は変形を誇張した形
+             */
+            "dashed": string;
+            /**
+             * 最大の引張
+             */
+            "maxTension": string;
+            /**
+             * 最大の圧縮
+             */
+            "maxCompression": string;
+            /**
+             * 最大の変位
+             */
+            "maxDisplacement": string;
+            /**
+             * 節点 {n} の反力
+             */
+            "reaction": ParameterizedString<"n">;
+            /**
+             * 静定のトラス
+             */
+            "determinate": string;
+            /**
+             * {n} 次の不静定トラス（部材の EA はすべて同じと考えます）
+             */
+            "indeterminate": ParameterizedString<"n">;
+        };
+        "_buckling": {
+            /**
+             * 座屈の書き方が読めません（例: L=1000 d=20 end=pinned、L=2000 pipe=60x3 end=fixed、L=500 rect=20x10 K=0.7）
+             */
+            "invalid": string;
+            /**
+             * 長さ {length} mm の柱（{end}）
+             */
+            "title": ParameterizedString<"length" | "end">;
+            /**
+             * 座屈応力と細長比
+             */
+            "curve": string;
+            /**
+             * 座屈荷重
+             */
+            "load": string;
+            /**
+             * 細長比
+             */
+            "slenderness": string;
+            /**
+             * オイラーとジョンソンの境目
+             */
+            "transition": string;
+            /**
+             * 細長いのでオイラーの式で計算しました
+             */
+            "euler": string;
+            /**
+             * 短い柱なのでジョンソンの放物線の式で計算しました（降伏応力 sy を比例限度の代わりに使っています）
+             */
+            "johnson": string;
+            /**
+             * 理想の柱の値です。実際の柱は曲がりや荷重の偏りで、これより小さい荷重で座屈します。設計では安全率をかけてください
+             */
+            "caution": string;
+        };
+        "_fft": {
+            /**
+             * FFT の書き方が読めません（例: sin(2*pi*50*t) fs=1000 n=1024 win=hann、data=0,1,0,-1 fs=4）
+             */
+            "invalid": string;
+            /**
+             * 信号の式が読めないか、計算できない値になります（t が時刻 [s] です）
+             */
+            "invalidExpr": string;
+            /**
+             * {n} 点の FFT（fs = {fs} Hz、窓 {win}）
+             */
+            "title": ParameterizedString<"n" | "fs" | "win">;
+            /**
+             * 信号
+             */
+            "signal": string;
+            /**
+             * 振幅のスペクトル
+             */
+            "spectrum": string;
+            /**
+             * 振幅のスペクトル（最大を 0 dB）
+             */
+            "spectrumDb": string;
+            /**
+             * 山 {n}
+             */
+            "peak": ParameterizedString<"n">;
+            /**
+             * 平均
+             */
+            "mean": string;
+            /**
+             * 片側の振幅（正弦波の振幅がそのまま読めるように、窓の利得で割っています）。fs/2 より上の周波数は折り返して見えます
+             */
+            "note": string;
+        };
+        "_uncertainty": {
+            /**
+             * 不確かさの書き方が読めません（例: R=V/I V=5±0.01 I=0.1±0.001 k=2）
+             */
+            "invalid": string;
+            /**
+             * 式が読めないか、入力に無い名前を使っています
+             */
+            "invalidExpr": string;
+            /**
+             * 入力どうしに相関が無いとして、1 次の近似（感度係数 × 標準不確かさ）で合成しています。棒は合成への寄与の割合です
+             */
+            "note": string;
+        };
+        "_bridge": {
+            /**
+             * ブリッジの書き方が読めません（例: quarter V=5 K=2.1 e=1000、half V=2 e=-500、full）
+             */
+            "invalid": string;
+            /**
+             * {kind}（ゲージ率 {gf}、ひずみ {e} µε）
+             */
+            "title": ParameterizedString<"kind" | "gf" | "e">;
+            "kinds": {
+                /**
+                 * 1 ゲージ法
+                 */
+                "quarter": string;
+                /**
+                 * 2 ゲージ法（曲げ）
+                 */
+                "half": string;
+                /**
+                 * 4 ゲージ法（曲げ）
+                 */
+                "full": string;
+            };
+            /**
+             * 出力の電圧
+             */
+            "output": string;
+            /**
+             * 線形の近似
+             */
+            "linear": string;
+            /**
+             * 近似のずれ
+             */
+            "error": string;
+            /**
+             * ゲージと固定の抵抗は同じ値と考えます。2 ゲージ・4 ゲージは、隣り合う辺が逆の向きにひずむ（曲げ）つなぎ方です
+             */
+            "note": string;
+        };
+        "_cae": {
+            /**
+             * CAE の書き方が読めません（例: plate-hole w=200 h=100 r=10 load=10kN、cantilever l=100 h=10 mode=modal、l-bracket mode=topology）
+             */
+            "invalid": string;
+            /**
+             * {preset}の{analysis}
+             */
+            "title": ParameterizedString<"preset" | "analysis">;
+            "presets": {
+                /**
+                 * 穴あき板
+                 */
+                "plate-hole": string;
+                /**
+                 * 片持ちはり
+                 */
+                "cantilever": string;
+                /**
+                 * L 字のブラケット
+                 */
+                "l-bracket": string;
+                /**
+                 * 切欠きのある板
+                 */
+                "notch": string;
+            };
+            "analysis": {
+                /**
+                 * 応力解析
+                 */
+                "static": string;
+                /**
+                 * 固有振動解析
+                 */
+                "modal": string;
+                /**
+                 * トポロジー最適化
+                 */
+                "topology": string;
+            };
+            /**
+             * 荷重
+             */
+            "load": string;
+            /**
+             * 解く
+             */
+            "solve": string;
+            /**
+             * もう一度解く
+             */
+            "solveAgain": string;
+            /**
+             * 止める
+             */
+            "cancel": string;
+            /**
+             * 揺らす
+             */
+            "play": string;
+            /**
+             * 止める
+             */
+            "stop": string;
+            /**
+             * メッシュを見る
+             */
+            "showMesh": string;
+            "quantity": {
+                /**
+                 * ミーゼス
+                 */
+                "mises": string;
+                /**
+                 * σx
+                 */
+                "sx": string;
+                /**
+                 * σy
+                 */
+                "sy": string;
+                /**
+                 * τxy
+                 */
+                "txy": string;
+                /**
+                 * 変位
+                 */
+                "disp": string;
+            };
+            /**
+             * 節点 {nodes}・要素 {elements}（2 次の三角形、大きさ {size} mm）
+             */
+            "meshInfo": ParameterizedString<"nodes" | "elements" | "size">;
+            /**
+             * 最大のミーゼス応力
+             */
+            "maxMises": string;
+            /**
+             * 降伏までの安全率
+             */
+            "safety": string;
+            /**
+             * 最大の変位
+             */
+            "maxDisp": string;
+            /**
+             * 支えの反力の合計
+             */
+            "reaction": string;
+            /**
+             * {iteration} 回の更新で、体積 {volume} %、コンプライアンス {compliance} N·mm
+             */
+            "topoInfo": ParameterizedString<"iteration" | "volume" | "compliance">;
+            "geometry": {
+                /**
+                 * 形に問題はありません
+                 */
+                "ok": string;
+                /**
+                 * 外形が形になっていません（頂点が 3 つ未満か、面積が 0 です）
+                 */
+                "outline": string;
+                /**
+                 * 外形の辺どうしが交わっています
+                 */
+                "selfIntersect": string;
+                /**
+                 * 穴が外形からはみ出しているか、穴どうしが重なっています
+                 */
+                "hole": string;
+                /**
+                 * 支えか荷重が、無い辺・穴・頂点を指しています
+                 */
+                "target": string;
+            };
+            "errors": {
+                /**
+                 * 形が正しくありません
+                 */
+                "geometry": string;
+                /**
+                 * 細かすぎて節点が上限を超えます。メッシュを粗くするか、形を小さくしてください
+                 */
+                "tooMany": string;
+                /**
+                 * メッシュを作れませんでした。形を確かめてください
+                 */
+                "mesh": string;
+                /**
+                 * 支えが足りず、形が動いてしまいます（回転を止める支えも要ります）
+                 */
+                "unstable": string;
+                /**
+                 * 支えがありません
+                 */
+                "noSupport": string;
+                /**
+                 * 荷重も温度の変化もありません
+                 */
+                "noLoad": string;
+                /**
+                 * 計算に失敗しました
+                 */
+                "failed": string;
+                /**
+                 * 時間がかかりすぎたので止めました。メッシュを粗くしてください
+                 */
+                "timeout": string;
+                /**
+                 * 止めました
+                 */
+                "cancelled": string;
+            };
+            /**
+             * 編集ページで開く
+             */
+            "openEditor": string;
+            /**
+             * 線形の弾性で、小さな変形だけを扱います。塑性・接触・座屈・大変形は計算しません。値は目安で、設計の確認には使わないでください
+             */
+            "noteStatic": string;
+            /**
+             * 支えの条件のもとの固有振動数です（0 Hz は、支えが無い向きに動く剛体のモード）。減衰は考えません
+             */
+            "noteModal": string;
+            /**
+             * 体積を減らしたまま剛さを最も大きくする材料の置き方（SIMP 法）。形の案を考える手がかりで、そのまま作れる形ではありません
+             */
+            "noteTopology": string;
+        };
+        "_caeEditor": {
+            /**
+             * 2 次元 CAE
+             */
+            "title": string;
+            /**
+             * 図の辺・穴・頂点を押すと選べます。結果の図を押すと、その点の値が出ます
+             */
+            "pickHint": string;
+            /**
+             * 何も選んでいません
+             */
+            "nothingSelected": string;
+            "target": {
+                /**
+                 * 辺 {n}
+                 */
+                "edge": ParameterizedString<"n">;
+                /**
+                 * 穴 {n}
+                 */
+                "hole": ParameterizedString<"n">;
+                /**
+                 * 頂点 {n}
+                 */
+                "vertex": ParameterizedString<"n">;
+            };
+            /**
+             * 支え
+             */
+            "support": string;
+            /**
+             * なし
+             */
+            "free": string;
+            "fix": {
+                /**
+                 * x を止める
+                 */
+                "x": string;
+                /**
+                 * y を止める
+                 */
+                "y": string;
+                /**
+                 * 固定
+                 */
+                "xy": string;
+            };
+            /**
+             * 辺の荷重は合計の力 [N] で、辺の全体に一様に分けます
+             */
+            "edgeLoadNote": string;
+            /**
+             * 穴の荷重は、ピンが押す力の合計 [N] です（押す向きの半分の面に、cos の形で分けます）
+             */
+            "holeLoadNote": string;
+            /**
+             * 頂点の荷重は 1 点にかかる力です。点の近くは応力が大きく出すぎるので、値は離れたところで読んでください
+             */
+            "vertexLoadNote": string;
+            /**
+             * 次の辺に頂点を足す
+             */
+            "addVertex": string;
+            /**
+             * この頂点を消す
+             */
+            "removeVertex": string;
+            /**
+             * この辺の中点に頂点を足す
+             */
+            "splitEdge": string;
+            /**
+             * 穴を足す
+             */
+            "addHole": string;
+            /**
+             * この穴を消す
+             */
+            "removeHole": string;
+            /**
+             * 材料と条件
+             */
+            "material": string;
+            /**
+             * 板の厚さ
+             */
+            "thickness": string;
+            /**
+             * 要素の大きさ
+             */
+            "meshSize": string;
+            /**
+             * 要素の大きさを 0 にすると、自動で決めます（節点がおよそ 500）
+             */
+            "meshSizeNote": string;
+            /**
+             * 2 次元の考え方
+             */
+            "plane": string;
+            "planes": {
+                /**
+                 * 平面応力（薄い板）
+                 */
+                "stress": string;
+                /**
+                 * 平面ひずみ（厚いもの・長いもの）
+                 */
+                "strain": string;
+            };
+            /**
+             * 残す体積
+             */
+            "volFrac": string;
+            /**
+             * ひな形から始める
+             */
+            "presets": string;
+            /**
+             * 今の形と条件を捨てて、ひな形にしますか？
+             */
+            "presetConfirm": string;
+            /**
+             * 保存と共有
+             */
+            "file": string;
+            /**
+             * ファイルに保存
+             */
+            "save": string;
+            /**
+             * ファイルを開く
+             */
+            "open": string;
+            /**
+             * ドライブから開く
+             */
+            "openDrive": string;
+            /**
+             * ノートで共有
+             */
+            "share": string;
+            /**
+             * 2 次元 CAE のモデルです。添付を開くと、その場で解けます
+             */
+            "shareText": string;
+            /**
+             * *.mechcae.json（64 KB まで）。計算は画面の中だけで行い、サーバーには送りません
+             */
+            "fileNote": string;
+        };
+        "_caeFile": {
+            /**
+             * 開いて解く
+             */
+            "view": string;
+            /**
+             * 閉じる
+             */
+            "close": string;
+            /**
+             * {max} より大きいので開けません
+             */
+            "tooLarge": ParameterizedString<"max">;
+            /**
+             * CAE のモデルとして読めませんでした
+             */
+            "loadFailed": string;
+        };
         "_lab": {
             /**
              * 工房
@@ -14471,6 +15107,10 @@ export interface Locale extends ILocale {
              * 翼型と迎角を選んで、グライダーを投げます
              */
             "gliderDesc": string;
+            /**
+             * 穴あき板・片持ちはり・L 字などの形を描いて、応力・固有振動・トポロジー最適化を画面の中で解きます
+             */
+            "caeDesc": string;
             /**
              * 決まった部品で、出力の軸をねらいの回転数で回す問題です。部品の数を目安以内に抑えると ★。/games からも遊べます
              */
@@ -14548,6 +15188,38 @@ export interface Locale extends ILocale {
                  * カウントダウン
                  */
                 "countdown": string;
+                /**
+                 * はりの SFD・BMD・たわみ
+                 */
+                "beam": string;
+                /**
+                 * モールの応力円
+                 */
+                "mohr": string;
+                /**
+                 * 平面トラスの軸力
+                 */
+                "truss": string;
+                /**
+                 * 柱の座屈荷重
+                 */
+                "buckling": string;
+                /**
+                 * FFT の振幅スペクトル
+                 */
+                "fft": string;
+                /**
+                 * 測定の不確かさの伝播
+                 */
+                "uncertainty": string;
+                /**
+                 * ひずみゲージのブリッジ
+                 */
+                "bridge": string;
+                /**
+                 * 2 次元の応力解析（CAE）
+                 */
+                "cae": string;
             };
             /**
              * 数式の書き方

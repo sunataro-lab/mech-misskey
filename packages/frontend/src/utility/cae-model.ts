@@ -1,0 +1,262 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+// 2 次元の CAE（平面の応力解析）の形のデータ（Mech-Misskey で追加。mech.5）。
+// 単位は mm・N・MPa・t（質量）・s。ノートに添付する JSON のファイル（*.mechcae.json）もこの形
+
+export type Vec2 = [number, number];
+
+export type CaeTarget =
+	| { kind: 'edge'; i: number }
+	| { kind: 'hole'; i: number }
+	| { kind: 'vertex'; i: number };
+
+export type CaeMaterial = {
+	name: string;
+	/** ヤング率 [MPa] */
+	E: number;
+	nu: number;
+	/** 密度 [kg/m³] */
+	rho: number;
+	/** 線膨張係数 [1/K] */
+	alpha: number;
+	/** 降伏応力 [MPa] */
+	sy: number;
+};
+
+export type CaeModel = {
+	type: 'mech-cae';
+	version: 1;
+	/** 外形の多角形（反時計回りにそろえる） [mm] */
+	outline: Vec2[];
+	/** 円の穴 [mm] */
+	holes: { x: number; y: number; r: number }[];
+	supports: { target: CaeTarget; fix: 'x' | 'y' | 'xy' }[];
+	/** 荷重（その辺・穴にかかる合計の力） [N] */
+	loads: { target: CaeTarget; fx: number; fy: number }[];
+	material: CaeMaterial;
+	/** 板の厚さ [mm] */
+	thickness: number;
+	plane: 'stress' | 'strain';
+	/** 温度の変化（一様） [K] */
+	dT: number;
+	/** 要素の大きさのめやす [mm]（null なら自動） */
+	meshSize: number | null;
+};
+
+/**
+ * 用意した材料の代表値（目安）。値の出典:
+ * 鋼 SS400 は降伏点を JIS G 3101（厚さ 16 mm 以下で 245 MPa 以上）、ヤング率は鋼で慣例の 206 GPa。
+ * アルミニウム合金 A6061-T6 と チタン合金 Ti-6Al-4V（焼なまし）は ASM Aerospace Specification Metals の物性表（MatWeb）。
+ * ABS は樹脂の一般的な値の目安（銘柄で大きく違う）。設計に使うときは、使う材料の規格・カタログの値を入れる
+ */
+export const CAE_MATERIALS: Record<string, CaeMaterial> = {
+	steel: { name: 'SS400', E: 206000, nu: 0.3, rho: 7850, alpha: 11.7e-6, sy: 245 },
+	al: { name: 'A6061-T6', E: 68900, nu: 0.33, rho: 2700, alpha: 23.6e-6, sy: 276 },
+	ti: { name: 'Ti-6Al-4V', E: 113800, nu: 0.342, rho: 4430, alpha: 8.6e-6, sy: 880 },
+	abs: { name: 'ABS', E: 2200, nu: 0.35, rho: 1050, alpha: 90e-6, sy: 40 },
+};
+
+/** 上限（端末が固まらないように） */
+export const CAE_LIMITS = {
+	outlineVertices: 64,
+	holes: 12,
+	supports: 32,
+	loads: 32,
+	/** 座標の大きさ [mm] */
+	coord: 1e5,
+	force: 1e9,
+	/** JSON のファイルの大きさ [byte] */
+	fileBytes: 64 * 1024,
+};
+
+export const CAE_FILE_SUFFIX = '.mechcae.json';
+
+/** 添付が CAE のモデルのファイルか（名前の末尾で決める。種類は JSON・テキスト・不明のどれか） */
+export function isCaeFile(file: { type: string; name: string }): boolean {
+	const type = file.type.toLowerCase();
+	if (type !== 'application/json' && type !== 'text/plain' && type !== 'application/octet-stream' && type !== '') return false;
+	return file.name.toLowerCase().endsWith(CAE_FILE_SUFFIX);
+}
+
+/** sessionStorage で編集ページにモデルを渡すときの鍵（添付の帯から開くとき） */
+export const CAE_HANDOFF_KEY = 'mechCaeHandoff';
+
+function num(v: unknown, lo: number, hi: number): number | null {
+	return typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? v : null;
+}
+
+function signedArea(poly: Vec2[]): number {
+	let a = 0;
+	for (let i = 0; i < poly.length; i++) {
+		const [x0, y0] = poly[i];
+		const [x1, y1] = poly[(i + 1) % poly.length];
+		a += x0 * y1 - x1 * y0;
+	}
+	return a / 2;
+}
+
+export function polygonArea(poly: Vec2[]): number {
+	return Math.abs(signedArea(poly));
+}
+
+/** 点が多角形の中か（偶奇の規則） */
+export function pointInPolygon([x, y]: Vec2, poly: Vec2[]): boolean {
+	let inside = false;
+	for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+		const [xi, yi] = poly[i];
+		const [xj, yj] = poly[j];
+		if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+	}
+	return inside;
+}
+
+/** 点から線分までの距離 */
+export function distToSegment([px, py]: Vec2, [ax, ay]: Vec2, [bx, by]: Vec2): number {
+	const dx = bx - ax;
+	const dy = by - ay;
+	const len2 = dx * dx + dy * dy;
+	const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2));
+	return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+
+function segmentsCross(a: Vec2, b: Vec2, c: Vec2, d: Vec2): boolean {
+	const o = (p: Vec2, q: Vec2, r: Vec2) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+	return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
+}
+
+/** 形として解けるか（自分と交わらない・穴が中にあり重ならない・支えと荷重の番号が合う）。だめなら理由の名前 */
+export function checkGeometry(m: CaeModel): 'ok' | 'outline' | 'selfIntersect' | 'hole' | 'target' {
+	const poly = m.outline;
+	if (poly.length < 3 || polygonArea(poly) <= 0) return 'outline';
+	for (let i = 0; i < poly.length; i++) {
+		const a = poly[i];
+		const b = poly[(i + 1) % poly.length];
+		if (Math.hypot(b[0] - a[0], b[1] - a[1]) === 0) return 'outline';
+		for (let j = i + 2; j < poly.length; j++) {
+			if (i === 0 && j === poly.length - 1) continue;
+			if (segmentsCross(a, b, poly[j], poly[(j + 1) % poly.length])) return 'selfIntersect';
+		}
+	}
+	for (let i = 0; i < m.holes.length; i++) {
+		const h = m.holes[i];
+		if (!pointInPolygon([h.x, h.y], poly)) return 'hole';
+		for (let k = 0; k < poly.length; k++) {
+			if (distToSegment([h.x, h.y], poly[k], poly[(k + 1) % poly.length]) < h.r * 1.05) return 'hole';
+		}
+		for (let j = 0; j < i; j++) {
+			const g = m.holes[j];
+			if (Math.hypot(h.x - g.x, h.y - g.y) < (h.r + g.r) * 1.05) return 'hole';
+		}
+	}
+	const okTarget = (t: CaeTarget) => {
+		if (t.kind === 'hole') return t.i >= 0 && t.i < m.holes.length;
+		return t.i >= 0 && t.i < poly.length;
+	};
+	if (![...m.supports.map(s => s.target), ...m.loads.map(l => l.target)].every(okTarget)) return 'target';
+	return 'ok';
+}
+
+/** 外形を反時計回りにする（辺の番号は、向きを変えたら付け直す） */
+export function normalizeOrientation(m: CaeModel): CaeModel {
+	if (signedArea(m.outline) >= 0) return m;
+	const n = m.outline.length;
+	// 頂点 i → n−1−i、辺 i（i → i+1）→ 辺 n−2−i（mod n）
+	const mapEdge = (i: number) => ((n - 2 - i) % n + n) % n;
+	const mapTarget = (t: CaeTarget): CaeTarget => t.kind === 'edge' ? { kind: 'edge', i: mapEdge(t.i) } : t.kind === 'vertex' ? { kind: 'vertex', i: n - 1 - t.i } : t;
+	return {
+		...m,
+		outline: [...m.outline].reverse(),
+		supports: m.supports.map(s => ({ ...s, target: mapTarget(s.target) })),
+		loads: m.loads.map(l => ({ ...l, target: mapTarget(l.target) })),
+	};
+}
+
+function readTarget(v: unknown): CaeTarget | null {
+	if (typeof v !== 'object' || v == null) return null;
+	const o = v as Record<string, unknown>;
+	const i = num(o.i, 0, 1e4);
+	if (i == null || !Number.isInteger(i)) return null;
+	if (o.kind === 'edge' || o.kind === 'hole' || o.kind === 'vertex') return { kind: o.kind, i };
+	return null;
+}
+
+/** 読み込んだ JSON を確かめて形にする。だめなら null（知らない項目は捨てる） */
+export function validateCaeModel(v: unknown): CaeModel | null {
+	if (typeof v !== 'object' || v == null) return null;
+	const o = v as Record<string, unknown>;
+	if (o.type !== 'mech-cae' || o.version !== 1) return null;
+	const L = CAE_LIMITS;
+	if (!Array.isArray(o.outline) || o.outline.length < 3 || o.outline.length > L.outlineVertices) return null;
+	const outline: Vec2[] = [];
+	for (const p of o.outline) {
+		if (!Array.isArray(p) || p.length !== 2) return null;
+		const x = num(p[0], -L.coord, L.coord);
+		const y = num(p[1], -L.coord, L.coord);
+		if (x == null || y == null) return null;
+		outline.push([x, y]);
+	}
+	const holes: CaeModel['holes'] = [];
+	if (!Array.isArray(o.holes) || o.holes.length > L.holes) return null;
+	for (const h of o.holes) {
+		if (typeof h !== 'object' || h == null) return null;
+		const hh = h as Record<string, unknown>;
+		const x = num(hh.x, -L.coord, L.coord);
+		const y = num(hh.y, -L.coord, L.coord);
+		const r = num(hh.r, 1e-3, L.coord);
+		if (x == null || y == null || r == null) return null;
+		holes.push({ x, y, r });
+	}
+	const supports: CaeModel['supports'] = [];
+	if (!Array.isArray(o.supports) || o.supports.length > L.supports) return null;
+	for (const s of o.supports) {
+		if (typeof s !== 'object' || s == null) return null;
+		const ss = s as Record<string, unknown>;
+		const target = readTarget(ss.target);
+		if (target == null || (ss.fix !== 'x' && ss.fix !== 'y' && ss.fix !== 'xy')) return null;
+		supports.push({ target, fix: ss.fix });
+	}
+	const loads: CaeModel['loads'] = [];
+	if (!Array.isArray(o.loads) || o.loads.length > L.loads) return null;
+	for (const l of o.loads) {
+		if (typeof l !== 'object' || l == null) return null;
+		const ll = l as Record<string, unknown>;
+		const target = readTarget(ll.target);
+		const fx = num(ll.fx, -L.force, L.force);
+		const fy = num(ll.fy, -L.force, L.force);
+		if (target == null || fx == null || fy == null) return null;
+		loads.push({ target, fx, fy });
+	}
+	if (typeof o.material !== 'object' || o.material == null) return null;
+	const mm = o.material as Record<string, unknown>;
+	const material = {
+		name: typeof mm.name === 'string' ? mm.name.slice(0, 40) : '',
+		E: num(mm.E, 1e-3, 1e7),
+		nu: num(mm.nu, 0, 0.49),
+		rho: num(mm.rho, 1e-3, 1e5),
+		alpha: num(mm.alpha, 0, 1e-2),
+		sy: num(mm.sy, 1e-3, 1e5),
+	};
+	if (material.E == null || material.nu == null || material.rho == null || material.alpha == null || material.sy == null) return null;
+	const thickness = num(o.thickness, 1e-3, 1e4);
+	const dT = num(o.dT, -2000, 2000);
+	const meshSize = o.meshSize == null ? null : num(o.meshSize, 1e-3, L.coord);
+	if (thickness == null || dT == null || (o.plane !== 'stress' && o.plane !== 'strain')) return null;
+	if (o.meshSize != null && meshSize == null) return null;
+	const model: CaeModel = {
+		type: 'mech-cae',
+		version: 1,
+		outline,
+		holes,
+		supports,
+		loads,
+		material: material as CaeMaterial,
+		thickness,
+		plane: o.plane,
+		dT,
+		meshSize,
+	};
+	return checkGeometry(model) === 'ok' ? normalizeOrientation(model) : null;
+}

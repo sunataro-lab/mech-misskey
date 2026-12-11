@@ -41,9 +41,10 @@ export function parseRa(text: string): RaParams | null {
 	let process: RaProcess | null = null;
 	for (const token of tokens) {
 		const m = /^(Ra|Rz|Rq)?(?:=)?([0-9]+(?:\.[0-9]+)?|\.[0-9]+)?$/i.exec(token);
-		if (token.toLowerCase() in RA_PROCESS || token in RA_PROCESS) {
+		// in で引くと constructor などプロトタイプの名前が通るので、自分の項目だけを見る
+		if (Object.hasOwn(RA_PROCESS, token.toLowerCase()) || Object.hasOwn(RA_PROCESS, token)) {
 			if (process != null) return null;
-			process = RA_PROCESS[token.toLowerCase()] ?? RA_PROCESS[token];
+			process = Object.hasOwn(RA_PROCESS, token.toLowerCase()) ? RA_PROCESS[token.toLowerCase()] : RA_PROCESS[token];
 		} else if (m != null && (m.at(1) != null || m.at(2) != null)) {
 			const name = m.at(1);
 			const num = m.at(2);

@@ -6,8 +6,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div :class="$style.root">
 	<template v-for="media in medias.nonPreviewable" :key="media.id">
-		<!-- Mech-Misskey: STL は 3D で見られる帯にする -->
+		<!-- Mech-Misskey: STL は 3D で見られる帯、CAE のモデル（*.mechcae.json）は解ける帯にする -->
 		<XModel v-if="isStlFile(media)" :media="media"/>
+		<XCae v-else-if="isCaeFile(media)" :media="media"/>
 		<XBanner v-else :media="media"/>
 	</template>
 	<div v-if="count > 0" :class="$style.container">
@@ -66,11 +67,13 @@ import XAudio from '@/components/MkMediaAudio.vue';
 import XImage from '@/components/MkMediaImage.vue';
 import XVideo from '@/components/MkMediaVideo.vue';
 import XModel from '@/components/MkMediaModel.vue';
+import XCae from '@/components/MkMediaCae.vue';
 import * as os from '@/os.js';
 import { prefer } from '@/preferences.js';
 import { isPreviewable, getType } from '@/utility/lightbox.js';
 import { genId } from '@/utility/id.js';
 import { isStlFile } from '@/utility/stl.js';
+import { isCaeFile } from '@/utility/cae-model.js';
 
 const props = defineProps<{
 	mediaList: Misskey.entities.DriveFile[];

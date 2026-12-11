@@ -1,0 +1,66 @@
+<!--
+SPDX-FileCopyrightText: syuilo and misskey-project
+SPDX-License-Identifier: AGPL-3.0-only
+-->
+
+<!-- mech.5 の MFM（はり・モール円・トラス・座屈・FFT・不確かさ・ブリッジ・CAE）の共通の枠。読めないときは原文とエラーを出す（Mech-Misskey で追加） -->
+<template>
+<span :class="[$style.root, wide ? $style.wide : null]" @click.stop>
+	<span v-if="error != null" :class="$style.error">
+		<i class="ti ti-alert-triangle"></i> {{ error }}
+		<code :class="$style.source">{{ source }}</code>
+	</span>
+	<template v-else>
+		<span v-if="title" :class="$style.title">{{ title }}</span>
+		<slot></slot>
+	</template>
+</span>
+</template>
+
+<script lang="ts" setup>
+defineProps<{
+	/** 関数の中身の原文（エラーのときに出す） */
+	source: string;
+	error: string | null;
+	title?: string;
+	/** 図が大きいもの（CAE など）は幅を広く取る */
+	wide?: boolean;
+}>();
+</script>
+
+<style module lang="scss">
+.root {
+	display: inline-flex;
+	flex-direction: column;
+	gap: 3px;
+	vertical-align: middle;
+	width: 22em;
+	max-width: 100%;
+	margin: 4px 2px;
+	padding: 6px 10px;
+	border: solid 1px var(--MI_THEME-divider);
+	border-radius: 8px;
+	font-size: 95%;
+}
+
+.wide {
+	width: 30em;
+}
+
+.title {
+	font-size: 85%;
+	font-family: monospace;
+	overflow-wrap: anywhere;
+}
+
+.error {
+	font-size: 90%;
+	opacity: 0.8;
+}
+
+.source {
+	margin-left: 0.5em;
+	font-size: 90%;
+	overflow-wrap: anywhere;
+}
+</style>

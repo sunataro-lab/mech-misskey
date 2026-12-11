@@ -25,7 +25,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span v-if="view.result.openAxis > 0">{{ i18n.tsx._mech._nyquist.openAxis({ n: view.result.openAxis }) }}</span>
 			<span>{{ i18n.tsx._mech._nyquist.encirclements({ n: view.result.encirclements }) }}</span>
 			<span>{{ i18n.tsx._mech._nyquist.closedPoles({ n: view.result.closedRight }) }}</span>
-			<span v-if="view.result.closedAxis > 0" :class="$style.warn">{{ i18n.ts._mech._nyquist.marginal }}</span>
+			<span v-if="view.result.closedAxisRepeated" :class="$style.ng">{{ i18n.ts._mech._control.closedLoopUnstable }}</span>
+			<span v-else-if="view.result.closedAxis > 0" :class="$style.warn">{{ i18n.ts._mech._nyquist.marginal }}</span>
 			<span v-else :class="view.result.closedRight === 0 ? $style.ok : $style.ng">{{ view.result.closedRight === 0 ? i18n.ts._mech._control.closedLoopStable : i18n.ts._mech._control.closedLoopUnstable }}</span>
 		</span>
 	</template>

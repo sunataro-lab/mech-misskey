@@ -31,6 +31,14 @@ import MkMfmGdt from '@/components/MkMfmGdt.vue';
 import MkMfmNyquist from '@/components/MkMfmNyquist.vue';
 import MkMfmPzmap from '@/components/MkMfmPzmap.vue';
 import MkMfmPendulum from '@/components/MkMfmPendulum.vue';
+import MkMfmBeam from '@/components/MkMfmBeam.vue';
+import MkMfmMohr from '@/components/MkMfmMohr.vue';
+import MkMfmTruss from '@/components/MkMfmTruss.vue';
+import MkMfmBuckling from '@/components/MkMfmBuckling.vue';
+import MkMfmFft from '@/components/MkMfmFft.vue';
+import MkMfmUncertainty from '@/components/MkMfmUncertainty.vue';
+import MkMfmBridge from '@/components/MkMfmBridge.vue';
+import MkMfmCae from '@/components/MkMfmCae.vue';
 import MkA from '@/components/global/MkA.vue';
 import { prefer } from '@/preferences.js';
 
@@ -69,6 +77,14 @@ export default createMfmRenderer<MfmProps>({
 		Nyquist: MkMfmNyquist,
 		Pzmap: MkMfmPzmap,
 		Pendulum: MkMfmPendulum,
+		Beam: MkMfmBeam,
+		Mohr: MkMfmMohr,
+		Truss: MkMfmTruss,
+		Buckling: MkMfmBuckling,
+		Fft: MkMfmFft,
+		Uncertainty: MkMfmUncertainty,
+		Bridge: MkMfmBridge,
+		Cae: MkMfmCae,
 	}),
 	getOptions: () => ({
 		advancedMfm: prefer.s.advancedMfm,

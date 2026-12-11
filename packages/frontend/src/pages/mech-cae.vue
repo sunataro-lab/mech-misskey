@@ -1,0 +1,433 @@
+<!--
+SPDX-FileCopyrightText: syuilo and misskey-project
+SPDX-License-Identifier: AGPL-3.0-only
+-->
+
+<!-- 2 次元 CAE の編集ページ（Mech-Misskey で追加。mech.5）。計算は画面の Web Worker だけで、サーバーには送らない（共有はノートに *.mechcae.json を添えて） -->
+<template>
+<PageWithHeader>
+	<div class="_spacer" style="--MI_SPACER-w: 1100px;">
+		<div :class="$style.layout">
+			<div class="_panel" :class="[$style.panel, $style.main]">
+				<div :class="$style.tabs">
+					<button v-for="a in ANALYSES" :key="a" class="_button" :class="[$style.tab, analysis === a ? $style.active : null]" type="button" @click="analysis = a">{{ i18n.ts._mech._cae.analysis[a] }}</button>
+				</div>
+				<MkCaePanel :model="model" :analysis="analysis" :volFrac="volFrac" :highlight="selected" :ariaLabel="i18n.ts._mech._caeEditor.title" @pick="onPick"/>
+				<div :class="$style.hint">{{ i18n.ts._mech._caeEditor.pickHint }}</div>
+			</div>
+
+			<div :class="$style.side">
+				<!-- 選んだところ -->
+				<div class="_panel" :class="$style.panel">
+					<div :class="$style.subtitle"><i class="ti ti-pointer"></i> {{ selected == null ? i18n.ts._mech._caeEditor.nothingSelected : targetName(selected) }}</div>
+					<template v-if="selected != null">
+						<div :class="$style.row">
+							<span :class="$style.label">{{ i18n.ts._mech._caeEditor.support }}</span>
+							<button v-for="f in FIXES" :key="f ?? 'none'" class="_button" :class="[$style.chip, supportOf(model, selected) === f ? $style.active : null]" type="button" @click="setFix(f)">{{ f == null ? i18n.ts._mech._caeEditor.free : i18n.ts._mech._caeEditor.fix[f] }}</button>
+						</div>
+						<div :class="$style.row">
+							<MkInput :modelValue="loadOf(model, selected).fx" type="number" small :class="$style.num" @update:modelValue="v => setLoadPart('fx', v)">
+								<template #label>Fx</template>
+								<template #suffix>N</template>
+							</MkInput>
+							<MkInput :modelValue="loadOf(model, selected).fy" type="number" small :class="$style.num" @update:modelValue="v => setLoadPart('fy', v)">
+								<template #label>Fy</template>
+								<template #suffix>N</template>
+							</MkInput>
+						</div>
+						<div :class="$style.note">{{ selected.kind === 'edge' ? i18n.ts._mech._caeEditor.edgeLoadNote : selected.kind === 'hole' ? i18n.ts._mech._caeEditor.holeLoadNote : i18n.ts._mech._caeEditor.vertexLoadNote }}</div>
+						<template v-if="selected.kind === 'vertex' && model.outline[selected.i] != null">
+							<div :class="$style.row">
+								<MkInput :modelValue="model.outline[selected.i][0]" type="number" small :class="$style.num" @update:modelValue="v => setVertex(0, v)">
+									<template #label>x</template>
+									<template #suffix>mm</template>
+								</MkInput>
+								<MkInput :modelValue="model.outline[selected.i][1]" type="number" small :class="$style.num" @update:modelValue="v => setVertex(1, v)">
+									<template #label>y</template>
+									<template #suffix>mm</template>
+								</MkInput>
+							</div>
+							<div :class="$style.row">
+								<MkButton small :disabled="model.outline.length >= CAE_LIMITS.outlineVertices" @click="splitEdge(selected.i)"><i class="ti ti-plus"></i> {{ i18n.ts._mech._caeEditor.addVertex }}</MkButton>
+								<MkButton small danger :disabled="model.outline.length <= 3" @click="deleteVertex(selected.i)"><i class="ti ti-trash"></i> {{ i18n.ts._mech._caeEditor.removeVertex }}</MkButton>
+							</div>
+						</template>
+						<template v-if="selected.kind === 'edge'">
+							<div :class="$style.row">
+								<MkButton small :disabled="model.outline.length >= CAE_LIMITS.outlineVertices" @click="splitEdge(selected.i)"><i class="ti ti-plus"></i> {{ i18n.ts._mech._caeEditor.splitEdge }}</MkButton>
+							</div>
+						</template>
+						<template v-if="selected.kind === 'hole' && model.holes[selected.i] != null">
+							<div :class="$style.row">
+								<MkInput v-for="key in HOLE_KEYS" :key="key" :modelValue="model.holes[selected.i][key]" type="number" small :class="$style.num" @update:modelValue="v => setHole(key, v)">
+									<template #label>{{ key }}</template>
+									<template #suffix>mm</template>
+								</MkInput>
+							</div>
+							<MkButton small danger @click="deleteHole(selected.i)"><i class="ti ti-trash"></i> {{ i18n.ts._mech._caeEditor.removeHole }}</MkButton>
+						</template>
+					</template>
+					<MkButton small :disabled="model.holes.length >= CAE_LIMITS.holes" @click="newHole"><i class="ti ti-circle-plus"></i> {{ i18n.ts._mech._caeEditor.addHole }}</MkButton>
+				</div>
+
+				<!-- 材料と条件 -->
+				<div class="_panel" :class="$style.panel">
+					<div :class="$style.subtitle"><i class="ti ti-atom"></i> {{ i18n.ts._mech._caeEditor.material }}</div>
+					<div :class="$style.row">
+						<button v-for="(mat, key) in CAE_MATERIALS" :key="key" class="_button" :class="[$style.chip, model.material.name === mat.name ? $style.active : null]" type="button" @click="change(m => ({ ...m, material: { ...mat } }))">{{ mat.name }}</button>
+					</div>
+					<div :class="$style.note">E = {{ fmt(model.material.E) }} MPa, ν = {{ fmt(model.material.nu) }}, ρ = {{ fmt(model.material.rho) }} kg/m³, α = {{ fmt(model.material.alpha) }} /K, σy = {{ fmt(model.material.sy) }} MPa</div>
+					<div :class="$style.row">
+						<MkInput :modelValue="model.thickness" type="number" small :class="$style.num" @update:modelValue="v => setNumber('thickness', v, 1e-3, 1e4)">
+							<template #label>{{ i18n.ts._mech._caeEditor.thickness }}</template>
+							<template #suffix>mm</template>
+						</MkInput>
+						<MkInput :modelValue="model.dT" type="number" small :class="$style.num" @update:modelValue="v => setNumber('dT', v, -2000, 2000)">
+							<template #label>ΔT</template>
+							<template #suffix>K</template>
+						</MkInput>
+						<MkInput :modelValue="model.meshSize ?? 0" type="number" small :class="$style.num" @update:modelValue="v => setMeshSize(v)">
+							<template #label>{{ i18n.ts._mech._caeEditor.meshSize }}</template>
+							<template #suffix>mm</template>
+						</MkInput>
+					</div>
+					<div :class="$style.note">{{ i18n.ts._mech._caeEditor.meshSizeNote }}</div>
+					<div :class="$style.row">
+						<span :class="$style.label">{{ i18n.ts._mech._caeEditor.plane }}</span>
+						<button v-for="p in PLANES" :key="p" class="_button" :class="[$style.chip, model.plane === p ? $style.active : null]" type="button" @click="change(m => ({ ...m, plane: p }))">{{ i18n.ts._mech._caeEditor.planes[p] }}</button>
+					</div>
+					<div v-if="analysis === 'topology'" :class="$style.row">
+						<MkInput v-model="volFracPercent" type="number" :min="10" :max="90" small :class="$style.num">
+							<template #label>{{ i18n.ts._mech._caeEditor.volFrac }}</template>
+							<template #suffix>%</template>
+						</MkInput>
+					</div>
+				</div>
+
+				<!-- ひな形 -->
+				<div class="_panel" :class="$style.panel">
+					<div :class="$style.subtitle"><i class="ti ti-template"></i> {{ i18n.ts._mech._caeEditor.presets }}</div>
+					<div :class="$style.row">
+						<button v-for="p in CAE_PRESETS" :key="p" class="_button" :class="$style.chip" type="button" @click="loadPreset(p)">{{ i18n.ts._mech._cae.presets[p] }}</button>
+					</div>
+				</div>
+
+				<!-- 保存と共有 -->
+				<div class="_panel" :class="$style.panel">
+					<div :class="$style.subtitle"><i class="ti ti-device-floppy"></i> {{ i18n.ts._mech._caeEditor.file }}</div>
+					<div :class="$style.row">
+						<MkButton small @click="saveFile"><i class="ti ti-download"></i> {{ i18n.ts._mech._caeEditor.save }}</MkButton>
+						<MkButton small @click="openFile"><i class="ti ti-upload"></i> {{ i18n.ts._mech._caeEditor.open }}</MkButton>
+						<MkButton v-if="$i != null" small @click="loadDrive"><i class="ti ti-cloud"></i> {{ i18n.ts._mech._caeEditor.openDrive }}</MkButton>
+						<MkButton v-if="$i != null" small primary :disabled="sharing || checkGeometry(model) !== 'ok'" @click="share"><i class="ti ti-share"></i> {{ i18n.ts._mech._caeEditor.share }}</MkButton>
+					</div>
+					<input ref="fileEl" type="file" :accept="`${CAE_FILE_SUFFIX},application/json`" style="display: none;" @change="onFileChosen"/>
+					<div :class="$style.note">{{ i18n.ts._mech._caeEditor.fileNote }}</div>
+				</div>
+			</div>
+		</div>
+	</div>
+</PageWithHeader>
+</template>
+
+<script lang="ts" setup>
+import { computed, ref, useTemplateRef } from 'vue';
+import MkButton from '@/components/MkButton.vue';
+import MkInput from '@/components/MkInput.vue';
+import MkCaePanel from '@/components/MkCaePanel.vue';
+import { CAE_FILE_SUFFIX, CAE_HANDOFF_KEY, CAE_LIMITS, CAE_MATERIALS, checkGeometry, validateCaeModel } from '@/utility/cae-model.js';
+import type { CaeModel, CaeTarget } from '@/utility/cae-model.js';
+import { CAE_PRESETS, parseCaeMfm } from '@/utility/cae-presets.js';
+import type { CaeAnalysis, CaePreset } from '@/utility/cae-presets.js';
+import { addHole, insertVertex, loadOf, nearestTarget, removeHole, removeVertex, setLoad, setSupport, supportOf } from '@/utility/cae-edit.js';
+import { fmt } from '@/utility/mech-expr.js';
+import { fetchWithLimit } from '@/utility/stl.js';
+import { chooseDriveFile, uploadFile } from '@/utility/drive.js';
+import { definePage } from '@/page.js';
+import { i18n } from '@/i18n.js';
+import { $i } from '@/i.js';
+import * as os from '@/os.js';
+
+const props = defineProps<{
+	/** MFM の $[cae] の中身（そこから開いたとき） */
+	mfm?: string;
+	/** handoff なら、添付の帯が sessionStorage に置いたモデルを読む */
+	open?: string;
+}>();
+
+const ANALYSES: CaeAnalysis[] = ['static', 'modal', 'topology'];
+const FIXES = [null, 'x', 'y', 'xy'] as const;
+const HOLE_KEYS = ['x', 'y', 'r'] as const;
+const PLANES = ['stress', 'strain'] as const;
+
+function initial(): { model: CaeModel; analysis: CaeAnalysis } {
+	if (props.open === 'handoff') {
+		try {
+			const raw = window.sessionStorage.getItem(CAE_HANDOFF_KEY);
+			window.sessionStorage.removeItem(CAE_HANDOFF_KEY);
+			const m = raw != null && raw.length <= CAE_LIMITS.fileBytes ? validateCaeModel(JSON.parse(raw)) : null;
+			if (m != null) return { model: m, analysis: 'static' };
+		} catch {
+			// 読めなければ既定の形
+		}
+	}
+	if (props.mfm != null) {
+		const p = parseCaeMfm(props.mfm);
+		if (p != null) return { model: p.model, analysis: p.analysis };
+	}
+	return { model: parseCaeMfm('plate-hole')!.model, analysis: 'static' };
+}
+
+const start = initial();
+const model = ref<CaeModel>(start.model);
+const analysis = ref<CaeAnalysis>(start.analysis);
+const selected = ref<CaeTarget | null>(null);
+const volFracPercent = ref(50);
+const volFrac = computed(() => Math.min(90, Math.max(10, Number(volFracPercent.value) || 50)) / 100);
+
+function change(f: (m: CaeModel) => CaeModel): void {
+	model.value = f(model.value);
+}
+
+function targetName(t: CaeTarget): string {
+	return i18n.tsx._mech._caeEditor.target[t.kind]({ n: t.i + 1 });
+}
+
+function onPick(p: { x: number; y: number }): void {
+	selected.value = nearestTarget(model.value, p.x, p.y);
+}
+
+function toNumber(v: unknown): number | null {
+	const n = typeof v === 'number' ? v : Number(v);
+	return Number.isFinite(n) ? n : null;
+}
+
+function setFix(f: 'x' | 'y' | 'xy' | null): void {
+	const t = selected.value;
+	if (t == null) return;
+	change(m => setSupport(m, t, f));
+}
+
+function setLoadPart(key: 'fx' | 'fy', v: unknown): void {
+	const t = selected.value;
+	const n = toNumber(v);
+	if (t == null || n == null || Math.abs(n) > CAE_LIMITS.force) return;
+	const cur = loadOf(model.value, t);
+	change(m => setLoad(m, t, key === 'fx' ? n : cur.fx, key === 'fy' ? n : cur.fy));
+}
+
+function setVertex(axis: 0 | 1, v: unknown): void {
+	const t = selected.value;
+	const n = toNumber(v);
+	if (t == null || t.kind !== 'vertex' || n == null || Math.abs(n) > CAE_LIMITS.coord) return;
+	change(m => ({ ...m, outline: m.outline.map((p, i) => (i === t.i ? (axis === 0 ? [n, p[1]] : [p[0], n]) : p)) }));
+}
+
+function setHole(key: 'x' | 'y' | 'r', v: unknown): void {
+	const t = selected.value;
+	const n = toNumber(v);
+	if (t == null || t.kind !== 'hole' || n == null || Math.abs(n) > CAE_LIMITS.coord || (key === 'r' && !(n > 0))) return;
+	change(m => ({ ...m, holes: m.holes.map((h, i) => (i === t.i ? { ...h, [key]: n } : h)) }));
+}
+
+function setNumber(key: 'thickness' | 'dT', v: unknown, lo: number, hi: number): void {
+	const n = toNumber(v);
+	if (n == null || n < lo || n > hi) return;
+	change(m => ({ ...m, [key]: n }));
+}
+
+function setMeshSize(v: unknown): void {
+	const n = toNumber(v);
+	if (n == null || n < 0 || n > CAE_LIMITS.coord) return;
+	// 0 は自動
+	change(m => ({ ...m, meshSize: n === 0 ? null : n }));
+}
+
+function splitEdge(k: number): void {
+	change(m => insertVertex(m, k));
+	selected.value = { kind: 'vertex', i: k + 1 };
+}
+
+function deleteVertex(k: number): void {
+	change(m => removeVertex(m, k));
+	selected.value = null;
+}
+
+function newHole(): void {
+	const xs = model.value.outline.map(p => p[0]);
+	const ys = model.value.outline.map(p => p[1]);
+	const size = Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+	const x = (Math.max(...xs) + Math.min(...xs)) / 2;
+	const y = (Math.max(...ys) + Math.min(...ys)) / 2;
+	change(m => addHole(m, x, y, Math.max(size * 0.1, 1e-3)));
+	selected.value = { kind: 'hole', i: model.value.holes.length - 1 };
+}
+
+function deleteHole(k: number): void {
+	change(m => removeHole(m, k));
+	selected.value = null;
+}
+
+async function loadPreset(p: CaePreset): Promise<void> {
+	const { canceled } = await os.confirm({ type: 'warning', text: i18n.ts._mech._caeEditor.presetConfirm });
+	if (canceled) return;
+	const next = parseCaeMfm(p);
+	if (next == null) return;
+	model.value = next.model;
+	selected.value = null;
+}
+
+//#region 保存と共有
+
+function saveFile(): void {
+	const blob = new Blob([JSON.stringify(model.value, null, '\t')], { type: 'application/json' });
+	const url = URL.createObjectURL(blob);
+	const a = window.document.createElement('a');
+	a.href = url;
+	a.download = `model${CAE_FILE_SUFFIX}`;
+	a.click();
+	window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+const fileEl = useTemplateRef('fileEl');
+
+function openFile(): void {
+	fileEl.value?.click();
+}
+
+async function onFileChosen(ev: Event): Promise<void> {
+	const input = ev.target as HTMLInputElement;
+	const file = input.files?.[0];
+	input.value = '';
+	if (file == null) return;
+	if (file.size > CAE_LIMITS.fileBytes) {
+		os.alert({ type: 'error', text: i18n.ts._mech._caeFile.loadFailed });
+		return;
+	}
+	loadText(await file.text());
+}
+
+async function loadDrive(): Promise<void> {
+	const files = await chooseDriveFile({ multiple: false });
+	const f = files.at(0);
+	if (f == null) return;
+	try {
+		const buf = await fetchWithLimit(f.url, CAE_LIMITS.fileBytes);
+		loadText(new TextDecoder().decode(buf));
+	} catch {
+		os.alert({ type: 'error', text: i18n.ts._mech._caeFile.loadFailed });
+	}
+}
+
+function loadText(text: string): void {
+	let next: CaeModel | null = null;
+	try {
+		next = validateCaeModel(JSON.parse(text));
+	} catch {
+		next = null;
+	}
+	if (next == null) {
+		os.alert({ type: 'error', text: i18n.ts._mech._caeFile.loadFailed });
+		return;
+	}
+	model.value = next;
+	selected.value = null;
+}
+
+const sharing = ref(false);
+
+async function share(): Promise<void> {
+	sharing.value = true;
+	try {
+		const blob = new Blob([JSON.stringify(model.value)], { type: 'application/json' });
+		const file = await uploadFile(blob, { name: `model${CAE_FILE_SUFFIX}` }).filePromise;
+		os.post({ initialText: `${i18n.ts._mech._caeEditor.shareText}\n#MechCAE`, initialFiles: [file], instant: true });
+	} catch {
+		// 取りやめたとき・上げられなかったとき（アップロードの側で知らせる）
+	} finally {
+		sharing.value = false;
+	}
+}
+
+//#endregion
+
+definePage(() => ({
+	title: i18n.ts._mech._caeEditor.title,
+	icon: 'ti ti-chart-dots-3',
+}));
+</script>
+
+<style lang="scss" module>
+.layout {
+	display: grid;
+	grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+	gap: 12px;
+	align-items: start;
+
+	@media (max-width: 860px) {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+.side {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.panel {
+	padding: 12px 14px;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.main {
+	position: sticky;
+	top: 8px;
+
+	@media (max-width: 860px) {
+		position: static;
+	}
+}
+
+.subtitle {
+	font-weight: bold;
+}
+
+.tabs,
+.row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+
+.tab,
+.chip {
+	padding: 3px 10px;
+	border: solid 1px var(--MI_THEME-divider);
+	border-radius: 6px;
+	font-size: 85%;
+}
+
+.active {
+	background: var(--MI_THEME-accentedBg);
+	border-color: var(--MI_THEME-accent);
+}
+
+.label {
+	font-size: 85%;
+	opacity: 0.8;
+}
+
+.num {
+	width: 9em;
+}
+
+.note,
+.hint {
+	font-size: 80%;
+	opacity: 0.75;
+}
+</style>

@@ -37,6 +37,8 @@ export type NyquistResult = {
 	/** 単位フィードバックの閉ループの極のうち右半面にあるもの（Z）と、虚軸の上にあるもの */
 	closedRight: number;
 	closedAxis: number;
+	/** 閉ループの極に、虚軸の上の重根がある（あれば不安定） */
+	closedAxisRepeated: boolean;
 	/** −1 を時計回りに囲む回数 N = Z − P（ナイキストの安定判別。虚軸の上の極は右に避けて回る） */
 	encirclements: number;
 };
@@ -56,6 +58,7 @@ export function nyquist(tf: TransferFunction, decades: [number, number], samples
 		openAxis: openSides.axis,
 		closedRight: closed.right,
 		closedAxis: closed.axis,
+		closedAxisRepeated: hasRepeatedAxisRoot(polyRoots(addPoly(tf.den, tf.num))),
 		encirclements: closed.right - openSides.right,
 	};
 }
@@ -164,11 +167,20 @@ export type PzResult = {
 	bounds: PlaneBounds;
 };
 
+/**
+ * 虚軸の上に重根があるか。重根は数値の計算で少しずれた根に割れるので、groupRoots でまとめた群で見る。
+ * 実数の根の群は count が重複度、複素の組の群は count / 2 が重複度
+ */
+export function hasRepeatedAxisRoot(roots: Complex[]): boolean {
+	return groupRoots(roots).some(g => g.side === 'axis' && (g.im === 0 ? g.count > 1 : g.count > 2));
+}
+
 export function poleZero(tf: TransferFunction): PzResult {
 	const poles = polyRoots(tf.den);
 	const zeros = polyRoots(tf.num);
 	const sides = countSides(poles);
-	const stability = sides.right > 0 ? 'unstable' : sides.axis > 0 ? 'marginal' : 'stable';
+	// 虚軸の上の極が重根なら、応答が t や t·sin のように伸びるので不安定（単根なら安定限界）
+	const stability = sides.right > 0 || hasRepeatedAxisRoot(poles) ? 'unstable' : sides.axis > 0 ? 'marginal' : 'stable';
 	const all = [...poles, ...zeros];
 	let xMin = 0;
 	let xMax = 0;

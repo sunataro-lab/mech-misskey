@@ -1,0 +1,642 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+// 2 次元の CAE の有限要素法（Mech-Misskey で追加。mech.5）。
+// 6 節点の三角形（2 次のアイソパラメトリック要素）で、平面応力・平面ひずみの線形弾性を解く。
+// 熱応力（一様な温度変化）、固有振動（部分空間法）、トポロジー最適化（SIMP 法・密度フィルタ・最適性規準法）も扱う。
+// 単位は mm・N・MPa。質量は t（= 1000 kg）にして、振動数が Hz で出るようにする
+
+import { SingularError, SparseSolver, SparseSym, symmetricEigen } from '@/utility/mech-linear.js';
+import type { CaeMesh } from '@/utility/cae-mesh.js';
+import type { CaeModel } from '@/utility/cae-model.js';
+
+export class CaeSolveError extends Error {
+	constructor(public code: 'unstable' | 'noSupport' | 'noLoad') {
+		super(code);
+	}
+}
+
+// 三角形の 3 点の積分（2 次まで正確）
+const GAUSS3: [number, number, number][] = [
+	[1 / 6, 1 / 6, 1 / 6],
+	[2 / 3, 1 / 6, 1 / 6],
+	[1 / 6, 2 / 3, 1 / 6],
+];
+
+// 三角形の 6 点の積分（4 次まで正確。Dunavant）。重みは面積 1/2 に合わせてある
+const GAUSS6: [number, number, number][] = (() => {
+	const a1 = 0.445948490915965; const w1 = 0.223381589678011;
+	const a2 = 0.091576213509771; const w2 = 0.109951743655322;
+	const pts: [number, number, number][] = [];
+	for (const [a, w] of [[a1, w1], [a2, w2]]) {
+		const b = 1 - 2 * a;
+		pts.push([a, a, w / 2], [b, a, w / 2], [a, b, w / 2]);
+	}
+	return pts;
+})();
+
+/** 自然座標 (ξ, η) での形状関数と、その ξ・η での微分。並びは隅 1, 2, 3、中点 12, 23, 31 */
+function shape(xi: number, eta: number): { n: number[]; dxi: number[]; deta: number[] } {
+	const l1 = 1 - xi - eta;
+	const l2 = xi;
+	const l3 = eta;
+	return {
+		n: [l1 * (2 * l1 - 1), l2 * (2 * l2 - 1), l3 * (2 * l3 - 1), 4 * l1 * l2, 4 * l2 * l3, 4 * l3 * l1],
+		dxi: [-(4 * l1 - 1), 4 * l2 - 1, 0, 4 * (l1 - l2), 4 * l3, -4 * l3],
+		deta: [-(4 * l1 - 1), 0, 4 * l3 - 1, -4 * l2, 4 * l2, 4 * (l1 - l3)],
+	};
+}
+
+/** 弾性の行列 D（σ = D ε。成分の並びは x, y, xy） */
+export function elasticity(E: number, nu: number, plane: 'stress' | 'strain'): number[] {
+	if (plane === 'stress') {
+		const c = E / (1 - nu * nu);
+		return [c, c * nu, 0, c * nu, c, 0, 0, 0, c * (1 - nu) / 2];
+	}
+	const c = E / ((1 + nu) * (1 - 2 * nu));
+	return [c * (1 - nu), c * nu, 0, c * nu, c * (1 - nu), 0, 0, 0, c * (1 - 2 * nu) / 2];
+}
+
+/** 要素の点 (ξ, η) でのひずみの行列 B（3 × 12）と、ヤコビアンの行列式 */
+function bMatrix(xy: Float64Array, nodes: ArrayLike<number>, xi: number, eta: number): { b: Float64Array; det: number; n: number[] } {
+	const s = shape(xi, eta);
+	let j11 = 0; let j12 = 0; let j21 = 0; let j22 = 0;
+	for (let k = 0; k < 6; k++) {
+		const x = xy[nodes[k] * 2];
+		const y = xy[nodes[k] * 2 + 1];
+		j11 += s.dxi[k] * x; j12 += s.dxi[k] * y;
+		j21 += s.deta[k] * x; j22 += s.deta[k] * y;
+	}
+	const det = j11 * j22 - j12 * j21;
+	const b = new Float64Array(36);
+	for (let k = 0; k < 6; k++) {
+		const dx = (j22 * s.dxi[k] - j12 * s.deta[k]) / det;
+		const dy = (-j21 * s.dxi[k] + j11 * s.deta[k]) / det;
+		b[k * 2] = dx; // εx
+		b[12 + k * 2 + 1] = dy; // εy
+		b[24 + k * 2] = dy; // γxy
+		b[24 + k * 2 + 1] = dx;
+	}
+	return { b, det, n: s.n };
+}
+
+/** 要素の剛性の行列（12 × 12、厚さ t、弾性の行列 D）と、熱のひずみ ε0 による節点の力 */
+export function elementStiffness(xy: Float64Array, nodes: ArrayLike<number>, d: number[], t: number, eps0: number): { k: Float64Array; fth: Float64Array; area: number } {
+	const k = new Float64Array(144);
+	const fth = new Float64Array(12);
+	let area = 0;
+	const sig0x = (d[0] + d[1]) * eps0;
+	const sig0y = (d[3] + d[4]) * eps0;
+	for (const [xi, eta, w] of GAUSS3) {
+		const { b, det } = bMatrix(xy, nodes, xi, eta);
+		const f = w * det * t;
+		area += w * det;
+		// DB（3 × 12）
+		for (let j = 0; j < 12; j++) {
+			const b0 = b[j]; const b1 = b[12 + j]; const b2 = b[24 + j];
+			const db0 = d[0] * b0 + d[1] * b1 + d[2] * b2;
+			const db1 = d[3] * b0 + d[4] * b1 + d[5] * b2;
+			const db2 = d[6] * b0 + d[7] * b1 + d[8] * b2;
+			for (let i = 0; i < 12; i++) k[i * 12 + j] += f * (b[i] * db0 + b[12 + i] * db1 + b[24 + i] * db2);
+		}
+		if (eps0 !== 0) for (let i = 0; i < 12; i++) fth[i] += f * (b[i] * sig0x + b[12 + i] * sig0y);
+	}
+	return { k, fth, area };
+}
+
+/** 要素の質量の行列（12 × 12、整合質量） */
+function elementMass(xy: Float64Array, nodes: ArrayLike<number>, rhoT: number): Float64Array {
+	const m = new Float64Array(144);
+	for (const [xi, eta, w] of GAUSS6) {
+		const { n, det } = bMatrix(xy, nodes, xi, eta);
+		const f = w * det * rhoT;
+		for (let a = 0; a < 6; a++) {
+			for (let c = 0; c < 6; c++) {
+				const v = f * n[a] * n[c];
+				m[(a * 2) * 12 + c * 2] += v;
+				m[(a * 2 + 1) * 12 + c * 2 + 1] += v;
+			}
+		}
+	}
+	return m;
+}
+
+function materialParams(m: CaeModel) {
+	const { E, nu, alpha } = m.material;
+	const d = elasticity(E, nu, m.plane);
+	// 平面ひずみでは、厚さの向きの伸びが拘束されるぶん、面内の熱ひずみが (1 + ν) 倍になる
+	const eps0 = alpha * m.dT * (m.plane === 'strain' ? 1 + nu : 1);
+	return { d, eps0 };
+}
+
+export type CaeBc = {
+	/** 固定する自由度（節点 × 2 + 0 が x、+ 1 が y） */
+	fixed: Uint8Array;
+	/** 外から加える節点の力 [N] */
+	force: Float64Array;
+};
+
+/** 支えと荷重を、節点の自由度と節点の力にする */
+export function applyBoundary(model: CaeModel, mesh: CaeMesh): CaeBc {
+	const nn = mesh.xy.length / 2;
+	const fixed = new Uint8Array(nn * 2);
+	const force = new Float64Array(nn * 2);
+	const nodesOf = (t: CaeModel['supports'][number]['target']): number[] =>
+		t.kind === 'edge' ? mesh.edgeNodes[t.i] : t.kind === 'hole' ? mesh.holeNodes[t.i] : [mesh.vertexNodes[t.i]];
+	for (const s of model.supports) {
+		for (const n of nodesOf(s.target)) {
+			if (s.fix !== 'y') fixed[n * 2] = 1;
+			if (s.fix !== 'x') fixed[n * 2 + 1] = 1;
+		}
+	}
+	for (const l of model.loads) {
+		const add = new Float64Array(nn * 2);
+		if (l.target.kind === 'vertex') {
+			const n = mesh.vertexNodes[l.target.i];
+			add[n * 2] = l.fx;
+			add[n * 2 + 1] = l.fy;
+		} else {
+			const kind = l.target.kind === 'edge' ? 0 : 1;
+			const segs = mesh.boundary.filter(b => b[3] === kind && b[4] === l.target.i);
+			// 線分ごとの重み（2 次の線分の整合な節点の力。辺は一様、穴はピンが押す向きの cos の分布）
+			let fdir = [0, 0];
+			let hole = null as CaeModel['holes'][number] | null;
+			if (kind === 1) {
+				hole = model.holes[l.target.i];
+				const len = Math.hypot(l.fx, l.fy);
+				fdir = len > 0 ? [l.fx / len, l.fy / len] : [0, 0];
+			}
+			let total = 0;
+			const w = new Float64Array(nn);
+			for (const [a, mid, b] of segs) {
+				const pa = [mesh.xy[a * 2], mesh.xy[a * 2 + 1]];
+				const pb = [mesh.xy[b * 2], mesh.xy[b * 2 + 1]];
+				const pm = [mesh.xy[mid * 2], mesh.xy[mid * 2 + 1]];
+				// 2 次の線分を 3 点のガウス積分で
+				for (const [s, gw] of [[0.5 - Math.sqrt(15) / 10, 5 / 18], [0.5, 8 / 18], [0.5 + Math.sqrt(15) / 10, 5 / 18]]) {
+					const na = (1 - s) * (1 - 2 * s); const nm = 4 * s * (1 - s); const nb = s * (2 * s - 1);
+					const dna = 4 * s - 3; const dnm = 4 - 8 * s; const dnb = 4 * s - 1;
+					const px = na * pa[0] + nm * pm[0] + nb * pb[0];
+					const py = na * pa[1] + nm * pm[1] + nb * pb[1];
+					const jl = Math.hypot(dna * pa[0] + dnm * pm[0] + dnb * pb[0], dna * pa[1] + dnm * pm[1] + dnb * pb[1]);
+					let q = 1;
+					if (hole != null) {
+						const ex = (px - hole.x) / hole.r;
+						const ey = (py - hole.y) / hole.r;
+						q = Math.max(0, ex * fdir[0] + ey * fdir[1]);
+					}
+					const v = q * jl * gw;
+					w[a] += na * v; w[mid] += nm * v; w[b] += nb * v;
+					total += v;
+				}
+			}
+			if (total <= 0) continue;
+			if (hole == null) {
+				// 辺: 一様な分布。合計が (fx, fy) になるように
+				for (let n = 0; n < nn; n++) {
+					if (w[n] === 0) continue;
+					add[n * 2] = l.fx * w[n] / total;
+					add[n * 2 + 1] = l.fy * w[n] / total;
+				}
+			} else {
+				// 穴: 縁を押す力（半径の向き）。合計の力が (fx, fy) になるよう大きさをそろえる
+				let sx = 0; let sy = 0;
+				const dirs: [number, number, number][] = [];
+				for (let n = 0; n < nn; n++) {
+					if (w[n] === 0) continue;
+					const ex = (mesh.xy[n * 2] - hole.x) / hole.r;
+					const ey = (mesh.xy[n * 2 + 1] - hole.y) / hole.r;
+					dirs.push([n, ex * w[n], ey * w[n]]);
+					sx += ex * w[n]; sy += ey * w[n];
+				}
+				const proj = sx * fdir[0] + sy * fdir[1];
+				const len = Math.hypot(l.fx, l.fy);
+				if (proj <= 0) continue;
+				for (const [n, dx, dy] of dirs) {
+					add[n * 2] = dx / proj * len;
+					add[n * 2 + 1] = dy / proj * len;
+				}
+			}
+		}
+		for (let i = 0; i < nn * 2; i++) force[i] += add[i];
+	}
+	return { fixed, force };
+}
+
+export type CaeField = {
+	/** 変位 [mm]（x, y の順） */
+	u: Float64Array;
+	/** 節点の応力 [MPa]（要素の値を節点で平均したもの） */
+	sx: Float64Array;
+	sy: Float64Array;
+	txy: Float64Array;
+	mises: Float64Array;
+	/** 要素ごとのミーゼス応力の最大（色の段の参考） */
+	maxMises: number;
+	maxMisesNode: number;
+	maxDisp: number;
+	/** 支えの反力の合計 [N] */
+	reaction: [number, number];
+};
+
+type Assembled = {
+	k: SparseSym;
+	m: SparseSym | null;
+	fth: Float64Array;
+	/** 自由度 → 自由な自由度の番号（固定は −1） */
+	map: Int32Array;
+	nFree: number;
+	ke: Float64Array[];
+};
+
+/** 剛性（と質量）を組み立てる。density があれば要素の剛性に density^p を掛ける（トポロジー最適化） */
+function assemble(model: CaeModel, mesh: CaeMesh, bc: CaeBc, opts: { mass?: boolean; density?: Float64Array; penal?: number; ke?: Float64Array[] } = {}): Assembled {
+	const nn = mesh.xy.length / 2;
+	const ne = mesh.tri.length / 6;
+	const map = new Int32Array(nn * 2).fill(-1);
+	let nFree = 0;
+	for (let i = 0; i < nn * 2; i++) if (!bc.fixed[i]) map[i] = nFree++;
+	const k = new SparseSym(nFree);
+	const m = opts.mass ? new SparseSym(nFree) : null;
+	const fth = new Float64Array(nn * 2);
+	const { d, eps0 } = materialParams(model);
+	// 質量は t/mm³（kg/m³ × 1e-12）
+	const rhoT = model.material.rho * 1e-12 * model.thickness;
+	const keList: Float64Array[] = opts.ke ?? [];
+	const dofs = new Int32Array(12);
+	for (let e = 0; e < ne; e++) {
+		const nodes = mesh.tri.subarray(e * 6, e * 6 + 6);
+		let ke = keList[e] as Float64Array | undefined;
+		if (ke == null) {
+			const r = elementStiffness(mesh.xy, nodes, d, model.thickness, eps0);
+			ke = r.k;
+			keList[e] = ke;
+			for (let i = 0; i < 12; i++) fth[nodes[i >> 1] * 2 + (i & 1)] += r.fth[i];
+		}
+		const scale = opts.density != null ? Math.max(1e-9, opts.density[e] ** (opts.penal ?? 3)) : 1;
+		for (let i = 0; i < 12; i++) dofs[i] = map[nodes[i >> 1] * 2 + (i & 1)];
+		for (let i = 0; i < 12; i++) {
+			const gi = dofs[i];
+			if (gi < 0) continue;
+			for (let j = 0; j < 12; j++) {
+				const gj = dofs[j];
+				if (gj < 0) continue;
+				k.add(gi, gj, scale * ke[i * 12 + j]);
+			}
+		}
+		if (m != null) {
+			const me = elementMass(mesh.xy, nodes, rhoT);
+			for (let i = 0; i < 12; i++) {
+				const gi = dofs[i];
+				if (gi < 0) continue;
+				for (let j = 0; j < 12; j++) {
+					const gj = dofs[j];
+					if (gj >= 0) m.add(gi, gj, me[i * 12 + j]);
+				}
+			}
+		}
+	}
+	return { k, m, fth, map, nFree, ke: keList };
+}
+
+function expand(x: Float64Array, map: Int32Array): Float64Array {
+	const u = new Float64Array(map.length);
+	for (let i = 0; i < map.length; i++) if (map[i] >= 0) u[i] = x[map[i]];
+	return u;
+}
+
+/** 変位から応力を出す（要素の節点で求め、節点で平均） */
+export function stresses(model: CaeModel, mesh: CaeMesh, u: Float64Array): Omit<CaeField, 'u' | 'maxDisp' | 'reaction'> {
+	const nn = mesh.xy.length / 2;
+	const ne = mesh.tri.length / 6;
+	const { d, eps0 } = materialParams(model);
+	const sx = new Float64Array(nn);
+	const sy = new Float64Array(nn);
+	const txy = new Float64Array(nn);
+	const cnt = new Float64Array(nn);
+	const natural: [number, number][] = [[0, 0], [1, 0], [0, 1], [0.5, 0], [0.5, 0.5], [0, 0.5]];
+	for (let e = 0; e < ne; e++) {
+		const nodes = mesh.tri.subarray(e * 6, e * 6 + 6);
+		for (let a = 0; a < 6; a++) {
+			const { b } = bMatrix(mesh.xy, nodes, natural[a][0], natural[a][1]);
+			let ex = -eps0; let ey = -eps0; let gxy = 0;
+			for (let i = 0; i < 12; i++) {
+				const ui = u[nodes[i >> 1] * 2 + (i & 1)];
+				ex += b[i] * ui; ey += b[12 + i] * ui; gxy += b[24 + i] * ui;
+			}
+			const n = nodes[a];
+			sx[n] += d[0] * ex + d[1] * ey;
+			sy[n] += d[3] * ex + d[4] * ey;
+			txy[n] += d[8] * gxy;
+			cnt[n]++;
+		}
+	}
+	const mises = new Float64Array(nn);
+	let maxMises = 0;
+	let maxMisesNode = 0;
+	const { E, nu, alpha } = model.material;
+	for (let n = 0; n < nn; n++) {
+		if (cnt[n] === 0) continue;
+		sx[n] /= cnt[n]; sy[n] /= cnt[n]; txy[n] /= cnt[n];
+		// 平面ひずみでは厚さの向きの応力 σz = ν(σx + σy) − EαΔT もミーゼスに入れる
+		const sz = model.plane === 'strain' ? nu * (sx[n] + sy[n]) - E * alpha * model.dT : 0;
+		const v = Math.sqrt(((sx[n] - sy[n]) ** 2 + (sy[n] - sz) ** 2 + (sz - sx[n]) ** 2) / 2 + 3 * txy[n] ** 2);
+		mises[n] = v;
+		if (v > maxMises) { maxMises = v; maxMisesNode = n; }
+	}
+	return { sx, sy, txy, mises, maxMises, maxMisesNode };
+}
+
+/** 静解析 */
+export function solveStatic(model: CaeModel, mesh: CaeMesh, bc: CaeBc = applyBoundary(model, mesh)): CaeField {
+	if (!bc.fixed.some(v => v === 1)) throw new CaeSolveError('noSupport');
+	if (!bc.force.some(v => v !== 0) && model.dT === 0) throw new CaeSolveError('noLoad');
+	const asm = assemble(model, mesh, bc);
+	const f = new Float64Array(asm.nFree);
+	for (let i = 0; i < asm.map.length; i++) if (asm.map[i] >= 0) f[asm.map[i]] = bc.force[i] + asm.fth[i];
+	let x: Float64Array;
+	try {
+		x = new SparseSolver(asm.k).solve(f);
+	} catch (err) {
+		if (err instanceof SingularError) throw new CaeSolveError('unstable');
+		throw err;
+	}
+	const u = expand(x, asm.map);
+	let maxDisp = 0;
+	for (let n = 0; n < u.length / 2; n++) maxDisp = Math.max(maxDisp, Math.hypot(u[n * 2], u[n * 2 + 1]));
+	// 反力 = 拘束した自由度での K u − F（組み立て直さず、要素ごとに）
+	const reaction: [number, number] = [0, 0];
+	const { d, eps0 } = materialParams(model);
+	const ne = mesh.tri.length / 6;
+	for (let e = 0; e < ne; e++) {
+		const nodes = mesh.tri.subarray(e * 6, e * 6 + 6);
+		let touches = false;
+		for (let i = 0; i < 12; i++) if (bc.fixed[nodes[i >> 1] * 2 + (i & 1)]) touches = true;
+		if (!touches) continue;
+		const { k, fth } = elementStiffness(mesh.xy, nodes, d, model.thickness, eps0);
+		for (let i = 0; i < 12; i++) {
+			const gi = nodes[i >> 1] * 2 + (i & 1);
+			if (!bc.fixed[gi]) continue;
+			let s = -fth[i];
+			for (let j = 0; j < 12; j++) s += k[i * 12 + j] * u[nodes[j >> 1] * 2 + (j & 1)];
+			reaction[i & 1] += s;
+		}
+	}
+	for (let i = 0; i < bc.fixed.length; i++) if (bc.fixed[i]) reaction[i & 1] -= bc.force[i];
+	return { u, ...stresses(model, mesh, u), maxDisp, reaction };
+}
+
+export type CaeMode = {
+	/** 固有振動数 [Hz] */
+	freq: number;
+	/** モードの形（最大の変位が 1 になるようにそろえたもの） */
+	shape: Float64Array;
+};
+
+/**
+ * 固有振動（K φ = ω² M φ）。小さいほうから count 個。
+ * 部分空間法（シフトつきの逆反復＋小さな固有値問題）。支えが無くても、シフトで解く（剛体のモードは 0 Hz で出る）
+ */
+export function solveModes(model: CaeModel, mesh: CaeMesh, count = 4, onProgress?: (p: number) => void): CaeMode[] {
+	const bc = applyBoundary(model, mesh);
+	const asm = assemble(model, mesh, bc, { mass: true });
+	const n = asm.nFree;
+	const mm = asm.m!;
+	const q = Math.min(n, Math.max(2 * count, count + 8));
+	// シフト: 剛性と質量の対角の比から小さめに決める（剛体のモードがあっても分解できるように）
+	let ratio = Infinity;
+	for (let i = 0; i < n; i++) {
+		const mi = mm.get(i, i);
+		if (mi > 0) ratio = Math.min(ratio, asm.k.get(i, i) / mi);
+	}
+	const sigma = bc.fixed.some(v => v === 1) ? 0 : -1e-4 * ratio;
+	let solver: SparseSolver;
+	try {
+		solver = new SparseSolver(asm.k, sigma === 0 ? undefined : { m: mm, s: -sigma });
+	} catch (err) {
+		if (err instanceof SingularError) throw new CaeSolveError('unstable');
+		throw err;
+	}
+	// 初めのベクトル: 質量の対角と、ばらばらの成分
+	let x: Float64Array[] = [];
+	let seed = 12345;
+	const rand = () => {
+		seed = (seed * 1103515245 + 12345) % 2147483648;
+		return seed / 2147483648 - 0.5;
+	};
+	for (let j = 0; j < q; j++) {
+		const v = new Float64Array(n);
+		for (let i = 0; i < n; i++) v[i] = j === 0 ? mm.get(i, i) : rand();
+		x.push(v);
+	}
+	const dot = (a: Float64Array, b: Float64Array) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
+	let values: number[] = [];
+	let vecs: Float64Array[] = [];
+	const iters = 30;
+	for (let it = 0; it < iters; it++) {
+		// Y = (K − σM)^-1 M X
+		const y = x.map(v => solver.solve(mm.mul(v)));
+		// 小さな問題 Kr z = λ Mr z（K は K − σM として扱う）
+		const ky = y.map(v => asm.k.mul(v));
+		const my = y.map(v => mm.mul(v));
+		const kr = y.map((_, a) => y.map((__, b) => dot(y[a], ky[b]) - sigma * dot(y[a], my[b])));
+		const mr = y.map((_, a) => y.map((__, b) => dot(y[a], my[b])));
+		// Mr = L Lᵀ（コレスキー）で標準の固有値問題にする
+		const qn = y.length;
+		const l = mr.map(r => r.map(() => 0));
+		for (let i = 0; i < qn; i++) {
+			for (let j = 0; j <= i; j++) {
+				let s = mr[i][j];
+				for (let k2 = 0; k2 < j; k2++) s -= l[i][k2] * l[j][k2];
+				l[i][j] = i === j ? Math.sqrt(Math.max(s, 1e-300)) : s / l[j][j];
+			}
+		}
+		// A = L^-1 Kr L^-T
+		const linv = l.map(r => r.map(() => 0));
+		for (let i = 0; i < qn; i++) {
+			linv[i][i] = 1 / l[i][i];
+			for (let j = 0; j < i; j++) {
+				let s = 0;
+				for (let k2 = j; k2 < i; k2++) s -= l[i][k2] * linv[k2][j];
+				linv[i][j] = s / l[i][i];
+			}
+		}
+		const tmp = kr.map(() => new Array(qn).fill(0));
+		for (let i = 0; i < qn; i++) for (let j = 0; j < qn; j++) { let s = 0; for (let k2 = 0; k2 <= i; k2++) s += linv[i][k2] * kr[k2][j]; tmp[i][j] = s; }
+		const a = kr.map(() => new Array(qn).fill(0));
+		for (let i = 0; i < qn; i++) for (let j = 0; j < qn; j++) { let s = 0; for (let k2 = 0; k2 <= j; k2++) s += tmp[i][k2] * linv[j][k2]; a[i][j] = s; }
+		const eig = symmetricEigen(a);
+		// z = L^-T v
+		const zs = eig.vectors.map(v => {
+			const z = new Array(qn).fill(0);
+			for (let i = qn - 1; i >= 0; i--) {
+				let s = v[i];
+				for (let k2 = i + 1; k2 < qn; k2++) s -= l[k2][i] * z[k2];
+				z[i] = s / l[i][i];
+			}
+			return z;
+		});
+		x = zs.map(z => {
+			const v = new Float64Array(n);
+			for (let b = 0; b < qn; b++) if (z[b] !== 0) for (let i = 0; i < n; i++) v[i] += z[b] * y[b][i];
+			return v;
+		});
+		const nextValues = eig.values.map(v => v + sigma);
+		const converged = values.length > 0 && nextValues.slice(0, count).every((v, i) => Math.abs(v - values[i]) <= 1e-9 * Math.max(Math.abs(v), 1e-6 * Math.abs(ratio)));
+		values = nextValues;
+		vecs = x;
+		onProgress?.((it + 1) / iters);
+		if (converged) break;
+	}
+	return values.slice(0, count).map((lam, i) => {
+		const shape = expand(vecs[i], asm.map);
+		let maxV = 0;
+		for (let k2 = 0; k2 < shape.length / 2; k2++) maxV = Math.max(maxV, Math.hypot(shape[k2 * 2], shape[k2 * 2 + 1]));
+		if (maxV > 0) for (let k2 = 0; k2 < shape.length; k2++) shape[k2] /= maxV;
+		return { freq: Math.sqrt(Math.max(lam, 0)) / (2 * Math.PI), shape };
+	});
+}
+
+export type TopoStep = {
+	iteration: number;
+	/** 要素の密度（0〜1） */
+	density: Float64Array;
+	compliance: number;
+	volume: number;
+};
+
+/**
+ * トポロジー最適化（SIMP 法）。体積の割合 volFrac のもとで、コンプライアンス（荷重 × 変位）を小さくする。
+ * 密度は要素ごと、感度に密度のフィルタ（半径 rmin）をかけ、最適性規準法で更新する。熱の荷重は使わない
+ */
+export function optimizeTopology(model: CaeModel, mesh: CaeMesh, opts: { volFrac?: number; iterations?: number; penal?: number; rmin?: number; onStep?: (s: TopoStep) => void } = {}): TopoStep {
+	const volFrac = Math.min(0.9, Math.max(0.1, opts.volFrac ?? 0.4));
+	const iterations = Math.min(80, Math.max(1, opts.iterations ?? 40));
+	const penal = opts.penal ?? 3;
+	const ne = mesh.tri.length / 6;
+	const bc = applyBoundary(model, mesh);
+	if (!bc.fixed.some(v => v === 1)) throw new CaeSolveError('noSupport');
+	if (!bc.force.some(v => v !== 0)) throw new CaeSolveError('noLoad');
+	// 熱は使わないので、ΔT を 0 にした形で解く
+	const m0: CaeModel = { ...model, dT: 0 };
+	// 要素の中心と面積
+	const cx = new Float64Array(ne);
+	const cy = new Float64Array(ne);
+	const area = new Float64Array(ne);
+	for (let e = 0; e < ne; e++) {
+		const [a, b, c] = [mesh.tri[e * 6], mesh.tri[e * 6 + 1], mesh.tri[e * 6 + 2]];
+		const xa = mesh.xy[a * 2]; const ya = mesh.xy[a * 2 + 1];
+		const xb = mesh.xy[b * 2]; const yb = mesh.xy[b * 2 + 1];
+		const xc = mesh.xy[c * 2]; const yc = mesh.xy[c * 2 + 1];
+		cx[e] = (xa + xb + xc) / 3;
+		cy[e] = (ya + yb + yc) / 3;
+		area[e] = Math.abs((xb - xa) * (yc - ya) - (xc - xa) * (yb - ya)) / 2;
+	}
+	const totalArea = area.reduce((s, v) => s + v, 0);
+	const rmin = opts.rmin ?? mesh.size * 1.5;
+	// フィルタの近いもの（升目で探す）
+	const cell = rmin;
+	const grid = new Map<string, number[]>();
+	for (let e = 0; e < ne; e++) {
+		const key = `${Math.floor(cx[e] / cell)},${Math.floor(cy[e] / cell)}`;
+		const list = grid.get(key);
+		if (list) list.push(e); else grid.set(key, [e]);
+	}
+	const nbr: { j: Int32Array; w: Float64Array; sum: number }[] = [];
+	for (let e = 0; e < ne; e++) {
+		const js: number[] = [];
+		const ws: number[] = [];
+		const gx = Math.floor(cx[e] / cell);
+		const gy = Math.floor(cy[e] / cell);
+		for (let i = -1; i <= 1; i++) {
+			for (let j = -1; j <= 1; j++) {
+				for (const f of grid.get(`${gx + i},${gy + j}`) ?? []) {
+					const w = rmin - Math.hypot(cx[e] - cx[f], cy[e] - cy[f]);
+					if (w > 0) { js.push(f); ws.push(w * area[f]); }
+				}
+			}
+		}
+		nbr.push({ j: Int32Array.from(js), w: Float64Array.from(ws), sum: ws.reduce((s, v) => s + v, 0) });
+	}
+	const filter = (x: Float64Array) => {
+		const out = new Float64Array(ne);
+		for (let e = 0; e < ne; e++) {
+			const { j, w, sum } = nbr[e];
+			let s = 0;
+			for (let k = 0; k < j.length; k++) s += w[k] * x[j[k]];
+			out[e] = s / sum;
+		}
+		return out;
+	};
+	// フィルタの転置（感度に使う）
+	const filterT = (g: Float64Array) => {
+		const out = new Float64Array(ne);
+		for (let e = 0; e < ne; e++) {
+			const { j, w, sum } = nbr[e];
+			for (let k = 0; k < j.length; k++) out[j[k]] += w[k] * g[e] / sum;
+		}
+		return out;
+	};
+	let x = new Float64Array(ne).fill(volFrac);
+	let keList: Float64Array[] | undefined;
+	let last: TopoStep = { iteration: 0, density: x, compliance: 0, volume: volFrac };
+	for (let it = 1; it <= iterations; it++) {
+		const rho = filter(x);
+		const asm = assemble(m0, mesh, bc, { density: rho, penal, ke: keList });
+		keList = asm.ke;
+		const f = new Float64Array(asm.nFree);
+		for (let i = 0; i < asm.map.length; i++) if (asm.map[i] >= 0) f[asm.map[i]] = bc.force[i];
+		let xs: Float64Array;
+		try {
+			xs = new SparseSolver(asm.k).solve(f);
+		} catch (err) {
+			if (err instanceof SingularError) throw new CaeSolveError('unstable');
+			throw err;
+		}
+		const u = expand(xs, asm.map);
+		let c = 0;
+		const dc = new Float64Array(ne);
+		for (let e = 0; e < ne; e++) {
+			const nodes = mesh.tri.subarray(e * 6, e * 6 + 6);
+			const ke = keList[e];
+			let ue = 0;
+			for (let i = 0; i < 12; i++) {
+				const ui = u[nodes[i >> 1] * 2 + (i & 1)];
+				let s = 0;
+				for (let j = 0; j < 12; j++) s += ke[i * 12 + j] * u[nodes[j >> 1] * 2 + (j & 1)];
+				ue += ui * s;
+			}
+			c += Math.max(1e-9, rho[e] ** penal) * ue;
+			dc[e] = -penal * rho[e] ** (penal - 1) * ue;
+		}
+		const dcx = filterT(dc);
+		const dvx = filterT(area);
+		// 最適性規準法（体積が volFrac になる乗数を二分法で探す）
+		let lo = 0;
+		let hi = 1e9;
+		const move = 0.2;
+		let next = x;
+		for (let k = 0; k < 80 && (hi - lo) / (hi + lo + 1e-30) > 1e-4; k++) {
+			const mid = (lo + hi) / 2;
+			const cand = new Float64Array(ne);
+			for (let e = 0; e < ne; e++) {
+				const be = Math.sqrt(Math.max(0, -dcx[e]) / (mid * dvx[e]));
+				cand[e] = Math.max(0, Math.max(x[e] - move, Math.min(1, Math.min(x[e] + move, x[e] * be))));
+			}
+			let vol = 0;
+			const rc = filter(cand);
+			for (let e = 0; e < ne; e++) vol += rc[e] * area[e];
+			if (vol > volFrac * totalArea) lo = mid; else hi = mid;
+			next = cand;
+		}
+		x = next;
+		const rhoNow = filter(x);
+		let vol = 0;
+		for (let e = 0; e < ne; e++) vol += rhoNow[e] * area[e];
+		last = { iteration: it, density: rhoNow, compliance: c, volume: vol / totalArea };
+		opts.onStep?.(last);
+	}
+	return last;
+}

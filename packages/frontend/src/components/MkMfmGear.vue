@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- MFM の $[gear m2 z20 z40]: インボリュート平歯車の図と寸法。2 枚なら押すとかみ合って回る（Mech-Misskey で追加） -->
 <template>
-<span :class="$style.root" @click.stop>
+<span ref="rootEl" :class="$style.root" @click.stop>
 	<span v-if="result == null" :class="$style.error">
 		<i class="ti ti-alert-triangle"></i> {{ i18n.ts._mech._gear.invalid }}
 		<code :class="$style.source">{{ source }}</code>
@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<svg :class="$style.svg" :viewBox="view.box" role="img" :aria-label="ariaLabel">
 			<g v-for="(g, i) in drawn" :key="i" :transform="`translate(${g.cx} 0)`">
 				<circle :class="$style.pitch" :r="g.pitchR" vector-effect="non-scaling-stroke"/>
-				<path :class="[$style.gear, i === 1 ? $style.gear2 : null]" :d="g.path" vector-effect="non-scaling-stroke"/>
+				<path :class="[$style.gear, i === 1 ? $style.gear2 : null]" :d="g.path" :transform="`rotate(${g.deg})`" vector-effect="non-scaling-stroke"/>
 				<circle :class="$style.hub" :r="g.hubR" vector-effect="non-scaling-stroke"/>
 				<line :class="$style.center" :x1="-g.hubR * 1.6" :x2="g.hubR * 1.6" y1="0" y2="0" vector-effect="non-scaling-stroke"/>
 				<line :class="$style.center" x1="0" x2="0" :y1="-g.hubR * 1.6" :y2="g.hubR * 1.6" vector-effect="non-scaling-stroke"/>
@@ -47,7 +47,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, useTemplateRef } from 'vue';
 import { formatMm, gearDims, gearOutlinePath, parseGear } from '@/utility/gear.js';
 import { i18n } from '@/i18n.js';
 
@@ -66,16 +66,41 @@ const ariaLabel = computed(() => result.value == null ? '' : `m${result.value.pa
 // 回す角度（歯車 1 の、反時計回り [rad]）
 const angle = ref(0);
 const playing = ref(false);
+const visible = ref(false);
+// 回し続けるのは 2 分まで（止め忘れても電池を使い続けないように）
+const MAX_PLAY_MS = 120_000;
 let raf: number | null = null;
-let last = 0;
+let last: number | null = null;
+let playedMs = 0;
 
 function frame(now: number) {
+	raf = null;
 	const r = result.value;
-	if (r == null) return;
-	// 1 秒に 2 歯ずつ進める
-	angle.value += (now - last) / 1000 * 2 * (2 * Math.PI / r.gears[0].z);
+	if (r == null || !playing.value || !visible.value) {
+		last = null;
+		return;
+	}
+	if (last != null) {
+		// タブが裏にいた間の分は飛ばす
+		const dt = Math.min(now - last, 50);
+		playedMs += dt;
+		// 1 秒に 2 歯ずつ進める
+		angle.value = (angle.value + dt / 1000 * 2 * (2 * Math.PI / r.gears[0].z)) % (2 * Math.PI * r.gears[1 % r.gears.length].z);
+		if (playedMs >= MAX_PLAY_MS) {
+			playing.value = false;
+			last = null;
+			return;
+		}
+	}
 	last = now;
 	raf = window.requestAnimationFrame(frame);
+}
+
+function schedule() {
+	if (raf == null && playing.value && visible.value) {
+		last = null;
+		raf = window.requestAnimationFrame(frame);
+	}
 }
 
 // 押して始めるので、動きを減らす設定でも回す（リンク機構・風洞と同じ扱い）
@@ -86,30 +111,54 @@ function toggle() {
 		raf = null;
 		return;
 	}
+	playedMs = 0;
 	playing.value = true;
-	last = performance.now();
-	raf = window.requestAnimationFrame(frame);
+	schedule();
 }
 
+const rootEl = useTemplateRef('rootEl');
+let observer: IntersectionObserver | null = null;
+onMounted(() => {
+	if (rootEl.value == null) return;
+	// 画面の外にあるときは止める
+	observer = new IntersectionObserver((entries) => {
+		visible.value = entries.some(entry => entry.isIntersecting);
+		schedule();
+	});
+	observer.observe(rootEl.value);
+});
+
 onUnmounted(() => {
+	observer?.disconnect();
 	if (raf != null) window.cancelAnimationFrame(raf);
+	raf = null;
+});
+
+// 歯形は 1 回だけ作り、回すのは transform でする（毎フレーム作り直さない）
+const shapes = computed(() => {
+	const r = result.value;
+	if (r == null) return [];
+	const { module: m, pressureAngle: pa } = r.params;
+	return r.gears.map(g => gearOutlinePath(g.z, m, pa, g.x, 0));
 });
 
 const drawn = computed(() => {
 	const r = result.value;
 	if (r == null) return [];
-	const { module: m, pressureAngle: pa } = r.params;
 	const [g1, g2] = r.gears;
+	const m = r.params.module;
 	const hub = (g: typeof g1) => Math.max(g.df / 2 * 0.18, m * 0.6);
+	// 歯形の rotation [rad]（反時計回り）は、y が下向きの SVG では rotate(−角度) になる
+	const deg = (rad: number) => -rad * 180 / Math.PI;
 	if (r.pair == null) {
-		return [{ cx: 0, pitchR: g1.d / 2, hubR: hub(g1), path: gearOutlinePath(g1.z, m, pa, g1.x, Math.PI / 2 + angle.value) }];
+		return [{ cx: 0, pitchR: g1.d / 2, hubR: hub(g1), path: shapes.value[0], deg: deg(Math.PI / 2 + angle.value) }];
 	}
 	const a = r.pair.a;
 	// 歯車 1 の歯を中心線（+x の向き）に、歯車 2 の歯溝を −x の向きに置くとかみ合う
 	const rot2 = Math.PI + Math.PI / g2.z - angle.value * g1.z / g2.z;
 	return [
-		{ cx: 0, pitchR: a * g1.z / (g1.z + g2.z), hubR: hub(g1), path: gearOutlinePath(g1.z, m, pa, g1.x, angle.value) },
-		{ cx: a, pitchR: a * g2.z / (g1.z + g2.z), hubR: hub(g2), path: gearOutlinePath(g2.z, m, pa, g2.x, rot2) },
+		{ cx: 0, pitchR: a * g1.z / (g1.z + g2.z), hubR: hub(g1), path: shapes.value[0], deg: deg(angle.value) },
+		{ cx: a, pitchR: a * g2.z / (g1.z + g2.z), hubR: hub(g2), path: shapes.value[1], deg: deg(rot2) },
 	];
 });
 
@@ -148,6 +197,7 @@ const warnings = computed(() => {
 		if (g.sa <= 0) list.push(t.pointed({ z: g.z }));
 		else if (g.undercut) list.push(t.undercut({ z: g.z, min: (2 * (1 - g.x) / Math.sin(alpha) ** 2).toFixed(1) }));
 	}
+	if (r.noMesh) list.push(i18n.ts._mech._gear.noMesh);
 	if (r.pair != null && r.pair.contactRatio < 1) list.push(i18n.ts._mech._gear.lowContact);
 	return list;
 });

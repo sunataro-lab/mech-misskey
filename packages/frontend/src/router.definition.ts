@@ -601,6 +601,15 @@ export const ROUTE_DEF = [{
 	},
 	loginRequired: false,
 }, {
+	// Mech-Misskey: 2 次元の CAE の編集ページ（?mfm=… は MFM の $[cae] から、?open=handoff は添付の帯から。計算は画面の Web Worker で。共有はノートで、ログインしているときだけ）
+	path: '/mech-cae',
+	component: page(() => import('@/pages/mech-cae.vue')),
+	query: {
+		mfm: 'mfm',
+		open: 'open',
+	},
+	loginRequired: false,
+}, {
 	path: '/reversi',
 	component: page(() => import('@/pages/reversi/index.vue')),
 	loginRequired: false,

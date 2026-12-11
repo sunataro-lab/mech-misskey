@@ -559,7 +559,8 @@ export function solveSandbox(doc: SandboxDoc): SandboxSolution {
 	}
 	let power = 0;
 	if (reduced.consistent) {
-		for (const s of doc.shafts) if (s.motor != null && !s.brake) power += s.motor.torque * s.motor.rpm * RPM_TO_RAD;
+		// モーターの動力は向きによらず正（T·|ω|）。符号つきで足すと、逆向きに回るモーターどうしで打ち消し合う
+		for (const s of doc.shafts) if (s.motor != null && !s.brake) power += Math.abs(s.motor.torque) * Math.abs(s.motor.rpm) * RPM_TO_RAD;
 	}
 	return { jammed: !reduced.consistent, culprits, shafts, racks: rackOut, power, links, collisions };
 }
