@@ -67,7 +67,10 @@ describe('工房のページ', () => {
 	test('パズルの一覧と MFM の見本の一覧を出す', () => {
 		const r = render(XLab, { global: { directives, components } });
 		assert.equal(r.container.querySelectorAll('a[href^="/mech-sandbox?puzzle="]').length, 10);
-		assert.equal(r.container.querySelectorAll('button[aria-expanded]').length, 14);
+		// MFM の見本は mech.4 までの 14 個に、mech.5 の 8 個（beam・mohr・truss・buckling・fft・uncertainty・bridge・cae）を足して 22 個
+		assert.equal(r.container.querySelectorAll('button[aria-expanded]').length, 22);
+		// mech.5 で足した CAE のエディタへの入口
+		assert.equal(r.container.querySelectorAll('a[href="/mech-cae"]').length, 1);
 		// 一番下に数式の書き方（見本の原文 4 つ）。説明の文に「この画面の中で計算」は書かない
 		const pres = [...r.container.querySelectorAll('pre')].map(e => e.textContent ?? '');
 		assert.equal(pres.length, 4);

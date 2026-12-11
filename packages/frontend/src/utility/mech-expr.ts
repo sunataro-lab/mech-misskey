@@ -234,6 +234,7 @@ export function compileExpr(root: Node): Compiled {
 		}
 		throw new ExprError('syntax');
 	}
+
 	return build(root);
 }
 

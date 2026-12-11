@@ -112,7 +112,7 @@ function openEditor() {
 	} catch {
 		return;
 	}
-	router.push('/mech-cae?open=handoff');
+	router.push('/mech-cae', { query: { open: 'handoff' } });
 }
 
 onUnmounted(() => {

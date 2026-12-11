@@ -167,7 +167,6 @@ export function gearDims(params: GearParams): GearResult {
 	});
 
 	let pair: GearPair | null = null;
-	let noMesh = false;
 	if (gears.length === 2) {
 		const [g1, g2] = gears;
 		const zs = g1.z + g2.z;
@@ -181,7 +180,7 @@ export function gearDims(params: GearParams): GearResult {
 			/ (Math.PI * m * Math.cos(alpha));
 		pair = { a, operatingAngle: alphaW * 180 / Math.PI, ratio: g2.z / g1.z, contactRatio: contact };
 	}
-	return { params, pitch: Math.PI * m, gears, pair, noMesh };
+	return { params, pitch: Math.PI * m, gears, pair, noMesh: false };
 }
 
 /**

@@ -285,6 +285,7 @@ watch([alpha, flow], () => {
 let observer: IntersectionObserver | null = null;
 let resizeObserver: ResizeObserver | null = null;
 let prepared: unknown = null;
+
 function prepareIfNeeded() {
 	const f = flow.value;
 	if (!visible.value || f == null || prepared === f) return;
@@ -296,6 +297,7 @@ function prepareIfNeeded() {
 		draw();
 	});
 }
+
 watch(flow, () => {
 	particles = [];
 	if (flow.value == null) playing.value = false;
