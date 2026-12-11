@@ -7,12 +7,14 @@
 // だれが書いたノートでも見た人の画面で描くので、タイムラインに何十個並んでも、見えていないものは計算しない
 
 import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { getScrollContainer } from '@@/js/scroll.js';
 import type { Ref } from 'vue';
 
 /**
  * 画面に近づいたら true にする（一度 true にしたら戻さない）。IntersectionObserver が無ければすぐ true。
  * 上下に 1000px の余裕を取り、画面に入る前に描き終える（場所取りの箱から本物の高さに変わるのを画面の外で済ませ、
- * 上へ戻るときに読んでいる所が跳ねないようにする）
+ * 上へ戻るときに読んでいる所が跳ねないようにする）。ページは文書ではなくスクロールの入れ物の中で動くので、
+ * その入れ物を root に渡す（root が無いと、rootMargin は画面にしか効かず、入れ物の切り取りで余裕が消える）
  */
 export function useSeenOnce(el: Readonly<Ref<Element | null | undefined>>, rootMargin = '1000px 0px'): Ref<boolean> {
 	const seen = ref(false);
@@ -27,7 +29,7 @@ export function useSeenOnce(el: Readonly<Ref<Element | null | undefined>>, rootM
 			seen.value = true;
 			observer?.disconnect();
 			observer = null;
-		}, { rootMargin });
+		}, { root: getScrollContainer(el.value as HTMLElement), rootMargin });
 		observer.observe(el.value);
 	});
 	onBeforeUnmount(() => {

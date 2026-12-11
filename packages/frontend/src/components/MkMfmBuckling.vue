@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- MFM の $[buckling L=1000 d=20 end=pinned]: 柱の座屈荷重を、細長比でオイラーとジョンソンの式から選んで出す（Mech-Misskey で追加。mech.5） -->
 <template>
-<MkMfmMechCard v-model:seen="seen" :source="source" name="buckling" :pendingHeight="300" :error="seen ? view.error : null" :title="seen ? view.title : ''">
+<MkMfmMechCard v-model:seen="seen" :source="source" name="buckling" :pendingHeight="parsedOk ? 300 : undefined" :error="seen ? view.error : null" :title="seen ? view.title : ''">
 	<template v-if="view.r != null && view.axes != null">
 		<MkMfmPlot
 			v-bind="view.axes"
@@ -44,6 +44,8 @@ const props = defineProps<{
 
 // 見えてから計算する（画面に近づくまで view を読まない）
 const seen = ref(false);
+// 引数を読めるか（軽い）。読めないものは見えたとたん 1 行のエラーに縮むので、高い場所取りにしない
+const parsedOk = computed(() => parseBuckling(props.source) != null);
 
 const view = computed((): { error: string | null; title: string; r: BucklingResult | null; axes: PlotAxes | null } => {
 	const p = parseBuckling(props.source);
