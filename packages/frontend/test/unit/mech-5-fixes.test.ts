@@ -222,6 +222,8 @@ describe('STL: 読む前に大きさと形を確かめる（mech.2 の要修正 
 			// facet の中の endsolid、solid の外の facet
 			ascii('solid a\nfacet normal 0 0 1\nendsolid a\nendfacet\n'),
 			ascii(FACET_SOLID + 'facet normal 0 0 1\nendfacet\n'),
+			// 名前に小文字の solid を含むものも、入れ子の崩れとして断る（安全側に倒した意図した動き。ダウンロードはできる）
+			ascii('solid solidbody\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid solidbody\n'),
 		];
 		for (const b of bad) expect(() => checkStl(b)).toThrow(StlFormatError);
 	});

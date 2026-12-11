@@ -81,6 +81,14 @@ function renderAndMeasure() {
 
 onMounted(() => {
 	renderAndMeasure();
+	// 最初の measure() は KaTeX の字が届く前の代わりの字の幅で測りうる（katex.min.css は font-display: block）。
+	// 字が届いてもノートの幅は変わらず onResize では測り直さないので、読み込みを待って 1 回だけ測り直す
+	// （読み込みは measure() の中のレイアウトで始まるので、その後で ready を取る）
+	if (!props.display) {
+		void window.document.fonts?.ready.then(() => {
+			if (el.value != null) measure();
+		});
+	}
 	if (!props.display && el.value != null && typeof ResizeObserver !== 'undefined') {
 		const box = blockParent(el.value);
 		if (box != null) {
