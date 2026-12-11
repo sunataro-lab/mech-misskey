@@ -6,11 +6,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 <!-- MFM の数式を KaTeX で描く（Mech-Misskey で追加。MkMath.vue から遅延読み込みされる） -->
 <template>
 <div v-if="display" ref="el" :class="$style.display" class="_selectable"></div>
-<span v-else ref="el" :class="$style.inline"></span>
+<span v-else ref="el" :class="wide ? $style.inline : null"></span>
 </template>
 
 <script lang="ts" setup>
-import { onMounted, useTemplateRef, watch } from 'vue';
+import { onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 
@@ -44,8 +44,43 @@ function render() {
 	}
 }
 
-onMounted(render);
-watch(() => [props.formula, props.display], render, { flush: 'post' });
+// 文中の式は、ノートの幅を越えたときだけ横に送れる箱にする（mech.5 の D。mech.1 の要修正 3）。
+// いつも箱にすると、前からのノートの式の高さの揃え方や折り返しの位置が変わるので、越えたものだけにする
+const wide = ref(false);
+let resizeObserver: ResizeObserver | null = null;
+
+function blockParent(e: HTMLElement): HTMLElement | null {
+	let p = e.parentElement;
+	while (p != null && window.getComputedStyle(p).display.startsWith('inline')) p = p.parentElement;
+	return p;
+}
+
+function measure() {
+	if (props.display || el.value == null) return;
+	const box = blockParent(el.value);
+	if (box == null) return;
+	// 箱にしているあいだは scrollWidth が式の本当の幅。ふつうの span（inline）では scrollWidth が 0 なので、外形の幅で見る
+	const width = wide.value ? el.value.scrollWidth : el.value.getBoundingClientRect().width;
+	wide.value = width > box.clientWidth + 1;
+}
+
+function renderAndMeasure() {
+	render();
+	measure();
+}
+
+onMounted(() => {
+	renderAndMeasure();
+	if (!props.display && el.value != null && typeof ResizeObserver !== 'undefined') {
+		const box = blockParent(el.value);
+		if (box != null) {
+			resizeObserver = new ResizeObserver(() => measure());
+			resizeObserver.observe(box);
+		}
+	}
+});
+onUnmounted(() => resizeObserver?.disconnect());
+watch(() => [props.formula, props.display], renderAndMeasure, { flush: 'post' });
 </script>
 
 <style module lang="scss">
@@ -61,7 +96,7 @@ watch(() => [props.formula, props.display], render, { flush: 'post' });
 	}
 }
 
-// 文中の長い式は、ノートの幅からはみ出さずにその場で横に送れるようにする（mech.5 の D。mech.1 の要修正）
+// 文中の式がノートの幅を越えたときだけ付ける。その場で横に送れるようにする（mech.5 の D。mech.1 の要修正 3）
 .inline {
 	display: inline-block;
 	max-width: 100%;

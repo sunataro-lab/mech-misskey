@@ -59,6 +59,10 @@ describe('極の配置: 虚軸の上の重根', () => {
 		expect(poleZero(parseTransferFunction('1/((s^2+1)(s^2+1.001))')).stability).toBe('marginal');
 		expect(poleZero(parseTransferFunction('1/s^3')).stability).toBe('unstable');
 		expect(poleZero(parseTransferFunction('1/(s^2+1)^3')).stability).toBe('unstable');
+		// 4 重・5 重の根（10 次まで）も不安定（2 回目の審査。数値の割れが大きくなる）
+		for (const f of ['1/s^4', '1/s^5', '1/(s^2+1)^4', '1/(s^2+1)^5', '1/(s^2+4)^4', '1/(s(s^2+1)^4)', '1/(s^2+9)^5']) {
+			expect(poleZero(parseTransferFunction(f)).stability, f).toBe('unstable');
+		}
 	});
 
 	test('ナイキスト: 閉ループの極が虚軸の上の重根なら印を立てる', () => {
@@ -130,20 +134,34 @@ describe('1 つのノートに置ける数（mech.5 の D）', () => {
 });
 
 describe('風洞: 解けない翼を受け止める（mech.3 の要修正 1〜3）', () => {
-	test('読めるすべての番号が、粗いパネルで有限の Cl・Cm を出す', () => {
+	test('読めるすべての番号が、本番と同じパネル 80 枚で解け、Cl・Cm・Cp が有限', () => {
+		// 2026-12-11 に確かめた結果: 読める 9009 個の番号は、80 枚で輪郭が自分と交わるものも解けないものも無い。
+		// 交わりを見分ける道は、読める範囲の外の形（下の試験）のための守り
 		let n = 0;
+		const unsolvable: string[] = [];
 		for (let i = 0; i < 10000; i++) {
 			const code = String(i).padStart(4, '0');
 			const p = naca4Params(code);
 			if (p == null) continue;
-			const sol = trySolveAirfoil(p, 40);
-			expect(sol, code).not.toBeNull();
-			const s = surfaceAt(sol!, 0.1);
+			const sol = trySolveAirfoil(p, 80);
+			if (sol == null) {
+				unsolvable.push(code);
+				continue;
+			}
+			const s = surfaceAt(sol, 0.1);
 			if (!Number.isFinite(s.cl) || !Number.isFinite(s.cm) || !s.cp.every(Number.isFinite)) throw new Error(code);
 			n++;
 		}
-		expect(n).toBeGreaterThan(9000);
-	}, 30000);
+		expect(unsolvable).toEqual([]);
+		expect(n).toBe(9009);
+	}, 120000);
+
+	test('輪郭が自分と交わる形は解かずに null', () => {
+		for (const p of [{ m: 0.5, p: 0.1, t: 0.3 }, { m: 0.9, p: 0.1, t: 0.99 }]) {
+			expect(selfIntersects(panelNodes(p, 80))).toBe(true);
+			expect(trySolveAirfoil(p, 80)).toBeNull();
+		}
+	});
 
 	test('自分と交わる輪郭を見分ける', () => {
 		const eight: Point[] = [[0, 0], [1, 1], [1, 0], [0, 1], [0, 0]];
@@ -177,6 +195,9 @@ describe('STL: 読む前に大きさと形を確かめる（mech.2 の要修正 
 		expect(checkStl(binaryStl(3, 3))).toBe('binary');
 		// ヘッダーが solid で始まるバイナリ（よくある）でも、大きさが合えばバイナリ
 		expect(checkStl(binaryStl(2, 2, 'solid part'))).toBe('binary');
+		// BOM などのあと（0〜4 バイト目）から solid が始まるものは、STLLoader と同じく ASCII と見る
+		expect(checkStl(ascii('\ufeffsolid a\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid a\n'))).toBe('ascii');
+		expect(() => checkStl(binaryStl(1, 1, 'xxsolid header'))).not.toThrow();
 		expect(checkStl(ascii('solid a\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid a\n'))).toBe('ascii');
 	});
 
@@ -189,6 +210,10 @@ describe('STL: 読む前に大きさと形を確かめる（mech.2 の要修正 
 			new ArrayBuffer(0),
 			ascii('solid a\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\n'),
 			ascii('solid a\nendsolid a\n'),
+			// STLLoader と見分け方が食い違わないこと（2 回目の審査）: 先頭に空白が 5 バイト以上ある solid はバイナリとして読まれる
+			binaryStl(0xffffff, 1, '      solid a facet endfacet endsolid'),
+			// endfacet の無い facet がたくさん並ぶもの
+			ascii('solid a\n' + 'facet normal 0 0 1\n'.repeat(1000) + 'endfacet\nendsolid a\n'),
 		];
 		for (const b of bad) expect(() => checkStl(b)).toThrow(StlFormatError);
 	});

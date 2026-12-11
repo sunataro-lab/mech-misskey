@@ -28,6 +28,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:min="WINDTUNNEL_MIN_AOA"
 			:max="WINDTUNNEL_MAX_AOA"
 			step="0.1"
+			@pointerdown="prepareGrid"
+			@focus="prepareGrid"
 		/>
 		<span :class="$style.knobValue">{{ angle.toFixed(1) }}°</span>
 	</label>
@@ -247,6 +249,11 @@ function schedule() {
 		last = null;
 		rafId = window.requestAnimationFrame(step);
 	}
+}
+
+// つまみに触ったら格子を作る（ドラッグのあいだ、流線をその場の計算で引き直すと重いので）
+function prepareGrid() {
+	flow.value?.prepare();
 }
 
 function toggle() {

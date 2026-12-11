@@ -33,14 +33,16 @@ export class StlFormatError extends Error {
 	}
 }
 
-/** ASCII の STL の、最初の何バイトまでで ASCII かどうかを見るか */
-const ASCII_PROBE = 1024;
+/** "solid" のバイト列 */
+const SOLID = [0x73, 0x6f, 0x6c, 0x69, 0x64];
 
 /**
  * 読む前に、STL の形が中身の大きさと合うかを見る（mech.5 の D。mech.2 の要修正 1）。
+ * 見分け方は three.js の STLLoader（isBinary）と同じにする: 大きさが 84 + 50n とちょうど合えばバイナリ、
+ * 先頭の 0〜4 バイト目のどこかから "solid" が始まれば ASCII、それ以外はバイナリ。
  * バイナリは、ヘッダーの三角形の数 n について 84 + 50n バイトが実際にあること（足りないのに n を信じると、
- * 読み出しが範囲の外に出るか、n に合わせた大きな配列を取ろうとする）。ASCII は solid で始まり endsolid があること。
- * three.js の STLLoader と同じく、大きさがちょうど合えばバイナリ、solid で始まらなければバイナリと見る。
+ * n に合わせた大きな配列を取ろうとする）。ASCII は、facet と endfacet の数が合い、endsolid があること
+ * （endfacet の無い facet が並ぶと、STLLoader の読み方は二乗の時間がかかる）。
  * 合わなければ StlFormatError。返すのは見分けた形
  */
 export function checkStl(buffer: ArrayBuffer): 'binary' | 'ascii' {
@@ -50,19 +52,30 @@ export function checkStl(buffer: ArrayBuffer): 'binary' | 'ascii' {
 		if (n === 0) throw new StlFormatError('no triangles');
 		return 'binary';
 	}
-	const head = new TextDecoder('latin1').decode(bytes.subarray(0, Math.min(bytes.length, ASCII_PROBE)));
-	if (!/^\s*solid/.test(head)) {
+	let ascii = false;
+	for (let off = 0; off < 5 && !ascii; off++) {
+		ascii = SOLID.every((b, k) => bytes[off + k] === b);
+	}
+	if (!ascii) {
 		if (n < 0) throw new StlFormatError('too short');
 		if (n === 0) throw new StlFormatError('no triangles');
 		if (84 + 50 * n > buffer.byteLength) throw new StlFormatError('truncated');
 		return 'binary';
 	}
-	// ASCII。末尾の近くに endsolid があること（途中で切れたものは読まない）
-	const tail = new TextDecoder('latin1').decode(bytes.subarray(Math.max(0, bytes.length - ASCII_PROBE)));
-	if (!/endsolid/i.test(tail)) throw new StlFormatError('no endsolid');
-	const body = new TextDecoder('latin1').decode(bytes.subarray(0, Math.min(bytes.length, 64 * 1024)));
-	if (!/facet/i.test(body)) throw new StlFormatError('no facets');
+	// ASCII。STLLoader と同じく、大文字と小文字は分けて数える（STLLoader の正規表現は小文字だけを見る）
+	const text = new TextDecoder('latin1').decode(bytes);
+	const all = countOf(text, 'facet');
+	const ends = countOf(text, 'endfacet');
+	if (ends === 0) throw new StlFormatError('no facets');
+	if (all - ends !== ends) throw new StlFormatError('unbalanced facets');
+	if (!text.includes('endsolid')) throw new StlFormatError('no endsolid');
 	return 'ascii';
+}
+
+function countOf(text: string, word: string): number {
+	let count = 0;
+	for (let i = text.indexOf(word); i !== -1; i = text.indexOf(word, i + word.length)) count++;
+	return count;
 }
 
 /**
