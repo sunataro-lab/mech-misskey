@@ -45,6 +45,14 @@ describe('極の配置: 虚軸の上の重根', () => {
 	test('数値の計算で割れた重根もまとめて見る', () => {
 		expect(hasRepeatedAxisRoot([[1e-9, 2], [-1e-9, 2.0000001], [1e-9, -2], [-1e-9, -2.0000001]])).toBe(true);
 		expect(hasRepeatedAxisRoot([[0, 2], [0, -2], [0, 3], [0, -3]])).toBe(false);
+		// 近いだけの別々の単根（±j と ±1.0005j）は重根でない
+		expect(hasRepeatedAxisRoot([[0, 1], [0, -1], [0, 1.0005], [0, -1.0005]])).toBe(false);
+	});
+
+	test('近い 2 つの単根は安定限界、3 重根は不安定', () => {
+		expect(poleZero(parseTransferFunction('1/((s^2+1)(s^2+1.001))')).stability).toBe('marginal');
+		expect(poleZero(parseTransferFunction('1/s^3')).stability).toBe('unstable');
+		expect(poleZero(parseTransferFunction('1/(s^2+1)^3')).stability).toBe('unstable');
 	});
 
 	test('ナイキスト: 閉ループの極が虚軸の上の重根なら印を立てる', () => {

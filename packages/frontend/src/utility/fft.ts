@@ -71,7 +71,7 @@ export function windowValues(kind: WindowKind, n: number): Float64Array {
 			case 'hann': w[i] = 0.5 - 0.5 * Math.cos(x); break;
 			case 'hamming': w[i] = 0.54 - 0.46 * Math.cos(x); break;
 			case 'blackman': w[i] = 0.42 - 0.5 * Math.cos(x) + 0.08 * Math.cos(2 * x); break;
-			// SRS の flat top（HFT 系でなく、よく使われる 5 項のもの）
+			// よく使われる 5 項の flat top
 			case 'flattop': w[i] = 0.21557895 - 0.41663158 * Math.cos(x) + 0.277263158 * Math.cos(2 * x) - 0.083578947 * Math.cos(3 * x) + 0.006947368 * Math.cos(4 * x); break;
 		}
 	}
@@ -126,8 +126,11 @@ export type FftResult = {
 export function computeFft(p: FftParams): FftResult {
 	const n = p.n;
 	const x = new Float64Array(n);
+	// 値の長さ（data= が n より短いときは、窓を掛けたあとで 0 を足す）
+	let len = n;
 	if (p.data != null) {
-		for (let i = 0; i < Math.min(n, p.data.length); i++) x[i] = p.data[i];
+		len = Math.min(n, p.data.length);
+		for (let i = 0; i < len; i++) x[i] = p.data[i];
 	} else {
 		const f = compileExpr(parseExpr(p.expr as string, ['t']));
 		for (let i = 0; i < n; i++) {
@@ -136,23 +139,24 @@ export function computeFft(p: FftParams): FftResult {
 			x[i] = v;
 		}
 	}
-	const w = windowValues(p.window, n);
+	// 窓と利得は値の長さで作る（0 を足した所には掛けない）
+	const w = windowValues(p.window, len);
 	let gain = 0;
-	for (let i = 0; i < n; i++) gain += w[i];
-	gain /= n;
+	for (let i = 0; i < len; i++) gain += w[i];
 	const re = new Float64Array(n);
 	const im = new Float64Array(n);
 	let mean = 0;
-	for (let i = 0; i < n; i++) {
+	for (let i = 0; i < len; i++) {
 		re[i] = x[i] * w[i];
 		mean += x[i];
 	}
-	mean /= n;
+	mean /= len;
 	fftInPlace(re, im);
 	const df = p.fs / n;
 	const amps: number[] = [];
 	for (let k = 0; k <= n / 2; k++) {
-		const mag = Math.hypot(re[k], im[k]) / (n * gain);
+		// 片側の振幅: |X| / Σw（両端の直流とナイキストは 2 倍しない）
+		const mag = Math.hypot(re[k], im[k]) / gain;
 		amps.push(k === 0 || k === n / 2 ? mag : 2 * mag);
 	}
 	// 山: 両隣より大きく、最大の 1 % 以上のものを大きい順に 3 つ
@@ -165,9 +169,9 @@ export function computeFft(p: FftParams): FftResult {
 		.map(({ f, amp }) => ({ f, amp }));
 	const floor = top * 1e-6;
 	const spectrum: [number, number][] = amps.map((a, k) => [k * df, p.db ? 20 * Math.log10(Math.max(a, floor) / (top || 1)) : a]);
-	// 信号の図は 512 点まで間引く
-	const stride = Math.max(1, Math.floor(n / 512));
+	// 信号の図は値の範囲だけを、512 点まで間引く
+	const stride = Math.max(1, Math.floor(len / 512));
 	const signal: [number, number][] = [];
-	for (let i = 0; i < n; i += stride) signal.push([i / p.fs, x[i]]);
+	for (let i = 0; i < len; i += stride) signal.push([i / p.fs, x[i]]);
 	return { signal, spectrum, peaks, df, mean };
 }

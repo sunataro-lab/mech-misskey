@@ -9,6 +9,8 @@ import { describe, expect, test } from 'vitest';
 import { CAE_MATERIALS, checkGeometry, normalizeOrientation, validateCaeModel } from '@/utility/cae-model.js';
 import type { CaeModel } from '@/utility/cae-model.js';
 import { buildMesh, delaunay } from '@/utility/cae-mesh.js';
+import { presetModel } from '@/utility/cae-presets.js';
+import { solveBanded, solveDense } from '@/utility/mech-linear.js';
 import { CaeSolveError, applyBoundary, optimizeTopology, solveModes, solveStatic } from '@/utility/cae-fem.js';
 
 function base(extra: Partial<CaeModel>): CaeModel {
@@ -62,6 +64,45 @@ describe('メッシュ', () => {
 
 	test('節点が多すぎるなら止める', () => {
 		expect(() => buildMesh(base({ meshSize: 0.05 }), { maxNodes: 4000 })).toThrow();
+	});
+});
+
+describe('メッシュの境界が抜けない', () => {
+	// 細く深い切欠き・細い腕の L 字は、境界を拘束しないドロネー分割だと境界の線分が残らないことがある（mech.5 の審査）。
+	// 線分を分けて作り直すので、閉じた境界の線分の数 = 境界の隅の節点の数（抜けた線分があると少なくなる）
+	const shapes: [string, Record<string, number>][] = [
+		['notch', { w: 200, h: 100, d: 35, r: 0.5 }],
+		['notch', { w: 200, h: 100, d: 10, r: 1 }],
+		['notch', { w: 200, h: 100, d: 20, r: 0.5 }],
+		['l-bracket', { a: 200, b: 2 }],
+		['plate-hole', { w: 200, h: 100, r: 44 }],
+	];
+	for (const [preset, dims] of shapes) {
+		test(`${preset} ${JSON.stringify(dims)}`, () => {
+			const m = presetModel(preset as never, dims, 1000)!;
+			const mesh = buildMesh(m);
+			const ends = new Set<number>();
+			for (const [a, , b] of mesh.boundary) { ends.add(a); ends.add(b); }
+			expect(mesh.boundary.length).toBe(ends.size);
+			// 外形の辺は全部、節点を持つ
+			for (const nodes of mesh.edgeNodes) expect(nodes.length).toBeGreaterThanOrEqual(3);
+		});
+	}
+	test('時計回りの外形でも作れる', () => {
+		const m = presetModel('l-bracket', { a: 100, b: 20 }, 1000)!;
+		const cw = { ...m, outline: [...m.outline].reverse() };
+		expect(() => buildMesh(cw)).not.toThrow();
+	});
+});
+
+describe('帯の連立方程式', () => {
+	test('密に解いたものと同じ', () => {
+		const n = 30;
+		const a = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => (i === j ? 4 + i * 0.1 : Math.abs(i - j) <= 3 ? -0.5 / (1 + Math.abs(i - j)) : 0)));
+		const b = Array.from({ length: n }, (_, i) => Math.sin(i));
+		const x1 = solveBanded(a, b, 3);
+		const x2 = solveDense(a, b);
+		for (let i = 0; i < n; i++) expect(x1[i]).toBeCloseTo(x2[i], 10);
 	});
 });
 

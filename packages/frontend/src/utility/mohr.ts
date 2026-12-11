@@ -34,7 +34,10 @@ export function parseMohr(src: string): MohrParams | null {
 	let txy = finiteNumber(kv.get('txy') ?? kv.get('t'));
 	if (rest.length > 0) {
 		if (rest.length !== 3 || sx != null || sy != null || txy != null) return null;
-		[sx, sy, txy] = rest.map(finiteNumber);
+		const vals = rest.map(finiteNumber);
+		// 並べた語に数でないものがあれば読めない（0 で埋めない）
+		if (vals.some(v => v == null)) return null;
+		[sx, sy, txy] = vals;
 	}
 	sx ??= kv.has('sx') ? null : 0;
 	sy ??= kv.has('sy') ? null : 0;

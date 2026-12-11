@@ -172,7 +172,15 @@ export type PzResult = {
  * 実数の根の群は count が重複度、複素の組の群は count / 2 が重複度
  */
 export function hasRepeatedAxisRoot(roots: Complex[]): boolean {
-	return groupRoots(roots).some(g => g.side === 'axis' && (g.im === 0 ? g.count > 1 : g.count > 2));
+	const scale = Math.max(1, ...roots.map(([r, i]) => Math.hypot(r, i)));
+	// 群にまとめる幅（1e-3）は広いので、近いだけの別々の単根（s² + 1 と s² + 1.001 の根など）も 1 つの群に入る。
+	// 重根の割れは 3 重根でも 1e-5 ほどなので、群の中の広がりが 1e-4 以内のものだけを重根と見る
+	const spread = 1e-4 * scale;
+	return groupRoots(roots).some(g => {
+		if (g.side !== 'axis' || (g.im === 0 ? g.count <= 1 : g.count <= 2)) return false;
+		const members = roots.filter(([r, i]) => Math.hypot(r - g.re, i - g.im) < 1e-3 * scale);
+		return members.every(([r, i]) => Math.hypot(r - g.re, i - g.im) < spread);
+	});
 }
 
 export function poleZero(tf: TransferFunction): PzResult {

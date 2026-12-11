@@ -88,7 +88,7 @@ function num(v: unknown, lo: number, hi: number): number | null {
 	return typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? v : null;
 }
 
-function signedArea(poly: Vec2[]): number {
+export function signedArea(poly: Vec2[]): number {
 	let a = 0;
 	for (let i = 0; i < poly.length; i++) {
 		const [x0, y0] = poly[i];

@@ -6,7 +6,6 @@
 // 2 次元の CAE の計算を Web Worker で走らせる（Mech-Misskey で追加。mech.5）。Worker が使えなければ画面の側で計算する
 
 import CaeSolver from '@/workers/cae-solver?worker';
-import { runCae } from '@/utility/cae-run.js';
 import type { CaeProgress, CaeRequest, CaeResult } from '@/utility/cae-run.js';
 
 export type CaeJob = {
@@ -27,9 +26,8 @@ export function startCae(req: CaeRequest, onProgress?: (p: CaeProgress) => void)
 	}
 	if (worker == null) {
 		// Worker が無い環境（とても古いブラウザなど）。一度にまとめて計算する
-		const promise = new Promise<CaeResult>(resolve => {
-			window.setTimeout(() => resolve(runCae(JSON.parse(JSON.stringify(req)), onProgress)), 0);
-		});
+		// 計算の本体は、このときだけ読み込む（最初の組み立てに入れない）
+		const promise = import('@/utility/cae-run.js').then(({ runCae }) => runCae(JSON.parse(JSON.stringify(req)), onProgress));
 		return { promise, cancel: () => {} };
 	}
 	const w = worker;

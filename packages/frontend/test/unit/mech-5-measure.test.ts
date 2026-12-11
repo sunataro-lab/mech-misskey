@@ -69,12 +69,30 @@ describe('$[fft]', () => {
 		expect(p.n).toBe(16);
 		const r = computeFft(p);
 		expect(r.df).toBeCloseTo(0.5, 12);
+		// 足した 0 は信号の図に出さない
+		expect(r.signal.length).toBe(8);
 		for (const s of ['', 'fs=1000', 'sin(t) n=1000', 'sin(t) n=8192', 'sin(t) fs=0', 'sin(t) win=foo', 'data=1', `data=${Array(5000).fill(1).join(',')}`]) {
 			expect(parseFft(s)).toBeNull();
 		}
 		expect(() => computeFft(parseFft('foo(t)')!)).toThrow(ExprError);
 		expect(() => computeFft(parseFft('1/(t-t)')!)).toThrow(ExprError);
 	});
+});
+
+describe('$[fft] の data= で 0 を足すとき', () => {
+	// x[i] = sin(πi/2)（1 周期 4 点）。周波数 fs/4 の振幅 1 の正弦。窓は値の長さで作るので、0 を足しても振幅は 1 のまま
+	// 手で: rect・4 点で X = -2j、Σw = 4 → 2·2/4 = 1。hann・4 点の窓は [0, 0.5, 1, 0.5]、X = -j、Σw = 2 → 2·1/2 = 1
+	for (const win of ['rect', 'hann'] as const) {
+		for (const data of ['0,1,0,-1', '0,1,0,-1,0,1,0,-1']) {
+			test(`${win} の ${data}`, () => {
+				const r = computeFft(parseFft(`data=${data} fs=1000 win=${win}`)!);
+				const k = Math.round(250 / r.df);
+				expect(r.spectrum[k][0]).toBeCloseTo(250, 9);
+				expect(r.spectrum[k][1]).toBeCloseTo(1, 9);
+				expect(r.mean).toBeCloseTo(0, 12);
+			});
+		}
+	}
 });
 
 describe('$[uncertainty]', () => {
@@ -110,7 +128,7 @@ describe('$[bridge]', () => {
 		expect(bridgeOutput('full', 2, 2.1, 500)).toBeCloseTo(2 * 2.1 * 500e-6 * 1000, 12);
 	});
 	test('読めないもの', () => {
-		for (const s of ['eighth', 'V=0', 'K=-1', 'e=1e6', 'quarter half', 'V=NaN']) expect(parseBridge(s)).toBeNull();
+		for (const s of ['eighth', 'V=0', 'K=-1', 'e=1e6', 'quarter half', 'V=NaN', 'half K=1000 e=100000', 'K=10 e=60000']) expect(parseBridge(s)).toBeNull();
 		expect(parseBridge('')).toEqual({ kind: 'quarter', voltage: 2, gf: 2, strain: 1000 });
 	});
 });

@@ -43,6 +43,39 @@ export function solveDense(a: number[][], b: number[], tol = 1e-10): number[] {
 	return x;
 }
 
+/**
+ * 帯の行列（|i − j| > bw の成分が 0）の連立方程式を、帯の中だけのガウスの消去法で解く（A と b は書き換えない）。
+ * ピボットは取らないので、対称で正定値の行列（支えのあるはりの剛性行列など）に使う。手間は n·bw² ほど。
+ * ピボットが tol × 行列の最大の大きさより小さければ SingularError
+ */
+export function solveBanded(a: number[][], b: number[], bw: number, tol = 1e-10): number[] {
+	const n = b.length;
+	const m = a.map(row => [...row]);
+	const y = [...b];
+	let scale = 0;
+	for (const row of a) for (const v of row) scale = Math.max(scale, Math.abs(v));
+	if (scale === 0) throw new SingularError();
+	for (let col = 0; col < n; col++) {
+		const p = m[col][col];
+		if (!(Math.abs(p) >= tol * scale)) throw new SingularError();
+		const last = Math.min(n - 1, col + bw);
+		for (let r = col + 1; r <= last; r++) {
+			const f = m[r][col] / p;
+			if (f === 0) continue;
+			for (let c = col; c <= last; c++) m[r][c] -= f * m[col][c];
+			y[r] -= f * y[col];
+		}
+	}
+	const x = new Array<number>(n).fill(0);
+	for (let r = n - 1; r >= 0; r--) {
+		let s = y[r];
+		const last = Math.min(n - 1, r + bw);
+		for (let c = r + 1; c <= last; c++) s -= m[r][c] * x[c];
+		x[r] = s / m[r][r];
+	}
+	return x;
+}
+
 /** 疎な対称行列を組み立てるための入れ物（行ごとの Map） */
 export class SparseSym {
 	rows: Map<number, number>[];

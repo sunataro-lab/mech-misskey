@@ -140,7 +140,8 @@ function draw() {
 	const pad = 0.08 * e.size;
 	const w = e.maxX - e.minX + 2 * pad;
 	const h = e.maxY - e.minY + 2 * pad;
-	const cssH = Math.min(cssW * h / w, 420);
+	// 細長い形でも狭い画面で低くなりすぎないよう、高さに下限を付ける
+	const cssH = Math.max(120, Math.min(cssW * h / w, 420));
 	const s = Math.min(cssW / w, cssH / h);
 	canvas.style.height = `${cssH}px`;
 	canvas.width = Math.round(cssW * dpr);

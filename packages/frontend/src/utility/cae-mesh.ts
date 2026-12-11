@@ -7,7 +7,7 @@
 // 境界に点を並べ、内側に点をまき、ドロネー分割（Bowyer–Watson）して、形の外の三角形を捨てる。
 // 穴の縁と入り隅の近くは細かくする。最後に辺の中点を足して 2 次の三角形（6 節点）にする
 
-import { distToSegment, pointInPolygon, polygonArea } from '@/utility/cae-model.js';
+import { distToSegment, pointInPolygon, polygonArea, signedArea } from '@/utility/cae-model.js';
 import type { CaeModel, Vec2 } from '@/utility/cae-model.js';
 
 export type CaeMesh = {
@@ -48,12 +48,14 @@ function makeGrader(m: CaeModel, h: number): Grader {
 	const poly = m.outline;
 	const n = poly.length;
 	const reentrant: Vec2[] = [];
+	// 編集ページで頂点を動かすと、外形が時計回りになることがある。向きを見て、入り隅の判定を合わせる
+	const orient = signedArea(poly) >= 0 ? 1 : -1;
 	for (let i = 0; i < n; i++) {
 		const a = poly[(i + n - 1) % n];
 		const b = poly[i];
 		const c = poly[(i + 1) % n];
 		const cross = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
-		if (cross < 0) reentrant.push(b); // 反時計回りの外形で右に曲がる = 入り隅
+		if (cross * orient < 0) reentrant.push(b); // 反時計回りの外形で右に曲がる = 入り隅（時計回りなら逆）
 	}
 	const grow = 0.35;
 	return ([x, y]) => {
@@ -168,7 +170,7 @@ export function buildMesh(m: CaeModel, opts: { maxNodes?: number } = {}): CaeMes
 	const grade = makeGrader(m, h);
 	const poly = m.outline;
 	const nv = poly.length;
-	const pts: Vec2[] = [];
+	let pts: Vec2[] = [];
 	// 境界の点。boundarySegs は [a, b, 種類, 番号]
 	const boundarySegs: [number, number, number, number][] = [];
 	const vertexNodes: number[] = [];
@@ -220,7 +222,7 @@ export function buildMesh(m: CaeModel, opts: { maxNodes?: number } = {}): CaeMes
 		}
 		if (pts.length > maxNodes) throw new MeshError('tooMany');
 	}
-	const nBoundary = pts.length;
+	let nBoundary = pts.length;
 	// 内側の点（粗い升目から細かい升目へ。近くに点が無いものだけ入れる）
 	const hMin = Math.max(1e-9, Math.min(h / 4, ...m.holes.map(ho => Math.min(h, 2 * Math.PI * ho.r / 40))));
 	const grid = new PointGrid(hMin, pts);
@@ -261,7 +263,6 @@ export function buildMesh(m: CaeModel, opts: { maxNodes?: number } = {}): CaeMes
 	// 隅の節点の数は全体のおよそ 4 分の 1（6 節点の三角形にすると中点で増える）
 	interiorCandidates(Math.floor(maxNodes / 3.6));
 
-	let tris = delaunay(pts);
 	// 形の外（穴の中・外形の外）の三角形を捨てる
 	const holeCos = holeRadiusNodes.map(s => Math.cos(Math.PI / s));
 	const inside = (p: Vec2) => {
@@ -276,14 +277,57 @@ export function buildMesh(m: CaeModel, opts: { maxNodes?: number } = {}): CaeMes
 		}
 		return true;
 	};
-	tris = tris.filter(([a, b, c]) => {
+	const keepInside = (list: number[][]) => list.filter(([a, b, c]) => {
 		const pa = pts[a]; const pb = pts[b]; const pc = pts[c];
 		const area = ((pb[0] - pa[0]) * (pc[1] - pa[1]) - (pc[0] - pa[0]) * (pb[1] - pa[1])) / 2;
 		if (area < hMin * hMin * 1e-6) return false;
 		const mid = (p: Vec2, q: Vec2): Vec2 => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
 		return inside([(pa[0] + pb[0] + pc[0]) / 3, (pa[1] + pb[1] + pc[1]) / 3]) && inside(mid(pa, pb)) && inside(mid(pb, pc)) && inside(mid(pc, pa));
 	});
-	if (tris.length === 0) throw new MeshError('failed');
+	// ドロネー分割は境界を拘束しないので、細い形や深い入り隅では境界の線分が三角形の辺に残らないことがある。
+	// そのままだと、その辺の荷重・支えが黙って抜け、凹んだ所を三角形がまたぐ。
+	// 残らなかった線分を中点で 2 つに分け（穴の縁は円の上に置く）、その線分を直径とする円の中の内側の点を除いて、
+	// 分割し直す（境界に合わせたドロネー分割の、線分を分ける作り方）。何度やっても残らなければ作れないことにする
+	const bPts = pts.slice(0, nBoundary);
+	let iPts = pts.slice(nBoundary);
+	let tris: number[][] = [];
+	for (let round = 0; ; round++) {
+		pts = [...bPts, ...iPts];
+		nBoundary = bPts.length;
+		tris = keepInside(delaunay(pts));
+		if (tris.length === 0) throw new MeshError('failed');
+		const triEdges = new Set<string>();
+		for (const [a, b, c] of tris) {
+			for (const [p, q] of [[a, b], [b, c], [c, a]]) triEdges.add(p < q ? `${p},${q}` : `${q},${p}`);
+		}
+		const missing = boundarySegs.filter(([a, b]) => !triEdges.has(a < b ? `${a},${b}` : `${b},${a}`));
+		if (missing.length === 0) break;
+		if (round >= 12) throw new MeshError('failed');
+		const added: [Vec2, Vec2][] = [];
+		const nextSegs: [number, number, number, number][] = [];
+		for (const seg of boundarySegs) {
+			if (!missing.includes(seg)) { nextSegs.push(seg); continue; }
+			const [a, b, kind, idx] = seg;
+			const pa = bPts[a]; const pb = bPts[b];
+			let mp: Vec2 = [(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2];
+			if (kind === 1) {
+				const ho = m.holes[idx];
+				const ang = Math.atan2(mp[1] - ho.y, mp[0] - ho.x);
+				mp = [ho.x + ho.r * Math.cos(ang), ho.y + ho.r * Math.sin(ang)];
+			}
+			const id = bPts.length;
+			bPts.push(mp);
+			nextSegs.push([a, id, kind, idx], [id, b, kind, idx]);
+			added.push([pa, mp], [mp, pb]);
+		}
+		boundarySegs.length = 0;
+		boundarySegs.push(...nextSegs);
+		iPts = iPts.filter(q => added.every(([p1, p2]) => {
+			const cx = (p1[0] + p2[0]) / 2; const cy = (p1[1] + p2[1]) / 2;
+			return Math.hypot(q[0] - cx, q[1] - cy) > Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / 2;
+		}));
+		if (bPts.length + iPts.length > maxNodes / 3.6) throw new MeshError('tooMany');
+	}
 
 	// 使われなかった点を捨てて番号を詰める（境界の点は残す）
 	const used = new Uint8Array(pts.length);
@@ -363,7 +407,7 @@ export function buildMesh(m: CaeModel, opts: { maxNodes?: number } = {}): CaeMes
 		const ra = remap[a]; const rb = remap[b];
 		const key = ra < rb ? `${ra},${rb}` : `${rb},${ra}`;
 		const mid = midOf.get(key);
-		if (mid == null) continue; // ドロネーで辺が残らなかった（まれ）
+		if (mid == null) throw new MeshError('failed'); // 上で確かめてあるので、ここには来ない
 		boundary.push([ra, mid, rb, kind, idx]);
 		const set = kind === 0 ? edgeSets[idx] : holeSets[idx];
 		set.add(ra); set.add(mid); set.add(rb);

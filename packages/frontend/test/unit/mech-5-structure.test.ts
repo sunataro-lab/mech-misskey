@@ -100,7 +100,7 @@ describe('$[mohr]', () => {
 	test('並べる書き方と、読めないもの', () => {
 		expect(parseMohr('80 -20 30')).toEqual({ sx: 80, sy: -20, txy: 30, unit: 'MPa' });
 		expect(parseMohr('sx=10')).toEqual({ sx: 10, sy: 0, txy: 0, unit: 'MPa' });
-		for (const s of ['80 -20', 'sx=a', 'sx=1e10', 'sx=1 unit=foo', 'sx=NaN']) expect(parseMohr(s)).toBeNull();
+		for (const s of ['80 -20', 'a b c', '80 x 30', 'sx=a', 'sx=1e10', 'sx=1 unit=foo', 'sx=NaN']) expect(parseMohr(s)).toBeNull();
 	});
 	test('純粋せん断は 45°', () => {
 		const r = mohr(parseMohr('txy=50')!);

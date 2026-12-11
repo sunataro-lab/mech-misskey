@@ -8,7 +8,7 @@
 // せん断力と曲げモーメントは、反力と荷重からつり合いで出す（区間の中でも厳密）
 
 import { finiteNumber, splitKeyValues } from '@/utility/mech-expr.js';
-import { SingularError, solveDense } from '@/utility/mech-linear.js';
+import { SingularError, solveBanded } from '@/utility/mech-linear.js';
 
 export type BeamSupport = 'cantilever' | 'simple' | 'fixed' | 'propped';
 
@@ -195,7 +195,9 @@ export function solveBeam(p: BeamParams): BeamResult {
 	}
 	const free = Array.from({ length: n }, (_, i) => i).filter(i => !fixedDofs.has(i));
 	const kff = free.map(i => free.map(j => k[i][j]));
-	const uf = solveDense(kff, free.map(i => f[i]), 1e-14);
+	// 要素は隣の節点どうしだけをつなぐので、自由度の順に並べた行列は帯の幅 3（拘束の自由度を抜いても広がらない）。
+	// 密に解くと n³ になるので、帯の中だけで解く
+	const uf = solveBanded(kff, free.map(i => f[i]), 3, 1e-14);
 	const u = new Array<number>(n).fill(0);
 	free.forEach((dof, i) => { u[dof] = uf[i]; });
 

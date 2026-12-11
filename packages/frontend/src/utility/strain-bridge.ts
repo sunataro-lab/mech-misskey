@@ -50,6 +50,8 @@ export function parseBridge(src: string): BridgeParams | null {
 	if (gf == null || !(gf > 0) || gf > 1000) return null;
 	// ±10 % を超えるひずみはゲージの範囲の外
 	if (strain == null || Math.abs(strain) > 1e5) return null;
+	// 抵抗の変化 Kε が大きすぎると、腕の抵抗が負になる（ゲージの範囲の外）。|Kε| は 0.5 まで
+	if (Math.abs(gf * strain * 1e-6) > 0.5) return null;
 	return { kind, voltage, gf, strain };
 }
 
