@@ -189,6 +189,7 @@ function binaryStl(declared: number, actual: number, header = 'binary'): ArrayBu
 }
 
 const ascii = (text: string) => new TextEncoder().encode(text).buffer as ArrayBuffer;
+const FACET_SOLID = 'solid a\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid a\n';
 
 describe('STL: 読む前に大きさと形を確かめる（mech.2 の要修正 1）', () => {
 	test('大きさの合うバイナリと、閉じた ASCII は通す', () => {
@@ -214,8 +215,24 @@ describe('STL: 読む前に大きさと形を確かめる（mech.2 の要修正 
 			binaryStl(0xffffff, 1, '      solid a facet endfacet endsolid'),
 			// endfacet の無い facet がたくさん並ぶもの
 			ascii('solid a\n' + 'facet normal 0 0 1\n'.repeat(1000) + 'endfacet\nendsolid a\n'),
+			// 数は合っても順が崩れたもの（3 回目の審査）: endfacet を先に並べ、facet をあとに並べる
+			ascii('solid a\n' + 'endfacet\n'.repeat(1000) + 'facet normal 0 0 1\n'.repeat(1000) + 'endsolid a\n'),
+			// 正しい solid のあとに、閉じの無い solid がたくさん並ぶもの（endsolid はあるので、有無だけでは通っていた）
+			ascii(FACET_SOLID + 'solid\n'.repeat(1000)),
+			// facet の中の endsolid、solid の外の facet
+			ascii('solid a\nfacet normal 0 0 1\nendsolid a\nendfacet\n'),
+			ascii(FACET_SOLID + 'facet normal 0 0 1\nendfacet\n'),
 		];
 		for (const b of bad) expect(() => checkStl(b)).toThrow(StlFormatError);
+	});
+
+	test('正しく閉じた solid が続くものは通し、大きなものも一度で読み終える', () => {
+		expect(checkStl(ascii(FACET_SOLID + FACET_SOLID))).toBe('ascii');
+		const facet = 'facet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\n';
+		const big = ascii('solid a\n' + facet.repeat(100000) + 'endsolid a\n');
+		const t0 = performance.now();
+		expect(checkStl(big)).toBe('ascii');
+		expect(performance.now() - t0).toBeLessThan(5000);
 	});
 });
 
@@ -224,15 +241,18 @@ describe('fetchWithLimit: 上限を超えたら途中でやめる（mech.2 の�
 	const g = globalThis as unknown as { window?: { fetch: unknown } };
 	const hadWindow = g.window != null;
 	const realFetch = g.window?.fetch;
+
 	function stubFetch(make: () => Response) {
 		const fetch = async () => make();
 		if (hadWindow) g.window!.fetch = fetch;
 		else g.window = { fetch };
 	}
+
 	function restore() {
 		if (hadWindow) g.window!.fetch = realFetch;
 		else delete g.window;
 	}
+
 	afterEach(restore);
 
 	test('上限までなら全部読む', async () => {

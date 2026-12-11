@@ -41,8 +41,9 @@ const SOLID = [0x73, 0x6f, 0x6c, 0x69, 0x64];
  * 見分け方は three.js の STLLoader（isBinary）と同じにする: 大きさが 84 + 50n とちょうど合えばバイナリ、
  * 先頭の 0〜4 バイト目のどこかから "solid" が始まれば ASCII、それ以外はバイナリ。
  * バイナリは、ヘッダーの三角形の数 n について 84 + 50n バイトが実際にあること（足りないのに n を信じると、
- * n に合わせた大きな配列を取ろうとする）。ASCII は、facet と endfacet の数が合い、endsolid があること
- * （endfacet の無い facet が並ぶと、STLLoader の読み方は二乗の時間がかかる）。
+ * n に合わせた大きな配列を取ろうとする）。ASCII は、solid … endsolid と facet … endfacet が正しく入れ子になって
+ * 閉じていること（STLLoader の読み方は、閉じの無い solid や facet が 1 つあるごとに終わりまで読み直すので、
+ * 数が合っていても順が崩れていると二乗の時間がかかる）。
  * 合わなければ StlFormatError。返すのは見分けた形
  */
 export function checkStl(buffer: ArrayBuffer): 'binary' | 'ascii' {
@@ -62,20 +63,37 @@ export function checkStl(buffer: ArrayBuffer): 'binary' | 'ascii' {
 		if (84 + 50 * n > buffer.byteLength) throw new StlFormatError('truncated');
 		return 'binary';
 	}
-	// ASCII。STLLoader と同じく、大文字と小文字は分けて数える（STLLoader の正規表現は小文字だけを見る）
+	// ASCII。STLLoader の正規表現（/solid…endsolid/・/facet…endfacet/）が見る語を、前から 1 回だけ拾って入れ子を確かめる。
+	// STLLoader と同じく小文字だけを見る。endsolid・endfacet は solid・facet より先に当てる（中に含むので）
 	const text = new TextDecoder('latin1').decode(bytes);
-	const all = countOf(text, 'facet');
-	const ends = countOf(text, 'endfacet');
-	if (ends === 0) throw new StlFormatError('no facets');
-	if (all - ends !== ends) throw new StlFormatError('unbalanced facets');
-	if (!text.includes('endsolid')) throw new StlFormatError('no endsolid');
+	const word = /endsolid|solid|endfacet|facet/g;
+	let inSolid = false;
+	let inFacet = false;
+	let facets = 0;
+	for (let m = word.exec(text); m != null; m = word.exec(text)) {
+		switch (m[0]) {
+			case 'solid':
+				if (inSolid) throw new StlFormatError('nested solid');
+				inSolid = true;
+				break;
+			case 'endsolid':
+				if (!inSolid || inFacet) throw new StlFormatError('unexpected endsolid');
+				inSolid = false;
+				break;
+			case 'facet':
+				if (!inSolid || inFacet) throw new StlFormatError('unexpected facet');
+				inFacet = true;
+				break;
+			case 'endfacet':
+				if (!inFacet) throw new StlFormatError('unexpected endfacet');
+				inFacet = false;
+				facets++;
+				break;
+		}
+	}
+	if (inSolid) throw new StlFormatError('no endsolid');
+	if (facets === 0) throw new StlFormatError('no facets');
 	return 'ascii';
-}
-
-function countOf(text: string, word: string): number {
-	let count = 0;
-	for (let i = text.indexOf(word); i !== -1; i = text.indexOf(word, i + word.length)) count++;
-	return count;
 }
 
 /**

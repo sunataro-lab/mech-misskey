@@ -48,6 +48,8 @@ function render() {
 // いつも箱にすると、前からのノートの式の高さの揃え方や折り返しの位置が変わるので、越えたものだけにする
 const wide = ref(false);
 let resizeObserver: ResizeObserver | null = null;
+/** 前に測ったときのノートの幅。幅が変わったときだけ測り直す（高さだけの変化では測らない） */
+let lastBoxWidth = -1;
 
 function blockParent(e: HTMLElement): HTMLElement | null {
 	let p = e.parentElement;
@@ -59,9 +61,17 @@ function measure() {
 	if (props.display || el.value == null) return;
 	const box = blockParent(el.value);
 	if (box == null) return;
-	// 箱にしているあいだは scrollWidth が式の本当の幅。ふつうの span（inline）では scrollWidth が 0 なので、外形の幅で見る
-	const width = wide.value ? el.value.scrollWidth : el.value.getBoundingClientRect().width;
-	wide.value = width > box.clientWidth + 1;
+	// 箱にしているあいだは scrollWidth が式の本当の幅。ふつうの span（inline）では scrollWidth が 0 なので offsetWidth
+	// （全部の断片の外形の幅）で見る。どちらも祖先の transform（$[scale] や $[rotate]）を含まない幅なので、
+	// 2 つの状態で物差しがそろい、箱にする・しないを行き来しない（getBoundingClientRect は transform を含むので使わない）
+	const width = wide.value ? el.value.scrollWidth : el.value.offsetWidth;
+	lastBoxWidth = box.clientWidth;
+	wide.value = width > lastBoxWidth + 1;
+}
+
+function onResize(box: HTMLElement) {
+	if (box.clientWidth === lastBoxWidth) return;
+	measure();
 }
 
 function renderAndMeasure() {
@@ -74,7 +84,7 @@ onMounted(() => {
 	if (!props.display && el.value != null && typeof ResizeObserver !== 'undefined') {
 		const box = blockParent(el.value);
 		if (box != null) {
-			resizeObserver = new ResizeObserver(() => measure());
+			resizeObserver = new ResizeObserver(() => onResize(box));
 			resizeObserver.observe(box);
 		}
 	}
