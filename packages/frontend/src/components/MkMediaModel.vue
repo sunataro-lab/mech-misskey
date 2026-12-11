@@ -58,7 +58,7 @@ import { i18n } from '@/i18n.js';
 import bytes from '@/filters/bytes.js';
 import number from '@/filters/number.js';
 import { shouldHideFileByDefault, canRevealFile } from '@/utility/sensitive-file.js';
-import { STL_MAX_BYTES, StlTooLargeError, fetchWithLimit, formatDimensions } from '@/utility/stl.js';
+import { STL_MAX_BYTES, StlFormatError, StlTooLargeError, fetchWithLimit, formatDimensions } from '@/utility/stl.js';
 
 const props = defineProps<{
 	media: Misskey.entities.DriveFile;
@@ -105,7 +105,9 @@ async function open() {
 		console.warn('[MkMediaModel]', err);
 		errorText.value = err instanceof StlTooLargeError
 			? i18n.tsx._mech._model.tooLarge({ max: bytes(STL_MAX_BYTES) })
-			: i18n.ts._mech._model.loadFailed;
+			: err instanceof StlFormatError
+				? i18n.ts._mech._model.badFormat
+				: i18n.ts._mech._model.loadFailed;
 		disposeViewer();
 		state.value = 'error';
 	} finally {

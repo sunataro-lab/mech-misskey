@@ -3512,6 +3512,7 @@ _mech:
     view3d: "View in 3D"
     tooLarge: "Too large to view in 3D (limit {max})"
     loadFailed: "Could not load the file. Files on other servers cannot be opened unless that server allows it"
+    badFormat: "This STL cannot be shown in 3D (it may be broken, or its name may contain solid or facet). You can still download it"
     loading: "Loading"
     resetView: "Reset view"
     triangles: "{n} faces"

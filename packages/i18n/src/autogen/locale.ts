@@ -13538,6 +13538,10 @@ export interface Locale extends ILocale {
              */
             "loadFailed": string;
             /**
+             * この STL は 3D 表示で読めない形です（壊れている、または名前に solid・facet を含むなど）。ダウンロードはできます
+             */
+            "badFormat": string;
+            /**
              * 読み込み中
              */
             "loading": string;
