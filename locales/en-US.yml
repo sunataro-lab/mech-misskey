@@ -3882,6 +3882,7 @@ _mech:
     title: "2D CAE"
     pickHint: "Tap an edge, hole or vertex in the figure to select it. Tap the result to read the value at that point"
     nothingSelected: "Nothing selected"
+    pickTarget: "Part to edit"
     target:
       edge: "Edge {n}"
       hole: "Hole {n}"

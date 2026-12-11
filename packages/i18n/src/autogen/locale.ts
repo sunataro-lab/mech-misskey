@@ -14941,6 +14941,10 @@ export interface Locale extends ILocale {
              * 何も選んでいません
              */
             "nothingSelected": string;
+            /**
+             * 選ぶところ
+             */
+            "pickTarget": string;
             "target": {
                 /**
                  * 辺 {n}

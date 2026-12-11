@@ -3997,6 +3997,7 @@ _mech:
     title: "2 次元 CAE"
     pickHint: "図の辺・穴・頂点を押すと選べます。結果の図を押すと、その点の値が出ます"
     nothingSelected: "何も選んでいません"
+    pickTarget: "選ぶところ"
     target:
       edge: "辺 {n}"
       hole: "穴 {n}"

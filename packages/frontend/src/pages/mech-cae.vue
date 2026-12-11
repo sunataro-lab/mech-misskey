@@ -20,6 +20,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<!-- 選んだところ -->
 				<div class="_panel" :class="$style.panel">
 					<div :class="$style.subtitle"><i class="ti ti-pointer"></i> {{ selected == null ? i18n.ts._mech._caeEditor.nothingSelected : targetName(selected) }}</div>
+					<MkSelect v-model="selectedKey" :items="targetItems" small>
+						<template #label>{{ i18n.ts._mech._caeEditor.pickTarget }}</template>
+					</MkSelect>
 					<template v-if="selected != null">
 						<div :class="$style.row">
 							<span :class="$style.label">{{ i18n.ts._mech._caeEditor.support }}</span>
@@ -134,6 +137,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, ref, useTemplateRef } from 'vue';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
+import MkSelect from '@/components/MkSelect.vue';
 import MkCaePanel from '@/components/MkCaePanel.vue';
 import { CAE_FILE_SUFFIX, CAE_HANDOFF_KEY, CAE_LIMITS, CAE_MATERIALS, checkGeometry, validateCaeModel } from '@/utility/cae-model.js';
 import type { CaeModel, CaeTarget } from '@/utility/cae-model.js';
@@ -192,6 +196,21 @@ function change(f: (m: CaeModel) => CaeModel): void {
 function targetName(t: CaeTarget): string {
 	return i18n.tsx._mech._caeEditor.target[t.kind]({ n: t.i + 1 });
 }
+
+// 選ぶ欄（キーボード・読み上げ用）。値は "edge:0" の形、空は何も選ばない
+const targetItems = computed(() => [
+	{ value: '', label: i18n.ts._mech._caeEditor.nothingSelected },
+	...model.value.outline.map((_, i) => ({ value: `edge:${i}`, label: targetName({ kind: 'edge', i }) })),
+	...model.value.holes.map((_, i) => ({ value: `hole:${i}`, label: targetName({ kind: 'hole', i }) })),
+	...model.value.outline.map((_, i) => ({ value: `vertex:${i}`, label: targetName({ kind: 'vertex', i }) })),
+]);
+const selectedKey = computed<string>({
+	get: () => selected.value == null ? '' : `${selected.value.kind}:${selected.value.i}`,
+	set: (v) => {
+		const m = /^(edge|hole|vertex):(\d+)$/.exec(v);
+		selected.value = m == null ? null : { kind: m[1] as CaeTarget['kind'], i: Number(m[2]) };
+	},
+});
 
 function onPick(p: { x: number; y: number }): void {
 	selected.value = nearestTarget(model.value, p.x, p.y);
@@ -384,7 +403,7 @@ definePage(() => ({
 
 .main {
 	position: sticky;
-	top: 8px;
+	top: calc(var(--MI-stickyTop, 0px) + 8px);
 
 	@media (max-width: 860px) {
 		position: static;
