@@ -424,7 +424,7 @@ onUnmounted(() => {
 // 見えるまでの場所取り（図の高さのぶん。見えてから解く）
 .pending {
 	display: block;
-	min-height: 260px;
+	min-height: 480px;
 }
 
 .error {

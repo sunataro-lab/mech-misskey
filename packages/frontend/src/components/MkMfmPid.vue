@@ -177,7 +177,7 @@ const view = computed<{ error: string | null; plot: StepPlot | null; result: Ste
 
 .pending {
 	display: block;
-	min-height: 160px;
+	min-height: 320px;
 }
 
 .error {

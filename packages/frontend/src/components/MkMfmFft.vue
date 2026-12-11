@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- MFM の $[fft sin(2*pi*50*t) fs=1000 n=1024 win=hann]: 信号を窓をかけて FFT し、振幅のスペクトルと山を出す（Mech-Misskey で追加。mech.5） -->
 <template>
-<MkMfmMechCard v-model:seen="seen" :source="source" name="fft" :error="seen ? view.error : null" :title="seen ? view.title : ''">
+<MkMfmMechCard v-model:seen="seen" :source="source" name="fft" :pendingHeight="490" :error="seen ? view.error : null" :title="seen ? view.title : ''">
 	<template v-if="view.r != null && view.signalAxes != null && view.specAxes != null">
 		<span :class="$style.caption">{{ i18n.ts._mech._fft.signal }}</span>
 		<MkMfmPlot v-bind="view.signalAxes" :series="[{ points: view.r.signal }]" :hlines="[0]" xLabel="t s" :ariaLabel="i18n.ts._mech._fft.signal"/>

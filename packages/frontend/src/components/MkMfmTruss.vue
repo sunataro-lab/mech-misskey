@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- MFM の $[truss warren panels=4 span=12 h=3 P=10]: 平面トラスを棒要素の有限要素法で解き、引張・圧縮を色で描く（Mech-Misskey で追加。mech.5） -->
 <template>
-<MkMfmMechCard v-model:seen="seen" :source="source" name="truss" :error="seen ? view.error : null" :title="seen ? view.title : ''">
+<MkMfmMechCard v-model:seen="seen" :source="source" name="truss" :pendingHeight="280" :error="seen ? view.error : null" :title="seen ? view.title : ''">
 	<template v-if="view.m != null && view.r != null">
 		<svg :class="$style.svg" :viewBox="box.view" role="img" :aria-label="view.title">
 			<!-- 変形の後（点線。変位を誇張） -->

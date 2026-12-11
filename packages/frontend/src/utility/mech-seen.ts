@@ -9,8 +9,12 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import type { Ref } from 'vue';
 
-/** 画面に近づいたら true にする（一度 true にしたら戻さない）。IntersectionObserver が無ければすぐ true */
-export function useSeenOnce(el: Readonly<Ref<Element | null | undefined>>, rootMargin = '200px'): Ref<boolean> {
+/**
+ * 画面に近づいたら true にする（一度 true にしたら戻さない）。IntersectionObserver が無ければすぐ true。
+ * 上下に 1000px の余裕を取り、画面に入る前に描き終える（場所取りの箱から本物の高さに変わるのを画面の外で済ませ、
+ * 上へ戻るときに読んでいる所が跳ねないようにする）
+ */
+export function useSeenOnce(el: Readonly<Ref<Element | null | undefined>>, rootMargin = '1000px 0px'): Ref<boolean> {
 	const seen = ref(false);
 	let observer: IntersectionObserver | null = null;
 	onMounted(() => {

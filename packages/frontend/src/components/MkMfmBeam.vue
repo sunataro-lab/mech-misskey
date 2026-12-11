@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- MFM の $[beam simple L=6 P=10@2 w=2]: はりの曲げ。せん断力図・曲げモーメント図・たわみを描く（Mech-Misskey で追加。mech.5） -->
 <template>
-<MkMfmMechCard v-model:seen="seen" :source="source" name="beam" :error="seen ? view.error : null" :title="seen ? view.title : ''">
+<MkMfmMechCard v-model:seen="seen" :source="source" name="beam" :pendingHeight="740" :error="seen ? view.error : null" :title="seen ? view.title : ''">
 	<template v-if="view.p != null && view.r != null && view.shearAxes != null && view.momentAxes != null && view.deflAxes != null">
 		<svg :class="$style.beam" viewBox="0 0 300 54" role="img" :aria-label="view.title">
 			<line :class="$style.bar" :x1="X(0)" :x2="X(view.p.length)" y1="30" y2="30"/>

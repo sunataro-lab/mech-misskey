@@ -10,7 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<i class="ti ti-alert-triangle"></i> {{ error }}
 		<code :class="$style.source">{{ name != null ? `$[${name} ${source}]` : source }}</code>
 	</span>
-	<span v-else-if="seen === false" :class="$style.pending"></span>
+	<span v-else-if="seen === false" :class="$style.pending" :style="pendingHeight != null ? { minHeight: `${pendingHeight}px` } : undefined"></span>
 	<template v-else>
 		<span v-if="title" :class="$style.title">{{ title }}</span>
 		<slot></slot>
@@ -31,6 +31,8 @@ defineProps<{
 	title?: string;
 	/** 図が大きいもの（CAE など）は幅を広く取る */
 	wide?: boolean;
+	/** 見えるまでの場所取りの高さ（px）。描いたあとの高さに近いほど、差し替わったときに周りが動かない */
+	pendingHeight?: number;
 }>();
 
 /**

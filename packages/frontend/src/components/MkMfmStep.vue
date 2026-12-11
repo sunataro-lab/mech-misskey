@@ -93,7 +93,7 @@ const { progress, play } = useDrawProgress();
 
 .pending {
 	display: block;
-	min-height: 140px;
+	min-height: 230px;
 }
 
 .error {
