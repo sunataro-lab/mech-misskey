@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- MFM の $[fft sin(2*pi*50*t) fs=1000 n=1024 win=hann]: 信号を窓をかけて FFT し、振幅のスペクトルと山を出す（Mech-Misskey で追加。mech.5） -->
 <template>
-<MkMfmMechCard :source="source" :error="view.error" :title="view.title">
+<MkMfmMechCard v-model:seen="seen" :source="source" name="fft" :error="seen ? view.error : null" :title="seen ? view.title : ''">
 	<template v-if="view.r != null && view.signalAxes != null && view.specAxes != null">
 		<span :class="$style.caption">{{ i18n.ts._mech._fft.signal }}</span>
 		<MkMfmPlot v-bind="view.signalAxes" :series="[{ points: view.r.signal }]" :hlines="[0]" xLabel="t s" :ariaLabel="i18n.ts._mech._fft.signal"/>
@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import MkMfmMechCard from '@/components/MkMfmMechCard.vue';
 import MkMfmPlot from '@/components/MkMfmPlot.vue';
 import { computeFft, parseFft } from '@/utility/fft.js';
@@ -38,6 +38,9 @@ const props = defineProps<{
 
 type View = { error: string | null; title: string; r: FftResult | null; db: boolean; signalAxes: PlotAxes | null; specAxes: PlotAxes | null; markers: [number, number][] };
 
+// 見えてから計算する（画面に近づくまで view を読まない）
+const seen = ref(false);
+
 const view = computed((): View => {
 	const fail = (error: string): View => ({ error, title: '', r: null, db: false, signalAxes: null, specAxes: null, markers: [] });
 	const p = parseFft(props.source);
@@ -47,7 +50,8 @@ const view = computed((): View => {
 		r = computeFft(p);
 	} catch (err) {
 		if (err instanceof ExprError) return fail(i18n.ts._mech._fft.invalidExpr);
-		throw err;
+		// 思わぬ失敗でもノートの表示を壊さない（原文を出す）
+		return fail(i18n.ts._mech._fft.invalid);
 	}
 	// 山の印はスペクトルの図の上の値に置く（dB のときも同じ点）
 	const markers: [number, number][] = r.peaks.map(pk => r.spectrum[Math.round(pk.f / r.df)]);

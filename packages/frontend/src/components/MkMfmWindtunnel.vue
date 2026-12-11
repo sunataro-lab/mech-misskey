@@ -6,6 +6,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 <!-- MFM の $[windtunnel 2412 aoa=4]: 翼型のまわりの流れを渦パネル法で解き、迎角のつまみで Cp と Cl がその場で変わる（Mech-Misskey で追加） -->
 <template>
 <span ref="rootEl" :class="$style.root" @click.stop>
+	<span v-if="!near" :class="$style.pending"></span>
+	<span v-else-if="flow == null" :class="$style.error">
+		<i class="ti ti-alert-triangle"></i> {{ i18n.ts._mech._windtunnel.unsolvable }}
+		<code :class="$style.source">$[windtunnel {{ source }}]</code>
+	</span>
+	<template v-else>
 	<span :class="$style.title">{{ i18n.tsx._mech._windtunnel.title({ code }) }}</span>
 	<span :class="$style.tunnel" @click="toggle">
 		<canvas ref="canvasEl" :class="$style.canvas" role="img" :aria-label="`NACA ${code} α=${angle}°`"></canvas>
@@ -21,7 +27,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			type="range"
 			:min="WINDTUNNEL_MIN_AOA"
 			:max="WINDTUNNEL_MAX_AOA"
-			step="0.5"
+			step="0.1"
 		/>
 		<span :class="$style.knobValue">{{ angle.toFixed(1) }}°</span>
 	</label>
@@ -40,6 +46,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	/>
 	<span :class="$style.note">{{ i18n.ts._mech._windtunnel.legend }}</span>
 	<span :class="$style.note">{{ i18n.ts._mech._windtunnel.inviscid }}</span>
+	</template>
 </span>
 </template>
 
@@ -49,9 +56,10 @@ import { WINDTUNNEL_MAX_AOA, WINDTUNNEL_MIN_AOA } from '@@/js/mfm-extra.js';
 import type { Point } from '@/utility/naca4.js';
 import type { Particle } from '@/utility/windtunnel.js';
 import MkMfmPlot from '@/components/MkMfmPlot.vue';
-import { naca4Params } from '@/utility/naca4.js';
-import { simpleAero, solveAirfoil, surfaceAt } from '@/utility/panel.js';
-import { VIEW, WindtunnelFlow, spawnParticle, stepParticles, streamline, toWind } from '@/utility/windtunnel.js';
+import type { AirfoilSolution } from '@/utility/panel.js';
+import { simpleAero, surfaceAt } from '@/utility/panel.js';
+import { VIEW, spawnParticle, stepParticles, streamline, toWind, windtunnelFor } from '@/utility/windtunnel.js';
+import { useSeenOnce } from '@/utility/mech-seen.js';
 import { niceRange, niceTicks } from '@/utility/control-plot.js';
 import { i18n } from '@/i18n.js';
 
@@ -60,6 +68,8 @@ const props = defineProps<{
 	code: string;
 	/** 初めの迎角 [°] */
 	aoa: number;
+	/** 関数の中身の原文（解けないときに出す） */
+	source: string;
 }>();
 
 const DEG = Math.PI / 180;
@@ -69,9 +79,13 @@ const STREAMLINES = 13;
 const rootEl = useTemplateRef('rootEl');
 const canvasEl = useTemplateRef('canvasEl');
 
-// 翼を解くのは番号が変わったときだけ（迎角によらない。数ミリ秒）。番号は読めるものだけが渡ってくる
-const sol = computed(() => solveAirfoil(naca4Params(props.code) ?? { m: 0, p: 0, t: 0.12 }));
-const flow = computed(() => new WindtunnelFlow(sol.value));
+// 見えてから解く（mech.5 の D）。翼を解くのは番号が変わったときだけ（迎角によらない。数ミリ秒）。
+// 同じ番号の風洞はノートやタイムラインのどこにあっても解いた結果を分け合う。解けない番号は null
+const near = useSeenOnce(rootEl);
+const flow = computed(() => near.value ? windtunnelFor(props.code) : null);
+// 中身（つまみ・Cp の図・キャンバス）を出すのは flow があるときだけ。出していないあいだは下の値を読まないが、型のために空の解を置く
+const EMPTY: AirfoilSolution = { params: { m: 0, p: 0, t: 0 }, nodes: [], mid: [], theta: [], len: [], gammaCos: [], gammaSin: [], vtCos: [], vtSin: [], alphaZeroLift: 0 };
+const sol = computed(() => flow.value?.sol ?? EMPTY);
 
 const angle = ref(0);
 watch(() => props.aoa, (v) => { angle.value = v; }, { immediate: true });
@@ -119,9 +133,11 @@ function readColors() {
 
 function updateStreamlines() {
 	lines = [];
+	const f = flow.value;
+	if (f == null) return;
 	for (let i = 0; i < STREAMLINES; i++) {
 		const y = VIEW.y0 + (VIEW.y1 - VIEW.y0) * (i + 0.5) / STREAMLINES;
-		lines.push(streamline(flow.value, alpha.value, y));
+		lines.push(streamline(f, alpha.value, y));
 	}
 }
 
@@ -139,6 +155,7 @@ function resizeCanvas(): CanvasRenderingContext2D | null {
 }
 
 function draw() {
+	if (flow.value == null) return;
 	const ctx = resizeCanvas();
 	const canvas = canvasEl.value;
 	if (ctx == null || canvas == null) return;
@@ -218,7 +235,7 @@ function step(now: number) {
 	if (last != null) {
 		// タブが裏にいた間の分は飛ばす。一様流で翼弦を 1 秒に 0.7 ほど進む速さ
 		const dt = Math.min((now - last) / 1000, 0.05) * 0.7;
-		stepParticles(flow.value, alpha.value, particles, dt, rand);
+		if (flow.value != null) stepParticles(flow.value, alpha.value, particles, dt, rand);
 	}
 	last = now;
 	draw();
@@ -233,7 +250,9 @@ function schedule() {
 }
 
 function toggle() {
+	if (flow.value == null) return;
 	playing.value = !playing.value;
+	if (playing.value) flow.value.prepare();
 	if (playing.value && particles.length === 0) {
 		particles = Array.from({ length: PARTICLES }, () => spawnParticle(rand, true));
 	}
@@ -244,39 +263,57 @@ function toggle() {
 // つまみを動かしたとき・翼型が変わったとき（ノートの編集など）は、流線を引き直す（止まっているときは描き直しもする）
 let pending = false;
 watch([alpha, flow], () => {
-	if (!visible.value || pending) return;
+	if (!visible.value || flow.value == null || pending) return;
 	pending = true;
 	window.requestAnimationFrame(() => {
 		pending = false;
+		if (flow.value == null) return;
 		updateStreamlines();
 		if (!playing.value) draw();
 	});
 });
 
-// 画面の外にあるときは止める。初めて見えたときに流れの格子と流線を作る
+// 画面の外にあるときは止める。初めて見えて、翼が解けたときに流線を引く（番号が変わったら引き直す）。
+// 粒子のための流れの格子は重いので、「流す」を押したときに作る（同じ番号の風洞どうしで分け合う）
 let observer: IntersectionObserver | null = null;
 let resizeObserver: ResizeObserver | null = null;
-let prepared = false;
+let prepared: unknown = null;
+function prepareIfNeeded() {
+	const f = flow.value;
+	if (!visible.value || f == null || prepared === f) return;
+	prepared = f;
+	// キャンバスは flow ができたときに出るので、描くのは出たあと
+	window.requestAnimationFrame(() => {
+		if (flow.value !== f) return;
+		updateStreamlines();
+		draw();
+	});
+}
+watch(flow, () => {
+	particles = [];
+	if (flow.value == null) playing.value = false;
+	prepareIfNeeded();
+});
+
 onMounted(() => {
 	if (rootEl.value == null) return;
 	readColors();
 	observer = new IntersectionObserver((entries) => {
 		visible.value = entries.some(entry => entry.isIntersecting);
-		if (visible.value && !prepared) {
-			prepared = true;
-			flow.value.prepare();
-			updateStreamlines();
-			draw();
-		}
+		prepareIfNeeded();
 		schedule();
 	});
 	observer.observe(rootEl.value);
-	if (canvasEl.value != null) {
-		resizeObserver = new ResizeObserver(() => {
-			if (prepared && !playing.value) draw();
-		});
-		resizeObserver.observe(canvasEl.value);
-	}
+});
+
+// キャンバスは解けたあとに出るので、出てきたときに大きさを見る
+watch(canvasEl, (canvas, old) => {
+	if (old != null) resizeObserver?.unobserve(old);
+	if (canvas == null) return;
+	resizeObserver ??= new ResizeObserver(() => {
+		if (prepared != null && !playing.value) draw();
+	});
+	resizeObserver.observe(canvas);
 });
 
 onUnmounted(() => {
@@ -373,5 +410,25 @@ onUnmounted(() => {
 .note {
 	font-size: 72%;
 	opacity: 0.7;
+}
+
+// 見えるまでの場所取り（図の高さのぶん。見えてから解く）
+.pending {
+	display: block;
+	min-height: 260px;
+}
+
+.error {
+	font-size: 85%;
+	color: var(--MI_THEME-error);
+}
+
+.source {
+	display: block;
+	margin-top: 2px;
+	font-size: 90%;
+	word-break: break-all;
+	color: var(--MI_THEME-fg);
+	opacity: 0.8;
 }
 </style>

@@ -3552,6 +3552,7 @@ _mech:
     stalled: "Beyond stall. Cl from the simple model is about {cl}. The flow picture and Cp still show attached flow (panel method)"
     legend: "Dark line: upper surface / light line: lower surface. −Cp is plotted upward (lower pressure)"
     inviscid: "Computed with an inviscid vortex panel method. It predicts neither drag nor stall"
+    unsolvable: "This airfoil can't be solved (for example, its outline crosses itself)"
   _glider:
     title: "MECH GLIDER"
     description: "Choose an airfoil, an angle of attack and a launch speed, then throw a glider from the top of a hill. How far will it fly?"

@@ -1,0 +1,34 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+// 独自の MFM を、画面に近づいてから計算するための小物（Mech-Misskey で追加。mech.5 の D）。
+// だれが書いたノートでも見た人の画面で描くので、タイムラインに何十個並んでも、見えていないものは計算しない
+
+import { onBeforeUnmount, onMounted, ref } from 'vue';
+import type { Ref } from 'vue';
+
+/** 画面に近づいたら true にする（一度 true にしたら戻さない）。IntersectionObserver が無ければすぐ true */
+export function useSeenOnce(el: Readonly<Ref<Element | null | undefined>>, rootMargin = '200px'): Ref<boolean> {
+	const seen = ref(false);
+	let observer: IntersectionObserver | null = null;
+	onMounted(() => {
+		if (typeof IntersectionObserver === 'undefined' || el.value == null) {
+			seen.value = true;
+			return;
+		}
+		observer = new IntersectionObserver((entries) => {
+			if (!entries.some(e => e.isIntersecting)) return;
+			seen.value = true;
+			observer?.disconnect();
+			observer = null;
+		}, { rootMargin });
+		observer.observe(el.value);
+	});
+	onBeforeUnmount(() => {
+		observer?.disconnect();
+		observer = null;
+	});
+	return seen;
+}

@@ -9,7 +9,8 @@
 
 import type { AirfoilSolution, FlowField } from '@/utility/panel.js';
 import type { Point } from '@/utility/naca4.js';
-import { flowField, insideAirfoil, sampleField, velocityAt } from '@/utility/panel.js';
+import { flowField, insideAirfoil, sampleField, trySolveAirfoil, velocityAt } from '@/utility/panel.js';
+import { naca4Params } from '@/utility/naca4.js';
 
 /** 風洞の見える範囲（翼弦 = 1） */
 export const VIEW = { x0: -0.6, x1: 1.6, y0: -0.5, y1: 0.5 } as const;
@@ -37,7 +38,7 @@ export function toAirfoil(alpha: number, [x, y]: Point): Point {
 	return [PIVOT[0] + c * dx - s * dy, PIVOT[1] + s * dx + c * dy];
 }
 
-/** 流れを読むもの。格子を作るのは重いので、初めて使うときに 1 回だけ作る */
+/** 流れを読むもの。格子を作るのは重いので、prepare を呼んだときに 1 回だけ作る（作る前はその場で計算する。流線を引くくらいなら足りる） */
 export class WindtunnelFlow {
 	private field: FlowField | null = null;
 
@@ -51,7 +52,7 @@ export class WindtunnelFlow {
 
 	/** 画面の座標の点 p での速さ（画面の座標で、一様流の速さが 1）。翼の中なら null */
 	public velocity(alpha: number, p: Point): Point | null {
-		this.prepare();
+		// 格子を作るのは prepare を呼んだあとだけ（風洞では「流す」を押したとき。mech.5 の D）。それまではその場で計算する
 		const q = toAirfoil(alpha, p);
 		const ca = Math.cos(alpha);
 		const sa = Math.sin(alpha);
@@ -120,4 +121,31 @@ export function stepParticles(flow: WindtunnelFlow, alpha: number, particles: Pa
 		pt.speed = Math.hypot(v[0], v[1]);
 		pt.p = [pt.p[0] + v[0] * dt, pt.p[1] + v[1] * dt];
 	}
+}
+
+/** 同じ番号の風洞をいくつ置いても、翼を解くのと流れの格子を作るのは 1 回で済むように取っておく数 */
+const CACHE_SIZE = 8;
+const cache = new Map<string, WindtunnelFlow | null>();
+
+/**
+ * 番号 code の翼を解いた流れ（解けない番号は null）。同じ番号は解き直さない（mech.5 の D。
+ * 1 つのノートやタイムラインに同じ風洞が並んだとき、1 枚ずつ解いて格子を作らない）
+ */
+export function windtunnelFor(code: string): WindtunnelFlow | null {
+	if (cache.has(code)) {
+		const hit = cache.get(code) ?? null;
+		cache.delete(code);
+		cache.set(code, hit); // 新しく使ったものを後ろへ
+		return hit;
+	}
+	const params = naca4Params(code);
+	const sol = params == null ? null : trySolveAirfoil(params);
+	const flow = sol == null ? null : new WindtunnelFlow(sol);
+	cache.set(code, flow);
+	while (cache.size > CACHE_SIZE) {
+		const oldest = cache.keys().next().value;
+		if (oldest == null) break;
+		cache.delete(oldest);
+	}
+	return flow;
 }

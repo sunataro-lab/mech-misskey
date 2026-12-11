@@ -5,8 +5,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- MFM の $[pid 1/(s(s+1)) kp=2 ki=0.5 kd=1]: PID のつまみで、閉ループのステップ応答がその場で変わる（Mech-Misskey で追加） -->
 <template>
-<span :class="$style.root" @click.stop>
-	<span v-if="setup.error != null" :class="$style.error">
+<span ref="rootEl" :class="$style.root" @click.stop>
+	<span v-if="!seen" :class="$style.pending"></span>
+	<span v-else-if="setup.error != null" :class="$style.error">
 		<i class="ti ti-alert-triangle"></i> {{ setup.error }}
 		<code :class="$style.source">{{ source }}</code>
 	</span>
@@ -44,7 +45,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, ref } from 'vue';
+import { computed, ref, useTemplateRef, watch } from 'vue';
+import { useSeenOnce } from '@/utility/mech-seen.js';
 import type { Ref } from 'vue';
 import type { StepResult, TransferFunction } from '@/utility/control.js';
 import type { StepPlot } from '@/utility/control-view.js';
@@ -66,8 +68,13 @@ function knobMax(initial: number): number {
 	return ([1, 2, 5, 10].map(m => m * pow).find(v => v >= target) ?? 10 * pow);
 }
 
-// 書いた中身から、制御対象・つまみの初めの値・見る時間を決める（つまみを動かしても変えない）
-const setup = (() => {
+// 見えてから計算する（mech.5 の D）
+const rootEl = useTemplateRef('rootEl');
+const seen = useSeenOnce(rootEl);
+
+// 書いた中身から、制御対象・つまみの初めの値・見る時間を決める（つまみを動かしても変えない。
+// 中身が変わったら作り直す。投稿の画面のプレビューで書き換えたときなど）
+const setup = computed(() => {
 	const fail = (error: string) => ({ error, plant: null as TransferFunction | null, tfText: '', tEnd: 1, kp: 1, ki: 0, kd: 0 });
 	const split = splitControlSource(props.source, ['kp', 'ki', 'kd', 't']);
 	if (split == null) return fail(i18n.ts._mech._control.invalid);
@@ -82,24 +89,30 @@ const setup = (() => {
 	} catch (err) {
 		return fail(controlErrorMessage(err));
 	}
-})();
+});
 
-const kp = ref(setup.kp);
-const ki = ref(setup.ki);
-const kd = ref(setup.kd);
+const kp = ref(setup.value.kp);
+const ki = ref(setup.value.ki);
+const kd = ref(setup.value.kd);
+watch(setup, (s) => {
+	kp.value = s.kp;
+	ki.value = s.ki;
+	kd.value = s.kd;
+});
 
-const knobs: { name: string; label: string; model: Ref<number>; max: number }[] = [
-	{ name: 'kp', label: 'Kp', model: kp, max: knobMax(setup.kp) },
-	{ name: 'ki', label: 'Ki', model: ki, max: knobMax(setup.ki) },
-	{ name: 'kd', label: 'Kd', model: kd, max: knobMax(setup.kd) },
-];
+const knobs = computed((): { name: string; label: string; model: Ref<number>; max: number }[] => [
+	{ name: 'kp', label: 'Kp', model: kp, max: knobMax(setup.value.kp) },
+	{ name: 'ki', label: 'Ki', model: ki, max: knobMax(setup.value.ki) },
+	{ name: 'kd', label: 'Kd', model: kd, max: knobMax(setup.value.kd) },
+]);
 
 const view = computed<{ error: string | null; plot: StepPlot | null; result: StepResult | null }>(() => {
-	if (setup.plant == null) return { error: null, plot: null, result: null };
+	const st = setup.value;
+	if (!seen.value || st.plant == null) return { error: null, plot: null, result: null };
 	try {
-		const result = stepResponse(closedLoopPid(setup.plant, kp.value, ki.value, kd.value), setup.tEnd);
+		const result = stepResponse(closedLoopPid(st.plant, kp.value, ki.value, kd.value), st.tEnd);
 		// 目標値（1）の線を引く
-		return { error: null, plot: { ...stepPlot(result, setup.tEnd), hlines: [1] }, result };
+		return { error: null, plot: { ...stepPlot(result, st.tEnd), hlines: [1] }, result };
 	} catch (err) {
 		return { error: controlErrorMessage(err), plot: null, result: null };
 	}
@@ -160,6 +173,11 @@ const view = computed<{ error: string | null; plot: StepPlot | null; result: Ste
 	width: 4.5em;
 	text-align: right;
 	font-variant-numeric: tabular-nums;
+}
+
+.pending {
+	display: block;
+	min-height: 160px;
 }
 
 .error {

@@ -5,13 +5,19 @@
 
 // Mech-Misskey の mech.5 で直した、前の版（mech.4）の不具合の試験
 
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test } from 'vitest';
 import { gearDims, parseGear } from '@/utility/gear.js';
 import { hasRepeatedAxisRoot, nyquist, poleZero } from '@/utility/control-complex.js';
 import { parseTransferFunction } from '@/utility/control.js';
 import { emptyDoc, outputTorque, solveSandbox } from '@/utility/gear-sandbox.js';
 import type { SandboxDoc, SandboxPart, Shaft } from '@/utility/gear-sandbox.js';
-import { parseRa } from '@/utility/drawing-symbols.js';
+import { parseGdt, parseRa } from '@/utility/drawing-symbols.js';
+import { MECH_MFM_LIMITS, MECH_MFM_TOTAL, mechMfmAllowed } from '@@/js/mfm-extra.js';
+import { naca4Params } from '@/utility/naca4.js';
+import type { Point } from '@/utility/naca4.js';
+import { panelNodes, selfIntersects, surfaceAt, trySolveAirfoil } from '@/utility/panel.js';
+import { windtunnelFor } from '@/utility/windtunnel.js';
+import { StlFormatError, StlTooLargeError, checkStl, fetchWithLimit } from '@/utility/stl.js';
 
 describe('歯車: かみ合いが成り立たない転位の組', () => {
 	test('inv αw ≤ 0 の組は寸法を出さない', () => {
@@ -91,5 +97,159 @@ describe('表面粗さ: プロトタイプの名前を通さない', () => {
 		expect(parseRa('1.6 toString')).toBeNull();
 		expect(parseRa('__proto__')).toBeNull();
 		expect(parseRa('1.6 any')).not.toBeNull();
+	});
+});
+
+describe('1 つのノートに置ける数（mech.5 の D）', () => {
+	test('種類ごとの上限を超えたら置かない', () => {
+		const counts = new Map<string, number>();
+		for (let i = 0; i < MECH_MFM_LIMITS.windtunnel; i++) expect(mechMfmAllowed(counts, 'windtunnel')).toBe(true);
+		expect(mechMfmAllowed(counts, 'windtunnel')).toBe(false);
+		// ほかの種類は別に数える
+		expect(mechMfmAllowed(counts, 'cae')).toBe(true);
+	});
+
+	test('種類を問わない合計にも上限がある', () => {
+		const counts = new Map<string, number>();
+		let allowed = 0;
+		for (const name of Object.keys(MECH_MFM_LIMITS)) {
+			for (let i = 0; i < 40; i++) if (mechMfmAllowed(counts, name)) allowed++;
+		}
+		expect(allowed).toBe(MECH_MFM_TOTAL);
+	});
+
+	test('本家の MFM と、表に無い名前は数えない', () => {
+		const counts = new Map<string, number>();
+		for (let i = 0; i < 100; i++) {
+			expect(mechMfmAllowed(counts, 'spin')).toBe(true);
+			expect(mechMfmAllowed(counts, '__proto__')).toBe(true);
+			expect(mechMfmAllowed(counts, 'toString')).toBe(true);
+		}
+		expect(counts.size).toBe(0);
+	});
+});
+
+describe('風洞: 解けない翼を受け止める（mech.3 の要修正 1〜3）', () => {
+	test('読めるすべての番号が、粗いパネルで有限の Cl・Cm を出す', () => {
+		let n = 0;
+		for (let i = 0; i < 10000; i++) {
+			const code = String(i).padStart(4, '0');
+			const p = naca4Params(code);
+			if (p == null) continue;
+			const sol = trySolveAirfoil(p, 40);
+			expect(sol, code).not.toBeNull();
+			const s = surfaceAt(sol!, 0.1);
+			if (!Number.isFinite(s.cl) || !Number.isFinite(s.cm) || !s.cp.every(Number.isFinite)) throw new Error(code);
+			n++;
+		}
+		expect(n).toBeGreaterThan(9000);
+	}, 30000);
+
+	test('自分と交わる輪郭を見分ける', () => {
+		const eight: Point[] = [[0, 0], [1, 1], [1, 0], [0, 1], [0, 0]];
+		expect(selfIntersects(eight)).toBe(true);
+		expect(selfIntersects(panelNodes(naca4Params('0012')!, 80))).toBe(false);
+		expect(selfIntersects(panelNodes(naca4Params('2412')!, 80))).toBe(false);
+	});
+
+	test('同じ番号の風洞は 1 回だけ解き、読めない番号は null', () => {
+		const a = windtunnelFor('2412');
+		expect(a).not.toBeNull();
+		expect(windtunnelFor('2412')).toBe(a);
+		expect(windtunnelFor('abcd')).toBeNull();
+		// 何種類も開いても、古いものから捨てる（同じ番号はまた解き直す）
+		for (const code of ['0006', '0008', '0010', '0012', '0015', '0018', '0021', '0024', '0030']) windtunnelFor(code);
+		expect(windtunnelFor('2412')).not.toBe(a);
+	});
+});
+
+function binaryStl(declared: number, actual: number, header = 'binary'): ArrayBuffer {
+	const buf = new ArrayBuffer(84 + 50 * actual);
+	new Uint8Array(buf).set(new TextEncoder().encode(header));
+	new DataView(buf).setUint32(80, declared, true);
+	return buf;
+}
+
+const ascii = (text: string) => new TextEncoder().encode(text).buffer as ArrayBuffer;
+
+describe('STL: 読む前に大きさと形を確かめる（mech.2 の要修正 1）', () => {
+	test('大きさの合うバイナリと、閉じた ASCII は通す', () => {
+		expect(checkStl(binaryStl(3, 3))).toBe('binary');
+		// ヘッダーが solid で始まるバイナリ（よくある）でも、大きさが合えばバイナリ
+		expect(checkStl(binaryStl(2, 2, 'solid part'))).toBe('binary');
+		expect(checkStl(ascii('solid a\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid a\n'))).toBe('ascii');
+	});
+
+	test('三角形の数がうそのバイナリ・短すぎるもの・切れた ASCII は読まない', () => {
+		const bad: ArrayBuffer[] = [
+			binaryStl(0xffffffff, 1),
+			binaryStl(1000, 2),
+			binaryStl(0, 0),
+			new ArrayBuffer(10),
+			new ArrayBuffer(0),
+			ascii('solid a\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\n'),
+			ascii('solid a\nendsolid a\n'),
+		];
+		for (const b of bad) expect(() => checkStl(b)).toThrow(StlFormatError);
+	});
+});
+
+describe('fetchWithLimit: 上限を超えたら途中でやめる（mech.2 の要修正 3）', () => {
+	// happy-dom では window の fetch を差し替え、window の無いところ（bun など）では window ごと置く
+	const g = globalThis as unknown as { window?: { fetch: unknown } };
+	const hadWindow = g.window != null;
+	const realFetch = g.window?.fetch;
+	function stubFetch(make: () => Response) {
+		const fetch = async () => make();
+		if (hadWindow) g.window!.fetch = fetch;
+		else g.window = { fetch };
+	}
+	function restore() {
+		if (hadWindow) g.window!.fetch = realFetch;
+		else delete g.window;
+	}
+	afterEach(restore);
+
+	test('上限までなら全部読む', async () => {
+		stubFetch(() => new Response(new Uint8Array(100)));
+		expect((await fetchWithLimit('https://example.invalid/a', 100)).byteLength).toBe(100);
+	});
+
+	test('Content-Length が上限を超えると読まない', async () => {
+		stubFetch(() => new Response(new Uint8Array(10), { headers: { 'content-length': '1000' } }));
+		await expect(fetchWithLimit('https://example.invalid/a', 100)).rejects.toBeInstanceOf(StlTooLargeError);
+	});
+
+	test('Content-Length を付けない・偽る相手でも、読んだ量で止める', async () => {
+		let pulled = 0;
+		stubFetch(() => new Response(new ReadableStream<Uint8Array>({
+			pull(controller) {
+				pulled++;
+				controller.enqueue(new Uint8Array(64));
+				if (pulled > 1000) controller.close();
+			},
+		})));
+		await expect(fetchWithLimit('https://example.invalid/a', 200)).rejects.toBeInstanceOf(StlTooLargeError);
+		expect(pulled).toBeLessThan(20);
+	});
+
+	test('HTTP のエラーは投げる', async () => {
+		stubFetch(() => new Response('no', { status: 404 }));
+		await expect(fetchWithLimit('https://example.invalid/a', 100)).rejects.toThrow('HTTP 404');
+	});
+});
+
+describe('表面粗さ・幾何公差: 数の桁に上限（mech.4 の軽微）', () => {
+	test('ふつうの桁は通す', () => {
+		expect(parseRa('Ra0.0125')?.value).toBe('0.0125');
+		expect(parseRa('Rz1600')).toBeNull(); // 1000 を超える
+		expect(parseRa('Rz400')?.value).toBe('400');
+		expect('params' in parseGdt('position dia0.05 A B')).toBe(true);
+	});
+
+	test('桁の多い数は読まない', () => {
+		expect(parseRa('Ra1.6000000000')).toBeNull();
+		expect(parseRa('Ra0.0010000000000')).toBeNull();
+		expect(parseGdt('flatness 0.0500000000')).toEqual({ error: 'invalid' });
 	});
 });

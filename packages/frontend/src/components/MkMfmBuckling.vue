@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- MFM の $[buckling L=1000 d=20 end=pinned]: 柱の座屈荷重を、細長比でオイラーとジョンソンの式から選んで出す（Mech-Misskey で追加。mech.5） -->
 <template>
-<MkMfmMechCard :source="source" :error="view.error" :title="view.title">
+<MkMfmMechCard v-model:seen="seen" :source="source" name="buckling" :error="seen ? view.error : null" :title="seen ? view.title : ''">
 	<template v-if="view.r != null && view.axes != null">
 		<MkMfmPlot
 			v-bind="view.axes"
@@ -27,7 +27,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import MkMfmMechCard from '@/components/MkMfmMechCard.vue';
 import MkMfmPlot from '@/components/MkMfmPlot.vue';
 import { buckling, parseBuckling } from '@/utility/buckling.js';
@@ -42,10 +42,19 @@ const props = defineProps<{
 	source: string;
 }>();
 
+// 見えてから計算する（画面に近づくまで view を読まない）
+const seen = ref(false);
+
 const view = computed((): { error: string | null; title: string; r: BucklingResult | null; axes: PlotAxes | null } => {
 	const p = parseBuckling(props.source);
 	if (p == null) return { error: i18n.ts._mech._buckling.invalid, title: '', r: null, axes: null };
-	const r = buckling(p);
+	let r: BucklingResult;
+	try {
+		r = buckling(p);
+	} catch {
+		return { error: i18n.ts._mech._buckling.invalid, title: '', r: null, axes: null };
+	}
+	if (!Number.isFinite(r.load) || !Number.isFinite(r.sigmaCr)) return { error: i18n.ts._mech._buckling.invalid, title: '', r: null, axes: null };
 	const end = p.end != null ? p.end : `K = ${fmt(p.k)}`;
 	return {
 		error: null,

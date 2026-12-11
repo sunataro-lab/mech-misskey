@@ -5,11 +5,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- mech.5 の MFM（はり・モール円・トラス・座屈・FFT・不確かさ・ブリッジ・CAE）の共通の枠。読めないときは原文とエラーを出す（Mech-Misskey で追加） -->
 <template>
-<span :class="[$style.root, wide ? $style.wide : null]" @click.stop>
+<span ref="rootEl" :class="[$style.root, wide ? $style.wide : null]" @click.stop>
 	<span v-if="error != null" :class="$style.error">
 		<i class="ti ti-alert-triangle"></i> {{ error }}
-		<code :class="$style.source">{{ source }}</code>
+		<code :class="$style.source">{{ name != null ? `$[${name} ${source}]` : source }}</code>
 	</span>
+	<span v-else-if="seen === false" :class="$style.pending"></span>
 	<template v-else>
 		<span v-if="title" :class="$style.title">{{ title }}</span>
 		<slot></slot>
@@ -18,14 +19,31 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import { useTemplateRef, watch } from 'vue';
+import { useSeenOnce } from '@/utility/mech-seen.js';
+
 defineProps<{
 	/** 関数の中身の原文（エラーのときに出す） */
 	source: string;
+	/** MFM の名前。渡すと、エラーのときに $[名前 原文] の形で出す */
+	name?: string;
 	error: string | null;
 	title?: string;
 	/** 図が大きいもの（CAE など）は幅を広く取る */
 	wide?: boolean;
 }>();
+
+/**
+ * 見えてから計算する（mech.5 の D）。v-model:seen を渡すと、画面に近づくまで false のままにし、
+ * 近づいたら true にする（一度 true にしたら戻さない）。false のあいだは中身の代わりに場所だけ取る
+ */
+const seen = defineModel<boolean>('seen');
+
+const rootEl = useTemplateRef('rootEl');
+const near = useSeenOnce(rootEl);
+watch(near, (v) => {
+	if (v && seen.value === false) seen.value = true;
+}, { immediate: true });
 </script>
 
 <style module lang="scss">
@@ -51,6 +69,11 @@ defineProps<{
 	font-size: 85%;
 	font-family: monospace;
 	overflow-wrap: anywhere;
+}
+
+.pending {
+	display: block;
+	min-height: 140px;
 }
 
 .error {

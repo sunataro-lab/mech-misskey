@@ -7,7 +7,7 @@ import { h } from 'vue';
 import * as mfm from 'mfm-js';
 import * as Misskey from 'misskey-js';
 import { host } from './config.js';
-import { fnChildText, parseNacaCode, parseCountdownTime, parseLinkage, parseWindtunnel } from './mfm-extra.js';
+import { fnChildText, mechMfmAllowed, parseNacaCode, parseCountdownTime, parseLinkage, parseWindtunnel } from './mfm-extra.js';
 import type { Component, VNode, SetupContext } from 'vue';
 
 function safeParseFloat(str: unknown): number | null {
@@ -82,7 +82,7 @@ export type MfmRendererConfig = {
 		Bode?: Component;
 		Step?: Component;
 		Pid?: Component;
-		/** `$[windtunnel 2412 aoa=4]` の風洞（props: code、aoa = 初めの迎角 [°]）。省略時は関数の原文のまま（Mech-Misskey で追加） */
+		/** `$[windtunnel 2412 aoa=4]` の風洞（props: code、aoa = 初めの迎角 [°]、source = 原文）。省略時は関数の原文のまま（Mech-Misskey で追加） */
 		Windtunnel?: Component;
 		/**
 		 * mech.4 の MFM（props: source = 関数の中身の原文。読めないときは部品が原文とエラーを出す）。省略時は関数の原文のまま（Mech-Misskey で追加）
@@ -157,6 +157,9 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 		const { advancedMfm, animatedMfm } = config.getOptions?.() ?? { advancedMfm: true, animatedMfm: true };
 		const useAnim = advancedMfm && animatedMfm;
 
+		// Mech-Misskey: 独自の MFM を、このノートにいくつ置いたか（上限を超えたものは関数の原文のまま）
+		const mechCounts = new Map<string, number>();
+
 		const linkProps = supportsNavigationBehavior ? { navigationBehavior: props.linkNavigationBehavior } : {};
 		const hashtagProps = supportsNavigationBehavior ? { behavior: props.linkNavigationBehavior } : {};
 		const emojiMenuProps = supportsEmojiMenu ? { menu: props.enableEmojiMenu, menuReaction: props.enableEmojiMenuReaction } : {};
@@ -205,7 +208,9 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 				case 'fn': {
 					// TODO: CSSを文字列で組み立てていくと token.props.args.~~~ 経由でCSSインジェクションできるのでよしなにやる
 					let style: string | undefined;
-					switch (token.props.name) {
+					// Mech-Misskey: 独自の MFM は 1 つのノートに置ける数に上限がある。超えたものは style を付けずに原文のまま出す
+					const mechOver = !mechMfmAllowed(mechCounts, token.props.name);
+					switch (mechOver ? '' : token.props.name) {
 						case 'tada': {
 							const speed = validTime(token.props.args.speed) ?? '1s';
 							const delay = validTime(token.props.args.delay) ?? '0s';
@@ -425,9 +430,10 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 						}
 						case 'windtunnel': {
 							// Mech-Misskey: 翼型の風洞（パネル法）。読めないときは naca と同じく関数の原文のまま
-							const parsed = parseWindtunnel(fnChildText(token));
+							const source = fnChildText(token);
+							const parsed = parseWindtunnel(source);
 							if (Windtunnel == null || parsed == null) break;
-							return h(Windtunnel, parsed);
+							return h(Windtunnel, { ...parsed, source });
 						}
 						case 'unit':
 						case 'gear':

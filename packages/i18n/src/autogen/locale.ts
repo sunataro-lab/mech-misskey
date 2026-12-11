@@ -13693,6 +13693,10 @@ export interface Locale extends ILocale {
              * 渦パネル法（粘性なし）で計算しています。抗力と失速はパネル法では出ません
              */
             "inviscid": string;
+            /**
+             * この番号の翼は解けません（輪郭が自分と交わるなど）
+             */
+            "unsolvable": string;
         };
         "_glider": {
             /**

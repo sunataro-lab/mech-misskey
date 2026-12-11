@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- MFM の $[beam simple L=6 P=10@2 w=2]: はりの曲げ。せん断力図・曲げモーメント図・たわみを描く（Mech-Misskey で追加。mech.5） -->
 <template>
-<MkMfmMechCard :source="source" :error="view.error" :title="view.title">
+<MkMfmMechCard v-model:seen="seen" :source="source" name="beam" :error="seen ? view.error : null" :title="seen ? view.title : ''">
 	<template v-if="view.p != null && view.r != null">
 		<svg :class="$style.beam" viewBox="0 0 300 54" role="img" :aria-label="view.title">
 			<line :class="$style.bar" :x1="X(0)" :x2="X(view.p.length)" y1="30" y2="30"/>
@@ -49,7 +49,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import MkMfmMechCard from '@/components/MkMfmMechCard.vue';
 import MkMfmPlot from '@/components/MkMfmPlot.vue';
 import { parseBeam, solveBeam } from '@/utility/beam.js';
@@ -63,6 +63,9 @@ const props = defineProps<{
 	/** 関数の中身の原文（simple L=6 P=10@2 w=2） */
 	source: string;
 }>();
+
+// 見えてから計算する（画面に近づくまで view を読まない）
+const seen = ref(false);
 
 const view = computed((): {
 	error: string | null;

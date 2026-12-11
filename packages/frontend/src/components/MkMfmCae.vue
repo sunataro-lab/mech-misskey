@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- MFM の $[cae plate-hole w=200 h=100 r=10 load=10kN]: 決まった形の 2 次元 CAE。押したときだけ Web Worker で解く（Mech-Misskey で追加。mech.5） -->
 <template>
-<MkMfmMechCard :source="source" :error="parsed == null ? i18n.ts._mech._cae.invalid : null" :title="title" wide>
+<MkMfmMechCard :source="source" name="cae" :error="parsed == null ? i18n.ts._mech._cae.invalid : null" :title="title" wide>
 	<template v-if="parsed != null">
 		<span :class="$style.dims">{{ dimsText }}</span>
 		<MkCaePanel :model="parsed.model" :analysis="parsed.analysis" :initialShow="parsed.show" :ariaLabel="title"/>

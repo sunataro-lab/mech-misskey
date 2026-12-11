@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { StlFormatError, checkStl } from '@/utility/stl.js';
 
 export type StlViewer = {
 	/** 三角形の数 */
@@ -27,7 +28,10 @@ export type StlViewer = {
  * STL は Z が上のものが多いので、Z を上にして斜め上から見る。
  */
 export function createStlViewer(canvas: HTMLCanvasElement, container: HTMLElement, buffer: ArrayBuffer, color: string): StlViewer {
+	// 形が中身の大きさと合わないものは読まない（合わないまま読むと、大きな配列を取ろうとするか範囲の外を読む）
+	checkStl(buffer);
 	const geometry = new STLLoader().parse(buffer);
+	if (geometry.getAttribute('position').count === 0) throw new StlFormatError('no triangles');
 	// ファイルの法線は 0 や向きの誤りが多いので、三角形の向きから作り直す
 	geometry.deleteAttribute('normal');
 	geometry.computeVertexNormals();

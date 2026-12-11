@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- MFM の $[bridge quarter V=5 K=2.1 e=1000]: ひずみゲージのホイートストンブリッジの出力を、厳密な式と線形の近似で出す（Mech-Misskey で追加。mech.5） -->
 <template>
-<MkMfmMechCard :source="source" :error="view.error" :title="view.title">
+<MkMfmMechCard :source="source" name="bridge" :error="view.error" :title="view.title">
 	<template v-if="view.p != null">
 		<svg :class="$style.svg" viewBox="0 0 160 110" role="img" :aria-label="view.title">
 			<!-- ひし形のブリッジ。上が +V、下が 0、左右が出力 -->

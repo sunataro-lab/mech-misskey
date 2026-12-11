@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- MFM の $[uncertainty R=V/I V=5±0.01 I=0.1±0.001]: 不確かさの伝播（GUM の 1 次の式）で合成標準不確かさと寄与を出す（Mech-Misskey で追加。mech.5） -->
 <template>
-<MkMfmMechCard :source="source" :error="view.error" :title="view.title">
+<MkMfmMechCard :source="source" name="uncertainty" :error="view.error" :title="view.title">
 	<template v-if="view.r != null && view.p != null">
 		<span :class="$style.result">{{ view.p.output }} = {{ fmt(view.r.value) }} ± {{ fmt(view.r.expanded, 2) }}<span :class="$style.k">（k = {{ fmt(view.p.k) }}）</span></span>
 		<span :class="$style.info">
@@ -44,7 +44,8 @@ const view = computed((): { error: string | null; title: string; p: UncertaintyP
 		return { error: null, title: `${p.output} = ${p.expr}`, p, r };
 	} catch (err) {
 		if (err instanceof ExprError) return { error: i18n.ts._mech._uncertainty.invalidExpr, title: '', p: null, r: null };
-		throw err;
+		// 思わぬ失敗でもノートの表示を壊さない（原文を出す）
+		return { error: i18n.ts._mech._uncertainty.invalid, title: '', p: null, r: null };
 	}
 });
 </script>

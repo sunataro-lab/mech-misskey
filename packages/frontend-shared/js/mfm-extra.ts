@@ -169,3 +169,50 @@ export function parseLinkage(text: string): LinkageParams | null {
 	if (Math.max(...all) / Math.min(...all) > 1000) return null;
 	return { ground, crank, coupler, rocker, point };
 }
+
+/**
+ * 独自の MFM を 1 つのノートに置ける数（Mech-Misskey。mech.5 の D）。だれが書いたノートでも見た人の画面で描くので、
+ * 重いもの（解き直す・格子を作る・刻んで計算する）ほど少なくする。超えたものは関数の原文のまま出す
+ */
+export const MECH_MFM_LIMITS: Readonly<Record<string, number>> = {
+	windtunnel: 2,
+	cae: 2,
+	step: 4,
+	pid: 4,
+	truss: 4,
+	fft: 4,
+	linkage: 4,
+	pendulum: 4,
+	gear: 4,
+	bode: 6,
+	nyquist: 6,
+	pzmap: 6,
+	beam: 6,
+	buckling: 6,
+	naca: 8,
+	mohr: 8,
+	uncertainty: 8,
+	bridge: 8,
+	unit: 16,
+	ra: 16,
+	gdt: 16,
+	countdown: 16,
+};
+
+/** 独自の MFM を、種類を問わず 1 つのノートに置ける数 */
+export const MECH_MFM_TOTAL = 24;
+
+/**
+ * 1 つのノートを描くあいだ数え、置いてよいかを返す（counts は描くたびに新しく作る）。
+ * 独自の MFM でない名前は数えず、いつでも true
+ */
+export function mechMfmAllowed(counts: Map<string, number>, name: string): boolean {
+	if (!Object.hasOwn(MECH_MFM_LIMITS, name)) return true;
+	const total = counts.get('') ?? 0;
+	const own = counts.get(name) ?? 0;
+	if (total >= MECH_MFM_TOTAL || own >= MECH_MFM_LIMITS[name]) return false;
+	counts.set('', total + 1);
+	counts.set(name, own + 1);
+	return true;
+}
+

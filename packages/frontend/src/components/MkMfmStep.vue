@@ -5,8 +5,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- MFM の $[step 10/(s^2+2s+10)]: 単位ステップの応答と、立ち上がり時間・オーバーシュート・整定時間（Mech-Misskey で追加） -->
 <template>
-<span :class="$style.root">
-	<span v-if="view.error != null" :class="$style.error">
+<span ref="rootEl" :class="$style.root">
+	<span v-if="!seen" :class="$style.pending"></span>
+	<span v-else-if="view.error != null" :class="$style.error">
 		<i class="ti ti-alert-triangle"></i> {{ view.error }}
 		<code :class="$style.source">{{ source }}</code>
 	</span>
@@ -27,7 +28,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed } from 'vue';
+import { computed, useTemplateRef } from 'vue';
+import { useSeenOnce } from '@/utility/mech-seen.js';
 import type { StepResult } from '@/utility/control.js';
 import type { StepPlot } from '@/utility/control-view.js';
 import MkMfmPlot from '@/components/MkMfmPlot.vue';
@@ -40,6 +42,10 @@ const props = defineProps<{
 	/** 関数の中身の原文（式と、t= のつまみ） */
 	source: string;
 }>();
+
+// 見えてから計算する（タイムラインに並んでも、画面の外のものは解かない。mech.5 の D）
+const rootEl = useTemplateRef('rootEl');
+const seen = useSeenOnce(rootEl);
 
 const view = computed<{ error: string | null; tfText: string; plot: StepPlot | null; result: StepResult | null }>(() => {
 	const split = splitControlSource(props.source, ['t']);
@@ -83,6 +89,11 @@ const { progress, play } = useDrawProgress();
 .plot {
 	display: block;
 	cursor: pointer;
+}
+
+.pending {
+	display: block;
+	min-height: 140px;
 }
 
 .error {

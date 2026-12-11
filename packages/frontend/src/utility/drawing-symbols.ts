@@ -33,6 +33,9 @@ const RA_PROCESS: Record<string, RaProcess> = {
  * `$[ra …]` の中身。読めなければ null。
  * `1.6`、`Ra 1.6`、`Rz 6.3`、`Ra1.6 any`、`noremove`（値なし）。値は 0.001〜1000 µm。
  */
+/** 表面粗さと幾何公差の数の、小数点を含めた文字数の上限（0.0125・1000 などが入り、記号や枠を越えない長さ） */
+export const MAX_NUMBER_CHARS = 6;
+
 export function parseRa(text: string): RaParams | null {
 	const tokens = text.trim().split(/\s+/).filter(t => t !== '');
 	if (tokens.length === 0 || tokens.length > 3) return null;
@@ -55,6 +58,8 @@ export function parseRa(text: string): RaParams | null {
 			if (num != null) {
 				if (value != null) return null;
 				const v = Number(num);
+				// 桁の多い数（0.0010000000 など）は記号の枠を越えるので読まない（mech.5 の D）
+				if (num.length > MAX_NUMBER_CHARS) return null;
 				if (!(v >= 0.001 && v <= 1000)) return null;
 				value = num;
 			}
@@ -177,7 +182,7 @@ export function parseGdt(text: string): { params: GdtParams } | { error: GdtErro
 	const [tolRaw, modifier] = takeModifier(rest[0]);
 	const tol = /^(dia|Ø|ø|φ|Φ|⌀)?([0-9]+(?:\.[0-9]+)?|\.[0-9]+)$/i.exec(tolRaw);
 	if (tol == null) return { error: 'invalid' };
-	if (Number(tol[2]) > 1000) return { error: 'invalid' };
+	if (Number(tol[2]) > 1000 || tol[2].length > MAX_NUMBER_CHARS) return { error: 'invalid' };
 
 	const datums: GdtParams['datums'] = [];
 	for (const t of rest.slice(1)) {

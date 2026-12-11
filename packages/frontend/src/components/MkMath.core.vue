@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <!-- MFM の数式を KaTeX で描く（Mech-Misskey で追加。MkMath.vue から遅延読み込みされる） -->
 <template>
 <div v-if="display" ref="el" :class="$style.display" class="_selectable"></div>
-<span v-else ref="el"></span>
+<span v-else ref="el" :class="$style.inline"></span>
 </template>
 
 <script lang="ts" setup>
@@ -59,5 +59,14 @@ watch(() => [props.formula, props.display], render, { flush: 'post' });
 	:global(.katex-display) {
 		margin: .5em 0;
 	}
+}
+
+// 文中の長い式は、ノートの幅からはみ出さずにその場で横に送れるようにする（mech.5 の D。mech.1 の要修正）
+.inline {
+	display: inline-block;
+	max-width: 100%;
+	overflow-x: auto;
+	overflow-y: hidden;
+	vertical-align: middle;
 }
 </style>

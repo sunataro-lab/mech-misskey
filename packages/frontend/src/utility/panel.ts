@@ -190,6 +190,43 @@ export function solveAirfoil(params: Naca4Params, panels = DEFAULT_PANELS): Airf
 	return { params, nodes, mid, theta, len, gammaCos, gammaSin, vtCos, vtSin, alphaZeroLift };
 }
 
+/**
+ * 輪郭（閉じた折れ線。最初と最後は同じ点）が自分と交わるか。隣り合わないパネルどうしが交わるものを探す。
+ * 厚くキャンバーが前寄りの番号（9199 など）は、上面と下面が前縁の近くで入れ替わる（mech.5 の D）
+ */
+export function selfIntersects(nodes: Point[]): boolean {
+	const n = nodes.length - 1;
+	const orient = (a: Point, b: Point, c: Point) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+	for (let i = 0; i < n; i++) {
+		const a = nodes[i]; const b = nodes[i + 1];
+		for (let j = i + 2; j < n; j++) {
+			if (i === 0 && j === n - 1) continue; // 後縁で隣り合う
+			const c = nodes[j]; const d = nodes[j + 1];
+			const d1 = orient(a, b, c); const d2 = orient(a, b, d);
+			const d3 = orient(c, d, a); const d4 = orient(c, d, b);
+			if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) return true;
+		}
+	}
+	return false;
+}
+
+/**
+ * 解けるものだけ解く。輪郭が自分と交わる・連立方程式が解けない・値が有限でないときは null（mech.5 の D。
+ * 風洞とグライダーが、意味のない Cl や、ありえない記録を出さないように）
+ */
+export function trySolveAirfoil(params: Naca4Params, panels = DEFAULT_PANELS): AirfoilSolution | null {
+	if (selfIntersects(panelNodes(params, panels))) return null;
+	let sol: AirfoilSolution;
+	try {
+		sol = solveAirfoil(params, panels);
+	} catch {
+		return null;
+	}
+	const finite = (xs: number[]) => xs.every(Number.isFinite);
+	if (!finite(sol.gammaCos) || !finite(sol.gammaSin) || !finite(sol.vtCos) || !finite(sol.vtSin) || !Number.isFinite(sol.alphaZeroLift)) return null;
+	return sol;
+}
+
 /** 循環 Γ / (2π V∞ c)（渦の強さをパネルに沿って積む） */
 function circulation(gamma: number[], len: number[]): number {
 	let s = 0;

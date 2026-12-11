@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- MFM の $[mohr sx=80 sy=-20 txy=30]: 平面応力のモールの応力円と、主応力・最大せん断応力・主軸の向き（Mech-Misskey で追加。mech.5） -->
 <template>
-<MkMfmMechCard :source="source" :error="view.error" :title="view.title">
+<MkMfmMechCard :source="source" name="mohr" :error="view.error" :title="view.title">
 	<template v-if="view.r != null && view.p != null">
 		<svg :class="$style.svg" :viewBox="`0 0 ${W} ${H}`" role="img" :aria-label="view.title">
 			<!-- 軸（τ は下向きが正） -->

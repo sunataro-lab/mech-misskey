@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- MFM の $[truss warren panels=4 span=12 h=3 P=10]: 平面トラスを棒要素の有限要素法で解き、引張・圧縮を色で描く（Mech-Misskey で追加。mech.5） -->
 <template>
-<MkMfmMechCard :source="source" :error="view.error" :title="view.title">
+<MkMfmMechCard v-model:seen="seen" :source="source" name="truss" :error="seen ? view.error : null" :title="seen ? view.title : ''">
 	<template v-if="view.m != null && view.r != null">
 		<svg :class="$style.svg" :viewBox="box.view" role="img" :aria-label="view.title">
 			<!-- 変形の後（点線。変位を誇張） -->
@@ -62,7 +62,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import MkMfmMechCard from '@/components/MkMfmMechCard.vue';
 import { TrussUnstableError, parseTruss, solveTruss } from '@/utility/truss.js';
 import type { TrussModel, TrussResult } from '@/utility/truss.js';
@@ -74,6 +74,9 @@ const props = defineProps<{
 	source: string;
 }>();
 
+// 見えてから計算する（画面に近づくまで view を読まない）
+const seen = ref(false);
+
 const view = computed((): { error: string | null; title: string; m: TrussModel | null; r: TrussResult | null } => {
 	const m = parseTruss(props.source);
 	if (m == null) return { error: i18n.ts._mech._truss.invalid, title: '', m: null, r: null };
@@ -82,7 +85,8 @@ const view = computed((): { error: string | null; title: string; m: TrussModel |
 		return { error: null, title: i18n.tsx._mech._truss.title({ nodes: m.nodes.length, members: m.members.length }), m, r };
 	} catch (err) {
 		if (err instanceof TrussUnstableError) return { error: i18n.ts._mech._truss.unstable, title: '', m: null, r: null };
-		throw err;
+		// 思わぬ失敗でもノートの表示を壊さない（原文を出す）
+		return { error: i18n.ts._mech._truss.invalid, title: '', m: null, r: null };
 	}
 });
 

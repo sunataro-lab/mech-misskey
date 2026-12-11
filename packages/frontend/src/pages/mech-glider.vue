@@ -92,7 +92,7 @@ import MkMfmNaca from '@/components/MkMfmNaca.vue';
 import MkMechGliderLogo from '@/components/MkMechGliderLogo.vue';
 import { GLIDER, gliderCoefficients, sampleAt, simulateGlide } from '@/utility/glider.js';
 import { naca4Params } from '@/utility/naca4.js';
-import { solveAirfoil } from '@/utility/panel.js';
+import { trySolveAirfoil } from '@/utility/panel.js';
 import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
@@ -126,7 +126,8 @@ const code = computed(() => parseNacaCode(codeInput.value.trim()) ?? '');
 // 翼は番号が変わったときだけ解き直す（数ミリ秒）
 const sol = computed<AirfoilSolution | null>(() => {
 	const params = code.value === '' ? null : naca4Params(code.value);
-	return params == null ? null : solveAirfoil(params);
+	// 解けない番号（輪郭が自分と交わるなど）は、読めない番号と同じに扱う
+	return params == null ? null : trySolveAirfoil(params);
 });
 const preview = computed(() => sol.value == null ? null : gliderCoefficients(sol.value, aoa.value));
 
