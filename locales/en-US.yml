@@ -3943,6 +3943,14 @@ _mech:
     heatTimeNote: "A duration of 0 solves the steady state. Otherwise the temperature is followed from the initial value for that long (density from the material)"
     presets: "Start from a template"
     presetConfirm: "Discard the current shape and conditions and use the template?"
+    presetDims:
+      plate-hole: "w: plate length, h: plate width, r: hole radius (hole diameter under 90% of w and h)"
+      cantilever: "l: beam length, h: beam height (l longer than half of h)"
+      l-bracket: "a: arm length, b: arm width (b under 80% of a)"
+      notch: "w: plate length, h: plate width, d: notch depth, r: notch root radius (d at least r, 2d under 80% of h, 2r under 80% of w)"
+    presetLoad: "Load"
+    presetBuild: "Build with these dimensions"
+    presetInvalid: "Cannot build the shape with these dimensions. Check the range (above 0, up to 10 m) and the conditions above."
     file: "Save and share"
     save: "Save to file"
     open: "Open file"
@@ -3959,6 +3967,7 @@ _mech:
     start: "Play"
     pause: "Pause"
     reset: "Reset"
+    knobOut: "Cannot calculate with this knob value. Move the knob back."
   _cycle:
     invalid: "Could not read the cycle (e.g. otto r=10, diesel r=18 rc=2, sabathe r=16 rc=1.5 rp=1.5, brayton rp=10 T3=1400, carnot TH=1000 TL=300)"
     title: "{name} cycle (air standard)"
@@ -4046,7 +4055,7 @@ _mech:
     legend: "The dark line is the pump curve, the faint line the system curve. Changing the speed moves the pump curve by the affinity laws"
     note: "The pump curve is approximated by the parabola H = H0 − H0(Q/Q0)². Shaft power is the hydraulic power divided by the efficiency"
   _vib:
-    invalid: "Could not read the vibration (e.g. m=1 k=100 zeta=0.05 F=1 w=8; F=0 x0=0.01 for free vibration; c= for a damping coefficient)"
+    invalid: "Could not read the vibration (e.g. m=1 k=100 zeta=0.05 F=1 w=8; F=0 x0=0.01 for free vibration; c= for a damping coefficient; √(k/m) from 0.001 to 1000000 rad/s, w up to 100 times that)"
     free: "Free vibration, one degree of freedom"
     forced: "Forced vibration, one degree of freedom"
     response: "Displacement over time"

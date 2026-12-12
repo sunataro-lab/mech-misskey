@@ -18,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</template>
 			<circle :class="$style.pivot" :cx="CX" :cy="CY" r="2.5"/>
 		</svg>
-		<MkMfmPlayBar :playing="playing" @toggle="toggle" @reset="reset"/>
+		<MkMfmPlayBar :playing="playing" :disabled="time >= MAX_TIME" @toggle="toggle" @reset="reset"/>
 		<span :class="$style.info">
 			<span>t = {{ time.toFixed(1) }} s、Δθ2 = {{ fmt(diffDeg, 3) }}°</span>
 			<span>{{ i18n.ts._mech._dpend.energy }}: {{ fmt(drift, 2) }} %</span>

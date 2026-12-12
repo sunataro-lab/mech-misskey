@@ -7,11 +7,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <MkMfmMechCard v-model:seen="seen" :source="source" name="cycle" :pendingHeight="input != null ? 420 : undefined" :error="seen ? view.error : null" :title="seen ? view.title : ''">
 	<template v-if="input != null">
-		<template v-if="view.r != null && view.pvAxes != null && view.tsAxes != null">
-			<MkMfmPlot v-bind="view.pvAxes" :series="[{ points: view.r.pv }]" :markers="view.r.states.map(s => [s.v, s.p])" xLabel="v m³/kg" yLabel="p kPa" :ariaLabel="i18n.ts._mech._cycle.pv"/>
-			<MkMfmPlot v-bind="view.tsAxes" :series="[{ points: view.r.ts }]" :markers="view.r.states.map(s => [s.s, s.T])" xLabel="s kJ/(kg·K)" yLabel="T K" :ariaLabel="i18n.ts._mech._cycle.ts"/>
-		</template>
-		<span v-else :class="$style.ng">{{ view.reason }}</span>
+		<!-- つまみの値で成り立たないときは、前の図を薄くして理由を重ねる（図の場所を保ち、下の画面を揺らさない） -->
+		<div v-if="shown != null && shown.r != null && shown.pvAxes != null && shown.tsAxes != null" :class="$style.stage">
+			<div :class="{ [$style.stale]: view.r == null }">
+				<MkMfmPlot v-bind="shown.pvAxes" :series="[{ points: shown.r.pv }]" :markers="shown.r.states.map(s => [s.v, s.p])" xLabel="v m³/kg" yLabel="p kPa" :ariaLabel="i18n.ts._mech._cycle.pv"/>
+				<MkMfmPlot v-bind="shown.tsAxes" :series="[{ points: shown.r.ts }]" :markers="shown.r.states.map(s => [s.s, s.T])" xLabel="s kJ/(kg·K)" yLabel="T K" :ariaLabel="i18n.ts._mech._cycle.ts"/>
+			</div>
+			<span v-if="view.r == null" :class="$style.over">{{ view.reason }}</span>
+		</div>
+		<span v-else-if="view.reason !== ''" :class="$style.ng">{{ view.reason }}</span>
 		<MkMfmKnob v-model="knob" :label="knobDef.key" :min="knobDef.min" :max="knobDef.max"/>
 		<span v-if="view.r != null" :class="$style.info">
 			<span>{{ i18n.ts._mech._cycle.eta }}: <b>η = {{ fmt(view.r.eta * 100) }} %</b>（{{ i18n.ts._mech._cycle.etaFormula }} {{ fmt(view.r.etaFormula * 100) }} %）</span>
@@ -25,7 +29,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, ref } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import MkMfmMechCard from '@/components/MkMfmMechCard.vue';
 import MkMfmPlot from '@/components/MkMfmPlot.vue';
 import MkMfmKnob from '@/components/MkMfmKnob.vue';
@@ -44,10 +48,16 @@ const props = defineProps<{
 const seen = ref(false);
 // 書いた中身は最初に読むだけ（つまみは画面の中だけで動かす）
 const input = parseCycle(props.source);
-const knobDef = mainKnob(input?.kind ?? 'otto');
-const knob = ref(input != null ? Math.min(Math.max(input[knobDef.key], knobDef.min), knobDef.max) : knobDef.min);
+// つまみの範囲は、書いた値を含むように広げる（書いた値を丸めない）
+const knobBase = mainKnob(input?.kind ?? 'otto');
+const knobDef = input != null
+	? { ...knobBase, min: Math.min(knobBase.min, input[knobBase.key]), max: Math.max(knobBase.max, input[knobBase.key]) }
+	: knobBase;
+const knob = ref(input != null ? input[knobDef.key] : knobDef.min);
 
-const view = computed((): { error: string | null; title: string; reason: string; r: CycleResult | null; pvAxes: PlotAxes | null; tsAxes: PlotAxes | null } => {
+type CycleView = { error: string | null; title: string; reason: string; r: CycleResult | null; pvAxes: PlotAxes | null; tsAxes: PlotAxes | null };
+
+const view = computed((): CycleView => {
 	const none = { title: '', reason: '', r: null, pvAxes: null, tsAxes: null };
 	if (input == null) return { error: i18n.ts._mech._cycle.invalid, ...none };
 	let r: CycleResult | 'rc' | 'T3' | 'TH';
@@ -71,6 +81,13 @@ const view = computed((): { error: string | null; title: string; reason: string;
 		tsAxes: axesOf([r.ts]),
 	};
 });
+
+// 最後に成り立った図（つまみの先で成り立たないときに薄くして見せる）
+const last = shallowRef<CycleView | null>(null);
+watch(view, v => {
+	if (v.r != null) last.value = v;
+}, { immediate: true });
+const shown = computed(() => view.value.r != null ? view.value : last.value);
 </script>
 
 <style module lang="scss">
@@ -87,6 +104,25 @@ const view = computed((): { error: string | null; title: string; reason: string;
 }
 
 .ng {
+	font-size: 85%;
+	color: var(--MI_THEME-error);
+}
+.stage {
+	position: relative;
+}
+
+.stale {
+	opacity: 0.3;
+}
+
+.over {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 8px;
+	text-align: center;
 	font-size: 85%;
 	color: var(--MI_THEME-error);
 }

@@ -17,8 +17,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			yLabel="X/(F/k)"
 			:ariaLabel="i18n.ts._mech._vib.resonance"
 		/>
-		<MkMfmKnob v-if="params.F !== 0" v-model="omega" label="ω" :min="0" :max="view.p.wn * 3" unit="rad/s"/>
-		<MkMfmKnob v-model="zeta" label="ζ" :min="0" :max="1.2"/>
+		<MkMfmKnob v-if="params.F !== 0" v-model="omega" label="ω" :min="0" :max="omegaMax" unit="rad/s"/>
+		<MkMfmKnob v-model="zeta" label="ζ" :min="0" :max="zetaMax"/>
 		<span :class="$style.info">
 			<span>ωn = √(k/m) = {{ fmt(view.p.wn) }} rad/s（fn = {{ fmt(view.p.wn / (2 * Math.PI)) }} Hz）</span>
 			<span>ζ = c/(2√(mk)) = {{ fmt(view.p.zeta) }}{{ view.p.zeta < 1 ? `、ωd = ${fmt(view.p.wd)} rad/s、δ = ${fmt(view.p.logDec)}` : '' }}（{{ view.p.zeta < 1 ? i18n.ts._mech._vib.under : view.p.zeta === 1 ? i18n.ts._mech._vib.critical : i18n.ts._mech._vib.over }}）</span>
@@ -49,7 +49,10 @@ const props = defineProps<{
 const seen = ref(false);
 const params = parseVib(props.source);
 const omega = ref(params?.w ?? 0);
-const zeta = ref(params != null ? Math.min(params.c / (2 * Math.sqrt(params.k * params.m)), 1.2) : 0.05);
+const zeta = ref(params != null ? params.c / (2 * Math.sqrt(params.k * params.m)) : 0.05);
+// つまみの範囲は、書いた値を含むように広げる（書いた値を丸めない）
+const zetaMax = Math.max(1.2, zeta.value);
+const omegaMax = params != null ? Math.max(Math.sqrt(params.k / params.m) * 3, params.w) : 1;
 
 const view = computed((): { error: string | null; title: string; p: ReturnType<typeof vibProps> | null; response: [number, number][]; resonance: [number, number][]; timeAxes: PlotAxes | null; freqAxes: PlotAxes | null } => {
 	const bad = { error: i18n.ts._mech._vib.invalid, title: '', p: null, response: [], resonance: [], timeAxes: null, freqAxes: null };

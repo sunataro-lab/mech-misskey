@@ -12,7 +12,7 @@ import { buildMesh } from '@/utility/cae-mesh.js';
 import { CaeSolveError } from '@/utility/cae-fem.js';
 import { HEAT_FRAMES, solveHeat } from '@/utility/cae-heat.js';
 import { runCae } from '@/utility/cae-run.js';
-import { parseCaeMfm } from '@/utility/cae-presets.js';
+import { CAE_PRESETS, parseCaeMfm, presetDefaults, presetSource } from '@/utility/cae-presets.js';
 import { heatBcOf, insertVertex, setHeatBc } from '@/utility/cae-edit.js';
 
 // 辺の番号: 0 が下、1 が右、2 が上、3 が左（反時計回り）
@@ -130,5 +130,36 @@ describe('書き方と保存', () => {
 		// 辺 0 の途中に頂点を足すと、右の辺は 2 番になる
 		const ins = insertVertex(m, 0);
 		expect(heatBcOf(ins, { kind: 'edge', i: 2 })?.kind).toBe('conv');
+	});
+});
+
+describe('編集ページのひな形の寸法', () => {
+	test('既定の寸法で作った文は、ひな形の名前だけの $[cae] と同じ形になる', () => {
+		for (const p of CAE_PRESETS) {
+			const d = presetDefaults(p);
+			for (const heat of [false, true]) {
+				const src = presetSource(p, d.dims, d.load, heat)!;
+				const a = parseCaeMfm(src);
+				const b = parseCaeMfm(heat ? `${p} mode=heat` : p);
+				expect(a).not.toBeNull();
+				expect(a!.model).toEqual(b!.model);
+			}
+		}
+	});
+
+	test('書いた寸法と荷重で形を作り、成り立たない寸法と数でない値ははねる', () => {
+		const ok = parseCaeMfm(presetSource('plate-hole', { w: 300, h: 80, r: 20 }, 5000, false)!)!;
+		expect(ok.model.outline).toEqual([[0, 0], [300, 0], [300, 80], [0, 80]]);
+		expect(ok.model.holes).toEqual([{ x: 150, y: 40, r: 20 }]);
+		expect(ok.model.loads[0]).toMatchObject({ fx: 5000 });
+		// 穴が板からはみ出す・負・0・10 m より大きい
+		expect(parseCaeMfm(presetSource('plate-hole', { w: 300, h: 80, r: 40 }, 5000, false)!)).toBeNull();
+		expect(parseCaeMfm(presetSource('cantilever', { l: -100, h: 10 }, 100, false)!)).toBeNull();
+		expect(parseCaeMfm(presetSource('cantilever', { l: 0, h: 10 }, 100, false)!)).toBeNull();
+		expect(parseCaeMfm(presetSource('cantilever', { l: 20000, h: 10 }, 100, false)!)).toBeNull();
+		expect(presetSource('cantilever', { l: Number.NaN, h: 10 }, 100, false)).toBeNull();
+		expect(presetSource('cantilever', { l: 100, h: 10 }, Number.POSITIVE_INFINITY, false)).toBeNull();
+		// 入力が空（MkInput が空文字を返す）も数でないとして扱う
+		expect(presetSource('cantilever', { l: '' as unknown as number, h: 10 }, 100, false)).toBeNull();
 	});
 });

@@ -6,7 +6,7 @@
 // Mech-Misskey で足した振動の MFM（mech.6: vib・vib2・dpend・critspeed・balance）の試験。教科書の式と比べる
 
 import { describe, expect, test } from 'vitest';
-import { CRIT_MAX_DISKS, BALANCE_MAX_MASSES, denHartog, magnification, parseBalance, parseCritspeed, parseVib, parseVib2, solveBalance, solveCritspeed, vib2Modes, vib2Response, vibProps, vibResponse } from '@/utility/vibration.js';
+import { CRIT_MAX_DISKS, BALANCE_MAX_MASSES, VIB_MAX_STEPS, denHartog, vibDuration, magnification, parseBalance, parseCritspeed, parseVib, parseVib2, solveBalance, solveCritspeed, vib2Modes, vib2Response, vibProps, vibResponse } from '@/utility/vibration.js';
 import { energyDPend, initialDPend, parseDPend, stepDPend } from '@/utility/double-pendulum.js';
 
 describe('1 自由度の振動', () => {
@@ -24,6 +24,27 @@ describe('1 自由度の振動', () => {
 		const p = parseVib('m=1 k=100 c=0 F=0 x0=0.01')!;
 		const pts = vibResponse(p, 2, 400);
 		for (const [t, x] of pts.filter((_, i) => i % 50 === 0)) expect(x).toBeCloseTo(0.01 * Math.cos(10 * t), 5);
+	});
+
+	test('極端な引数は読まず、刻みの総数にも上限がある', () => {
+		// ω/ωn が大きすぎる・ωn が小さすぎる・大きすぎるものは、原文のまま出す
+		expect(parseVib('m=1 k=1 w=1000000')).toBeNull();
+		expect(parseVib('k=1e-300')).toBeNull();
+		expect(parseVib('m=1e-6 k=1e12')).toBeNull();
+		expect(parseVib('w=-0.5')).toBeNull();
+		// 範囲の端でも、刻みは上限の中に収まる
+		const p = parseVib('m=1 k=1e-6 w=0.1')!;
+		expect(p).not.toBeNull();
+		const t0 = performance.now();
+		const pts = vibResponse(p, vibDuration(p));
+		expect(pts).toHaveLength(401);
+		expect(pts.every(([t, x]) => Number.isFinite(t) && Number.isFinite(x))).toBe(true);
+		expect(performance.now() - t0).toBeLessThan(2000);
+		expect(VIB_MAX_STEPS).toBeLessThanOrEqual(200_000);
+		// 書いた ω も ζ もそのまま使う（丸めない）
+		const q = parseVib('m=1 k=100 zeta=2 F=1 w=250')!;
+		expect(vibProps(q).zeta).toBeCloseTo(2, 9);
+		expect(q.w).toBe(250);
 	});
 
 	test('読めない書き方は null', () => {
@@ -93,7 +114,7 @@ describe('危険速度', () => {
 
 describe('回転体のつり合い', () => {
 	test('2 面の修正おもりで、力とモーメントがどちらも消える', () => {
-		const b = parseBalance('planes=0,300 mass=0.2,100,0,50;0.1,80,120,250 rc=100')!;
+		const b = parseBalance('planes=0,300 mass=0.2,100,0,50;0.1,80,120,250 rc=100 n=3000')!;
 		const r = solveBalance(b);
 		let fx = 0; let fy = 0; let mx = 0; let my = 0;
 		const add = (m: number, rr: number, th: number, z: number) => {
@@ -105,6 +126,10 @@ describe('回転体のつり合い', () => {
 		add(r.planeA.m, 100, r.planeA.angle, 0);
 		add(r.planeB.m, 100, r.planeB.angle, 300);
 		for (const v of [fx, fy, mx, my]) expect(v).toBeCloseTo(0, 6);
+		// 遠心力 F = U ω²（U [kg·mm] を kg·m にして 1e-3）
+		const w = 3000 * 2 * Math.PI / 60;
+		expect(r.force).toBeCloseTo(r.U * 1e-3 * w * w, 6);
+		expect(r.force).toBeGreaterThan(1000);
 		// 1 面の修正おもりは、静不つり合いと同じ大きさ
 		expect(r.single.m * 100).toBeCloseTo(r.U, 9);
 	});

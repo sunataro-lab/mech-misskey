@@ -25,6 +25,12 @@ export type Vib1 = {
 };
 
 /** `m=1 c=0.4 k=100 F=1 w=8 x0=0`（c の代わりに減衰比 zeta=） */
+/** ωn [rad/s] の範囲と、加振の角振動数の上限（ωn の倍数）。1 つの図の刻みの総数の上限 */
+export const VIB_WN_MIN = 1e-3;
+export const VIB_WN_MAX = 1e6;
+export const VIB_MAX_RATIO = 100;
+export const VIB_MAX_STEPS = 200_000;
+
 export function parseVib(src: string): Vib1 | null {
 	const a = splitArgs(src);
 	if (a == null || a.rest.length > 0) return null;
@@ -35,13 +41,16 @@ export function parseVib(src: string): Vib1 | null {
 		zeta: { def: 0, min: 0, max: 10 },
 		k: { def: 100, min: 0, max: 1e12, open: true },
 		F: { def: 1, min: -1e9, max: 1e9 },
-		w: { def: -1, min: -1, max: 1e6 },
+		w: { def: 0, min: 0, max: 1e6 },
 		x0: { def: 0, min: -1e3, max: 1e3 },
 	});
 	if (v == null) return null;
 	const wn = Math.sqrt(v.k / v.m);
+	// 時間の応答の刻みは固有周期と加振の周期で決まるので、ωn と ω/ωn の範囲を絞って計算の量を抑える
+	if (!(wn >= VIB_WN_MIN && wn <= VIB_WN_MAX)) return null;
 	const c = a.kv.has('zeta') ? 2 * v.zeta * Math.sqrt(v.k * v.m) : v.c;
-	const w = v.w < 0 ? 0.8 * wn : v.w;
+	const w = a.kv.has('w') ? v.w : 0.8 * wn;
+	if (w > VIB_MAX_RATIO * wn) return null;
 	if (v.F === 0 && v.x0 === 0) return null;
 	return { m: v.m, c, k: v.k, F: v.F, w, x0: v.x0 };
 }
@@ -62,11 +71,12 @@ export function magnification(r: number, zeta: number): number {
 	return 1 / Math.hypot(1 - r * r, 2 * zeta * r);
 }
 
-/** 時間の応答（4 次のルンゲ・クッタ）。points 個の [t, x] */
+/** 時間の応答（4 次のルンゲ・クッタ）。points 個の [t, x]。刻みの総数は VIB_MAX_STEPS まで（超えるときは刻みを粗くする） */
 export function vibResponse(p: Vib1, duration: number, points = 400): [number, number][] {
 	const wn = Math.sqrt(p.k / p.m);
-	const periodMin = 2 * Math.PI / Math.max(wn, p.w, 1e-9);
-	const sub = Math.max(1, Math.ceil(duration / points / (periodMin / 60)));
+	const periodMin = 2 * Math.PI / Math.max(wn, p.w);
+	const want = Math.ceil(duration / points / (periodMin / 60));
+	const sub = Number.isFinite(want) ? Math.min(Math.max(1, want), Math.floor(VIB_MAX_STEPS / points)) : 1;
 	const dt = duration / points / sub;
 	const acc = (t: number, x: number, v: number) => (p.F * Math.sin(p.w * t) - p.c * v - p.k * x) / p.m;
 	let x = p.x0;
@@ -341,6 +351,7 @@ export function solveBalance(b: Balance): BalanceResult {
 		planeA: { m: Math.hypot(ax, ay) / b.rc, angle: deg(Math.atan2(ay, ax)) },
 		planeB: { m: Math.hypot(bx, by) / b.rc, angle: deg(Math.atan2(by, bx)) },
 		couple: Math.hypot(mx, my),
-		force: U * 1e-6 * w * w,
+		// U [kg·mm] → kg·m で 1e-3
+		force: U * 1e-3 * w * w,
 	};
 }

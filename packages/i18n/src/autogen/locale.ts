@@ -15185,6 +15185,36 @@ export interface Locale extends ILocale {
              * 今の形と条件を捨てて、ひな形にしますか？
              */
             "presetConfirm": string;
+            "presetDims": {
+                /**
+                 * w: 板の長さ、h: 板の幅、r: 穴の半径（穴の直径は w・h の 9 割より小さく）
+                 */
+                "plate-hole": string;
+                /**
+                 * l: はりの長さ、h: はりの高さ（l は h の半分より長く）
+                 */
+                "cantilever": string;
+                /**
+                 * a: 腕の長さ、b: 腕の幅（b は a の 8 割より小さく）
+                 */
+                "l-bracket": string;
+                /**
+                 * w: 板の長さ、h: 板の幅、d: 切欠きの深さ、r: 切欠きの底の半径（d は r 以上、2d は h の、2r は w の 8 割より小さく）
+                 */
+                "notch": string;
+            };
+            /**
+             * 荷重
+             */
+            "presetLoad": string;
+            /**
+             * この寸法で作る
+             */
+            "presetBuild": string;
+            /**
+             * この寸法では形が作れません。値の範囲（0 より大きく 10 m まで）と、上の条件を確かめてください
+             */
+            "presetInvalid": string;
             /**
              * 保存と共有
              */
@@ -15245,6 +15275,10 @@ export interface Locale extends ILocale {
              * 初めから
              */
             "reset": string;
+            /**
+             * このつまみの値では計算できません。つまみを戻してください
+             */
+            "knobOut": string;
         };
         "_cycle": {
             /**
@@ -15578,7 +15612,7 @@ export interface Locale extends ILocale {
         };
         "_vib": {
             /**
-             * 振動の書き方が読めません（例: m=1 k=100 zeta=0.05 F=1 w=8、自由振動は F=0 x0=0.01。c= で減衰係数も書けます）
+             * 振動の書き方が読めません（例: m=1 k=100 zeta=0.05 F=1 w=8、自由振動は F=0 x0=0.01。c= で減衰係数も書けます。√(k/m) は 0.001〜1000000 rad/s、w は その 100 倍まで）
              */
             "invalid": string;
             /**

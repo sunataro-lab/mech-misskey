@@ -17,7 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<text :class="$style.label" :x="pos1 + BOX1 / 2" :y="SCENE_H - 10 - BOX1 / 2 + 3" text-anchor="middle">m1</text>
 			<text :class="$style.label" :x="pos2 + BOX2 / 2" :y="SCENE_H - 10 - BOX2 / 2 + 3" text-anchor="middle">m2</text>
 		</svg>
-		<MkMfmPlayBar :playing="playing" @toggle="toggle" @reset="reset">
+		<MkMfmPlayBar :playing="playing" :disabled="elapsed >= MAX_TIME" @toggle="toggle" @reset="reset">
 			<button v-for="(_, i) in view.modes" :key="i" class="_button" :class="[$style.modeButton, mode === i ? $style.active : null]" type="button" @click="mode = i">{{ i18n.tsx._mech._vib2.modeLabel({ n: i + 1 }) }}</button>
 		</MkMfmPlayBar>
 		<MkMfmPlot
@@ -77,7 +77,8 @@ const seen = ref(false);
 const params = parseVib2(props.source);
 const mode = ref(0);
 const phase = ref(0);
-let elapsed = 0;
+// 動かした時間。上限で止まったら「動かす」を押せなくし、「初めから」で戻す
+const elapsed = ref(0);
 
 const view = computed(() => {
 	const bad = { error: i18n.ts._mech._vib2.invalid, title: '', modes: null, with: [], without: [], xRange: [0, 1] as [number, number], xTicks: [], dh: null, tuning: 0 };
@@ -120,14 +121,14 @@ function spring(x1: number, x2: number): string {
 const sceneEl = useTemplateRef('sceneEl');
 const { playing, toggle, pause } = usePlayLoop(sceneEl, (dt) => {
 	phase.value = (phase.value + dt * 2 * Math.PI / PERIOD) % (2 * Math.PI);
-	elapsed += dt;
-	return elapsed < MAX_TIME;
+	elapsed.value += dt;
+	return elapsed.value < MAX_TIME;
 });
 
 function reset() {
 	pause();
 	phase.value = 0;
-	elapsed = 0;
+	elapsed.value = 0;
 }
 </script>
 

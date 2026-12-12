@@ -163,8 +163,27 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div class="_panel" :class="$style.panel">
 					<div :class="$style.subtitle"><i class="ti ti-template"></i> {{ i18n.ts._mech._caeEditor.presets }}</div>
 					<div :class="$style.row">
-						<button v-for="p in CAE_PRESETS" :key="p" class="_button" :class="$style.chip" type="button" @click="loadPreset(p)">{{ i18n.ts._mech._cae.presets[p] }}</button>
+						<button v-for="p in CAE_PRESETS" :key="p" class="_button" :class="[$style.chip, presetPick === p ? $style.active : null]" type="button" @click="pickPreset(p)">{{ i18n.ts._mech._cae.presets[p] }}</button>
 					</div>
+					<!-- 選んだひな形の寸法と荷重を入れて作る（$[cae] と同じ読み方で確かめる） -->
+					<template v-if="presetPick != null">
+						<div :class="$style.note">{{ i18n.ts._mech._caeEditor.presetDims[presetPick] }}</div>
+						<div :class="$style.row">
+							<MkInput v-for="k in Object.keys(presetDims)" :key="k" v-model="presetDims[k]" type="number" small :class="$style.num">
+								<template #label>{{ k }}</template>
+								<template #suffix>mm</template>
+							</MkInput>
+							<MkInput v-if="analysis !== 'heat'" v-model="presetLoad" type="number" small :class="$style.num">
+								<template #label>{{ i18n.ts._mech._caeEditor.presetLoad }}</template>
+								<template #suffix>N</template>
+							</MkInput>
+						</div>
+						<div v-if="presetError" :class="$style.error">{{ i18n.ts._mech._caeEditor.presetInvalid }}</div>
+						<div :class="$style.row">
+							<MkButton small primary @click="buildPreset"><i class="ti ti-check"></i> {{ i18n.ts._mech._caeEditor.presetBuild }}</MkButton>
+							<MkButton small @click="presetPick = null">{{ i18n.ts.cancel }}</MkButton>
+						</div>
+					</template>
 				</div>
 
 				<!-- 保存と共有 -->
@@ -193,7 +212,7 @@ import MkSelect from '@/components/MkSelect.vue';
 import MkCaePanel from '@/components/MkCaePanel.vue';
 import { CAE_FILE_SUFFIX, CAE_HANDOFF_KEY, CAE_LIMITS, CAE_MATERIALS, checkGeometry, heatDefaults, validateCaeModel } from '@/utility/cae-model.js';
 import type { CaeHeat, CaeHeatBc, CaeMaterial, CaeModel, CaeTarget } from '@/utility/cae-model.js';
-import { CAE_PRESETS, parseCaeMfm } from '@/utility/cae-presets.js';
+import { CAE_PRESETS, parseCaeMfm, presetDefaults, presetSource } from '@/utility/cae-presets.js';
 import type { CaeAnalysis, CaePreset } from '@/utility/cae-presets.js';
 import { addHole, heatBcOf, heatOf, insertVertex, loadOf, nearestTarget, removeHole, removeVertex, setHeatBc, setLoad, setSupport, supportOf } from '@/utility/cae-edit.js';
 import { fmt } from '@/utility/mech-expr.js';
@@ -389,14 +408,32 @@ function deleteHole(k: number): void {
 	selected.value = null;
 }
 
-async function loadPreset(p: CaePreset): Promise<void> {
+const presetPick = ref<CaePreset | null>(null);
+const presetDims = ref<Record<string, number>>({});
+const presetLoad = ref(0);
+const presetError = ref(false);
+
+function pickPreset(p: CaePreset): void {
+	const d = presetDefaults(p);
+	presetPick.value = p;
+	presetDims.value = d.dims;
+	presetLoad.value = d.load;
+	presetError.value = false;
+}
+
+async function buildPreset(): Promise<void> {
+	const p = presetPick.value;
+	if (p == null) return;
+	// 熱の解析のときは、ひな形の熱の条件も付ける。読めない・形が成り立たない寸法は、今の形を置き換えない
+	const src = presetSource(p, presetDims.value, presetLoad.value, analysis.value === 'heat');
+	const next = src != null ? parseCaeMfm(src) : null;
+	presetError.value = next == null;
+	if (next == null) return;
 	const { canceled } = await os.confirm({ type: 'warning', text: i18n.ts._mech._caeEditor.presetConfirm });
 	if (canceled) return;
-	// 熱の解析のときは、ひな形の熱の条件も付ける
-	const next = parseCaeMfm(analysis.value === 'heat' ? `${p} mode=heat` : p);
-	if (next == null) return;
 	model.value = next.model;
 	selected.value = null;
+	presetPick.value = null;
 }
 
 //#region 保存と共有
@@ -551,5 +588,10 @@ definePage(() => ({
 .hint {
 	font-size: 80%;
 	opacity: 0.75;
+}
+
+.error {
+	font-size: 85%;
+	color: var(--MI_THEME-error);
 }
 </style>

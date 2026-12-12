@@ -160,6 +160,31 @@ const DEFAULT_LOAD: Record<CaePreset, number> = {
 	'notch': 5e3,
 };
 
+/** ひな形の既定の寸法 [mm]（キーは MFM の引数の名前）と荷重 [N]。編集ページの入力の初めの値 */
+export function presetDefaults(preset: CaePreset): { dims: Record<string, number>; load: number } {
+	return { dims: { ...DEFAULT_DIMS[preset] }, load: DEFAULT_LOAD[preset] };
+}
+
+/**
+ * 編集ページで入れた寸法と荷重から、MFM の $[cae] と同じ書き方の文を作る。
+ * parseCaeMfm に通すので、範囲・形の成り立ち（穴が板に収まるかなど）の確かめ方は $[cae] と同じになる。数でない値は null
+ */
+export function presetSource(preset: CaePreset, dims: Record<string, number>, load: number, heat: boolean): string | null {
+	const parts: string[] = [preset];
+	for (const key of Object.keys(DEFAULT_DIMS[preset])) {
+		const v = dims[key];
+		if (typeof v !== 'number' || !Number.isFinite(v)) return null;
+		parts.push(`${key}=${v}`);
+	}
+	if (heat) {
+		parts.push('mode=heat');
+	} else {
+		if (typeof load !== 'number' || !Number.isFinite(load)) return null;
+		parts.push(`load=${load}`);
+	}
+	return parts.join(' ');
+}
+
 /** 温度 [°C] の読み取り */
 function readTemp(s: string): number | null {
 	const v = finiteNumber(s);
