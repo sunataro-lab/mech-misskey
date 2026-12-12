@@ -44,6 +44,30 @@ export type CaeModel = {
 	dT: number;
 	/** 要素の大きさのめやす [mm]（null なら自動） */
 	meshSize: number | null;
+	/** 熱伝導の条件（mech.6。無ければ熱の解析はできない） */
+	heat?: CaeHeat;
+};
+
+/** 熱の境界の条件（mech.6）。書いていない辺・穴は断熱 */
+export type CaeHeatBc =
+	/** 温度を決める [°C]（頂点にも置ける） */
+	| { target: CaeTarget; kind: 'temp'; T: number }
+	/** 入ってくる熱流束 [W/m²]（正が入る向き） */
+	| { target: CaeTarget; kind: 'flux'; q: number }
+	/** 熱伝達（熱伝達率 h [W/(m²·K)] と、まわりの温度 Tinf [°C]） */
+	| { target: CaeTarget; kind: 'conv'; h: number; Tinf: number };
+
+/** 2 次元の熱伝導の条件（mech.6）。板の面の向きの出入りは無いものとする */
+export type CaeHeat = {
+	/** 熱伝導率 [W/(m·K)] */
+	k: number;
+	/** 比熱 [J/(kg·K)]（密度は材料の rho） */
+	c: number;
+	/** 初めの温度 [°C]（非定常のとき） */
+	T0: number;
+	bcs: CaeHeatBc[];
+	/** 非定常で追う時間 [s]。null なら定常 */
+	time: number | null;
 };
 
 /**
@@ -59,12 +83,30 @@ export const CAE_MATERIALS: Record<string, CaeMaterial> = {
 	abs: { name: 'ABS', E: 2200, nu: 0.35, rho: 1050, alpha: 90e-6, sy: 40 },
 };
 
+/**
+ * 熱の性質の代表値（目安。材料の名前ごと）。k は W/(m·K)、c は J/(kg·K)。
+ * A6061-T6 と Ti-6Al-4V は ASM Aerospace Specification Metals の物性表（MatWeb）。鋼と ABS は一般的な値の目安。
+ * 設計に使うときは、使う材料の規格・カタログの値を入れる
+ */
+export const CAE_HEAT_DEFAULTS: Record<string, { k: number; c: number }> = {
+	'SS400': { k: 50, c: 470 },
+	'A6061-T6': { k: 167, c: 896 },
+	'Ti-6Al-4V': { k: 6.7, c: 526 },
+	'ABS': { k: 0.17, c: 1400 },
+};
+
+/** 材料の熱の性質（表に無ければ鋼の値） */
+export function heatDefaults(material: CaeMaterial): { k: number; c: number } {
+	return Object.hasOwn(CAE_HEAT_DEFAULTS, material.name) ? CAE_HEAT_DEFAULTS[material.name] : CAE_HEAT_DEFAULTS['SS400'];
+}
+
 /** 上限（端末が固まらないように） */
 export const CAE_LIMITS = {
 	outlineVertices: 64,
 	holes: 12,
 	supports: 32,
 	loads: 32,
+	heatBcs: 32,
 	/** 座標の大きさ [mm] */
 	coord: 1e5,
 	force: 1e9,
@@ -155,7 +197,7 @@ export function checkGeometry(m: CaeModel): 'ok' | 'outline' | 'selfIntersect' |
 		if (t.kind === 'hole') return t.i >= 0 && t.i < m.holes.length;
 		return t.i >= 0 && t.i < poly.length;
 	};
-	if (![...m.supports.map(s => s.target), ...m.loads.map(l => l.target)].every(okTarget)) return 'target';
+	if (![...m.supports.map(s => s.target), ...m.loads.map(l => l.target), ...(m.heat?.bcs ?? []).map(b => b.target)].every(okTarget)) return 'target';
 	return 'ok';
 }
 
@@ -171,6 +213,7 @@ export function normalizeOrientation(m: CaeModel): CaeModel {
 		outline: [...m.outline].reverse(),
 		supports: m.supports.map(s => ({ ...s, target: mapTarget(s.target) })),
 		loads: m.loads.map(l => ({ ...l, target: mapTarget(l.target) })),
+		...(m.heat != null ? { heat: { ...m.heat, bcs: m.heat.bcs.map(b => ({ ...b, target: mapTarget(b.target) })) } } : {}),
 	};
 }
 
@@ -181,6 +224,42 @@ function readTarget(v: unknown): CaeTarget | null {
 	if (i == null || !Number.isInteger(i)) return null;
 	if (o.kind === 'edge' || o.kind === 'hole' || o.kind === 'vertex') return { kind: o.kind, i };
 	return null;
+}
+
+/** 熱の条件を確かめる（mech.6）。だめなら null */
+function readHeat(v: unknown): CaeHeat | null {
+	if (typeof v !== 'object' || v == null) return null;
+	const o = v as Record<string, unknown>;
+	const k = num(o.k, 1e-3, 1e4);
+	const c = num(o.c, 1, 1e5);
+	const T0 = num(o.T0, -273, 1e4);
+	const time = o.time == null ? null : num(o.time, 1e-3, 1e7);
+	if (k == null || c == null || T0 == null || (o.time != null && time == null)) return null;
+	if (!Array.isArray(o.bcs) || o.bcs.length > CAE_LIMITS.heatBcs) return null;
+	const bcs: CaeHeatBc[] = [];
+	for (const b of o.bcs) {
+		if (typeof b !== 'object' || b == null) return null;
+		const bb = b as Record<string, unknown>;
+		const target = readTarget(bb.target);
+		if (target == null) return null;
+		if (bb.kind === 'temp') {
+			const T = num(bb.T, -273, 1e4);
+			if (T == null) return null;
+			bcs.push({ target, kind: 'temp', T });
+		} else if (bb.kind === 'flux' && target.kind !== 'vertex') {
+			const q = num(bb.q, -1e9, 1e9);
+			if (q == null) return null;
+			bcs.push({ target, kind: 'flux', q });
+		} else if (bb.kind === 'conv' && target.kind !== 'vertex') {
+			const h = num(bb.h, 1e-3, 1e6);
+			const Tinf = num(bb.Tinf, -273, 1e4);
+			if (h == null || Tinf == null) return null;
+			bcs.push({ target, kind: 'conv', h, Tinf });
+		} else {
+			return null;
+		}
+	}
+	return { k, c, T0, bcs, time };
 }
 
 /** 読み込んだ JSON を確かめて形にする。だめなら null（知らない項目は捨てる） */
@@ -245,6 +324,8 @@ export function validateCaeModel(v: unknown): CaeModel | null {
 	const meshSize = o.meshSize == null ? null : num(o.meshSize, 1e-3, L.coord);
 	if (thickness == null || dT == null || (o.plane !== 'stress' && o.plane !== 'strain')) return null;
 	if (o.meshSize != null && meshSize == null) return null;
+	const heat = o.heat == null ? undefined : readHeat(o.heat);
+	if (heat === null) return null;
 	const model: CaeModel = {
 		type: 'mech-cae',
 		version: 1,
@@ -257,6 +338,7 @@ export function validateCaeModel(v: unknown): CaeModel | null {
 		plane: o.plane,
 		dT,
 		meshSize,
+		...(heat != null ? { heat } : {}),
 	};
 	return checkGeometry(model) === 'ok' ? normalizeOrientation(model) : null;
 }

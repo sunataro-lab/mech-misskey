@@ -62,14 +62,14 @@ const props = defineProps<{
 	media: Misskey.entities.DriveFile;
 }>();
 
-const ANALYSES: CaeAnalysis[] = ['static', 'modal', 'topology'];
-
 const router = useRouter();
 const hide = ref(shouldHideFileByDefault(props.media));
 const tooLarge = computed(() => props.media.size > CAE_LIMITS.fileBytes);
 const state = ref<'idle' | 'loading' | 'ready' | 'error'>('idle');
 const model = shallowRef<CaeModel | null>(null);
 const analysis = ref<CaeAnalysis>('static');
+// 熱の条件が付いたモデルだけ、熱伝導のタブを出す（mech.6）
+const ANALYSES = computed((): CaeAnalysis[] => (model.value?.heat != null ? ['static', 'modal', 'topology', 'heat'] : ['static', 'modal', 'topology']));
 let abort: AbortController | null = null;
 
 async function reveal() {

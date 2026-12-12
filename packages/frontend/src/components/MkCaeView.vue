@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: syuilo and misskey-project
 SPDX-License-Identifier: AGPL-3.0-only
 -->
 
-<!-- 2 次元の CAE の結果の図（応力の色分け・変形・固有振動のモード・トポロジー最適化の密度）。$[cae] と /mech-cae で使う（Mech-Misskey で追加。mech.5） -->
+<!-- 2 次元の CAE の結果の図（応力の色分け・変形・固有振動のモード・トポロジー最適化の密度・温度と熱流束（mech.6））。$[cae] と /mech-cae で使う（Mech-Misskey で追加。mech.5） -->
 <template>
 <div ref="rootEl" :class="$style.root">
 	<canvas ref="canvasEl" :class="$style.canvas" role="img" :aria-label="ariaLabel" @pointerdown="pick"></canvas>
@@ -38,6 +38,10 @@ const props = defineProps<{
 	/** トポロジー最適化の要素の密度 */
 	density?: Float64Array | null;
 	showMesh?: boolean;
+	/** 節点の値をそのまま色で描く（熱の解析の温度・熱流束。mech.6）。range があれば色の段をそれに合わせる */
+	scalar?: { values: Float64Array; unit: string; range?: [number, number] } | null;
+	/** 支えと荷重の代わりに、熱の境界の条件を描く（mech.6） */
+	heatBc?: boolean;
 	/** 選んでいる辺・穴（編集ページ） */
 	highlight?: { kind: 'edge' | 'hole' | 'vertex'; i: number } | null;
 	ariaLabel?: string;
@@ -63,6 +67,7 @@ function colorOf(t: number): string {
 }
 
 const values = computed((): Float64Array | null => {
+	if (props.scalar != null) return props.scalar.values;
 	const f = props.field;
 	if (f == null) return null;
 	switch (props.show ?? 'mises') {
@@ -83,10 +88,14 @@ const values = computed((): Float64Array | null => {
 const range = computed((): [number, number] | null => {
 	const v = values.value;
 	if (v == null) return null;
+	if (props.scalar?.range != null) {
+		const [a, b] = props.scalar.range;
+		return b - a < 1e-12 ? [a, a + 1] : [a, b];
+	}
 	let lo = Infinity;
 	let hi = -Infinity;
 	for (const x of v) { lo = Math.min(lo, x); hi = Math.max(hi, x); }
-	if (props.show === 'mises' || props.show === 'disp' || props.show == null) lo = 0;
+	if (props.scalar == null && (props.show === 'mises' || props.show === 'disp' || props.show == null)) lo = 0;
 	if (hi - lo < 1e-12) hi = lo + 1;
 	return [lo, hi];
 });
@@ -94,8 +103,10 @@ const range = computed((): [number, number] | null => {
 const legend = computed(() => {
 	const r = range.value;
 	if (r == null) return null;
-	return { min: fmt(r[0], 3), max: fmt(r[1], 3), unit: props.show === 'disp' ? 'mm' : 'MPa' };
+	return { min: fmt(r[0], 3), max: fmt(r[1], 3), unit: unit.value };
 });
+
+const unit = computed(() => props.scalar?.unit ?? (props.show === 'disp' ? 'mm' : 'MPa'));
 
 /** 形の大きさ（変形の倍率の自動の値に使う） */
 const extent = computed(() => {
@@ -259,10 +270,20 @@ function draw() {
 	};
 	ctx.lineWidth = 3;
 	ctx.strokeStyle = fg;
-	for (const sp of props.model.supports) targetPath(sp.target);
+	const heatBcs = props.heatBc ? props.model.heat?.bcs ?? [] : null;
+	if (heatBcs != null) {
+		// 熱の条件: 温度を決めた所は太い実線、熱伝達は点線、熱流束は accent の色の実線
+		for (const b of heatBcs) {
+			ctx.strokeStyle = b.kind === 'temp' ? fg : accent;
+			ctx.setLineDash(b.kind === 'conv' ? [6, 4] : []);
+			targetPath(b.target);
+		}
+		ctx.setLineDash([]);
+	}
+	for (const sp of heatBcs != null ? [] : props.model.supports) targetPath(sp.target);
 	ctx.strokeStyle = accent;
 	ctx.fillStyle = accent;
-	for (const l of props.model.loads) {
+	for (const l of heatBcs != null ? [] : props.model.loads) {
 		const len = Math.hypot(l.fx, l.fy);
 		if (len === 0) continue;
 		const o = props.model.outline;
@@ -333,7 +354,7 @@ function pick(ev: PointerEvent) {
 		picked.value = null;
 		return;
 	}
-	picked.value = `(${fmt(mesh.xy[best * 2], 4)}, ${fmt(mesh.xy[best * 2 + 1], 4)}) mm: ${fmt(v[best], 4)} ${props.show === 'disp' ? 'mm' : 'MPa'}`;
+	picked.value = `(${fmt(mesh.xy[best * 2], 4)}, ${fmt(mesh.xy[best * 2 + 1], 4)}) mm: ${fmt(v[best], 4)} ${unit.value}`;
 }
 
 function frame(now: number) {
@@ -363,7 +384,7 @@ watch(() => props.playing, (p) => {
 	}
 });
 
-watch(() => [props.model, props.mesh, props.field, props.show, props.scale, props.mode, props.density, props.showMesh, props.highlight], () => {
+watch(() => [props.model, props.mesh, props.field, props.show, props.scale, props.mode, props.density, props.showMesh, props.highlight, props.scalar, props.heatBc], () => {
 	picked.value = null;
 	draw();
 }, { deep: true });

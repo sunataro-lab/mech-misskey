@@ -54,7 +54,7 @@ https://github.com/sindresorhus/file-type/blob/main/core.js
 https://developer.mozilla.org/en-US/docs/Web/Media/Formats/Containers
 */
 
-export const MFM_TAGS = ['tada', 'jelly', 'twitch', 'shake', 'spin', 'jump', 'bounce', 'flip', 'x2', 'x3', 'x4', 'scale', 'position', 'fg', 'bg', 'border', 'font', 'blur', 'rainbow', 'sparkle', 'rotate', 'ruby', 'unixtime', 'naca', 'countdown', 'linkage', 'bode', 'step', 'pid', 'windtunnel', 'unit', 'gear', 'ra', 'gdt', 'nyquist', 'pzmap', 'pendulum', 'beam', 'mohr', 'truss', 'buckling', 'fft', 'uncertainty', 'bridge', 'cae'];
+export const MFM_TAGS = ['tada', 'jelly', 'twitch', 'shake', 'spin', 'jump', 'bounce', 'flip', 'x2', 'x3', 'x4', 'scale', 'position', 'fg', 'bg', 'border', 'font', 'blur', 'rainbow', 'sparkle', 'rotate', 'ruby', 'unixtime', 'naca', 'countdown', 'linkage', 'bode', 'step', 'pid', 'windtunnel', 'unit', 'gear', 'ra', 'gdt', 'nyquist', 'pzmap', 'pendulum', 'beam', 'mohr', 'truss', 'buckling', 'fft', 'uncertainty', 'bridge', 'cae', 'cycle', 'heat', 'fin', 'hx', 'flow', 'pipe', 'pump', 'vib', 'vib2', 'dpend', 'critspeed', 'balance'];
 export const MFM_PARAMS: Record<typeof MFM_TAGS[number], string[]> = {
 	tada: ['speed=', 'delay='],
 	jelly: ['speed=', 'delay='],
@@ -100,6 +100,18 @@ export const MFM_PARAMS: Record<typeof MFM_TAGS[number], string[]> = {
 	uncertainty: [],
 	bridge: [],
 	cae: [],
+	cycle: [],
+	heat: [],
+	fin: [],
+	hx: [],
+	flow: [],
+	pipe: [],
+	pump: [],
+	vib: [],
+	vib2: [],
+	dpend: [],
+	critspeed: [],
+	balance: [],
 };
 
 /**

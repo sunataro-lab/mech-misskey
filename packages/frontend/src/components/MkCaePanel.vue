@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: syuilo and misskey-project
 SPDX-License-Identifier: AGPL-3.0-only
 -->
 
-<!-- 2 次元 CAE の「解く」ボタンと結果（MFM の $[cae] と編集ページで共有。Mech-Misskey で追加。mech.5）。計算はボタンを押したときだけ、Web Worker で -->
+<!-- 2 次元 CAE の「解く」ボタンと結果（MFM の $[cae] と編集ページで共有。Mech-Misskey で追加。mech.5。熱伝導は mech.6）。計算はボタンを押したときだけ、Web Worker で -->
 <template>
 <div :class="$style.root">
 	<MkCaeView
@@ -14,6 +14,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		:mode="selectedMode"
 		:playing="playing"
 		:density="density"
+		:scalar="scalar"
+		:heatBc="analysis === 'heat'"
 		:showMesh="showMesh"
 		:highlight="highlight ?? null"
 		:ariaLabel="ariaLabel"
@@ -36,11 +38,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<i :class="playing ? 'ti ti-player-pause' : 'ti ti-player-play'"></i> {{ playing ? i18n.ts._mech._cae.stop : i18n.ts._mech._cae.play }}
 			</button>
 		</template>
+		<template v-if="heatResult != null">
+			<button v-for="q in HEAT_QUANTITIES" :key="q" class="_button" :class="[$style.button, show === q ? $style.active : null]" type="button" @click="show = q">{{ i18n.ts._mech._cae.quantity[q] }}</button>
+			<button v-if="heatResult.frames != null" class="_button" :class="$style.button" type="button" @click="toggleHeatPlay">
+				<i :class="heatPlaying ? 'ti ti-player-pause' : 'ti ti-player-play'"></i> {{ heatPlaying ? i18n.ts._mech._cae.stop : i18n.ts._mech._cae.playHeat }}
+			</button>
+		</template>
 		<label :class="$style.check"><input v-model="showMesh" type="checkbox"/> {{ i18n.ts._mech._cae.showMesh }}</label>
+	</div>
+	<div v-if="heatResult?.frames != null" :class="$style.time">
+		<input v-model.number="frameIndex" type="range" min="0" :max="heatResult.frames.length - 1" step="1" :aria-label="i18n.ts._mech._cae.heatTimeLabel" @input="stopHeatPlay"/>
+		<span>{{ i18n.tsx._mech._cae.heatTime({ t: fmt(heatResult.frames[frameIndex]?.t ?? 0, 3) }) }}</span>
 	</div>
 	<progress v-if="running" :class="$style.progress" :value="progress" max="1"></progress>
 	<div v-if="geometry !== 'ok'" :class="$style.error"><i class="ti ti-alert-triangle"></i> {{ i18n.ts._mech._cae.geometry[geometry] }}</div>
-	<div v-else-if="result != null && !result.ok" :class="$style.error"><i class="ti ti-alert-triangle"></i> {{ i18n.ts._mech._cae.errors[result.code] }}</div>
+	<div v-else-if="result != null && !result.ok" :class="$style.error"><i class="ti ti-alert-triangle"></i> {{ errorText(result.code) }}</div>
 	<div v-if="result?.ok" :class="$style.info">
 		<span>{{ i18n.tsx._mech._cae.meshInfo({ nodes: result.mesh.xy.length / 2, elements: result.mesh.tri.length / 6, size: fmt(result.mesh.size, 3) }) }}</span>
 		<template v-if="result.analysis === 'static'">
@@ -51,11 +63,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<template v-if="result.analysis === 'modal'">
 			<span v-for="(m, i) in result.modes" :key="i">f{{ i + 1 }} = {{ fmt(m.freq) }} Hz</span>
 		</template>
+		<template v-if="result.analysis === 'heat'">
+			<span>{{ i18n.tsx._mech._cae.heatInfo({ min: fmt(result.heat.minT, 4), max: fmt(result.heat.maxT, 4), flux: fmt(result.heat.maxFlux, 3) }) }}</span>
+			<template v-for="(b, i) in model.heat?.bcs ?? []" :key="i">
+				<span v-if="result.heat.bcHeat[i] != null">{{ i18n.tsx._mech._cae.bcHeat({ target: i18n.tsx._mech._caeEditor.target[b.target.kind]({ n: b.target.i + 1 }), kind: i18n.ts._mech._caeEditor.heatKinds[b.kind], value: fmt(result.heat.bcHeat[i]!, 3) }) }}</span>
+			</template>
+		</template>
 		<template v-if="result.analysis === 'topology'">
 			<span>{{ i18n.tsx._mech._cae.topoInfo({ iteration: result.topo.iteration, volume: fmt(result.topo.volume * 100, 3), compliance: fmt(result.topo.compliance) }) }}</span>
 		</template>
 	</div>
-	<div :class="$style.note">{{ analysis === 'topology' ? i18n.ts._mech._cae.noteTopology : analysis === 'modal' ? i18n.ts._mech._cae.noteModal : i18n.ts._mech._cae.noteStatic }}</div>
+	<div :class="$style.note">{{ analysis === 'heat' ? i18n.ts._mech._cae.noteHeat : analysis === 'topology' ? i18n.ts._mech._cae.noteTopology : analysis === 'modal' ? i18n.ts._mech._cae.noteModal : i18n.ts._mech._cae.noteStatic }}</div>
 </div>
 </template>
 
@@ -65,8 +83,9 @@ import MkCaeView from '@/components/MkCaeView.vue';
 import { checkGeometry } from '@/utility/cae-model.js';
 import type { CaeModel } from '@/utility/cae-model.js';
 import type { CaeMesh } from '@/utility/cae-mesh.js';
+import { HEAT_QUANTITIES } from '@/utility/cae-presets.js';
 import type { CaeAnalysis, CaeQuantity } from '@/utility/cae-presets.js';
-import type { CaeResult } from '@/utility/cae-run.js';
+import type { CaeErrorCode, CaeResult } from '@/utility/cae-run.js';
 import { startCae } from '@/utility/cae-client.js';
 import type { CaeJob } from '@/utility/cae-client.js';
 import { fmt } from '@/utility/mech-expr.js';
@@ -88,7 +107,13 @@ const emit = defineEmits<{
 
 const QUANTITIES: CaeQuantity[] = ['mises', 'sx', 'sy', 'txy', 'disp'];
 
-const show = ref<CaeQuantity>(props.initialShow ?? 'mises');
+function defaultShow(a: CaeAnalysis, want?: CaeQuantity): CaeQuantity {
+	const isHeat = a === 'heat';
+	if (want != null && (HEAT_QUANTITIES as readonly string[]).includes(want) === isHeat) return want;
+	return isHeat ? 'temp' : 'mises';
+}
+
+const show = ref<CaeQuantity>(defaultShow(props.analysis, props.initialShow));
 const showMesh = ref(false);
 const running = ref(false);
 const progress = ref(0);
@@ -102,6 +127,50 @@ let job: CaeJob | null = null;
 const geometry = computed(() => checkGeometry(props.model));
 const mesh = computed(() => (result.value?.ok ? result.value.mesh : null) ?? liveMesh.value);
 const density = computed(() => (result.value?.ok && result.value.analysis === 'topology' ? result.value.topo.density : null) ?? liveDensity.value);
+const heatResult = computed(() => (result.value?.ok && result.value.analysis === 'heat' ? result.value.heat : null));
+// 非定常の、いま見ている絵の番号（はじめは終わりの絵）
+const frameIndex = ref(0);
+const heatPlaying = ref(false);
+let heatTimer: number | null = null;
+const scalar = computed(() => {
+	const h = heatResult.value;
+	if (h == null) return null;
+	const fr = h.frames?.[Math.min(frameIndex.value, h.frames.length - 1)] ?? null;
+	if (show.value === 'flux') return { values: fr?.q ?? h.qmag, unit: 'W/m²' };
+	return { values: fr?.T ?? h.T, unit: '°C', range: h.range };
+});
+
+function stopHeatPlay(): void {
+	if (heatTimer != null) window.clearInterval(heatTimer);
+	heatTimer = null;
+	heatPlaying.value = false;
+}
+
+/** 時間を追って絵を替える（終わりの絵で止まる） */
+function toggleHeatPlay(): void {
+	const frames = heatResult.value?.frames;
+	if (frames == null) return;
+	if (heatPlaying.value) {
+		stopHeatPlay();
+		return;
+	}
+	if (frameIndex.value >= frames.length - 1) frameIndex.value = 0;
+	heatPlaying.value = true;
+	heatTimer = window.setInterval(() => {
+		if (frameIndex.value >= frames.length - 1) {
+			stopHeatPlay();
+			return;
+		}
+		frameIndex.value++;
+	}, 250);
+}
+
+function errorText(code: CaeErrorCode): string {
+	if (props.analysis === 'heat' && code === 'noSupport') return i18n.ts._mech._cae.errors.heatNoBc;
+	if (props.analysis === 'heat' && code === 'noLoad') return i18n.ts._mech._cae.errors.heatNoLoad;
+	return i18n.ts._mech._cae.errors[code];
+}
+
 const selectedMode = computed(() => (result.value?.ok && result.value.analysis === 'modal' ? result.value.modes[modeIndex.value] ?? null : null));
 
 function clear(): void {
@@ -113,10 +182,16 @@ function clear(): void {
 	liveDensity.value = null;
 	playing.value = false;
 	modeIndex.value = 0;
+	stopHeatPlay();
+	frameIndex.value = 0;
 }
 
 // 形や条件が変わったら、古い結果は捨てる
 watch(() => [props.model, props.analysis, props.volFrac], clear, { deep: true });
+// 解析の種類が替わったら、その種類で出せる量にする
+watch(() => props.analysis, (a) => {
+	show.value = defaultShow(a, show.value);
+});
 
 async function run(): Promise<void> {
 	clear();
@@ -139,6 +214,7 @@ async function run(): Promise<void> {
 		const i = r.modes.findIndex(m => m.freq > 1e-3);
 		modeIndex.value = Math.max(0, i);
 	}
+	if (r.ok && r.analysis === 'heat' && r.heat.frames != null) frameIndex.value = r.heat.frames.length - 1;
 }
 
 function cancel(): void {
@@ -146,6 +222,7 @@ function cancel(): void {
 }
 
 onUnmounted(() => {
+	stopHeatPlay();
 	job?.cancel();
 	job = null;
 });
@@ -201,6 +278,18 @@ defineExpose({ run, result });
 
 .progress {
 	width: 100%;
+}
+
+.time {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 80%;
+	font-family: monospace;
+
+	> input {
+		flex: 1;
+	}
 }
 
 .error {

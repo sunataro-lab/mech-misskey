@@ -5,15 +5,18 @@
 
 // 2 次元の CAE の決まった形（MFM の $[cae plate-hole w=200 h=100 r=10 load=10kN] と、編集ページのひな形。Mech-Misskey で追加。mech.5）
 
-import { CAE_MATERIALS } from '@/utility/cae-model.js';
-import type { CaeModel, Vec2 } from '@/utility/cae-model.js';
+import { CAE_MATERIALS, heatDefaults } from '@/utility/cae-model.js';
+import type { CaeHeat, CaeHeatBc, CaeModel, Vec2 } from '@/utility/cae-model.js';
 import { finiteNumber, splitKeyValues } from '@/utility/mech-expr.js';
 
 export const CAE_PRESETS = ['plate-hole', 'cantilever', 'l-bracket', 'notch'] as const;
 export type CaePreset = typeof CAE_PRESETS[number];
 
-export type CaeAnalysis = 'static' | 'modal' | 'topology';
-export type CaeQuantity = 'mises' | 'sx' | 'sy' | 'txy' | 'disp';
+export type CaeAnalysis = 'static' | 'modal' | 'topology' | 'heat';
+export type CaeQuantity = 'mises' | 'sx' | 'sy' | 'txy' | 'disp' | 'temp' | 'flux';
+
+/** 熱の解析で使う量（mech.6） */
+export const HEAT_QUANTITIES = ['temp', 'flux'] as const;
 
 export type CaeMfm = {
 	preset: CaePreset;
@@ -157,6 +160,37 @@ const DEFAULT_LOAD: Record<CaePreset, number> = {
 	'notch': 5e3,
 };
 
+/** 温度 [°C] の読み取り */
+function readTemp(s: string): number | null {
+	const v = finiteNumber(s);
+	return v != null && v >= -273 && v <= 1e4 ? v : null;
+}
+
+/** 時間の読み取り（s・min・h。無印は s） */
+export function readTime(s: string): number | null {
+	const m = /^([0-9.eE+-]+)\s*(s|min|h)?$/.exec(s);
+	if (m == null) return null;
+	const v = finiteNumber(m[1]);
+	if (v == null) return null;
+	const t = v * (m[2] === 'min' ? 60 : m[2] === 'h' ? 3600 : 1);
+	return t >= 1e-3 && t <= 1e7 ? t : null;
+}
+
+/**
+ * 決まった形に熱の条件を付ける（mech.6）。支えの辺・穴は温度 Th、荷重の辺・穴は、熱伝達率 htc があれば熱伝達（まわり Tinf）、
+ * 無ければ温度 Tc。ほかの辺は断熱。頂点の支え（向きを止めるだけのもの）は使わない
+ */
+export function presetHeat(model: CaeModel, o: { Th: number; Tc: number; htc: number | null; Tinf: number; T0: number; time: number | null; k?: number; c?: number }): CaeHeat {
+	const def = heatDefaults(model.material);
+	const bcs: CaeHeatBc[] = [];
+	for (const s of model.supports) if (s.target.kind !== 'vertex') bcs.push({ target: s.target, kind: 'temp', T: o.Th });
+	for (const l of model.loads) {
+		if (l.target.kind === 'vertex') continue;
+		bcs.push(o.htc != null ? { target: l.target, kind: 'conv', h: o.htc, Tinf: o.Tinf } : { target: l.target, kind: 'temp', T: o.Tc });
+	}
+	return { k: o.k ?? def.k, c: o.c ?? def.c, T0: o.T0, bcs, time: o.time };
+}
+
 /** MFM の中身を読む（例: plate-hole w=200 h=100 r=10 load=10kN mat=al t=2）。読めなければ null */
 export function parseCaeMfm(src: string): CaeMfm | null {
 	if (src.length > 300) return null;
@@ -168,11 +202,29 @@ export function parseCaeMfm(src: string): CaeMfm | null {
 	const dims = { ...DEFAULT_DIMS[preset] };
 	let load = DEFAULT_LOAD[preset];
 	let analysis: CaeAnalysis = 'static';
-	let show: CaeQuantity = 'mises';
+	let show: CaeQuantity | null = null;
 	const extra: Partial<CaeModel> = {};
+	const heatOpts: Parameters<typeof presetHeat>[1] = { Th: 100, Tc: 20, htc: null, Tinf: 20, T0: 20, time: null };
+	let heatKeys = false;
 	for (const [rawKey, value] of kv) {
 		const key = rawKey.toLowerCase();
-		if (Object.hasOwn(dims, key)) {
+		if (key === 'th' || key === 'tc' || key === 'tinf' || key === 't0') {
+			const v = readTemp(value);
+			if (v == null) return null;
+			heatOpts[key === 'th' ? 'Th' : key === 'tc' ? 'Tc' : key === 'tinf' ? 'Tinf' : 'T0'] = v;
+			heatKeys = true;
+		} else if (key === 'htc' || key === 'k' || key === 'c') {
+			const v = finiteNumber(value);
+			const [lo, hi] = key === 'htc' ? [1e-3, 1e6] : key === 'k' ? [1e-3, 1e4] : [1, 1e5];
+			if (v == null || v < lo || v > hi) return null;
+			heatOpts[key] = v;
+			heatKeys = true;
+		} else if (key === 'time') {
+			const v = readTime(value);
+			if (v == null) return null;
+			heatOpts.time = v;
+			heatKeys = true;
+		} else if (Object.hasOwn(dims, key)) {
 			const v = readLength(value);
 			if (v == null) return null;
 			dims[key] = v;
@@ -199,16 +251,22 @@ export function parseCaeMfm(src: string): CaeMfm | null {
 			if (v == null) return null;
 			extra.meshSize = v;
 		} else if (key === 'mode') {
-			if (value !== 'static' && value !== 'modal' && value !== 'topology') return null;
+			if (value !== 'static' && value !== 'modal' && value !== 'topology' && value !== 'heat') return null;
 			analysis = value;
 		} else if (key === 'show') {
-			if (!['mises', 'sx', 'sy', 'txy', 'disp'].includes(value)) return null;
+			if (!['mises', 'sx', 'sy', 'txy', 'disp', 'temp', 'flux'].includes(value)) return null;
 			show = value as CaeQuantity;
 		} else {
 			return null;
 		}
 	}
+	const isHeat = analysis === 'heat';
+	// 熱の書き方は熱の解析でだけ。量も解析に合うものだけ
+	if (!isHeat && heatKeys) return null;
+	if (show != null && (HEAT_QUANTITIES as readonly string[]).includes(show) !== isHeat) return null;
 	const model = presetModel(preset, dims, load);
 	if (model == null) return null;
-	return { preset, model: { ...model, ...extra }, analysis, show, dims: Object.entries(dims), load };
+	const full: CaeModel = { ...model, ...extra };
+	if (isHeat) full.heat = presetHeat(full, heatOpts);
+	return { preset, model: full, analysis, show: show ?? (isHeat ? 'temp' : 'mises'), dims: Object.entries(dims), load };
 }

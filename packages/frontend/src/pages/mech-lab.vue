@@ -110,6 +110,18 @@ const MFM_EXAMPLES = [
 	{ name: 'uncertainty', example: '$[uncertainty R=V/I V=5±0.01 I=0.1±0.001]' },
 	{ name: 'bridge', example: '$[bridge half V=5 K=2.1 e=500]' },
 	{ name: 'cae', example: '$[cae plate-hole w=200 h=100 r=10 load=10kN]' },
+	{ name: 'cycle', example: '$[cycle otto r=10]' },
+	{ name: 'heat', example: '$[heat L=100 left=100 right=conv h=25 mat=al]' },
+	{ name: 'fin', example: '$[fin L=50 d=5 h=25 k=200 Tb=100 Tinf=20]' },
+	{ name: 'hx', example: '$[hx Th=150 Tc=20 Ch=2000 Cc=4000 UA=1500 flow=counter]' },
+	{ name: 'flow', example: '$[flow cylinder U=1 R=1 G=4]' },
+	{ name: 'pipe', example: '$[pipe D=50 L=10 V=2 e=0.045]' },
+	{ name: 'pump', example: '$[pump H0=30 Q0=0.02 Hs=5 K=20000]' },
+	{ name: 'vib', example: '$[vib m=1 k=100 zeta=0.05 F=1 w=8]' },
+	{ name: 'vib2', example: '$[vib2 m1=1 k1=100 m2=0.1 k2=8 c2=0.3]' },
+	{ name: 'dpend', example: '$[dpend th1=120 th2=-10 d=0.01]' },
+	{ name: 'critspeed', example: '$[critspeed L=1000 d=30 disk=300,5;700,10]' },
+	{ name: 'balance', example: '$[balance planes=0,300 mass=0.2,100,0,50;0.1,80,120,250 rc=100 n=3000]' },
 	{ name: 'countdown', example: '$[countdown 2027-01-01T00:00:00+09:00]' },
 ] as const;
 

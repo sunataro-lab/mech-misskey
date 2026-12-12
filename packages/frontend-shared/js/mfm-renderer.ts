@@ -109,6 +109,22 @@ export type MfmRendererConfig = {
 		Uncertainty?: Component;
 		Bridge?: Component;
 		Cae?: Component;
+		/**
+		 * mech.6 の MFM（props: source = 関数の中身の原文）（Mech-Misskey で追加）
+		 * 熱力学・伝熱（cycle / heat / fin / hx）、流体（flow / pipe / pump）、振動（vib / vib2 / dpend / critspeed / balance）
+		 */
+		Cycle?: Component;
+		Heat?: Component;
+		Fin?: Component;
+		Hx?: Component;
+		Flow?: Component;
+		Pipe?: Component;
+		Pump?: Component;
+		Vib?: Component;
+		Vib2?: Component;
+		Dpend?: Component;
+		Critspeed?: Component;
+		Balance?: Component;
 	};
 	/** 描画のたびに呼ばれる (設定の変更をリアクティブに反映するため) 。省略時はすべて有効 */
 	getOptions?: () => {
@@ -133,7 +149,7 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 		//provide('linkNavigationBehavior', props.linkNavigationBehavior);
 
 		const props = _props as P & MfmOptionalProps;
-		const { Url, Link, Mention, A, Time, Emoji, CustomEmoji, Code, CodeInline, Search, Sparkle, Math: MathFormula, Naca, Countdown, Linkage, Bode, Step, Pid, Windtunnel, Unit, Gear, Ra, Gdt, Nyquist, Pzmap, Pendulum, Beam, Mohr, Truss, Buckling, Fft, Uncertainty, Bridge, Cae } = config.components();
+		const { Url, Link, Mention, A, Time, Emoji, CustomEmoji, Code, CodeInline, Search, Sparkle, Math: MathFormula, Naca, Countdown, Linkage, Bode, Step, Pid, Windtunnel, Unit, Gear, Ra, Gdt, Nyquist, Pzmap, Pendulum, Beam, Mohr, Truss, Buckling, Fft, Uncertainty, Bridge, Cae, Cycle, Heat, Fin, Hx, Flow, Pipe, Pump, Vib, Vib2, Dpend, Critspeed, Balance } = config.components();
 
 		const isNote = props.isNote ?? true;
 		const shouldNyaize = props.nyaize ? props.nyaize === 'respect' ? props.author?.isCat : false : false;
@@ -457,6 +473,23 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 						case 'cae': {
 							// Mech-Misskey（mech.5）: 中身は部品の中で読む
 							const component = { beam: Beam, mohr: Mohr, truss: Truss, buckling: Buckling, fft: Fft, uncertainty: Uncertainty, bridge: Bridge, cae: Cae }[token.props.name];
+							if (component == null) break;
+							return h(component, { source: fnChildText(token) });
+						}
+						case 'cycle':
+						case 'heat':
+						case 'fin':
+						case 'hx':
+						case 'flow':
+						case 'pipe':
+						case 'pump':
+						case 'vib':
+						case 'vib2':
+						case 'dpend':
+						case 'critspeed':
+						case 'balance': {
+							// Mech-Misskey（mech.6）: 中身は部品の中で読む
+							const component = { cycle: Cycle, heat: Heat, fin: Fin, hx: Hx, flow: Flow, pipe: Pipe, pump: Pump, vib: Vib, vib2: Vib2, dpend: Dpend, critspeed: Critspeed, balance: Balance }[token.props.name];
 							if (component == null) break;
 							return h(component, { source: fnChildText(token) });
 						}

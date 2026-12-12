@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: syuilo and misskey-project
 SPDX-License-Identifier: AGPL-3.0-only
 -->
 
-<!-- 2 次元 CAE の編集ページ（Mech-Misskey で追加。mech.5）。計算は画面の Web Worker だけで、サーバーには送らない（共有はノートに *.mechcae.json を添えて） -->
+<!-- 2 次元 CAE の編集ページ（Mech-Misskey で追加。mech.5。熱伝導は mech.6）。計算は画面の Web Worker だけで、サーバーには送らない（共有はノートに *.mechcae.json を添えて） -->
 <template>
 <PageWithHeader>
 	<div class="_spacer" style="--MI_SPACER-w: 1100px;">
@@ -24,21 +24,50 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<template #label>{{ i18n.ts._mech._caeEditor.pickTarget }}</template>
 					</MkSelect>
 					<template v-if="selected != null">
-						<div :class="$style.row">
-							<span :class="$style.label">{{ i18n.ts._mech._caeEditor.support }}</span>
-							<button v-for="f in FIXES" :key="f ?? 'none'" class="_button" :class="[$style.chip, supportOf(model, selected) === f ? $style.active : null]" type="button" @click="setFix(f)">{{ f == null ? i18n.ts._mech._caeEditor.free : i18n.ts._mech._caeEditor.fix[f] }}</button>
-						</div>
-						<div :class="$style.row">
-							<MkInput :modelValue="loadOf(model, selected).fx" type="number" small :class="$style.num" @update:modelValue="v => setLoadPart('fx', v)">
-								<template #label>Fx</template>
-								<template #suffix>N</template>
-							</MkInput>
-							<MkInput :modelValue="loadOf(model, selected).fy" type="number" small :class="$style.num" @update:modelValue="v => setLoadPart('fy', v)">
-								<template #label>Fy</template>
-								<template #suffix>N</template>
-							</MkInput>
-						</div>
-						<div :class="$style.note">{{ selected.kind === 'edge' ? i18n.ts._mech._caeEditor.edgeLoadNote : selected.kind === 'hole' ? i18n.ts._mech._caeEditor.holeLoadNote : i18n.ts._mech._caeEditor.vertexLoadNote }}</div>
+						<template v-if="analysis === 'heat'">
+							<div :class="$style.row">
+								<span :class="$style.label">{{ i18n.ts._mech._caeEditor.heatBc }}</span>
+								<button v-for="k in heatKindsFor(selected)" :key="k ?? 'none'" class="_button" :class="[$style.chip, (selectedHeat?.kind ?? null) === k ? $style.active : null]" type="button" @click="setHeatKind(k)">{{ i18n.ts._mech._caeEditor.heatKinds[k ?? 'none'] }}</button>
+							</div>
+							<div v-if="selectedHeat != null" :class="$style.row">
+								<MkInput v-if="selectedHeat.kind === 'temp'" :modelValue="selectedHeat.T" type="number" small :class="$style.num" @update:modelValue="v => setHeatPart('T', v)">
+									<template #label>{{ i18n.ts._mech._caeEditor.heatT }}</template>
+									<template #suffix>°C</template>
+								</MkInput>
+								<MkInput v-if="selectedHeat.kind === 'flux'" :modelValue="selectedHeat.q" type="number" small :class="$style.num" @update:modelValue="v => setHeatPart('q', v)">
+									<template #label>{{ i18n.ts._mech._caeEditor.heatQ }}</template>
+									<template #suffix>W/m²</template>
+								</MkInput>
+								<template v-if="selectedHeat.kind === 'conv'">
+									<MkInput :modelValue="selectedHeat.h" type="number" small :class="$style.num" @update:modelValue="v => setHeatPart('h', v)">
+										<template #label>{{ i18n.ts._mech._caeEditor.heatH }}</template>
+										<template #suffix>W/(m²·K)</template>
+									</MkInput>
+									<MkInput :modelValue="selectedHeat.Tinf" type="number" small :class="$style.num" @update:modelValue="v => setHeatPart('Tinf', v)">
+										<template #label>{{ i18n.ts._mech._caeEditor.heatTinf }}</template>
+										<template #suffix>°C</template>
+									</MkInput>
+								</template>
+							</div>
+							<div :class="$style.note">{{ i18n.ts._mech._caeEditor.heatNote }}</div>
+						</template>
+						<template v-else>
+							<div :class="$style.row">
+								<span :class="$style.label">{{ i18n.ts._mech._caeEditor.support }}</span>
+								<button v-for="f in FIXES" :key="f ?? 'none'" class="_button" :class="[$style.chip, supportOf(model, selected) === f ? $style.active : null]" type="button" @click="setFix(f)">{{ f == null ? i18n.ts._mech._caeEditor.free : i18n.ts._mech._caeEditor.fix[f] }}</button>
+							</div>
+							<div :class="$style.row">
+								<MkInput :modelValue="loadOf(model, selected).fx" type="number" small :class="$style.num" @update:modelValue="v => setLoadPart('fx', v)">
+									<template #label>Fx</template>
+									<template #suffix>N</template>
+								</MkInput>
+								<MkInput :modelValue="loadOf(model, selected).fy" type="number" small :class="$style.num" @update:modelValue="v => setLoadPart('fy', v)">
+									<template #label>Fy</template>
+									<template #suffix>N</template>
+								</MkInput>
+							</div>
+							<div :class="$style.note">{{ selected.kind === 'edge' ? i18n.ts._mech._caeEditor.edgeLoadNote : selected.kind === 'hole' ? i18n.ts._mech._caeEditor.holeLoadNote : i18n.ts._mech._caeEditor.vertexLoadNote }}</div>
+						</template>
 						<template v-if="selected.kind === 'vertex' && model.outline[selected.i] != null">
 							<div :class="$style.row">
 								<MkInput :modelValue="model.outline[selected.i][0]" type="number" small :class="$style.num" @update:modelValue="v => setVertex(0, v)">
@@ -77,7 +106,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div class="_panel" :class="$style.panel">
 					<div :class="$style.subtitle"><i class="ti ti-atom"></i> {{ i18n.ts._mech._caeEditor.material }}</div>
 					<div :class="$style.row">
-						<button v-for="(mat, key) in CAE_MATERIALS" :key="key" class="_button" :class="[$style.chip, model.material.name === mat.name ? $style.active : null]" type="button" @click="change(m => ({ ...m, material: { ...mat } }))">{{ mat.name }}</button>
+						<button v-for="(mat, key) in CAE_MATERIALS" :key="key" class="_button" :class="[$style.chip, model.material.name === mat.name ? $style.active : null]" type="button" @click="setMaterial(mat)">{{ mat.name }}</button>
 					</div>
 					<div :class="$style.note">E = {{ fmt(model.material.E) }} MPa, ν = {{ fmt(model.material.nu) }}, ρ = {{ fmt(model.material.rho) }} kg/m³, α = {{ fmt(model.material.alpha) }} /K, σy = {{ fmt(model.material.sy) }} MPa</div>
 					<div :class="$style.row">
@@ -99,6 +128,29 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<span :class="$style.label">{{ i18n.ts._mech._caeEditor.plane }}</span>
 						<button v-for="p in PLANES" :key="p" class="_button" :class="[$style.chip, model.plane === p ? $style.active : null]" type="button" @click="change(m => ({ ...m, plane: p }))">{{ i18n.ts._mech._caeEditor.planes[p] }}</button>
 					</div>
+					<template v-if="analysis === 'heat'">
+						<div :class="$style.row">
+							<MkInput :modelValue="heat.k" type="number" small :class="$style.num" @update:modelValue="v => setHeatProp('k', v, 1e-3, 1e4)">
+								<template #label>{{ i18n.ts._mech._caeEditor.heatK }}</template>
+								<template #suffix>W/(m·K)</template>
+							</MkInput>
+							<MkInput :modelValue="heat.c" type="number" small :class="$style.num" @update:modelValue="v => setHeatProp('c', v, 1, 1e5)">
+								<template #label>{{ i18n.ts._mech._caeEditor.heatC }}</template>
+								<template #suffix>J/(kg·K)</template>
+							</MkInput>
+						</div>
+						<div :class="$style.row">
+							<MkInput :modelValue="heat.time ?? 0" type="number" small :class="$style.num" @update:modelValue="v => setHeatTime(v)">
+								<template #label>{{ i18n.ts._mech._caeEditor.heatTime }}</template>
+								<template #suffix>s</template>
+							</MkInput>
+							<MkInput :modelValue="heat.T0" type="number" small :class="$style.num" @update:modelValue="v => setHeatProp('T0', v, -273, 1e4)">
+								<template #label>{{ i18n.ts._mech._caeEditor.heatT0 }}</template>
+								<template #suffix>°C</template>
+							</MkInput>
+						</div>
+						<div :class="$style.note">{{ i18n.ts._mech._caeEditor.heatTimeNote }}</div>
+					</template>
 					<div v-if="analysis === 'topology'" :class="$style.row">
 						<MkInput v-model="volFracPercent" type="number" :min="10" :max="90" small :class="$style.num">
 							<template #label>{{ i18n.ts._mech._caeEditor.volFrac }}</template>
@@ -139,11 +191,11 @@ import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkSelect from '@/components/MkSelect.vue';
 import MkCaePanel from '@/components/MkCaePanel.vue';
-import { CAE_FILE_SUFFIX, CAE_HANDOFF_KEY, CAE_LIMITS, CAE_MATERIALS, checkGeometry, validateCaeModel } from '@/utility/cae-model.js';
-import type { CaeModel, CaeTarget } from '@/utility/cae-model.js';
+import { CAE_FILE_SUFFIX, CAE_HANDOFF_KEY, CAE_LIMITS, CAE_MATERIALS, checkGeometry, heatDefaults, validateCaeModel } from '@/utility/cae-model.js';
+import type { CaeHeat, CaeHeatBc, CaeMaterial, CaeModel, CaeTarget } from '@/utility/cae-model.js';
 import { CAE_PRESETS, parseCaeMfm } from '@/utility/cae-presets.js';
 import type { CaeAnalysis, CaePreset } from '@/utility/cae-presets.js';
-import { addHole, insertVertex, loadOf, nearestTarget, removeHole, removeVertex, setLoad, setSupport, supportOf } from '@/utility/cae-edit.js';
+import { addHole, heatBcOf, heatOf, insertVertex, loadOf, nearestTarget, removeHole, removeVertex, setHeatBc, setLoad, setSupport, supportOf } from '@/utility/cae-edit.js';
 import { fmt } from '@/utility/mech-expr.js';
 import { fetchWithLimit } from '@/utility/stl.js';
 import { chooseDriveFile, uploadFile } from '@/utility/drive.js';
@@ -159,7 +211,7 @@ const props = defineProps<{
 	open?: string;
 }>();
 
-const ANALYSES: CaeAnalysis[] = ['static', 'modal', 'topology'];
+const ANALYSES: CaeAnalysis[] = ['static', 'modal', 'topology', 'heat'];
 const FIXES = [null, 'x', 'y', 'xy'] as const;
 const HOLE_KEYS = ['x', 'y', 'r'] as const;
 const PLANES = ['stress', 'strain'] as const;
@@ -255,6 +307,56 @@ function setNumber(key: 'thickness' | 'dT', v: unknown, lo: number, hi: number):
 	change(m => ({ ...m, [key]: n }));
 }
 
+//#region 熱の条件（mech.6）
+
+const heat = computed(() => heatOf(model.value));
+const selectedHeat = computed(() => (selected.value == null ? null : heatBcOf(model.value, selected.value)));
+
+function heatKindsFor(t: CaeTarget): (CaeHeatBc['kind'] | null)[] {
+	// 頂点には温度だけ
+	return t.kind === 'vertex' ? [null, 'temp'] : [null, 'temp', 'flux', 'conv'];
+}
+
+function setHeatKind(kind: CaeHeatBc['kind'] | null): void {
+	const t = selected.value;
+	if (t == null) return;
+	const cur = heatBcOf(model.value, t);
+	if (cur != null && cur.kind === kind) return;
+	const bc = kind === 'temp' ? { kind, T: 100 } : kind === 'flux' ? { kind, q: 1000 } : kind === 'conv' ? { kind, h: 25, Tinf: 20 } : null;
+	change(m => setHeatBc(m, t, bc));
+}
+
+const HEAT_RANGES = { T: [-273, 1e4], q: [-1e9, 1e9], h: [1e-3, 1e6], Tinf: [-273, 1e4] } as const;
+
+function setHeatPart(key: keyof typeof HEAT_RANGES, v: unknown): void {
+	const t = selected.value;
+	const n = toNumber(v);
+	const cur = t == null ? null : heatBcOf(model.value, t);
+	if (t == null || cur == null || n == null || n < HEAT_RANGES[key][0] || n > HEAT_RANGES[key][1] || !(key in cur)) return;
+	const { target: _target, ...rest } = cur;
+	change(m => setHeatBc(m, t, { ...rest, [key]: n } as Omit<CaeHeatBc, 'target'>));
+}
+
+function setHeatProp(key: 'k' | 'c' | 'T0', v: unknown, lo: number, hi: number): void {
+	const n = toNumber(v);
+	if (n == null || n < lo || n > hi) return;
+	change(m => ({ ...m, heat: { ...heatOf(m), [key]: n } as CaeHeat }));
+}
+
+function setHeatTime(v: unknown): void {
+	const n = toNumber(v);
+	if (n == null || n < 0 || n > 1e7) return;
+	// 0 は定常
+	change(m => ({ ...m, heat: { ...heatOf(m), time: n < 1e-3 ? null : n } }));
+}
+
+function setMaterial(mat: CaeMaterial): void {
+	// 熱の条件があれば、熱伝導率と比熱も材料の値にする
+	change(m => ({ ...m, material: { ...mat }, ...(m.heat != null ? { heat: { ...m.heat, ...heatDefaults(mat) } } : {}) }));
+}
+
+//#endregion
+
 function setMeshSize(v: unknown): void {
 	const n = toNumber(v);
 	if (n == null || n < 0 || n > CAE_LIMITS.coord) return;
@@ -290,7 +392,8 @@ function deleteHole(k: number): void {
 async function loadPreset(p: CaePreset): Promise<void> {
 	const { canceled } = await os.confirm({ type: 'warning', text: i18n.ts._mech._caeEditor.presetConfirm });
 	if (canceled) return;
-	const next = parseCaeMfm(p);
+	// 熱の解析のときは、ひな形の熱の条件も付ける
+	const next = parseCaeMfm(analysis.value === 'heat' ? `${p} mode=heat` : p);
 	if (next == null) return;
 	model.value = next.model;
 	selected.value = null;

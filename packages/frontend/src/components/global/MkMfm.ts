@@ -39,6 +39,18 @@ import MkMfmFft from '@/components/MkMfmFft.vue';
 import MkMfmUncertainty from '@/components/MkMfmUncertainty.vue';
 import MkMfmBridge from '@/components/MkMfmBridge.vue';
 import MkMfmCae from '@/components/MkMfmCae.vue';
+import MkMfmCycle from '@/components/MkMfmCycle.vue';
+import MkMfmHeat from '@/components/MkMfmHeat.vue';
+import MkMfmFin from '@/components/MkMfmFin.vue';
+import MkMfmHx from '@/components/MkMfmHx.vue';
+import MkMfmFlow from '@/components/MkMfmFlow.vue';
+import MkMfmPipe from '@/components/MkMfmPipe.vue';
+import MkMfmPump from '@/components/MkMfmPump.vue';
+import MkMfmVib from '@/components/MkMfmVib.vue';
+import MkMfmVib2 from '@/components/MkMfmVib2.vue';
+import MkMfmDpend from '@/components/MkMfmDpend.vue';
+import MkMfmCritspeed from '@/components/MkMfmCritspeed.vue';
+import MkMfmBalance from '@/components/MkMfmBalance.vue';
 import MkA from '@/components/global/MkA.vue';
 import { prefer } from '@/preferences.js';
 
@@ -85,6 +97,18 @@ export default createMfmRenderer<MfmProps>({
 		Uncertainty: MkMfmUncertainty,
 		Bridge: MkMfmBridge,
 		Cae: MkMfmCae,
+		Cycle: MkMfmCycle,
+		Heat: MkMfmHeat,
+		Fin: MkMfmFin,
+		Hx: MkMfmHx,
+		Flow: MkMfmFlow,
+		Pipe: MkMfmPipe,
+		Pump: MkMfmPump,
+		Vib: MkMfmVib,
+		Vib2: MkMfmVib2,
+		Dpend: MkMfmDpend,
+		Critspeed: MkMfmCritspeed,
+		Balance: MkMfmBalance,
 	}),
 	getOptions: () => ({
 		advancedMfm: prefer.s.advancedMfm,

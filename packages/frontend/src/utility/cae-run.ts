@@ -9,12 +9,14 @@ import { MeshError, buildMesh } from '@/utility/cae-mesh.js';
 import type { CaeMesh } from '@/utility/cae-mesh.js';
 import { CaeSolveError, optimizeTopology, solveModes, solveStatic } from '@/utility/cae-fem.js';
 import type { CaeField, CaeMode, TopoStep } from '@/utility/cae-fem.js';
+import { solveHeat } from '@/utility/cae-heat.js';
+import type { CaeHeatField } from '@/utility/cae-heat.js';
 import { checkGeometry } from '@/utility/cae-model.js';
 import type { CaeModel } from '@/utility/cae-model.js';
 import type { CaeAnalysis } from '@/utility/cae-presets.js';
 
-/** 節点の数の上限（静解析・固有振動。トポロジー最適化は繰り返すので小さく） */
-export const CAE_MAX_NODES = { static: 6000, modal: 4000, topology: 1600 } as const;
+/** 節点の数の上限（静解析・固有振動・熱伝導。トポロジー最適化は繰り返すので小さく。熱は 1 節点 1 自由度なので静解析と同じでも軽い） */
+export const CAE_MAX_NODES = { static: 6000, modal: 4000, topology: 1600, heat: 6000 } as const;
 
 export type CaeRequest = {
 	analysis: CaeAnalysis;
@@ -31,6 +33,7 @@ export type CaeResult =
 	| { ok: true; analysis: 'static'; mesh: CaeMesh; field: CaeField }
 	| { ok: true; analysis: 'modal'; mesh: CaeMesh; modes: CaeMode[] }
 	| { ok: true; analysis: 'topology'; mesh: CaeMesh; topo: TopoStep }
+	| { ok: true; analysis: 'heat'; mesh: CaeMesh; heat: CaeHeatField }
 	| { ok: false; code: CaeErrorCode };
 
 export type CaeProgress = { p: number; mesh?: CaeMesh; density?: Float64Array };
@@ -60,6 +63,8 @@ export function runCae(req: CaeRequest, onProgress?: (p: CaeProgress) => void): 
 				});
 				return { ok: true, analysis: 'topology', mesh, topo };
 			}
+			case 'heat':
+				return { ok: true, analysis: 'heat', mesh, heat: solveHeat(req.model, mesh, p => onProgress?.({ p: 0.05 + 0.95 * p })) };
 		}
 	} catch (err) {
 		if (err instanceof CaeSolveError) return { ok: false, code: err.code };

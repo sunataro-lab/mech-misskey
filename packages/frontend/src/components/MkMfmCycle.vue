@@ -1,0 +1,93 @@
+<!--
+SPDX-FileCopyrightText: syuilo and misskey-project
+SPDX-License-Identifier: AGPL-3.0-only
+-->
+
+<!-- MFM の $[cycle otto r=10]: 空気標準のサイクル（オットー・ディーゼル・サバテ・ブレイトン・カルノー）の p-v 線図・T-s 線図と熱効率（Mech-Misskey で追加。mech.6） -->
+<template>
+<MkMfmMechCard v-model:seen="seen" :source="source" name="cycle" :pendingHeight="input != null ? 420 : undefined" :error="seen ? view.error : null" :title="seen ? view.title : ''">
+	<template v-if="input != null">
+		<template v-if="view.r != null && view.pvAxes != null && view.tsAxes != null">
+			<MkMfmPlot v-bind="view.pvAxes" :series="[{ points: view.r.pv }]" :markers="view.r.states.map(s => [s.v, s.p])" xLabel="v m³/kg" yLabel="p kPa" :ariaLabel="i18n.ts._mech._cycle.pv"/>
+			<MkMfmPlot v-bind="view.tsAxes" :series="[{ points: view.r.ts }]" :markers="view.r.states.map(s => [s.s, s.T])" xLabel="s kJ/(kg·K)" yLabel="T K" :ariaLabel="i18n.ts._mech._cycle.ts"/>
+		</template>
+		<span v-else :class="$style.ng">{{ view.reason }}</span>
+		<MkMfmKnob v-model="knob" :label="knobDef.key" :min="knobDef.min" :max="knobDef.max"/>
+		<span v-if="view.r != null" :class="$style.info">
+			<span>{{ i18n.ts._mech._cycle.eta }}: <b>η = {{ fmt(view.r.eta * 100) }} %</b>（{{ i18n.ts._mech._cycle.etaFormula }} {{ fmt(view.r.etaFormula * 100) }} %）</span>
+			<span>{{ i18n.ts._mech._cycle.work }}: {{ fmt(view.r.wNet) }} kJ/kg（{{ i18n.ts._mech._cycle.heatIn }} {{ fmt(view.r.qIn) }}、{{ i18n.ts._mech._cycle.heatOut }} {{ fmt(view.r.qOut) }}）</span>
+			<span>{{ i18n.ts._mech._cycle.mep }}: {{ fmt(view.r.mep) }} kPa</span>
+			<span v-for="(s, i) in view.r.states" :key="i">{{ i + 1 }}: p = {{ fmt(s.p) }} kPa, v = {{ fmt(s.v) }} m³/kg, T = {{ fmt(s.T) }} K</span>
+			<span :class="$style.note">{{ i18n.ts._mech._cycle.note }}</span>
+		</span>
+	</template>
+</MkMfmMechCard>
+</template>
+
+<script lang="ts" setup>
+import { computed, ref } from 'vue';
+import MkMfmMechCard from '@/components/MkMfmMechCard.vue';
+import MkMfmPlot from '@/components/MkMfmPlot.vue';
+import MkMfmKnob from '@/components/MkMfmKnob.vue';
+import { mainKnob, parseCycle, solveCycle } from '@/utility/thermo-cycle.js';
+import type { CycleResult } from '@/utility/thermo-cycle.js';
+import { axesOf } from '@/utility/mech-plot.js';
+import type { PlotAxes } from '@/utility/mech-plot.js';
+import { fmt } from '@/utility/mech-expr.js';
+import { i18n } from '@/i18n.js';
+
+const props = defineProps<{
+	/** 関数の中身の原文（種類の名前と r= rc= rp= k= T1= p1= T3= TH= TL=） */
+	source: string;
+}>();
+
+const seen = ref(false);
+// 書いた中身は最初に読むだけ（つまみは画面の中だけで動かす）
+const input = parseCycle(props.source);
+const knobDef = mainKnob(input?.kind ?? 'otto');
+const knob = ref(input != null ? Math.min(Math.max(input[knobDef.key], knobDef.min), knobDef.max) : knobDef.min);
+
+const view = computed((): { error: string | null; title: string; reason: string; r: CycleResult | null; pvAxes: PlotAxes | null; tsAxes: PlotAxes | null } => {
+	const none = { title: '', reason: '', r: null, pvAxes: null, tsAxes: null };
+	if (input == null) return { error: i18n.ts._mech._cycle.invalid, ...none };
+	let r: CycleResult | 'rc' | 'T3' | 'TH';
+	try {
+		r = solveCycle({ ...input, [knobDef.key]: knob.value });
+	} catch {
+		return { error: i18n.ts._mech._cycle.invalid, ...none };
+	}
+	if (typeof r === 'string') {
+		const msg = r === 'rc' ? i18n.ts._mech._cycle.errRc : r === 'T3' ? i18n.ts._mech._cycle.errT3 : i18n.ts._mech._cycle.errTH;
+		// つまみで作った組み合わせのときは、エラーにせず理由だけを出す（つまみを戻せるように）
+		return { ...none, error: null, title: i18n.tsx._mech._cycle.title({ name: i18n.ts._mech._cycle[input.kind] }), reason: msg };
+	}
+	if (!Number.isFinite(r.eta)) return { error: i18n.ts._mech._cycle.invalid, ...none };
+	return {
+		error: null,
+		title: i18n.tsx._mech._cycle.title({ name: i18n.ts._mech._cycle[input.kind] }),
+		reason: '',
+		r,
+		pvAxes: axesOf([r.pv], { zero: true }),
+		tsAxes: axesOf([r.ts]),
+	};
+});
+</script>
+
+<style module lang="scss">
+.info {
+	display: flex;
+	flex-direction: column;
+	font-size: 80%;
+	font-family: monospace;
+}
+
+.note {
+	font-family: initial;
+	opacity: 0.7;
+}
+
+.ng {
+	font-size: 85%;
+	color: var(--MI_THEME-error);
+}
+</style>

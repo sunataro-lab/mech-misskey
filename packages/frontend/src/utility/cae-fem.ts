@@ -19,14 +19,14 @@ export class CaeSolveError extends Error {
 }
 
 // 三角形の 3 点の積分（2 次まで正確）
-const GAUSS3: [number, number, number][] = [
+export const GAUSS3: [number, number, number][] = [
 	[1 / 6, 1 / 6, 1 / 6],
 	[2 / 3, 1 / 6, 1 / 6],
 	[1 / 6, 2 / 3, 1 / 6],
 ];
 
 // 三角形の 6 点の積分（4 次まで正確。Dunavant）。重みは面積 1/2 に合わせてある
-const GAUSS6: [number, number, number][] = (() => {
+export const GAUSS6: [number, number, number][] = (() => {
 	const a1 = 0.445948490915965; const w1 = 0.223381589678011;
 	const a2 = 0.091576213509771; const w2 = 0.109951743655322;
 	const pts: [number, number, number][] = [];
@@ -38,7 +38,7 @@ const GAUSS6: [number, number, number][] = (() => {
 })();
 
 /** 自然座標 (ξ, η) での形状関数と、その ξ・η での微分。並びは隅 1, 2, 3、中点 12, 23, 31 */
-function shape(xi: number, eta: number): { n: number[]; dxi: number[]; deta: number[] } {
+export function shape(xi: number, eta: number): { n: number[]; dxi: number[]; deta: number[] } {
 	const l1 = 1 - xi - eta;
 	const l2 = xi;
 	const l3 = eta;

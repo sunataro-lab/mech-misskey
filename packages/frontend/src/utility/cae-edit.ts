@@ -3,10 +3,10 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-// 2 次元 CAE の編集ページの操作（頂点・穴の足し引きと、支え・荷重の付け外し）。番号のずれを直す（Mech-Misskey で追加。mech.5）
+// 2 次元 CAE の編集ページの操作（頂点・穴の足し引きと、支え・荷重・熱の条件の付け外し）。番号のずれを直す（Mech-Misskey で追加。mech.5。熱は mech.6）
 
-import { CAE_LIMITS, distToSegment } from '@/utility/cae-model.js';
-import type { CaeModel, CaeTarget } from '@/utility/cae-model.js';
+import { CAE_LIMITS, distToSegment, heatDefaults } from '@/utility/cae-model.js';
+import type { CaeHeat, CaeHeatBc, CaeModel, CaeTarget } from '@/utility/cae-model.js';
 
 function clone(m: CaeModel): CaeModel {
 	return JSON.parse(JSON.stringify(m)) as CaeModel;
@@ -31,6 +31,12 @@ function remap(m: CaeModel, kind: CaeTarget['kind'], map: (i: number) => number 
 		const t = fix(l.target);
 		return t == null ? [] : [{ ...l, target: t }];
 	});
+	if (m.heat != null) {
+		m.heat.bcs = m.heat.bcs.flatMap(b => {
+			const t = fix(b.target);
+			return t == null ? [] : [{ ...b, target: t }];
+		});
+	}
 }
 
 /** 辺 k（頂点 k → k+1）の中点に頂点を足す。辺 k の支え・荷重は前の半分に残る */
@@ -124,4 +130,25 @@ export function nearestTarget(model: CaeModel, x: number, y: number): CaeTarget 
 		if (d < bestD) { bestD = d; best = { kind: 'edge', i }; }
 	}
 	return best;
+}
+
+/** 熱の条件（無ければ材料の値で作る。mech.6） */
+export function heatOf(model: CaeModel): CaeHeat {
+	if (model.heat != null) return model.heat;
+	const d = heatDefaults(model.material);
+	return { k: d.k, c: d.c, T0: 20, bcs: [], time: null };
+}
+
+/** 熱の条件を付ける・替える（null なら外す。頂点には温度だけ） */
+export function setHeatBc(model: CaeModel, target: CaeTarget, bc: Omit<CaeHeatBc, 'target'> | null): CaeModel {
+	const m = clone(model);
+	const heat = heatOf(m);
+	heat.bcs = heat.bcs.filter(b => !sameTarget(b.target, target));
+	if (bc != null && heat.bcs.length < CAE_LIMITS.heatBcs && (target.kind !== 'vertex' || bc.kind === 'temp')) heat.bcs.push({ ...bc, target } as CaeHeatBc);
+	m.heat = heat;
+	return m;
+}
+
+export function heatBcOf(model: CaeModel, target: CaeTarget): CaeHeatBc | null {
+	return model.heat?.bcs.find(b => sameTarget(b.target, target)) ?? null;
 }

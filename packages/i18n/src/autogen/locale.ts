@@ -14758,7 +14758,7 @@ export interface Locale extends ILocale {
         };
         "_cae": {
             /**
-             * CAE の書き方が読めません（例: plate-hole w=200 h=100 r=10 load=10kN、cantilever l=100 h=10 mode=modal、l-bracket mode=topology）
+             * CAE の書き方が読めません（例: plate-hole w=200 h=100 r=10 load=10kN、cantilever l=100 h=10 mode=modal、l-bracket mode=topology、plate-hole mode=heat htc=50）
              */
             "invalid": string;
             /**
@@ -14796,6 +14796,10 @@ export interface Locale extends ILocale {
                  * トポロジー最適化
                  */
                 "topology": string;
+                /**
+                 * 熱伝導解析
+                 */
+                "heat": string;
             };
             /**
              * 荷重
@@ -14817,6 +14821,10 @@ export interface Locale extends ILocale {
              * 揺らす
              */
             "play": string;
+            /**
+             * 時間を追う
+             */
+            "playHeat": string;
             /**
              * 止める
              */
@@ -14846,6 +14854,14 @@ export interface Locale extends ILocale {
                  * 変位
                  */
                 "disp": string;
+                /**
+                 * 温度
+                 */
+                "temp": string;
+                /**
+                 * 熱流束
+                 */
+                "flux": string;
             };
             /**
              * 節点 {nodes}・要素 {elements}（2 次の三角形、大きさ {size} mm）
@@ -14871,6 +14887,26 @@ export interface Locale extends ILocale {
              * {iteration} 回の更新で、体積 {volume} %、コンプライアンス {compliance} N·mm
              */
             "topoInfo": ParameterizedString<"iteration" | "volume" | "compliance">;
+            /**
+             * 温度 {min}〜{max} °C、最大の熱流束 {flux} W/m²
+             */
+            "heatInfo": ParameterizedString<"min" | "max" | "flux">;
+            /**
+             * {target}（{kind}）から入る熱: {value} W
+             */
+            "bcHeat": ParameterizedString<"target" | "kind" | "value">;
+            /**
+             * 時刻 {t} s
+             */
+            "heatTime": ParameterizedString<"t">;
+            /**
+             * 見る時刻
+             */
+            "heatTimeLabel": string;
+            /**
+             * 定常
+             */
+            "steady": string;
             "geometry": {
                 /**
                  * 形に問題はありません
@@ -14930,6 +14966,14 @@ export interface Locale extends ILocale {
                  * 止めました
                  */
                 "cancelled": string;
+                /**
+                 * 温度を決めた所か熱伝達の条件が無いと、定常の温度は決まりません
+                 */
+                "heatNoBc": string;
+                /**
+                 * 熱の条件がありません。辺・穴を選んで、温度・熱流束・熱伝達を付けてください
+                 */
+                "heatNoLoad": string;
             };
             /**
              * 編集ページで開く
@@ -14947,6 +14991,10 @@ export interface Locale extends ILocale {
              * 体積を減らしたまま剛さを最も大きくする材料の置き方（SIMP 法）。形の案を考える手がかりで、そのまま作れる形ではありません
              */
             "noteTopology": string;
+            /**
+             * 板の面の中の熱伝導だけを扱います。面からの熱の出入り・放射・温度による材料の値の変化は考えません。条件を付けていない辺と穴は断熱です。非定常は 40 刻みの後退オイラー法です。値は目安です
+             */
+            "noteHeat": string;
         };
         "_caeEditor": {
             /**
@@ -15068,6 +15116,68 @@ export interface Locale extends ILocale {
              */
             "volFrac": string;
             /**
+             * 熱の条件
+             */
+            "heatBc": string;
+            "heatKinds": {
+                /**
+                 * 断熱
+                 */
+                "none": string;
+                /**
+                 * 温度
+                 */
+                "temp": string;
+                /**
+                 * 熱流束
+                 */
+                "flux": string;
+                /**
+                 * 熱伝達
+                 */
+                "conv": string;
+            };
+            /**
+             * 温度
+             */
+            "heatT": string;
+            /**
+             * 熱流束
+             */
+            "heatQ": string;
+            /**
+             * 熱伝達率
+             */
+            "heatH": string;
+            /**
+             * まわりの温度
+             */
+            "heatTinf": string;
+            /**
+             * 熱流束は入る向きを正にします。頂点に付けられるのは温度だけです
+             */
+            "heatNote": string;
+            /**
+             * 熱伝導率
+             */
+            "heatK": string;
+            /**
+             * 比熱
+             */
+            "heatC": string;
+            /**
+             * 時間
+             */
+            "heatTime": string;
+            /**
+             * 初めの温度
+             */
+            "heatT0": string;
+            /**
+             * 時間を 0 にすると定常の温度を解きます。0 より大きいと、初めの温度からその時間まで追います（密度は材料の値）
+             */
+            "heatTimeNote": string;
+            /**
              * ひな形から始める
              */
             "presets": string;
@@ -15121,6 +15231,528 @@ export interface Locale extends ILocale {
              * CAE のモデルとして読めませんでした
              */
             "loadFailed": string;
+        };
+        "_play": {
+            /**
+             * 動かす
+             */
+            "start": string;
+            /**
+             * 止める
+             */
+            "pause": string;
+            /**
+             * 初めから
+             */
+            "reset": string;
+        };
+        "_cycle": {
+            /**
+             * サイクルの書き方が読めません（例: otto r=10、diesel r=18 rc=2、sabathe r=16 rc=1.5 rp=1.5、brayton rp=10 T3=1400、carnot TH=1000 TL=300）
+             */
+            "invalid": string;
+            /**
+             * {name}サイクル（空気標準）
+             */
+            "title": ParameterizedString<"name">;
+            /**
+             * オットー
+             */
+            "otto": string;
+            /**
+             * ディーゼル
+             */
+            "diesel": string;
+            /**
+             * サバテ
+             */
+            "sabathe": string;
+            /**
+             * ブレイトン
+             */
+            "brayton": string;
+            /**
+             * カルノー
+             */
+            "carnot": string;
+            /**
+             * p-v 線図
+             */
+            "pv": string;
+            /**
+             * T-s 線図
+             */
+            "ts": string;
+            /**
+             * 理論熱効率
+             */
+            "eta": string;
+            /**
+             * 式から
+             */
+            "etaFormula": string;
+            /**
+             * 正味の仕事
+             */
+            "work": string;
+            /**
+             * 受ける熱
+             */
+            "heatIn": string;
+            /**
+             * 捨てる熱
+             */
+            "heatOut": string;
+            /**
+             * 平均有効圧
+             */
+            "mep": string;
+            /**
+             * 締切比が圧縮比より大きいので、このサイクルは作れません
+             */
+            "errRc": string;
+            /**
+             * 最高温度が圧縮した後の温度より低いので、熱を加えられません
+             */
+            "errT3": string;
+            /**
+             * 高温の熱源が低温の熱源より低いので、このサイクルは作れません
+             */
+            "errTH": string;
+            /**
+             * 作動流体を比熱が一定の理想気体（空気）とした理論サイクルです。実際の機関の効率はこれより低くなります
+             */
+            "note": string;
+        };
+        "_heat": {
+            /**
+             * 熱伝導の書き方が読めません（例: L=100 left=100 right=conv h=25 Tinf=20 mat=al。left / right は温度の数、ins（断熱）、conv（熱伝達））
+             */
+            "invalid": string;
+            /**
+             * 長さ {length} mm の棒の熱伝導（{material}）
+             */
+            "title": ParameterizedString<"length" | "material">;
+            /**
+             * 棒の温度分布
+             */
+            "curve": string;
+            /**
+             * 左の端
+             */
+            "left": string;
+            /**
+             * 右の端
+             */
+            "right": string;
+            /**
+             * {t} °C に固定
+             */
+            "endTemp": ParameterizedString<"t">;
+            /**
+             * 断熱
+             */
+            "endIns": string;
+            /**
+             * 熱伝達 h = {h} W/(m²·K)、周り {t} °C
+             */
+            "endConv": ParameterizedString<"h" | "t">;
+            /**
+             * 薄い線は初めと定常の分布です。側面からは熱が逃げない 1 次元の計算です。材料の値は代表値の目安なので、正確な値は k= rho= c= で書いてください
+             */
+            "note": string;
+        };
+        "_fin": {
+            /**
+             * フィンの書き方が読めません（例: L=50 d=5 h=25 k=200 Tb=100 Tinf=20、板は t=2、先端の放熱は tip=conv）
+             */
+            "invalid": string;
+            /**
+             * {shape}、長さ {length} mm
+             */
+            "title": ParameterizedString<"shape" | "length">;
+            /**
+             * 直径 {d} mm のピンフィン
+             */
+            "pin": ParameterizedString<"d">;
+            /**
+             * 厚さ {t} mm の板のフィン
+             */
+            "plate": ParameterizedString<"t">;
+            /**
+             * フィンの温度分布
+             */
+            "curve": string;
+            /**
+             * 放熱量
+             */
+            "heat": string;
+            /**
+             * （幅 1 m あたり）
+             */
+            "perWidth": string;
+            /**
+             * フィン効率
+             */
+            "efficiency": string;
+            /**
+             * 有効度
+             */
+            "effectiveness": string;
+            /**
+             * 先端は断熱として計算しました
+             */
+            "tipIns": string;
+            /**
+             * 先端の面からの熱伝達も入れて計算しました
+             */
+            "tipConv": string;
+            /**
+             * mL が 3 を超えると、それより長くしても放熱はほとんど増えません
+             */
+            "tooLong": string;
+        };
+        "_hx": {
+            /**
+             * 熱交換器の書き方が読めません（例: Th=150 Tc=20 Ch=2000 Cc=4000 UA=1500 flow=counter。Th は Tc より高く）
+             */
+            "invalid": string;
+            /**
+             * 向流の熱交換器（ε-NTU 法）
+             */
+            "counter": string;
+            /**
+             * 並流の熱交換器（ε-NTU 法）
+             */
+            "parallel": string;
+            /**
+             * 高温側の入口からの位置
+             */
+            "position": string;
+            /**
+             * 高温側と低温側の温度分布
+             */
+            "curve": string;
+            /**
+             * 交換熱量
+             */
+            "heat": string;
+            /**
+             * 高温側
+             */
+            "hot": string;
+            /**
+             * 低温側
+             */
+            "cold": string;
+            /**
+             * 濃い線が高温側、薄い線が低温側です。Ch・Cc は熱容量流量（質量流量 × 比熱）[W/K] です
+             */
+            "legend": string;
+        };
+        "_flow": {
+            /**
+             * 流れの書き方が読めません（例: cylinder U=1 R=1 G=4、rankine U=1 m=2 a=1、halfbody U=1 m=2、U=1 source=-1,0,2 sink=1,0,2 vortex=0,1,3）
+             */
+            "invalid": string;
+            /**
+             * 流線の図
+             */
+            "scene": string;
+            /**
+             * 円柱のまわりの流れ
+             */
+            "cylinder": string;
+            /**
+             * ランキンの楕円のまわりの流れ
+             */
+            "rankine": string;
+            /**
+             * 半無限物体のまわりの流れ
+             */
+            "halfbody": string;
+            /**
+             * 一様流と {n} 個の要素の流れ
+             */
+            "custom": ParameterizedString<"n">;
+            /**
+             * よどみ点
+             */
+            "stagnation": string;
+            /**
+             * 範囲の中にはありません
+             */
+            "none": string;
+            /**
+             * クッタ・ジューコフスキーの揚力（単位長さ）
+             */
+            "lift": string;
+            /**
+             * 赤い点がよどみ点、塗った丸がわき出し、白い丸が吸い込み、点線の丸が渦です
+             */
+            "legend": string;
+            /**
+             * 粘性のない理想流体のポテンシャル流れです。実際の円柱の後ろでははく離が起きます
+             */
+            "note": string;
+        };
+        "_pipe": {
+            /**
+             * 管の書き方が読めません（例: D=50 L=10 V=2 e=0.045。D・e は mm、L は m、V は m/s、Q= で流量 m³/s も書けます）
+             */
+            "invalid": string;
+            /**
+             * 内径 {d} mm・長さ {l} m の円管
+             */
+            "title": ParameterizedString<"d" | "l">;
+            /**
+             * ムーディ線図
+             */
+            "curve": string;
+            /**
+             * 圧力損失
+             */
+            "loss": string;
+            /**
+             * 層流
+             */
+            "laminar": string;
+            /**
+             * 遷移域
+             */
+            "transition": string;
+            /**
+             * 乱流
+             */
+            "turbulent": string;
+            /**
+             * Re が 2300〜4000 の遷移域は流れが安定せず、摩擦係数ははっきり決まりません（ここでは乱流の式で出しています）
+             */
+            "transitionNote": string;
+            /**
+             * 濃い線がこの管の相対粗さ、薄い線が e/D = 0〜0.05 です。乱流はコールブルックの式です。既定の流体は 20 °C の水です
+             */
+            "note": string;
+        };
+        "_pump": {
+            /**
+             * ポンプの書き方が読めません（例: H0=30 Q0=0.02 Hs=5 K=20000、または K の代わりに D=100 L=200 e=0.045 zeta=5）
+             */
+            "invalid": string;
+            /**
+             * ポンプと管路の作動点
+             */
+            "title": string;
+            /**
+             * ポンプと管路（内径 {d} mm・長さ {l} m）の作動点
+             */
+            "titlePipe": ParameterizedString<"d" | "l">;
+            /**
+             * 揚程曲線と抵抗曲線
+             */
+            "curve": string;
+            /**
+             * 回転数
+             */
+            "speed": string;
+            /**
+             * 作動点
+             */
+            "point": string;
+            /**
+             * 水動力
+             */
+            "power": string;
+            /**
+             * ポンプの揚程が実揚程に届かないので流れません
+             */
+            "noFlow": string;
+            /**
+             * 濃い線がポンプの揚程曲線、薄い線が管路の抵抗曲線です。回転数を変えると相似則で揚程曲線が動きます
+             */
+            "legend": string;
+            /**
+             * 揚程曲線は H = H0 − H0(Q/Q0)² の放物線で近づけています。軸動力は水動力を効率で割った値です
+             */
+            "note": string;
+        };
+        "_vib": {
+            /**
+             * 振動の書き方が読めません（例: m=1 k=100 zeta=0.05 F=1 w=8、自由振動は F=0 x0=0.01。c= で減衰係数も書けます）
+             */
+            "invalid": string;
+            /**
+             * 1 自由度の自由振動
+             */
+            "free": string;
+            /**
+             * 1 自由度の強制振動
+             */
+            "forced": string;
+            /**
+             * 変位の時間の応答
+             */
+            "response": string;
+            /**
+             * 共振曲線
+             */
+            "resonance": string;
+            /**
+             * 不足減衰
+             */
+            "under": string;
+            /**
+             * 臨界減衰
+             */
+            "critical": string;
+            /**
+             * 過減衰
+             */
+            "over": string;
+            /**
+             * 定常の振幅
+             */
+            "steady": string;
+            /**
+             * 共振のピークの倍率は 1/(2ζ√(1−ζ²)) = {q} 倍です
+             */
+            "peak": ParameterizedString<"q">;
+        };
+        "_vib2": {
+            /**
+             * 2 自由度の書き方が読めません（例: m1=1 k1=100 m2=0.1 k2=10 c2=0.3）
+             */
+            "invalid": string;
+            /**
+             * 2 自由度の振動と動吸振器
+             */
+            "title": string;
+            /**
+             * {n} 次モード
+             */
+            "modeLabel": ParameterizedString<"n">;
+            /**
+             * m1 の振幅の倍率
+             */
+            "response": string;
+            /**
+             * 同調比
+             */
+            "tuning": string;
+            /**
+             * デン・ハルトッグの最適な調整
+             */
+            "optimal": string;
+            /**
+             * 濃い線が動吸振器（m2・k2）を付けたとき、薄い線が付けないときの m1 の振幅です。力は m1 にかけています
+             */
+            "legend": string;
+        };
+        "_dpend": {
+            /**
+             * 二重振り子の書き方が読めません（例: th1=120 th2=-10 d=0.01。角度は真下から °）
+             */
+            "invalid": string;
+            /**
+             * 二重振り子
+             */
+            "scene": string;
+            /**
+             * 二重振り子（θ1 = {th1}°、θ2 = {th2}°）
+             */
+            "title": ParameterizedString<"th1" | "th2">;
+            /**
+             * エネルギーのずれ（計算の誤差）
+             */
+            "energy": string;
+            /**
+             * オレンジの振り子は、初めの θ2 が {d}° だけ違います。少しの違いがやがて大きな違いになります（カオス）
+             */
+            "legend": ParameterizedString<"d">;
+        };
+        "_critspeed": {
+            /**
+             * 危険速度の書き方が読めません（例: L=1000 d=30 disk=300,5;700,10。disk は位置 mm,質量 kg、軸の重さを除くなら self=0）
+             */
+            "invalid": string;
+            /**
+             * 長さ {l} mm・直径 {d} mm の軸（円板 {n} 枚）
+             */
+            "title": ParameterizedString<"l" | "d" | "n">;
+            /**
+             * たわみ µm
+             */
+            "deflection": string;
+            /**
+             * 自重のたわみの形
+             */
+            "curve": string;
+            /**
+             * 1 次の危険速度
+             */
+            "exact": string;
+            /**
+             * レイリー法
+             */
+            "rayleigh": string;
+            /**
+             * ダンケルレイの式
+             */
+            "dunkerley": string;
+            /**
+             * 軸だけ
+             */
+            "shaftOnly": string;
+            /**
+             * 自重の最大たわみ
+             */
+            "maxDefl": string;
+            /**
+             * 両端を単純支持し、円板を集中質量としています（ジャイロ効果・軸受のばねは入れていません）。ダンケルレイは低め、レイリーは高めに出ます
+             */
+            "note": string;
+        };
+        "_balance": {
+            /**
+             * つり合いの書き方が読めません（例: planes=0,300 mass=0.2,100,0,50;0.1,80,120,250 rc=100 n=3000。mass は質量 kg,半径 mm,角度 °,位置 mm）
+             */
+            "invalid": string;
+            /**
+             * 回転体の端から見た図
+             */
+            "scene": string;
+            /**
+             * 回転体のつり合い（おもり {n} 個）
+             */
+            "title": ParameterizedString<"n">;
+            /**
+             * 静不つり合い
+             */
+            "static": string;
+            /**
+             * 1 面で直す（静つり合い）
+             */
+            "single": string;
+            /**
+             * 修正面 A
+             */
+            "planeA": string;
+            /**
+             * 修正面 B
+             */
+            "planeB": string;
+            /**
+             * 偶不つり合い
+             */
+            "couple": string;
+            /**
+             * {n} rpm での遠心力
+             */
+            "force": ParameterizedString<"n">;
+            /**
+             * 灰色が不つり合いのおもり、青が面 A、オレンジが面 B の修正おもりの向きです（半径 {rc} mm に付ける）
+             */
+            "legend": ParameterizedString<"rc">;
         };
         "_lab": {
             /**
@@ -15252,6 +15884,54 @@ export interface Locale extends ILocale {
                  * 2 次元の応力解析（CAE）
                  */
                 "cae": string;
+                /**
+                 * 熱機関のサイクル
+                 */
+                "cycle": string;
+                /**
+                 * 棒の非定常の熱伝導
+                 */
+                "heat": string;
+                /**
+                 * フィンの放熱
+                 */
+                "fin": string;
+                /**
+                 * 熱交換器（ε-NTU）
+                 */
+                "hx": string;
+                /**
+                 * ポテンシャル流れの流線
+                 */
+                "flow": string;
+                /**
+                 * 円管の損失とムーディ線図
+                 */
+                "pipe": string;
+                /**
+                 * ポンプの作動点
+                 */
+                "pump": string;
+                /**
+                 * 1 自由度の振動
+                 */
+                "vib": string;
+                /**
+                 * 2 自由度の振動と動吸振器
+                 */
+                "vib2": string;
+                /**
+                 * 二重振り子
+                 */
+                "dpend": string;
+                /**
+                 * 回転軸の危険速度
+                 */
+                "critspeed": string;
+                /**
+                 * 回転体のつり合い
+                 */
+                "balance": string;
             };
             /**
              * 数式の書き方

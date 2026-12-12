@@ -1,0 +1,117 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+// Mech-Misskey で足した振動の MFM（mech.6: vib・vib2・dpend・critspeed・balance）の試験。教科書の式と比べる
+
+import { describe, expect, test } from 'vitest';
+import { CRIT_MAX_DISKS, BALANCE_MAX_MASSES, denHartog, magnification, parseBalance, parseCritspeed, parseVib, parseVib2, solveBalance, solveCritspeed, vib2Modes, vib2Response, vibProps, vibResponse } from '@/utility/vibration.js';
+import { energyDPend, initialDPend, parseDPend, stepDPend } from '@/utility/double-pendulum.js';
+
+describe('1 自由度の振動', () => {
+	test('固有角振動数と、共振のピーク 1/(2ζ√(1−ζ²))', () => {
+		const p = parseVib('m=1 k=100 zeta=0.05 F=1 w=10')!;
+		const v = vibProps(p);
+		expect(v.wn).toBeCloseTo(10, 9);
+		expect(v.X).toBeCloseTo(0.1, 9);
+		const zeta = 0.05;
+		const rPeak = Math.sqrt(1 - 2 * zeta * zeta);
+		expect(magnification(rPeak, zeta)).toBeCloseTo(1 / (2 * zeta * Math.sqrt(1 - zeta * zeta)), 6);
+	});
+
+	test('減衰の無い自由振動は x0 cos(ωn t)', () => {
+		const p = parseVib('m=1 k=100 c=0 F=0 x0=0.01')!;
+		const pts = vibResponse(p, 2, 400);
+		for (const [t, x] of pts.filter((_, i) => i % 50 === 0)) expect(x).toBeCloseTo(0.01 * Math.cos(10 * t), 5);
+	});
+
+	test('読めない書き方は null', () => {
+		expect(parseVib('c=1 zeta=0.1')).toBeNull();
+		expect(parseVib('F=0 x0=0')).toBeNull();
+		expect(parseVib('m=0')).toBeNull();
+	});
+});
+
+describe('2 自由度と動吸振器', () => {
+	test('固有振動数は特性方程式の根と合う', () => {
+		const p = parseVib2('m1=1 k1=100 m2=0.1 k2=8 c2=0')!;
+		const modes = vib2Modes(p);
+		// (k1 + k2 − m1ω²)(k2 − m2ω²) − k2² = 0
+		for (const { w } of modes) {
+			const w2 = w * w;
+			expect((108 - w2) * (8 - 0.1 * w2) - 64).toBeCloseTo(0, 6);
+		}
+		// 減衰が無ければ、ω = √(k2/m2) で主系は止まる（反共振）
+		expect(vib2Response(p, Math.sqrt(80))).toBeCloseTo(0, 9);
+	});
+
+	test('デン・ハルトッグの最適な同調は 1/(1 + μ)', () => {
+		const p = parseVib2('m1=1 k1=100 m2=0.1 k2=8 c2=0.3')!;
+		const d = denHartog(p);
+		expect(d.mu).toBeCloseTo(0.1, 9);
+		expect(d.fOpt).toBeCloseTo(1 / 1.1, 9);
+		expect(d.zetaOpt).toBeCloseTo(Math.sqrt(3 * 0.1 / (8 * 1.1 ** 3)), 9);
+	});
+});
+
+describe('二重振り子', () => {
+	test('10 秒動かしてもエネルギーはほぼ変わらない', () => {
+		const p = parseDPend('th1=120 th2=-10')!;
+		let s = initialDPend(p);
+		const e0 = energyDPend(p, s);
+		for (let i = 0; i < 4800; i++) s = stepDPend(p, s, 1 / 480);
+		expect(Math.abs(energyDPend(p, s) - e0) / Math.abs(e0)).toBeLessThan(1e-3);
+	});
+});
+
+describe('危険速度', () => {
+	test('中央に円板 1 枚・軸の質量なしは √(48EI/(mL³))', () => {
+		const s = parseCritspeed('L=1000 d=30 disk=500,10 self=0')!;
+		const r = solveCritspeed(s);
+		const I = Math.PI * 30 ** 4 / 64;
+		const k = 48 * 206000 * I / 1000 ** 3; // N/mm
+		const wn = Math.sqrt(k * 1000 / 10); // rad/s
+		const rpm = wn * 60 / (2 * Math.PI);
+		expect(r.exact).toBeCloseTo(rpm, 0);
+		expect(r.rayleigh).toBeCloseTo(rpm, 0);
+		expect(r.dunkerley).toBeCloseTo(rpm, 0);
+	});
+
+	test('ダンケルレイは厳密な値より低く、レイリーは高い', () => {
+		const r = solveCritspeed(parseCritspeed('L=1000 d=30 disk=300,5;700,10')!);
+		expect(r.dunkerley).toBeLessThanOrEqual(r.exact + 1e-6);
+		expect(r.rayleigh).toBeGreaterThanOrEqual(r.exact - 1e-6);
+	});
+
+	test('円板の数に上限がある', () => {
+		const many = Array.from({ length: CRIT_MAX_DISKS + 1 }, (_, i) => `${100 + i * 50},1`).join(';');
+		expect(parseCritspeed(`L=1000 d=30 disk=${many}`)).toBeNull();
+		expect(parseCritspeed('L=1000 d=30 disk=1200,1')).toBeNull();
+	});
+});
+
+describe('回転体のつり合い', () => {
+	test('2 面の修正おもりで、力とモーメントがどちらも消える', () => {
+		const b = parseBalance('planes=0,300 mass=0.2,100,0,50;0.1,80,120,250 rc=100')!;
+		const r = solveBalance(b);
+		let fx = 0; let fy = 0; let mx = 0; let my = 0;
+		const add = (m: number, rr: number, th: number, z: number) => {
+			const c = m * rr * Math.cos(th * Math.PI / 180);
+			const s = m * rr * Math.sin(th * Math.PI / 180);
+			fx += c; fy += s; mx += c * z; my += s * z;
+		};
+		for (const p of b.masses) add(p.m, p.r, p.th, p.z);
+		add(r.planeA.m, 100, r.planeA.angle, 0);
+		add(r.planeB.m, 100, r.planeB.angle, 300);
+		for (const v of [fx, fy, mx, my]) expect(v).toBeCloseTo(0, 6);
+		// 1 面の修正おもりは、静不つり合いと同じ大きさ
+		expect(r.single.m * 100).toBeCloseTo(r.U, 9);
+	});
+
+	test('おもりの数に上限がある', () => {
+		const many = Array.from({ length: BALANCE_MAX_MASSES + 1 }, () => '0.1,10,0,0').join(';');
+		expect(parseBalance(`mass=${many}`)).toBeNull();
+		expect(parseBalance('planes=0,0 mass=0.1,10,0,0')).toBeNull();
+	});
+});

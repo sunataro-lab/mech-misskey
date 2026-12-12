@@ -39,6 +39,12 @@ const dimsText = computed(() => {
 	const p = parsed.value;
 	if (p == null) return '';
 	const dims = p.dims.map(([k, v]) => `${k} = ${fmt(v)}`).join(', ');
+	const heat = p.model.heat;
+	if (p.analysis === 'heat' && heat != null) {
+		// 熱の解析は荷重の代わりに、熱の性質と時間（定常か）を出す
+		const time = heat.time == null ? i18n.ts._mech._cae.steady : `${fmt(heat.time)} s`;
+		return `${dims} mm, ${p.model.material.name}, k = ${fmt(heat.k)} W/(m·K), t = ${fmt(p.model.thickness)} mm, ${time}`;
+	}
 	return `${dims} mm, ${i18n.ts._mech._cae.load} ${fmt(p.load)} N, ${p.model.material.name}, t = ${fmt(p.model.thickness)} mm`;
 });
 </script>
