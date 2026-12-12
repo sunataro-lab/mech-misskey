@@ -79,8 +79,9 @@ const view = computed((): HxView => {
 
 // 最後に解けた図（つまみの先で解けないときに薄くして見せる）
 const last = shallowRef<HxView | null>(null);
-watch(view, v => {
-	if (v.r != null) last.value = v;
+// 見えるまでは view を読まない（見えてから計算する）
+watch(() => seen.value ? view.value : null, v => {
+	if (v?.r != null) last.value = v;
 }, { immediate: true });
 const shown = computed(() => view.value.r != null ? view.value : last.value);
 </script>

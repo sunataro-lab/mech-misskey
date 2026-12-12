@@ -4055,7 +4055,7 @@ _mech:
     legend: "The dark line is the pump curve, the faint line the system curve. Changing the speed moves the pump curve by the affinity laws"
     note: "The pump curve is approximated by the parabola H = H0 − H0(Q/Q0)². Shaft power is the hydraulic power divided by the efficiency"
   _vib:
-    invalid: "Could not read the vibration (e.g. m=1 k=100 zeta=0.05 F=1 w=8; F=0 x0=0.01 for free vibration; c= for a damping coefficient; √(k/m) from 0.001 to 1000000 rad/s, w up to 100 times that)"
+    invalid: "Could not read the vibration (e.g. m=1 k=100 zeta=0.05 F=1 w=8; F=0 x0=0.01 for free vibration; c= for a damping coefficient; √(k/m) from 0.001 to 1000000 rad/s, w up to 100 times that, damping ratio (also from c=) up to 10)"
     free: "Free vibration, one degree of freedom"
     forced: "Forced vibration, one degree of freedom"
     response: "Displacement over time"

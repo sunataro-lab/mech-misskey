@@ -32,6 +32,12 @@ describe('1 自由度の振動', () => {
 		expect(parseVib('k=1e-300')).toBeNull();
 		expect(parseVib('m=1e-6 k=1e12')).toBeNull();
 		expect(parseVib('w=-0.5')).toBeNull();
+		// 減衰比は c= から出すものも 10 まで（超えると時間の応答が安定しない）
+		expect(parseVib('c=500')).toBeNull();
+		expect(parseVib('c=1000')).toBeNull();
+		const over = parseVib('c=200')!;
+		expect(vibProps(over).zeta).toBeCloseTo(10, 9);
+		for (const [, x] of vibResponse(over, 5)) expect(Number.isFinite(x)).toBe(true);
 		// 範囲の端でも、刻みは上限の中に収まる
 		const p = parseVib('m=1 k=1e-6 w=0.1')!;
 		expect(p).not.toBeNull();
@@ -128,8 +134,10 @@ describe('回転体のつり合い', () => {
 		for (const v of [fx, fy, mx, my]) expect(v).toBeCloseTo(0, 6);
 		// 遠心力 F = U ω²（U [kg·mm] を kg·m にして 1e-3）
 		const w = 3000 * 2 * Math.PI / 60;
-		expect(r.force).toBeCloseTo(r.U * 1e-3 * w * w, 6);
-		expect(r.force).toBeGreaterThan(1000);
+		// 手で計算した値: U = |0.2·100∠0° + 0.1·80∠120°| = √(16² + 6.928²) = 17.436 kg·mm、ω = 314.16 rad/s で F ≈ 1720.8 N
+		expect(r.U).toBeCloseTo(17.436, 2);
+		expect(w).toBeCloseTo(314.16, 2);
+		expect(r.force).toBeCloseTo(1720.8, 0);
 		// 1 面の修正おもりは、静不つり合いと同じ大きさ
 		expect(r.single.m * 100).toBeCloseTo(r.U, 9);
 	});

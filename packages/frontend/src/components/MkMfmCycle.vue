@@ -17,11 +17,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<span v-else-if="view.reason !== ''" :class="$style.ng">{{ view.reason }}</span>
 		<MkMfmKnob v-model="knob" :label="knobDef.key" :min="knobDef.min" :max="knobDef.max"/>
-		<span v-if="view.r != null" :class="$style.info">
-			<span>{{ i18n.ts._mech._cycle.eta }}: <b>η = {{ fmt(view.r.eta * 100) }} %</b>（{{ i18n.ts._mech._cycle.etaFormula }} {{ fmt(view.r.etaFormula * 100) }} %）</span>
-			<span>{{ i18n.ts._mech._cycle.work }}: {{ fmt(view.r.wNet) }} kJ/kg（{{ i18n.ts._mech._cycle.heatIn }} {{ fmt(view.r.qIn) }}、{{ i18n.ts._mech._cycle.heatOut }} {{ fmt(view.r.qOut) }}）</span>
-			<span>{{ i18n.ts._mech._cycle.mep }}: {{ fmt(view.r.mep) }} kPa</span>
-			<span v-for="(s, i) in view.r.states" :key="i">{{ i + 1 }}: p = {{ fmt(s.p) }} kPa, v = {{ fmt(s.v) }} m³/kg, T = {{ fmt(s.T) }} K</span>
+		<span v-if="shown != null && shown.r != null" :class="[$style.info, { [$style.stale]: view.r == null }]">
+			<span>{{ i18n.ts._mech._cycle.eta }}: <b>η = {{ fmt(shown.r.eta * 100) }} %</b>（{{ i18n.ts._mech._cycle.etaFormula }} {{ fmt(shown.r.etaFormula * 100) }} %）</span>
+			<span>{{ i18n.ts._mech._cycle.work }}: {{ fmt(shown.r.wNet) }} kJ/kg（{{ i18n.ts._mech._cycle.heatIn }} {{ fmt(shown.r.qIn) }}、{{ i18n.ts._mech._cycle.heatOut }} {{ fmt(shown.r.qOut) }}）</span>
+			<span>{{ i18n.ts._mech._cycle.mep }}: {{ fmt(shown.r.mep) }} kPa</span>
+			<span v-for="(s, i) in shown.r.states" :key="i">{{ i + 1 }}: p = {{ fmt(s.p) }} kPa, v = {{ fmt(s.v) }} m³/kg, T = {{ fmt(s.T) }} K</span>
 			<span :class="$style.note">{{ i18n.ts._mech._cycle.note }}</span>
 		</span>
 	</template>
@@ -60,21 +60,25 @@ type CycleView = { error: string | null; title: string; reason: string; r: Cycle
 const view = computed((): CycleView => {
 	const none = { title: '', reason: '', r: null, pvAxes: null, tsAxes: null };
 	if (input == null) return { error: i18n.ts._mech._cycle.invalid, ...none };
+	const title = i18n.tsx._mech._cycle.title({ name: i18n.ts._mech._cycle[input.kind] });
+	// 書いた値のままで解けないときはエラー。つまみを動かした先で解けないときは理由だけ（つまみを戻せるように）
+	const knobMoved = knob.value !== input[knobDef.key];
+	const bad = () => knobMoved ? { ...none, error: null, title, reason: i18n.ts._mech._play.knobOut } : { error: i18n.ts._mech._cycle.invalid, ...none };
 	let r: CycleResult | 'rc' | 'T3' | 'TH';
 	try {
 		r = solveCycle({ ...input, [knobDef.key]: knob.value });
 	} catch {
-		return { error: i18n.ts._mech._cycle.invalid, ...none };
+		return bad();
 	}
 	if (typeof r === 'string') {
 		const msg = r === 'rc' ? i18n.ts._mech._cycle.errRc : r === 'T3' ? i18n.ts._mech._cycle.errT3 : i18n.ts._mech._cycle.errTH;
 		// つまみで作った組み合わせのときは、エラーにせず理由だけを出す（つまみを戻せるように）
-		return { ...none, error: null, title: i18n.tsx._mech._cycle.title({ name: i18n.ts._mech._cycle[input.kind] }), reason: msg };
+		return { ...none, error: null, title, reason: msg };
 	}
-	if (!Number.isFinite(r.eta)) return { error: i18n.ts._mech._cycle.invalid, ...none };
+	if (!Number.isFinite(r.eta)) return bad();
 	return {
 		error: null,
-		title: i18n.tsx._mech._cycle.title({ name: i18n.ts._mech._cycle[input.kind] }),
+		title,
 		reason: '',
 		r,
 		pvAxes: axesOf([r.pv], { zero: true }),
@@ -84,8 +88,9 @@ const view = computed((): CycleView => {
 
 // 最後に成り立った図（つまみの先で成り立たないときに薄くして見せる）
 const last = shallowRef<CycleView | null>(null);
-watch(view, v => {
-	if (v.r != null) last.value = v;
+// 見えるまでは view を読まない（見えてから計算する）
+watch(() => seen.value ? view.value : null, v => {
+	if (v?.r != null) last.value = v;
 }, { immediate: true });
 const shown = computed(() => view.value.r != null ? view.value : last.value);
 </script>
