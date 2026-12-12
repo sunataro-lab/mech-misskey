@@ -95,9 +95,39 @@ export const CAE_HEAT_DEFAULTS: Record<string, { k: number; c: number }> = {
 	'ABS': { k: 0.17, c: 1400 },
 };
 
-/** 材料の熱の性質（表に無ければ鋼の値） */
+/** 材料の熱の性質（表に無ければ鋼の値）。値を変えた材料（名前の末尾が *）は、もとの材料の値 */
 export function heatDefaults(material: CaeMaterial): { k: number; c: number } {
-	return Object.hasOwn(CAE_HEAT_DEFAULTS, material.name) ? CAE_HEAT_DEFAULTS[material.name] : CAE_HEAT_DEFAULTS['SS400'];
+	const base = material.name.endsWith(CAE_MATERIAL_EDITED) ? material.name.slice(0, -CAE_MATERIAL_EDITED.length) : material.name;
+	return Object.hasOwn(CAE_HEAT_DEFAULTS, base) ? CAE_HEAT_DEFAULTS[base] : CAE_HEAT_DEFAULTS['SS400'];
+}
+
+/** 値を変えた材料の名前に付ける印（mech.6） */
+export const CAE_MATERIAL_EDITED = '*';
+
+/**
+ * 材料の定数の範囲（mech.6）。E・ρ・σy は 0 より大きく、ν は 0〜0.49（0.5 で平面ひずみの式が割り切れなくなる。負の ν は扱わない）。
+ * 単位は E・σy が MPa、ρ が kg/m³、α が 1/K。ファイルを読むときも、ノートの書き方と編集ページの入力も、この範囲で確かめる
+ */
+export const CAE_MATERIAL_RANGE = {
+	E: [1e-3, 1e7],
+	nu: [0, 0.49],
+	rho: [1e-3, 1e5],
+	alpha: [0, 1e-2],
+	sy: [1e-3, 1e5],
+} as const satisfies Record<string, readonly [number, number]>;
+
+export type CaeMaterialKey = keyof typeof CAE_MATERIAL_RANGE;
+
+/** 材料の定数が成り立たない理由。範囲の外ならその定数の名前、降伏応力がヤング率以上なら 'syE'、成り立てば null */
+export function materialProblem(m: Pick<CaeMaterial, CaeMaterialKey>): CaeMaterialKey | 'syE' | null {
+	for (const key of Object.keys(CAE_MATERIAL_RANGE) as CaeMaterialKey[]) {
+		const [lo, hi] = CAE_MATERIAL_RANGE[key];
+		const v = m[key];
+		if (!(Number.isFinite(v) && v >= lo && v <= hi)) return key;
+	}
+	// 降伏ひずみ σy/E が 1 を超える材料は無い
+	if (m.sy >= m.E) return 'syE';
+	return null;
 }
 
 /** 上限（端末が固まらないように） */
@@ -312,13 +342,14 @@ export function validateCaeModel(v: unknown): CaeModel | null {
 	const mm = o.material as Record<string, unknown>;
 	const material = {
 		name: typeof mm.name === 'string' ? mm.name.slice(0, 40) : '',
-		E: num(mm.E, 1e-3, 1e7),
-		nu: num(mm.nu, 0, 0.49),
-		rho: num(mm.rho, 1e-3, 1e5),
-		alpha: num(mm.alpha, 0, 1e-2),
-		sy: num(mm.sy, 1e-3, 1e5),
+		E: num(mm.E, ...CAE_MATERIAL_RANGE.E),
+		nu: num(mm.nu, ...CAE_MATERIAL_RANGE.nu),
+		rho: num(mm.rho, ...CAE_MATERIAL_RANGE.rho),
+		alpha: num(mm.alpha, ...CAE_MATERIAL_RANGE.alpha),
+		sy: num(mm.sy, ...CAE_MATERIAL_RANGE.sy),
 	};
 	if (material.E == null || material.nu == null || material.rho == null || material.alpha == null || material.sy == null) return null;
+	if (material.sy >= material.E) return null;
 	const thickness = num(o.thickness, 1e-3, 1e4);
 	const dT = num(o.dT, -2000, 2000);
 	const meshSize = o.meshSize == null ? null : num(o.meshSize, 1e-3, L.coord);

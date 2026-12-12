@@ -6,7 +6,7 @@
 // Mech-Misskey で足した 2 次元の熱伝導（mech.6）の試験。1 次元の手計算と比べる
 
 import { describe, expect, test } from 'vitest';
-import { CAE_LIMITS, CAE_MATERIALS, validateCaeModel } from '@/utility/cae-model.js';
+import { CAE_LIMITS, CAE_MATERIALS, heatDefaults, materialProblem, validateCaeModel } from '@/utility/cae-model.js';
 import type { CaeHeat, CaeModel } from '@/utility/cae-model.js';
 import { buildMesh } from '@/utility/cae-mesh.js';
 import { CaeSolveError } from '@/utility/cae-fem.js';
@@ -161,5 +161,52 @@ describe('編集ページのひな形の寸法', () => {
 		expect(presetSource('cantilever', { l: 100, h: 10 }, Number.POSITIVE_INFINITY, false)).toBeNull();
 		// 入力が空（MkInput が空文字を返す）も数でないとして扱う
 		expect(presetSource('cantilever', { l: '' as unknown as number, h: 10 }, 100, false)).toBeNull();
+	});
+});
+
+describe('材料の定数を自分で入れる（mech.6）', () => {
+	test('mat= で選んだ材料に E= nu= などを重ねる（書く順によらない）', () => {
+		for (const src of ['plate-hole mat=al E=70000 nu=0.33', 'plate-hole E=70000 nu=0.33 mat=al']) {
+			const m = parseCaeMfm(src)!.model.material;
+			expect(m.E).toBe(70000);
+			expect(m.nu).toBe(0.33);
+			// 書かなかった定数は選んだ材料のまま
+			expect(m.rho).toBe(CAE_MATERIALS.al.rho);
+			expect(m.sy).toBe(CAE_MATERIALS.al.sy);
+			expect(m.name).toBe('A6061-T6*');
+		}
+		// mat= が無ければ鋼に重ねる。α は 1/K で書く
+		const s = parseCaeMfm('cantilever alpha=12e-6 rho=7800 sy=355')!.model.material;
+		expect(s.alpha).toBeCloseTo(12e-6, 15);
+		expect(s.name).toBe('SS400*');
+		// 書かなければ、今までどおり名前に印は付かない
+		expect(parseCaeMfm('plate-hole mat=al')!.model.material.name).toBe('A6061-T6');
+	});
+
+	test('値を変えた材料の熱の性質は、もとの材料の値', () => {
+		const p = parseCaeMfm('plate-hole mat=al E=70000 mode=heat')!;
+		expect(p.model.heat!.k).toBe(heatDefaults(CAE_MATERIALS.al).k);
+		expect(heatDefaults({ ...CAE_MATERIALS.ti, name: 'Ti-6Al-4V*' })).toEqual(heatDefaults(CAE_MATERIALS.ti));
+	});
+
+	test('範囲の外・ありえない組み合わせ・数でない値・同じ定数の 2 度書きは読めない', () => {
+		for (const bad of [
+			'plate-hole nu=0.5', 'plate-hole nu=-0.1', 'plate-hole E=0', 'plate-hole E=-1', 'plate-hole E=1e8', 'plate-hole E=abc',
+			'plate-hole rho=0', 'plate-hole alpha=0.1', 'plate-hole sy=206000', 'plate-hole mat=abs sy=3000',
+			'plate-hole E=1 e=2', 'plate-hole E=Infinity', 'plate-hole constructor=1', 'plate-hole __proto__=1',
+		]) expect(parseCaeMfm(bad), bad).toBeNull();
+		expect(parseCaeMfm('plate-hole nu=0.49 E=1e7 sy=1e5')).not.toBeNull();
+	});
+
+	test('ファイルを読むときも同じ範囲で確かめる', () => {
+		const p = parseCaeMfm('plate-hole mat=al E=70000')!;
+		const ok = JSON.parse(JSON.stringify(p.model));
+		expect(validateCaeModel(ok)!.material).toEqual(p.model.material);
+		expect(validateCaeModel({ ...ok, material: { ...ok.material, sy: 70000 } })).toBeNull();
+		expect(validateCaeModel({ ...ok, material: { ...ok.material, nu: 0.5 } })).toBeNull();
+		expect(materialProblem({ ...CAE_MATERIALS.steel, nu: Number.NaN })).toBe('nu');
+		expect(materialProblem({ ...CAE_MATERIALS.steel, sy: 3e5 })).toBe('sy');
+		expect(materialProblem({ ...CAE_MATERIALS.steel, E: 200, sy: 245 })).toBe('syE');
+		for (const m of Object.values(CAE_MATERIALS)) expect(materialProblem(m)).toBeNull();
 	});
 });

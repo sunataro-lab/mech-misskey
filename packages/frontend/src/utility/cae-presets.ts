@@ -5,8 +5,8 @@
 
 // 2 次元の CAE の決まった形（MFM の $[cae plate-hole w=200 h=100 r=10 load=10kN] と、編集ページのひな形。Mech-Misskey で追加。mech.5）
 
-import { CAE_MATERIALS, heatDefaults } from '@/utility/cae-model.js';
-import type { CaeHeat, CaeHeatBc, CaeModel, Vec2 } from '@/utility/cae-model.js';
+import { CAE_MATERIAL_EDITED, CAE_MATERIALS, heatDefaults, materialProblem } from '@/utility/cae-model.js';
+import type { CaeHeat, CaeHeatBc, CaeMaterial, CaeMaterialKey, CaeModel, Vec2 } from '@/utility/cae-model.js';
 import { finiteNumber, splitKeyValues } from '@/utility/mech-expr.js';
 
 export const CAE_PRESETS = ['plate-hole', 'cantilever', 'l-bracket', 'notch'] as const;
@@ -216,7 +216,10 @@ export function presetHeat(model: CaeModel, o: { Th: number; Tc: number; htc: nu
 	return { k: o.k ?? def.k, c: o.c ?? def.c, T0: o.T0, bcs, time: o.time };
 }
 
-/** MFM の中身を読む（例: plate-hole w=200 h=100 r=10 load=10kN mat=al t=2）。読めなければ null */
+/** 材料の定数の書き方（キーは小文字にして比べる） */
+const MATERIAL_KEYS: Record<string, CaeMaterialKey | undefined> = { e: 'E', nu: 'nu', rho: 'rho', alpha: 'alpha', sy: 'sy' };
+
+/** MFM の中身を読む（例: plate-hole w=200 h=100 r=10 load=10kN mat=al t=2 E=70000 nu=0.33）。読めなければ null */
 export function parseCaeMfm(src: string): CaeMfm | null {
 	if (src.length > 300) return null;
 	const { kv, rest } = splitKeyValues(src);
@@ -231,9 +234,16 @@ export function parseCaeMfm(src: string): CaeMfm | null {
 	const extra: Partial<CaeModel> = {};
 	const heatOpts: Parameters<typeof presetHeat>[1] = { Th: 100, Tc: 20, htc: null, Tinf: 20, T0: 20, time: null };
 	let heatKeys = false;
+	// 材料の定数の上書き（mech.6）。mat= の前でも後でも、選んだ材料の値に重ねる
+	const matOverride: Partial<Record<CaeMaterialKey, number>> = {};
 	for (const [rawKey, value] of kv) {
 		const key = rawKey.toLowerCase();
-		if (key === 'th' || key === 'tc' || key === 'tinf' || key === 't0') {
+		const matKey = Object.hasOwn(MATERIAL_KEYS, key) ? MATERIAL_KEYS[key] : undefined;
+		if (matKey != null) {
+			const v = finiteNumber(value);
+			if (v == null || Object.hasOwn(matOverride, matKey)) return null;
+			matOverride[matKey] = v;
+		} else if (key === 'th' || key === 'tc' || key === 'tinf' || key === 't0') {
 			const v = readTemp(value);
 			if (v == null) return null;
 			heatOpts[key === 'th' ? 'Th' : key === 'tc' ? 'Tc' : key === 'tinf' ? 'Tinf' : 'T0'] = v;
@@ -289,6 +299,12 @@ export function parseCaeMfm(src: string): CaeMfm | null {
 	// 熱の書き方は熱の解析でだけ。量も解析に合うものだけ
 	if (!isHeat && heatKeys) return null;
 	if (show != null && (HEAT_QUANTITIES as readonly string[]).includes(show) !== isHeat) return null;
+	if (Object.keys(matOverride).length > 0) {
+		const base: CaeMaterial = extra.material ?? CAE_MATERIALS.steel;
+		const edited: CaeMaterial = { ...base, ...matOverride, name: base.name + CAE_MATERIAL_EDITED };
+		if (materialProblem(edited) != null) return null;
+		extra.material = edited;
+	}
 	const model = presetModel(preset, dims, load);
 	if (model == null) return null;
 	const full: CaeModel = { ...model, ...extra };

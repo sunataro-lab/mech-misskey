@@ -14758,7 +14758,7 @@ export interface Locale extends ILocale {
         };
         "_cae": {
             /**
-             * CAE の書き方が読めません（例: plate-hole w=200 h=100 r=10 load=10kN、cantilever l=100 h=10 mode=modal、l-bracket mode=topology、plate-hole mode=heat htc=50）
+             * CAE の書き方が読めません（例: plate-hole w=200 h=100 r=10 load=10kN、cantilever l=100 h=10 mode=modal、l-bracket mode=topology、plate-hole mode=heat htc=50、材料の定数は mat=al E=70000 nu=0.33。E・σy は MPa、ν は 0〜0.49、σy は E より小さく）
              */
             "invalid": string;
             /**
@@ -15215,6 +15215,44 @@ export interface Locale extends ILocale {
              * この寸法では形が作れません。値の範囲（0 より大きく 10 m まで）と、上の条件を確かめてください
              */
             "presetInvalid": string;
+            /**
+             * 自分で入れる
+             */
+            "materialCustom": string;
+            "materialKeys": {
+                /**
+                 * ヤング率 E
+                 */
+                "E": string;
+                /**
+                 * ポアソン比 ν
+                 */
+                "nu": string;
+                /**
+                 * 密度 ρ
+                 */
+                "rho": string;
+                /**
+                 * 線膨張係数 α
+                 */
+                "alpha": string;
+                /**
+                 * 降伏応力 σy
+                 */
+                "sy": string;
+            };
+            /**
+             * {name} は {min}〜{max} {unit} の数にしてください（材料は前の値のままです）
+             */
+            "materialRange": ParameterizedString<"name" | "min" | "max" | "unit">;
+            /**
+             * 降伏応力はヤング率より小さくしてください（材料は前の値のままです）
+             */
+            "materialSyE": string;
+            /**
+             * 今の材料の値から始まります。値を変えた材料は名前に * が付きます。ν は 0〜0.49 です（0.5 以上は平面ひずみの式が成り立たないため。負の ν は扱いません）。熱伝導率と比熱は、熱伝導の解析の欄で入れます。ノートでは mat=al E=70000 nu=0.33 のように書けます
+             */
+            "materialNote": string;
             /**
              * 保存と共有
              */

@@ -3948,7 +3948,7 @@ _mech:
     error: "近似のずれ"
     note: "ゲージと固定の抵抗は同じ値と考えます。2 ゲージ・4 ゲージは、隣り合う辺が逆の向きにひずむ（曲げ）つなぎ方です"
   _cae:
-    invalid: "CAE の書き方が読めません（例: plate-hole w=200 h=100 r=10 load=10kN、cantilever l=100 h=10 mode=modal、l-bracket mode=topology、plate-hole mode=heat htc=50）"
+    invalid: "CAE の書き方が読めません（例: plate-hole w=200 h=100 r=10 load=10kN、cantilever l=100 h=10 mode=modal、l-bracket mode=topology、plate-hole mode=heat htc=50、材料の定数は mat=al E=70000 nu=0.33。E・σy は MPa、ν は 0〜0.49、σy は E より小さく）"
     title: "{preset}の{analysis}"
     presets:
       plate-hole: "穴あき板"
@@ -4068,6 +4068,16 @@ _mech:
     presetLoad: "荷重"
     presetBuild: "この寸法で作る"
     presetInvalid: "この寸法では形が作れません。値の範囲（0 より大きく 10 m まで）と、上の条件を確かめてください"
+    materialCustom: "自分で入れる"
+    materialKeys:
+      E: "ヤング率 E"
+      nu: "ポアソン比 ν"
+      rho: "密度 ρ"
+      alpha: "線膨張係数 α"
+      sy: "降伏応力 σy"
+    materialRange: "{name} は {min}〜{max} {unit} の数にしてください（材料は前の値のままです）"
+    materialSyE: "降伏応力はヤング率より小さくしてください（材料は前の値のままです）"
+    materialNote: "今の材料の値から始まります。値を変えた材料は名前に * が付きます。ν は 0〜0.49 です（0.5 以上は平面ひずみの式が成り立たないため。負の ν は扱いません）。熱伝導率と比熱は、熱伝導の解析の欄で入れます。ノートでは mat=al E=70000 nu=0.33 のように書けます"
     file: "保存と共有"
     save: "ファイルに保存"
     open: "ファイルを開く"

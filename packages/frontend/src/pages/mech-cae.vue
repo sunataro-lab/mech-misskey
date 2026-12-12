@@ -107,8 +107,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div :class="$style.subtitle"><i class="ti ti-atom"></i> {{ i18n.ts._mech._caeEditor.material }}</div>
 					<div :class="$style.row">
 						<button v-for="(mat, key) in CAE_MATERIALS" :key="key" class="_button" :class="[$style.chip, model.material.name === mat.name ? $style.active : null]" type="button" @click="setMaterial(mat)">{{ mat.name }}</button>
+						<!-- 材料の定数を自分で入れる（mech.6）。今の材料の値から始め、変えた材料は名前に * が付く -->
+						<button class="_button" :class="[$style.chip, matOpen || model.material.name.endsWith(CAE_MATERIAL_EDITED) ? $style.active : null]" type="button" @click="toggleMatEdit"><i class="ti ti-pencil"></i> {{ i18n.ts._mech._caeEditor.materialCustom }}</button>
 					</div>
-					<div :class="$style.note">E = {{ fmt(model.material.E) }} MPa, ν = {{ fmt(model.material.nu) }}, ρ = {{ fmt(model.material.rho) }} kg/m³, α = {{ fmt(model.material.alpha) }} /K, σy = {{ fmt(model.material.sy) }} MPa</div>
+					<div :class="$style.note">{{ model.material.name }}: E = {{ fmt(model.material.E) }} MPa, ν = {{ fmt(model.material.nu) }}, ρ = {{ fmt(model.material.rho) }} kg/m³, α = {{ fmt(model.material.alpha) }} /K, σy = {{ fmt(model.material.sy) }} MPa</div>
+					<template v-if="matOpen">
+						<div :class="$style.row">
+							<MkInput v-for="f in MAT_FIELDS" :key="f.key" :modelValue="matDraft[f.key]" type="number" small :class="$style.num" @update:modelValue="v => setMatField(f.key, v)">
+								<template #label>{{ i18n.ts._mech._caeEditor.materialKeys[f.key] }}</template>
+								<template v-if="f.unit !== ''" #suffix>{{ f.unit }}</template>
+							</MkInput>
+						</div>
+						<div v-if="matError != null" :class="$style.error">{{ matError }}</div>
+						<div :class="$style.note">{{ i18n.ts._mech._caeEditor.materialNote }}</div>
+					</template>
 					<div :class="$style.row">
 						<MkInput :modelValue="model.thickness" type="number" small :class="$style.num" @update:modelValue="v => setNumber('thickness', v, 1e-3, 1e4)">
 							<template #label>{{ i18n.ts._mech._caeEditor.thickness }}</template>
@@ -210,8 +222,8 @@ import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkSelect from '@/components/MkSelect.vue';
 import MkCaePanel from '@/components/MkCaePanel.vue';
-import { CAE_FILE_SUFFIX, CAE_HANDOFF_KEY, CAE_LIMITS, CAE_MATERIALS, checkGeometry, heatDefaults, validateCaeModel } from '@/utility/cae-model.js';
-import type { CaeHeat, CaeHeatBc, CaeMaterial, CaeModel, CaeTarget } from '@/utility/cae-model.js';
+import { CAE_FILE_SUFFIX, CAE_HANDOFF_KEY, CAE_LIMITS, CAE_MATERIAL_EDITED, CAE_MATERIAL_RANGE, CAE_MATERIALS, checkGeometry, heatDefaults, materialProblem, validateCaeModel } from '@/utility/cae-model.js';
+import type { CaeHeat, CaeHeatBc, CaeMaterial, CaeMaterialKey, CaeModel, CaeTarget } from '@/utility/cae-model.js';
 import { CAE_PRESETS, parseCaeMfm, presetDefaults, presetSource } from '@/utility/cae-presets.js';
 import type { CaeAnalysis, CaePreset } from '@/utility/cae-presets.js';
 import { addHole, heatBcOf, heatOf, insertVertex, loadOf, nearestTarget, removeHole, removeVertex, setHeatBc, setLoad, setSupport, supportOf } from '@/utility/cae-edit.js';
@@ -369,10 +381,64 @@ function setHeatTime(v: unknown): void {
 	change(m => ({ ...m, heat: { ...heatOf(m), time: n < 1e-3 ? null : n } }));
 }
 
+//#region 材料の定数を自分で入れる（mech.6）
+
+/** 入れる欄。α は 10⁻⁶/K で入れる（入れやすさのため。中では 1/K） */
+const MAT_FIELDS: { key: CaeMaterialKey; unit: string; scale: number }[] = [
+	{ key: 'E', unit: 'MPa', scale: 1 },
+	{ key: 'nu', unit: '', scale: 1 },
+	{ key: 'rho', unit: 'kg/m³', scale: 1 },
+	{ key: 'alpha', unit: '10⁻⁶/K', scale: 1e-6 },
+	{ key: 'sy', unit: 'MPa', scale: 1 },
+];
+const matOpen = ref(false);
+const matDraft = ref<Record<CaeMaterialKey, number>>({ E: 0, nu: 0, rho: 0, alpha: 0, sy: 0 });
+const matError = ref<string | null>(null);
+
+function openMatDraft(): void {
+	const m = model.value.material;
+	// α は 10⁻⁶/K にすると 11.700000000000001 のような端が出るので、12 桁で丸めて見せる
+	matDraft.value = { E: m.E, nu: m.nu, rho: m.rho, alpha: Number((m.alpha / 1e-6).toPrecision(12)), sy: m.sy };
+	matError.value = null;
+}
+
+function toggleMatEdit(): void {
+	matOpen.value = !matOpen.value;
+	if (matOpen.value) openMatDraft();
+}
+
+/** 1 つの欄を変える。成り立てば材料に入れ（名前に * を付ける）、成り立たなければ理由を出して材料は前のまま */
+function setMatField(key: CaeMaterialKey, v: unknown): void {
+	const n = toNumber(v);
+	const field = MAT_FIELDS.find(f => f.key === key)!;
+	matDraft.value = { ...matDraft.value, [key]: n ?? Number.NaN };
+	const cur = model.value.material;
+	const next = { ...cur, [key]: n == null ? Number.NaN : n * field.scale };
+	const problem = materialProblem(next);
+	if (problem != null) {
+		if (problem === 'syE') {
+			matError.value = i18n.ts._mech._caeEditor.materialSyE;
+		} else {
+			const f = MAT_FIELDS.find(x => x.key === problem)!;
+			const [lo, hi] = CAE_MATERIAL_RANGE[problem];
+			matError.value = i18n.tsx._mech._caeEditor.materialRange({ name: i18n.ts._mech._caeEditor.materialKeys[problem], min: fmt(lo / f.scale), max: fmt(hi / f.scale), unit: f.unit });
+		}
+		return;
+	}
+	matError.value = null;
+	const base = cur.name.endsWith(CAE_MATERIAL_EDITED) ? cur.name : cur.name + CAE_MATERIAL_EDITED;
+	change(m => ({ ...m, material: { ...next, name: base.slice(0, 40) } }));
+}
+
+//#endregion
+
 function setMaterial(mat: CaeMaterial): void {
 	// 熱の条件があれば、熱伝導率と比熱も材料の値にする
 	change(m => ({ ...m, material: { ...mat }, ...(m.heat != null ? { heat: { ...m.heat, ...heatDefaults(mat) } } : {}) }));
+	if (matOpen.value) openMatDraft();
 }
+
+
 
 //#endregion
 
@@ -431,7 +497,10 @@ async function buildPreset(): Promise<void> {
 	if (next == null) return;
 	const { canceled } = await os.confirm({ type: 'warning', text: i18n.ts._mech._caeEditor.presetConfirm });
 	if (canceled) return;
-	model.value = next.model;
+	// 材料は今のものを残す（選んだ材料や自分で入れた定数を、形を作り直すたびに失わないように）。熱伝導率と比熱もその材料の値に
+	const keep = model.value.material;
+	model.value = { ...next.model, material: keep, ...(next.model.heat != null ? { heat: { ...next.model.heat, ...heatDefaults(keep) } } : {}) };
+	if (matOpen.value) openMatDraft();
 	selected.value = null;
 	presetPick.value = null;
 }
@@ -490,6 +559,7 @@ function loadText(text: string): void {
 		return;
 	}
 	model.value = next;
+	if (matOpen.value) openMatDraft();
 	selected.value = null;
 }
 
