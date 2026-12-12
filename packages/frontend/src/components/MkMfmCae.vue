@@ -19,6 +19,8 @@ import { computed } from 'vue';
 import MkMfmMechCard from '@/components/MkMfmMechCard.vue';
 import MkCaePanel from '@/components/MkCaePanel.vue';
 import { parseCaeMfm } from '@/utility/cae-presets.js';
+import { CAE_MATERIAL_EDITED, CAE_MATERIALS } from '@/utility/cae-model.js';
+import type { CaeMaterial } from '@/utility/cae-model.js';
 import { fmt } from '@/utility/mech-expr.js';
 import { i18n } from '@/i18n.js';
 
@@ -39,9 +41,7 @@ const dimsText = computed(() => {
 	const p = parsed.value;
 	if (p == null) return '';
 	const dims = p.dims.map(([k, v]) => `${k} = ${fmt(v)}`).join(', ');
-	// 自分で定数を入れた材料（名前の末尾が *）は、読む人がもとの材料の結果と取り違えないよう E と ν を添える
-	const m = p.model.material;
-	const mat = m.name.endsWith('*') ? `${m.name} (E = ${fmt(m.E)} MPa, ν = ${fmt(m.nu)})` : m.name;
+	const mat = materialLabel(p.model.material);
 	const heat = p.model.heat;
 	if (p.analysis === 'heat' && heat != null) {
 		// 熱の解析は荷重の代わりに、熱の性質と時間（定常か）を出す
@@ -50,6 +50,23 @@ const dimsText = computed(() => {
 	}
 	return `${dims} mm, ${i18n.ts._mech._cae.load} ${fmt(p.load)} N, ${mat}, t = ${fmt(p.model.thickness)} mm`;
 });
+
+/**
+ * 自分で定数を入れた材料（名前の末尾が *）は、読む人がもとの材料の結果と取り違えないよう、
+ * もとの材料から変えた定数を添える（もとの材料が分からなければ全部）
+ */
+function materialLabel(m: CaeMaterial): string {
+	if (!m.name.endsWith(CAE_MATERIAL_EDITED)) return m.name;
+	const baseName = m.name.slice(0, -CAE_MATERIAL_EDITED.length);
+	const base = Object.values(CAE_MATERIALS).find(b => b.name === baseName);
+	const parts: string[] = [];
+	if (base == null || m.E !== base.E) parts.push(`E = ${fmt(m.E)} MPa`);
+	if (base == null || m.nu !== base.nu) parts.push(`ν = ${fmt(m.nu)}`);
+	if (base == null || m.rho !== base.rho) parts.push(`ρ = ${fmt(m.rho)} kg/m³`);
+	if (base == null || m.alpha !== base.alpha) parts.push(`α = ${fmt(m.alpha)} 1/K`);
+	if (base == null || m.sy !== base.sy) parts.push(`σy = ${fmt(m.sy)} MPa`);
+	return parts.length === 0 ? m.name : `${m.name} (${parts.join(', ')})`;
+}
 </script>
 
 <style module lang="scss">

@@ -130,6 +130,38 @@ export function materialProblem(m: Pick<CaeMaterial, CaeMaterialKey>): CaeMateri
 	return null;
 }
 
+/** 編集ページの欄の単位。α は 10⁻⁶/K で入れる（入れやすさのため。中では 1/K） */
+export const CAE_MATERIAL_INPUT_SCALE: Record<CaeMaterialKey, number> = { E: 1, nu: 1, rho: 1, alpha: 1e-6, sy: 1 };
+
+/** 材料の値を編集ページの欄の値にする。α は 11.700000000000001 のような端が出ないよう 12 桁で丸める */
+export function materialToDraft(m: CaeMaterial): Record<CaeMaterialKey, number> {
+	const d = {} as Record<CaeMaterialKey, number>;
+	for (const key of Object.keys(CAE_MATERIAL_INPUT_SCALE) as CaeMaterialKey[]) d[key] = Number((m[key] / CAE_MATERIAL_INPUT_SCALE[key]).toPrecision(12));
+	return d;
+}
+
+/** 名前に「値を変えた」の印を付ける（40 字に収め、絵文字などを割らない） */
+export function markMaterialEdited(name: string): string {
+	if (name.endsWith(CAE_MATERIAL_EDITED)) return name;
+	return Array.from(name).slice(0, 40 - CAE_MATERIAL_EDITED.length).join('') + CAE_MATERIAL_EDITED;
+}
+
+/**
+ * 編集ページの欄（5 つ全部）から材料を作る。欄が今の値のまま（丸めて見せたものを含む）なら材料の値をそのまま使う。
+ * 何も変わらなければ cur をそのまま返す。成り立つかは materialProblem で確かめる
+ */
+export function draftToMaterial(cur: CaeMaterial, draft: Record<CaeMaterialKey, number>): CaeMaterial {
+	const shown = materialToDraft(cur);
+	const next: CaeMaterial = { ...cur };
+	let changed = false;
+	for (const key of Object.keys(CAE_MATERIAL_INPUT_SCALE) as CaeMaterialKey[]) {
+		if (draft[key] === shown[key]) continue;
+		next[key] = draft[key] * CAE_MATERIAL_INPUT_SCALE[key];
+		changed = true;
+	}
+	return changed ? { ...next, name: markMaterialEdited(cur.name) } : cur;
+}
+
 /** 上限（端末が固まらないように） */
 export const CAE_LIMITS = {
 	outlineVertices: 64,
@@ -341,7 +373,7 @@ export function validateCaeModel(v: unknown): CaeModel | null {
 	if (typeof o.material !== 'object' || o.material == null) return null;
 	const mm = o.material as Record<string, unknown>;
 	const material = {
-		name: typeof mm.name === 'string' ? mm.name.slice(0, 40) : '',
+		name: typeof mm.name === 'string' ? Array.from(mm.name).slice(0, 40).join('') : '',
 		E: num(mm.E, ...CAE_MATERIAL_RANGE.E),
 		nu: num(mm.nu, ...CAE_MATERIAL_RANGE.nu),
 		rho: num(mm.rho, ...CAE_MATERIAL_RANGE.rho),

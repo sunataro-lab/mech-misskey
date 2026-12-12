@@ -588,6 +588,12 @@ export function optimizeTopology(model: CaeModel, mesh: CaeMesh, opts: { volFrac
 		keList = asm.ke;
 		const f = new Float64Array(asm.nFree);
 		for (let i = 0; i < asm.map.length; i++) if (asm.map[i] >= 0) f[asm.map[i]] = bc.force[i];
+		// 荷重がとても小さいと要素のひずみエネルギーが下にあふれるので、最大の力を 1 にそろえて解く
+		// （線形なので最適な置き方は変わらない。コンプライアンスはあとで fMax² を掛けて戻す）
+		let fMax = 0;
+		for (let i = 0; i < f.length; i++) fMax = Math.max(fMax, Math.abs(f[i]));
+		if (!(fMax > 0) || !Number.isFinite(fMax)) fMax = 1;
+		for (let i = 0; i < f.length; i++) f[i] /= fMax;
 		let xs: Float64Array;
 		try {
 			xs = new SparseSolver(asm.k).solve(f);
@@ -650,7 +656,7 @@ export function optimizeTopology(model: CaeModel, mesh: CaeMesh, opts: { volFrac
 		const rhoNow = filter(x);
 		let vol = 0;
 		for (let e = 0; e < ne; e++) vol += rhoNow[e] * area[e];
-		last = { iteration: it, density: rhoNow, compliance: c, volume: vol / totalArea };
+		last = { iteration: it, density: rhoNow, compliance: c * fMax * fMax, volume: vol / totalArea };
 		opts.onStep?.(last);
 	}
 	return last;

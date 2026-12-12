@@ -222,7 +222,7 @@ import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkSelect from '@/components/MkSelect.vue';
 import MkCaePanel from '@/components/MkCaePanel.vue';
-import { CAE_FILE_SUFFIX, CAE_HANDOFF_KEY, CAE_LIMITS, CAE_MATERIAL_EDITED, CAE_MATERIAL_RANGE, CAE_MATERIALS, checkGeometry, heatDefaults, materialProblem, validateCaeModel } from '@/utility/cae-model.js';
+import { CAE_FILE_SUFFIX, CAE_HANDOFF_KEY, CAE_LIMITS, CAE_MATERIAL_EDITED, CAE_MATERIAL_INPUT_SCALE, CAE_MATERIAL_RANGE, CAE_MATERIALS, checkGeometry, draftToMaterial, heatDefaults, materialProblem, materialToDraft, validateCaeModel } from '@/utility/cae-model.js';
 import type { CaeHeat, CaeHeatBc, CaeMaterial, CaeMaterialKey, CaeModel, CaeTarget } from '@/utility/cae-model.js';
 import { CAE_PRESETS, parseCaeMfm, presetDefaults, presetSource } from '@/utility/cae-presets.js';
 import type { CaeAnalysis, CaePreset } from '@/utility/cae-presets.js';
@@ -390,20 +390,20 @@ function setMaterial(mat: CaeMaterial): void {
 
 //#region 材料の定数を自分で入れる（mech.6）
 
-/** 入れる欄。α は 10⁻⁶/K で入れる（入れやすさのため。中では 1/K） */
-const MAT_FIELDS: { key: CaeMaterialKey; unit: string; scale: number }[] = [
-	{ key: 'E', unit: 'MPa', scale: 1 },
-	{ key: 'nu', unit: '', scale: 1 },
-	{ key: 'rho', unit: 'kg/m³', scale: 1 },
-	{ key: 'alpha', unit: '10⁻⁶/K', scale: 1e-6 },
-	{ key: 'sy', unit: 'MPa', scale: 1 },
+/** 入れる欄。単位の倍率は CAE_MATERIAL_INPUT_SCALE */
+const MAT_FIELDS: { key: CaeMaterialKey; unit: string }[] = [
+	{ key: 'E', unit: 'MPa' },
+	{ key: 'nu', unit: '' },
+	{ key: 'rho', unit: 'kg/m³' },
+	{ key: 'alpha', unit: '10⁻⁶/K' },
+	{ key: 'sy', unit: 'MPa' },
 ];
 const matOpen = ref(false);
 const matDraft = ref<Record<CaeMaterialKey, number>>({ E: 0, nu: 0, rho: 0, alpha: 0, sy: 0 });
 const matError = ref<string | null>(null);
 
 function openMatDraft(): void {
-	matDraft.value = shownMat(model.value.material);
+	matDraft.value = materialToDraft(model.value.material);
 	matError.value = null;
 }
 
@@ -412,27 +412,16 @@ function toggleMatEdit(): void {
 	if (matOpen.value) openMatDraft();
 }
 
-/** 下書きの欄に出す値（材料の値を欄の単位にする） */
-function shownMat(m: CaeMaterial): Record<CaeMaterialKey, number> {
-	// α は 10⁻⁶/K にすると 11.700000000000001 のような端が出るので、12 桁で丸めて見せる
-	return { E: m.E, nu: m.nu, rho: m.rho, alpha: Number((m.alpha / 1e-6).toPrecision(12)), sy: m.sy };
-}
-
 /**
  * 1 つの欄を変える。下書きの 5 つの欄の全部から材料を作り、成り立てば材料に入れる（名前に * を付ける）。
  * 成り立たなければ理由を出して材料は前のまま。はねた欄が下書きに残っている間は、ほかの欄を変えても理由を出し続ける
  */
 function setMatField(key: CaeMaterialKey, v: unknown): void {
-	const n = toNumber(v);
+	// 欄を空にしたときは 0 と読まず、入っていないものとして理由を出す（Number('') は 0 になる）
+	const n = v == null || (typeof v === 'string' && v.trim() === '') ? null : toNumber(v);
 	matDraft.value = { ...matDraft.value, [key]: n ?? Number.NaN };
 	const cur = model.value.material;
-	const shown = shownMat(cur);
-	const next: CaeMaterial = { ...cur };
-	for (const f of MAT_FIELDS) {
-		const d = matDraft.value[f.key];
-		// 欄が今の値のまま（丸めて見せたものを含む）なら、材料の値をそのまま使う
-		next[f.key] = d === shown[f.key] ? cur[f.key] : d * f.scale;
-	}
+	const next = draftToMaterial(cur, matDraft.value);
 	const problem = materialProblem(next);
 	if (problem != null) {
 		if (problem === 'syE') {
@@ -440,13 +429,15 @@ function setMatField(key: CaeMaterialKey, v: unknown): void {
 		} else {
 			const f = MAT_FIELDS.find(x => x.key === problem)!;
 			const [lo, hi] = CAE_MATERIAL_RANGE[problem];
-			matError.value = i18n.tsx._mech._caeEditor.materialRange({ name: i18n.ts._mech._caeEditor.materialKeys[problem], min: fmt(lo / f.scale), max: fmt(hi / f.scale), unit: f.unit });
+			const scale = CAE_MATERIAL_INPUT_SCALE[problem];
+			matError.value = i18n.tsx._mech._caeEditor.materialRange({ name: i18n.ts._mech._caeEditor.materialKeys[problem], min: fmt(lo / scale), max: fmt(hi / scale), unit: f.unit });
 		}
 		return;
 	}
 	matError.value = null;
-	const name = cur.name.endsWith(CAE_MATERIAL_EDITED) ? cur.name : cur.name.slice(0, 40 - CAE_MATERIAL_EDITED.length) + CAE_MATERIAL_EDITED;
-	change(m => ({ ...m, material: { ...next, name } }));
+	// 何も変わっていなければ（同じ値を入れ直したときなど）、印を付けない
+	if (next === cur) return;
+	change(m => ({ ...m, material: next }));
 }
 
 //#endregion

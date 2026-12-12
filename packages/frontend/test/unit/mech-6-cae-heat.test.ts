@@ -6,7 +6,7 @@
 // Mech-Misskey で足した 2 次元の熱伝導（mech.6）の試験。1 次元の手計算と比べる
 
 import { describe, expect, test } from 'vitest';
-import { CAE_LIMITS, CAE_MATERIALS, heatDefaults, materialProblem, validateCaeModel } from '@/utility/cae-model.js';
+import { CAE_LIMITS, CAE_MATERIALS, draftToMaterial, heatDefaults, markMaterialEdited, materialProblem, materialToDraft, validateCaeModel } from '@/utility/cae-model.js';
 import type { CaeHeat, CaeModel } from '@/utility/cae-model.js';
 import { buildMesh } from '@/utility/cae-mesh.js';
 import { CaeSolveError, optimizeTopology, solveStatic } from '@/utility/cae-fem.js';
@@ -227,6 +227,66 @@ describe('材料を変えたときの解析', () => {
 			const m = parseCaeMfm(src)!.model;
 			const s = optimizeTopology(m, buildMesh(m), { iterations: 8, volFrac: 0.4 });
 			expect(s.volume, src).toBeCloseTo(0.4, 2);
+		}
+	});
+});
+
+describe('編集ページの材料の欄', () => {
+	test('欄の全部から材料を作る。はねた欄が残る間は成り立たない', () => {
+		const steel = CAE_MATERIALS.steel;
+		let draft = { ...materialToDraft(steel), nu: 0.6 };
+		expect(materialProblem(draftToMaterial(steel, draft))).toBe('nu');
+		// ほかの欄を変えても、ν の欄が残っていれば通らない
+		draft = { ...draft, E: 150000 };
+		expect(materialProblem(draftToMaterial(steel, draft))).toBe('nu');
+		// ν を戻すと、両方が入る
+		draft = { ...draft, nu: 0.3 };
+		const m = draftToMaterial(steel, draft);
+		expect(materialProblem(m)).toBeNull();
+		expect(m.E).toBe(150000);
+		expect(m.nu).toBe(0.3);
+		expect(m.name).toBe('SS400*');
+		// 降伏応力がヤング率以上ではねたあと、ヤング率を上げると通る
+		const al = CAE_MATERIALS.al;
+		const d2 = { ...materialToDraft(al), sy: al.E + 1000 };
+		expect(materialProblem(draftToMaterial(al, d2))).toBe('syE');
+		const m2 = draftToMaterial(al, { ...d2, E: al.E + 2000 });
+		expect(materialProblem(m2)).toBeNull();
+		expect(m2.sy).toBe(al.E + 1000);
+	});
+
+	test('触っていない欄（丸めて見せた α を含む）は材料の値のまま。何も変えなければ印を付けない', () => {
+		const al = CAE_MATERIALS.al;
+		const m = draftToMaterial(al, { ...materialToDraft(al), E: 70000 });
+		expect(m.alpha).toBe(al.alpha);
+		expect(m.E).toBe(70000);
+		expect(draftToMaterial(al, materialToDraft(al))).toBe(al);
+		// α は 10⁻⁶/K で入れる
+		expect(draftToMaterial(al, { ...materialToDraft(al), alpha: 12 }).alpha).toBeCloseTo(12e-6, 15);
+	});
+
+	test('名前は 40 字に収めて印を付け、絵文字を割らない', () => {
+		const long = '🔩'.repeat(45);
+		const name = markMaterialEdited(long);
+		expect(Array.from(name).length).toBe(40);
+		expect(name.endsWith('*')).toBe(true);
+		expect(name.includes('\uFFFD')).toBe(false);
+		expect(Array.from(name).slice(0, 39).every(c => c === '🔩')).toBe(true);
+		expect(markMaterialEdited('SS400*')).toBe('SS400*');
+	});
+});
+
+describe('トポロジー最適化の荷重の大きさ', () => {
+	test('荷重がとても小さくても、体積は目標に合う', () => {
+		for (const src of ['cantilever load=1e-200', 'cantilever load=1e-160']) {
+			const m = parseCaeMfm(src)!.model;
+			const s = optimizeTopology(m, buildMesh(m), { iterations: 8, volFrac: 0.4 });
+			expect(s.volume, src).toBeCloseTo(0.4, 2);
+			let lo = 1;
+			let hi = 0;
+			for (const d of s.density) { lo = Math.min(lo, d); hi = Math.max(hi, d); }
+			// 一様のままではない（最適化が進んでいる）
+			expect(hi - lo, src).toBeGreaterThan(0.3);
 		}
 	});
 });
