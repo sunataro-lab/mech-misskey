@@ -33,14 +33,14 @@ export const VIB_MAX_STEPS = 200_000;
 export const VIB_ZETA_MAX = 10;
 
 /** `m=1 c=0.4 k=100 F=1 w=8 x0=0`（c の代わりに減衰比 zeta=。どちらも書かなければ減衰比 0.02） */
-
 export function parseVib(src: string): Vib1 | null {
 	const a = splitArgs(src);
 	if (a == null || a.rest.length > 0) return null;
 	if (a.kv.has('c') && a.kv.has('zeta')) return null;
 	const v = readNumbers(a.kv, {
 		m: { def: 1, min: 0, max: 1e6, open: true },
-		c: { def: 0.4, min: 0, max: 1e9 },
+		// c の既定はここでは使わない（下で減衰比 0.02 から出す）
+		c: { def: 0, min: 0, max: 1e9 },
 		zeta: { def: 0, min: 0, max: VIB_ZETA_MAX },
 		k: { def: 100, min: 0, max: 1e12, open: true },
 		F: { def: 1, min: -1e9, max: 1e9 },
@@ -53,7 +53,8 @@ export function parseVib(src: string): Vib1 | null {
 	if (!(wn >= VIB_WN_MIN && wn <= VIB_WN_MAX)) return null;
 	// どちらも書かなければ減衰比 0.02（m=1 k=100 なら c=0.4。k や m を変えても減衰比が飛ばないように）
 	const c = a.kv.has('zeta') ? 2 * v.zeta * Math.sqrt(v.k * v.m) : a.kv.has('c') ? v.c : 2 * 0.02 * Math.sqrt(v.k * v.m);
-	if (!(c / (2 * Math.sqrt(v.k * v.m)) <= VIB_ZETA_MAX)) return null;
+	// zeta= は上で 10 までに絞ってある。c= から出す減衰比だけをここで確かめる（zeta=10 を c に直して戻すと丸めで 10 を超えることがあるため）
+	if (a.kv.has('c') && !(c / (2 * Math.sqrt(v.k * v.m)) <= VIB_ZETA_MAX)) return null;
 	const w = a.kv.has('w') ? v.w : 0.8 * wn;
 	if (w > VIB_MAX_RATIO * wn) return null;
 	if (v.F === 0 && v.x0 === 0) return null;

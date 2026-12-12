@@ -35,6 +35,8 @@ describe('1 自由度の振動', () => {
 		// 減衰比は c= から出すものも 10 まで（超えると時間の応答が安定しない）
 		expect(parseVib('c=500')).toBeNull();
 		expect(parseVib('c=1000')).toBeNull();
+		// zeta=10 ちょうどは、m と k の組み合わせによらず書ける
+		for (const [m, k] of [[123.4, 2], [1, 100], [0.3, 7], [5e3, 10]]) expect(parseVib(`m=${m} k=${k} zeta=10`)).not.toBeNull();
 		const over = parseVib('c=200')!;
 		expect(vibProps(over).zeta).toBeCloseTo(10, 9);
 		for (const [, x] of vibResponse(over, 5)) expect(Number.isFinite(x)).toBe(true);
