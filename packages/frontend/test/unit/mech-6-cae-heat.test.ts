@@ -9,7 +9,7 @@ import { describe, expect, test } from 'vitest';
 import { CAE_LIMITS, CAE_MATERIALS, heatDefaults, materialProblem, validateCaeModel } from '@/utility/cae-model.js';
 import type { CaeHeat, CaeModel } from '@/utility/cae-model.js';
 import { buildMesh } from '@/utility/cae-mesh.js';
-import { CaeSolveError } from '@/utility/cae-fem.js';
+import { CaeSolveError, optimizeTopology, solveStatic } from '@/utility/cae-fem.js';
 import { HEAT_FRAMES, solveHeat } from '@/utility/cae-heat.js';
 import { runCae } from '@/utility/cae-run.js';
 import { CAE_PRESETS, parseCaeMfm, presetDefaults, presetSource } from '@/utility/cae-presets.js';
@@ -193,7 +193,7 @@ describe('材料の定数を自分で入れる（mech.6）', () => {
 		for (const bad of [
 			'plate-hole nu=0.5', 'plate-hole nu=-0.1', 'plate-hole E=0', 'plate-hole E=-1', 'plate-hole E=1e8', 'plate-hole E=abc',
 			'plate-hole rho=0', 'plate-hole alpha=0.1', 'plate-hole sy=206000', 'plate-hole mat=abs sy=3000',
-			'plate-hole E=1 e=2', 'plate-hole E=Infinity', 'plate-hole constructor=1', 'plate-hole __proto__=1',
+			'plate-hole E=1 e=2', 'plate-hole E=70000 E=80000', 'plate-hole nu=0.3 mat=al nu=0.3', 'plate-hole E=Infinity', 'plate-hole constructor=1', 'plate-hole __proto__=1',
 		]) expect(parseCaeMfm(bad), bad).toBeNull();
 		expect(parseCaeMfm('plate-hole nu=0.49 E=1e7 sy=1e5')).not.toBeNull();
 	});
@@ -208,5 +208,25 @@ describe('材料の定数を自分で入れる（mech.6）', () => {
 		expect(materialProblem({ ...CAE_MATERIALS.steel, sy: 3e5 })).toBe('sy');
 		expect(materialProblem({ ...CAE_MATERIALS.steel, E: 200, sy: 245 })).toBe('syE');
 		for (const m of Object.values(CAE_MATERIALS)) expect(materialProblem(m)).toBeNull();
+	});
+});
+
+describe('材料を変えたときの解析', () => {
+	test('静解析の変位はヤング率に反比例し、応力は変わらない', () => {
+		const a = parseCaeMfm('cantilever')!.model;
+		const b = parseCaeMfm('cantilever E=103000')!.model;
+		const mesh = buildMesh(a);
+		const fa = solveStatic(a, mesh);
+		const fb = solveStatic(b, mesh);
+		expect(fb.maxDisp / fa.maxDisp).toBeCloseTo(a.material.E / b.material.E, 6);
+		expect(fb.maxMises).toBeCloseTo(fa.maxMises, 6);
+	});
+
+	test('トポロジー最適化は、ヤング率や荷重の大きさによらず体積を目標に合わせる', () => {
+		for (const src of ['cantilever E=0.01 sy=0.001 load=1MN', 'cantilever E=1 sy=0.5 load=10kN', 'cantilever E=1e7 sy=1e5 load=1N', 'cantilever mat=abs load=1MN']) {
+			const m = parseCaeMfm(src)!.model;
+			const s = optimizeTopology(m, buildMesh(m), { iterations: 8, volFrac: 0.4 });
+			expect(s.volume, src).toBeCloseTo(0.4, 2);
+		}
 	});
 });

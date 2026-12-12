@@ -614,12 +614,8 @@ export function optimizeTopology(model: CaeModel, mesh: CaeMesh, opts: { volFrac
 		const dcx = filterT(dc);
 		const dvx = filterT(area);
 		// 最適性規準法（体積が volFrac になる乗数を二分法で探す）
-		let lo = 0;
-		let hi = 1e9;
 		const move = 0.2;
-		let next = x;
-		for (let k = 0; k < 80 && (hi - lo) / (hi + lo + 1e-30) > 1e-4; k++) {
-			const mid = (lo + hi) / 2;
+		const trial = (mid: number): { cand: Float64Array<ArrayBuffer>; vol: number } => {
 			const cand = new Float64Array(ne);
 			for (let e = 0; e < ne; e++) {
 				const be = Math.sqrt(Math.max(0, -dcx[e]) / (mid * dvx[e]));
@@ -628,6 +624,25 @@ export function optimizeTopology(model: CaeModel, mesh: CaeMesh, opts: { volFrac
 			let vol = 0;
 			const rc = filter(cand);
 			for (let e = 0; e < ne; e++) vol += rc[e] * area[e];
+			return { cand, vol };
+		};
+		// 乗数の大きさは感度（荷重²/E に比例）で決まるので、上限は決め打ちにせず感度から決める。
+		// max(-dc/dv) で全要素の倍率が 1 以下になり、体積が目標を下回るまで倍にしていく
+		let hi = 0;
+		for (let e = 0; e < ne; e++) hi = Math.max(hi, Math.max(0, -dcx[e]) / dvx[e]);
+		if (!(hi > 0) || !Number.isFinite(hi)) hi = 1;
+		// 動ける幅（move）のせいで目標に届かないときは、体積が減らなくなったところでやめる
+		for (let j = 0, prev = Number.POSITIVE_INFINITY; j < 200; j++) {
+			const v = trial(hi).vol;
+			if (v <= volFrac * totalArea || v >= prev) break;
+			prev = v;
+			hi *= 2;
+		}
+		let lo = 0;
+		let next = x;
+		for (let k = 0; k < 80 && (hi - lo) / (hi + lo + 1e-300) > 1e-4; k++) {
+			const mid = (lo + hi) / 2;
+			const { cand, vol } = trial(mid);
 			if (vol > volFrac * totalArea) lo = mid; else hi = mid;
 			next = cand;
 		}

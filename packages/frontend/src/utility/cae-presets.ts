@@ -222,8 +222,10 @@ const MATERIAL_KEYS: Record<string, CaeMaterialKey | undefined> = { e: 'E', nu: 
 /** MFM の中身を読む（例: plate-hole w=200 h=100 r=10 load=10kN mat=al t=2 E=70000 nu=0.33）。読めなければ null */
 export function parseCaeMfm(src: string): CaeMfm | null {
 	if (src.length > 300) return null;
-	const { kv, rest } = splitKeyValues(src);
+	const { kv, rest, dup } = splitKeyValues(src);
 	if (rest.length > 1) return null;
+	// 材料の定数は 2 度書きを読まない（同じ綴りは kv で後の値に上書きされるので、ここで見る）
+	if (dup.some(k => Object.hasOwn(MATERIAL_KEYS, k.toLowerCase()))) return null;
 	const name = (rest[0] ?? 'plate-hole').toLowerCase();
 	if (!Object.hasOwn(PRESET_ALIASES, name)) return null;
 	const preset = PRESET_ALIASES[name];

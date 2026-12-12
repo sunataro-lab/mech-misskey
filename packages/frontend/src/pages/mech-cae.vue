@@ -381,6 +381,13 @@ function setHeatTime(v: unknown): void {
 	change(m => ({ ...m, heat: { ...heatOf(m), time: n < 1e-3 ? null : n } }));
 }
 
+function setMaterial(mat: CaeMaterial): void {
+	// 熱の条件があれば、熱伝導率と比熱も材料の値にする
+	change(m => ({ ...m, material: { ...mat }, ...(m.heat != null ? { heat: { ...m.heat, ...heatDefaults(mat) } } : {}) }));
+	if (matOpen.value) openMatDraft();
+}
+//#endregion
+
 //#region 材料の定数を自分で入れる（mech.6）
 
 /** 入れる欄。α は 10⁻⁶/K で入れる（入れやすさのため。中では 1/K） */
@@ -396,9 +403,7 @@ const matDraft = ref<Record<CaeMaterialKey, number>>({ E: 0, nu: 0, rho: 0, alph
 const matError = ref<string | null>(null);
 
 function openMatDraft(): void {
-	const m = model.value.material;
-	// α は 10⁻⁶/K にすると 11.700000000000001 のような端が出るので、12 桁で丸めて見せる
-	matDraft.value = { E: m.E, nu: m.nu, rho: m.rho, alpha: Number((m.alpha / 1e-6).toPrecision(12)), sy: m.sy };
+	matDraft.value = shownMat(model.value.material);
 	matError.value = null;
 }
 
@@ -407,13 +412,27 @@ function toggleMatEdit(): void {
 	if (matOpen.value) openMatDraft();
 }
 
-/** 1 つの欄を変える。成り立てば材料に入れ（名前に * を付ける）、成り立たなければ理由を出して材料は前のまま */
+/** 下書きの欄に出す値（材料の値を欄の単位にする） */
+function shownMat(m: CaeMaterial): Record<CaeMaterialKey, number> {
+	// α は 10⁻⁶/K にすると 11.700000000000001 のような端が出るので、12 桁で丸めて見せる
+	return { E: m.E, nu: m.nu, rho: m.rho, alpha: Number((m.alpha / 1e-6).toPrecision(12)), sy: m.sy };
+}
+
+/**
+ * 1 つの欄を変える。下書きの 5 つの欄の全部から材料を作り、成り立てば材料に入れる（名前に * を付ける）。
+ * 成り立たなければ理由を出して材料は前のまま。はねた欄が下書きに残っている間は、ほかの欄を変えても理由を出し続ける
+ */
 function setMatField(key: CaeMaterialKey, v: unknown): void {
 	const n = toNumber(v);
-	const field = MAT_FIELDS.find(f => f.key === key)!;
 	matDraft.value = { ...matDraft.value, [key]: n ?? Number.NaN };
 	const cur = model.value.material;
-	const next = { ...cur, [key]: n == null ? Number.NaN : n * field.scale };
+	const shown = shownMat(cur);
+	const next: CaeMaterial = { ...cur };
+	for (const f of MAT_FIELDS) {
+		const d = matDraft.value[f.key];
+		// 欄が今の値のまま（丸めて見せたものを含む）なら、材料の値をそのまま使う
+		next[f.key] = d === shown[f.key] ? cur[f.key] : d * f.scale;
+	}
 	const problem = materialProblem(next);
 	if (problem != null) {
 		if (problem === 'syE') {
@@ -426,19 +445,9 @@ function setMatField(key: CaeMaterialKey, v: unknown): void {
 		return;
 	}
 	matError.value = null;
-	const base = cur.name.endsWith(CAE_MATERIAL_EDITED) ? cur.name : cur.name + CAE_MATERIAL_EDITED;
-	change(m => ({ ...m, material: { ...next, name: base.slice(0, 40) } }));
+	const name = cur.name.endsWith(CAE_MATERIAL_EDITED) ? cur.name : cur.name.slice(0, 40 - CAE_MATERIAL_EDITED.length) + CAE_MATERIAL_EDITED;
+	change(m => ({ ...m, material: { ...next, name } }));
 }
-
-//#endregion
-
-function setMaterial(mat: CaeMaterial): void {
-	// 熱の条件があれば、熱伝導率と比熱も材料の値にする
-	change(m => ({ ...m, material: { ...mat }, ...(m.heat != null ? { heat: { ...m.heat, ...heatDefaults(mat) } } : {}) }));
-	if (matOpen.value) openMatDraft();
-}
-
-
 
 //#endregion
 

@@ -262,16 +262,20 @@ export function restoreAsterisks(src: string): string {
  * `key=value` を空白で区切ったものに分ける（値に空白は入らない）。
  * key の無い語は rest に入る。同じ key を何度も書いたら、最後のもの
  */
-export function splitKeyValues(src: string): { kv: Map<string, string>; rest: string[] } {
+export function splitKeyValues(src: string): { kv: Map<string, string>; rest: string[]; dup: string[] } {
 	const kv = new Map<string, string>();
 	const rest: string[] = [];
+	// 同じ綴りで 2 度書いたキー（kv には後の値が入る）。はねるかどうかは呼ぶ側が決める
+	const dup: string[] = [];
 	for (const word of src.trim().split(/\s+/)) {
 		if (word === '') continue;
 		const m = /^([A-Za-z][A-Za-z0-9_]*)=(.*)$/.exec(word);
-		if (m != null) kv.set(m[1], m[2]);
-		else rest.push(word);
+		if (m != null) {
+			if (kv.has(m[1])) dup.push(m[1]);
+			kv.set(m[1], m[2]);
+		} else rest.push(word);
 	}
-	return { kv, rest };
+	return { kv, rest, dup };
 }
 
 /** 数として読む（有限の値だけ）。読めなければ null */
