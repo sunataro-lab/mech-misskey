@@ -57,6 +57,11 @@ import MkMfmRocket from '@/components/MkMfmRocket.vue';
 import MkMfmNozzle from '@/components/MkMfmNozzle.vue';
 import MkMfmAircraft from '@/components/MkMfmAircraft.vue';
 import MkMfmWing from '@/components/MkMfmWing.vue';
+import MkMfmMixrule from '@/components/MkMfmMixrule.vue';
+import MkMfmLaminate from '@/components/MkMfmLaminate.vue';
+import MkMfmPlyfail from '@/components/MkMfmPlyfail.vue';
+import MkMfmEpolar from '@/components/MkMfmEpolar.vue';
+import MkMfmSandwich from '@/components/MkMfmSandwich.vue';
 import MkA from '@/components/global/MkA.vue';
 import { prefer } from '@/preferences.js';
 
@@ -121,6 +126,11 @@ export default createMfmRenderer<MfmProps>({
 		Nozzle: MkMfmNozzle,
 		Aircraft: MkMfmAircraft,
 		Wing: MkMfmWing,
+		Mixrule: MkMfmMixrule,
+		Laminate: MkMfmLaminate,
+		Plyfail: MkMfmPlyfail,
+		Epolar: MkMfmEpolar,
+		Sandwich: MkMfmSandwich,
 	}),
 	getOptions: () => ({
 		advancedMfm: prefer.s.advancedMfm,

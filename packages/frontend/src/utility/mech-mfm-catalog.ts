@@ -9,7 +9,7 @@
 import { finiteNumber, splitKeyValues } from '@/utility/mech-expr.js';
 
 /** 分野（並べる順） */
-export const MFM_FIELDS = ['common', 'structure', 'dynamics', 'thermo', 'heat', 'fluid', 'mechanism', 'control', 'design', 'measure', 'aerospace'] as const;
+export const MFM_FIELDS = ['common', 'structure', 'composite', 'dynamics', 'thermo', 'heat', 'fluid', 'mechanism', 'control', 'design', 'measure', 'aerospace'] as const;
 export type MfmField = typeof MFM_FIELDS[number];
 
 export type MfmCatalogEntry = {
@@ -27,6 +27,11 @@ export const MFM_CATALOG: readonly MfmCatalogEntry[] = [
 	{ name: 'truss', field: 'structure', example: '$[truss warren panels=4 span=12 h=3 P=10]' },
 	{ name: 'buckling', field: 'structure', example: '$[buckling L=1000 d=20 end=pinned]' },
 	{ name: 'cae', field: 'structure', example: '$[cae plate-hole w=200 h=100 r=10 load=10kN]' },
+	{ name: 'mixrule', field: 'composite', example: '$[mixrule Vf=0.6 fiber=cf matrix=ep]' },
+	{ name: 'laminate', field: 'composite', example: '$[laminate (0/±45/90)s mat=cfrp Nx=100 dT=-150]' },
+	{ name: 'plyfail', field: 'composite', example: '$[plyfail (0/90)s mat=cfrp crit=tsaiwu Nx=100 Ny=50]' },
+	{ name: 'epolar', field: 'composite', example: '$[epolar (0/±45)s mat=cfrp]' },
+	{ name: 'sandwich', field: 'composite', example: '$[sandwich L=1000 b=100 tf=1 tc=20 Ef=70000 Gc=50 P=1000]' },
 	{ name: 'vib', field: 'dynamics', example: '$[vib m=1 k=100 zeta=0.05 F=1 w=8]' },
 	{ name: 'vib2', field: 'dynamics', example: '$[vib2 m1=1 k1=100 m2=0.1 k2=8 c2=0.3]' },
 	{ name: 'dpend', field: 'dynamics', example: '$[dpend th1=120 th2=-10 d=0.01]' },

@@ -575,10 +575,10 @@ const LOAD_SPEC = {
 	dT: { def: 0, min: -500, max: 500 },
 } satisfies Record<string, NumSpec>;
 
-export type LaminateInput = { lam: Laminate; load: LaminateLoad; layup: string };
+export type LaminateInput = { lam: Laminate; load: LaminateLoad; layup: string; matName: string };
 
 /** 積層の書き方（1 語）と材料の引数を読む（共通） */
-function readLaminateBase(src: string, extra: readonly string[]): { lam: Laminate; kv: Map<string, string>; layup: string } | null {
+function readLaminateBase(src: string, extra: readonly string[]): { lam: Laminate; kv: Map<string, string>; layup: string; matName: string } | null {
 	const a = splitArgs(src);
 	if (a == null || a.dup.length > 0 || a.rest.length !== 1) return null;
 	for (const key of a.kv.keys()) if (!LAMINA_ARG_NAMES.includes(key) && !extra.includes(key)) return null;
@@ -586,7 +586,10 @@ function readLaminateBase(src: string, extra: readonly string[]): { lam: Laminat
 	if (angles == null) return null;
 	const lamina = readLamina(a.kv);
 	if (lamina == null) return null;
-	return { lam: { angles, lamina }, kv: a.kv, layup: a.rest[0] };
+	// 例の材料の名前。値を 1 つでも上書きしたら * を付ける
+	const preset = LAMINA_PRESETS[(a.kv.get('mat') ?? 'cfrp') as LaminaKey];
+	const edited = [...a.kv.keys()].some(k => k !== 'mat' && LAMINA_ARG_NAMES.includes(k));
+	return { lam: { angles, lamina }, kv: a.kv, layup: a.rest[0], matName: edited ? `${preset.name}*` : preset.name };
 }
 
 /** `$[laminate (0/±45/90)s mat=cfrp t=0.125 Nx=100 Ny=0 Nxy=0 Mx=0 My=0 Mxy=0 dT=0]` */
@@ -596,7 +599,7 @@ export function parseLaminate(src: string): LaminateInput | null {
 	const sub = new Map([...b.kv].filter(([k]) => Object.hasOwn(LOAD_SPEC, k)));
 	const v = readNumbers(sub, LOAD_SPEC);
 	if (v == null) return null;
-	return { lam: b.lam, layup: b.layup, load: { N: [v.Nx, v.Ny, v.Nxy], M: [v.Mx, v.My, v.Mxy], dT: v.dT } };
+	return { lam: b.lam, layup: b.layup, matName: b.matName, load: { N: [v.Nx, v.Ny, v.Nxy], M: [v.Mx, v.My, v.Mxy], dT: v.dT } };
 }
 
 export type PlyfailInput = LaminateInput & { crit: Criterion; f12: number };
@@ -610,13 +613,13 @@ export function parsePlyfail(src: string): PlyfailInput | null {
 	const sub = new Map([...b.kv].filter(([k]) => Object.hasOwn(LOAD_SPEC, k) || k === 'f12'));
 	const v = readNumbers(sub, { ...LOAD_SPEC, f12: { def: -0.5, min: -1, max: 1 } });
 	if (v == null || v.f12 <= -1 || v.f12 >= 1) return null;
-	return { lam: b.lam, layup: b.layup, load: { N: [v.Nx, v.Ny, v.Nxy], M: [v.Mx, v.My, v.Mxy], dT: v.dT }, crit, f12: v.f12 };
+	return { lam: b.lam, layup: b.layup, matName: b.matName, load: { N: [v.Nx, v.Ny, v.Nxy], M: [v.Mx, v.My, v.Mxy], dT: v.dT }, crit, f12: v.f12 };
 }
 
 /** `$[epolar (0/±45/90)s mat=cfrp]`、一方向材は `$[epolar 0 mat=gfrp]` */
-export function parseEpolar(src: string): { lam: Laminate; layup: string } | null {
+export function parseEpolar(src: string): { lam: Laminate; layup: string; matName: string } | null {
 	const b = readLaminateBase(src, []);
-	return b == null ? null : { lam: b.lam, layup: b.layup };
+	return b == null ? null : { lam: b.lam, layup: b.layup, matName: b.matName };
 }
 
 // ---- $[sandwich] サンドイッチパネル（はりとして） ----

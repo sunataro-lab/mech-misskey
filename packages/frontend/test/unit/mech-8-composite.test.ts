@@ -269,3 +269,17 @@ describe('サンドイッチパネル', () => {
 		expect(parseSandwich('L=1000 extra')).toBeNull();
 	});
 });
+
+describe('工房の見本', () => {
+	test('複合材料の分野の見本はそれぞれの読み取りで読める', async () => {
+		const { MFM_CATALOG, exampleBody } = await import('@/utility/mech-mfm-catalog.js');
+		const parsers: Record<string, (s: string) => unknown> = {
+			mixrule: parseMixrule, laminate: parseLaminate, plyfail: parsePlyfail, epolar: parseEpolar, sandwich: parseSandwich,
+		};
+		for (const [name, parse] of Object.entries(parsers)) {
+			const e = MFM_CATALOG.find(x => x.name === name);
+			expect(e?.field, name).toBe('composite');
+			expect(parse(exampleBody(e!)!), name).not.toBeNull();
+		}
+	});
+});

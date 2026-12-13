@@ -16070,6 +16070,204 @@ export interface Locale extends ILocale {
              */
             "note": string;
         };
+        "_mixrule": {
+            /**
+             * 繊維と樹脂の書き方が読めません（例: Vf=0.6 fiber=cf matrix=ep。fiber は cf・gf・af、Vf は 0〜0.8、値の上書きは Ef1= Ef2= Gf12= nuf12= Em= num= xi2= xi12=）
+             */
+            "invalid": string;
+            /**
+             * {fiber}/{matrix}・Vf {vf} の一方向材
+             */
+            "title": ParameterizedString<"fiber" | "matrix" | "vf">;
+            /**
+             * 横の弾性率 E2（濃い線: Halpin-Tsai、薄い線: 逆数の複合則）
+             */
+            "e2": string;
+            /**
+             * 繊維の体積含有率
+             */
+            "vf": string;
+            /**
+             * 繊維
+             */
+            "fiber": string;
+            /**
+             * 樹脂
+             */
+            "matrix": string;
+            /**
+             * E1 と ν12 は複合則、E2 と G12 は Halpin-Tsai の式（既定は ξ = 2 と 1）です。繊維は向きで値が違うものとして、横の値（Ef2・Gf12）を使います。繊維の値は製品によって大きく違うので、目安です
+             */
+            "note": string;
+        };
+        "_laminate": {
+            /**
+             * 積層の書き方が読めません（例: (0/±45/90)s mat=cfrp Nx=100。積層はかっこで書き、s で対称、後ろの数で繰り返し、_2 で同じ層を 2 枚。64 層まで。mat は cfrp・gfrp・afrp。荷重は Nx= Ny= Nxy= [N/mm]、Mx= My= Mxy= [N·mm/mm]、dT= [K]）
+             */
+            "invalid": string;
+            /**
+             * {layup}（{n} 層・厚さ {h} mm）
+             */
+            "title": ParameterizedString<"layup" | "n" | "h">;
+            /**
+             * 層の繊維の向きの応力 σ1
+             */
+            "s1": string;
+            /**
+             * 層の横の応力 σ2（濃い線）とせん断応力 τ12（薄い線）
+             */
+            "s2": string;
+            /**
+             * 温度差
+             */
+            "dT": string;
+            /**
+             * 等価弾性率
+             */
+            "moduli": string;
+            /**
+             * 層
+             */
+            "material": string;
+            /**
+             * 対称の積層です（B = 0）。面内の荷重では曲がりません
+             */
+            "sym": string;
+            /**
+             * 非対称の積層です（B が 0 でない）。面内の荷重や温度差でも曲がり・反りが出ます
+             */
+            "unsym": string;
+            /**
+             * 古典積層理論（平面応力、層どうしは完全に接着）で、z は中央面から測ります。応力は各層の下面と上面の値で、材料の向き（1 が繊維の向き）に直しています
+             */
+            "note": string;
+        };
+        "_plyfail": {
+            /**
+             * 積層の書き方が読めません（例: (0/90)s mat=cfrp crit=tsaiwu Nx=100 Ny=50。crit は maxstress・tsaihill・tsaiwu、f12 は −1 より大きく 1 より小さい）
+             */
+            "invalid": string;
+            /**
+             * {layup} の最初の層の破壊
+             */
+            "title": ParameterizedString<"layup">;
+            /**
+             * Nx-Ny の最初の層の破壊の包絡線（Nxy と温度差は書いた値で止めています）
+             */
+            "envelope": string;
+            /**
+             * 荷重を {r} 倍にすると、{angle}° の層（下から {ply} 枚目の{face}）が最初に壊れます
+             */
+            "first": ParameterizedString<"r" | "angle" | "ply" | "face">;
+            /**
+             * 下面
+             */
+            "bottom": string;
+            /**
+             * 上面
+             */
+            "top": string;
+            /**
+             * 壊れるまでの倍率は、Nx= などの荷重を入れると出ます
+             */
+            "noLoad": string;
+            /**
+             * 書いた温度差と荷重で、すでにどれかの層が壊れています
+             */
+            "already": string;
+            /**
+             * 破壊基準
+             */
+            "criterion": string;
+            /**
+             * 最大応力
+             */
+            "maxstress": string;
+            /**
+             * 最初に壊れる層までを見ています（壊れたあとの剛性の低下は入れていません）。温度差は倍にしません。Tsai-Wu の F12 は f12·√(F11·F22) として、既定は f12 = −0.5 です
+             */
+            "note": string;
+        };
+        "_epolar": {
+            /**
+             * 積層の書き方が読めません（例: (0/±45)s mat=cfrp。一方向材は 0 と書きます）
+             */
+            "invalid": string;
+            /**
+             * {layup} の向きごとの弾性率
+             */
+            "title": ParameterizedString<"layup">;
+            /**
+             * 向きごとの等価弾性率 Ex（濃い線）とせん断弾性率 Gxy（薄い線）
+             */
+            "polar": string;
+            /**
+             * 向き φ
+             */
+            "phi": string;
+            /**
+             * Ex の範囲
+             */
+            "range": string;
+            /**
+             * 積層を φ だけ回したときの、面内の等価弾性率です（曲がりは拘束しません）。円の目盛りの 2 つ目の値が GPa です。準等方の積層では Ex が円になります
+             */
+            "note": string;
+        };
+        "_sandwich": {
+            /**
+             * サンドイッチパネルの書き方が読めません（例: L=1000 b=100 tf=1 tc=20 Ef=70000 Gc=50 P=1000。長さは mm、弾性率は MPa、密度は kg/m³、荷重は N。support は simple・cantilever）
+             */
+            "invalid": string;
+            /**
+             * サンドイッチパネル（{support}）
+             */
+            "title": ParameterizedString<"support">;
+            /**
+             * 単純支持・中央に荷重
+             */
+            "simple": string;
+            /**
+             * 片持ち・先端に荷重
+             */
+            "cantilever": string;
+            /**
+             * 心材の厚さとたわみ（濃い線: 合計、薄い線: 曲げの分）
+             */
+            "plot": string;
+            /**
+             * 心材の厚さ
+             */
+            "tc": string;
+            /**
+             * 曲げ
+             */
+            "bend": string;
+            /**
+             * せん断
+             */
+            "shear": string;
+            /**
+             * 面材の応力
+             */
+            "face": string;
+            /**
+             * 心材のせん断応力
+             */
+            "core": string;
+            /**
+             * 同じ曲げ剛性の一枚板と比べた重さ
+             */
+            "mass": string;
+            /**
+             * 一枚板の厚さ
+             */
+            "solid": string;
+            /**
+             * 面材は曲げを、心材はせん断だけを受けるとして、曲げとせん断のたわみを足しています。心材の曲げの剛性と、面材のしわ・局部の座屈は見ていません
+             */
+            "note": string;
+        };
         "_orbitGame": {
             /**
              * 軌道に乗せる
@@ -16629,6 +16827,26 @@ export interface Locale extends ILocale {
                  * 翼の平面形と誘導抗力
                  */
                 "wing": string;
+                /**
+                 * 複合則と Halpin-Tsai の式
+                 */
+                "mixrule": string;
+                /**
+                 * 積層板の剛性と層の応力
+                 */
+                "laminate": string;
+                /**
+                 * 積層板の最初の層の破壊
+                 */
+                "plyfail": string;
+                /**
+                 * 積層板の向きごとの弾性率
+                 */
+                "epolar": string;
+                /**
+                 * サンドイッチパネル
+                 */
+                "sandwich": string;
             };
             /**
              * 名前で絞り込む
@@ -16671,6 +16889,10 @@ export interface Locale extends ILocale {
                  * 材料力学・構造
                  */
                 "structure": string;
+                /**
+                 * 複合材料
+                 */
+                "composite": string;
                 /**
                  * 機械力学・振動
                  */

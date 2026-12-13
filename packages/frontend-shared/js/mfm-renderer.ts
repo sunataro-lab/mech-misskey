@@ -135,6 +135,15 @@ export type MfmRendererConfig = {
 		Nozzle?: Component;
 		Aircraft?: Component;
 		Wing?: Component;
+		/**
+		 * mech.8 の MFM（props: source = 関数の中身の原文）（Mech-Misskey で追加）
+		 * 複合材料: mixrule（複合則）・laminate（古典積層理論）・plyfail（最初の層の破壊）・epolar（向きごとの弾性率）・sandwich（サンドイッチパネル）
+		 */
+		Mixrule?: Component;
+		Laminate?: Component;
+		Plyfail?: Component;
+		Epolar?: Component;
+		Sandwich?: Component;
 	};
 	/** 描画のたびに呼ばれる (設定の変更をリアクティブに反映するため) 。省略時はすべて有効 */
 	getOptions?: () => {
@@ -159,7 +168,7 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 		//provide('linkNavigationBehavior', props.linkNavigationBehavior);
 
 		const props = _props as P & MfmOptionalProps;
-		const { Url, Link, Mention, A, Time, Emoji, CustomEmoji, Code, CodeInline, Search, Sparkle, Math: MathFormula, Naca, Countdown, Linkage, Bode, Step, Pid, Windtunnel, Unit, Gear, Ra, Gdt, Nyquist, Pzmap, Pendulum, Beam, Mohr, Truss, Buckling, Fft, Uncertainty, Bridge, Cae, Cycle, Heat, Fin, Hx, Flow, Pipe, Pump, Vib, Vib2, Dpend, Critspeed, Balance, Atm, Orbit, Rocket, Nozzle, Aircraft, Wing } = config.components();
+		const { Url, Link, Mention, A, Time, Emoji, CustomEmoji, Code, CodeInline, Search, Sparkle, Math: MathFormula, Naca, Countdown, Linkage, Bode, Step, Pid, Windtunnel, Unit, Gear, Ra, Gdt, Nyquist, Pzmap, Pendulum, Beam, Mohr, Truss, Buckling, Fft, Uncertainty, Bridge, Cae, Cycle, Heat, Fin, Hx, Flow, Pipe, Pump, Vib, Vib2, Dpend, Critspeed, Balance, Atm, Orbit, Rocket, Nozzle, Aircraft, Wing, Mixrule, Laminate, Plyfail, Epolar, Sandwich } = config.components();
 
 		const isNote = props.isNote ?? true;
 		const shouldNyaize = props.nyaize ? props.nyaize === 'respect' ? props.author?.isCat : false : false;
@@ -511,6 +520,16 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 						case 'wing': {
 							// Mech-Misskey（mech.7）: 中身は部品の中で読む
 							const component = { atm: Atm, orbit: Orbit, rocket: Rocket, nozzle: Nozzle, aircraft: Aircraft, wing: Wing }[token.props.name];
+							if (component == null) break;
+							return h(component, { source: fnChildText(token) });
+						}
+						case 'mixrule':
+						case 'laminate':
+						case 'plyfail':
+						case 'epolar':
+						case 'sandwich': {
+							// Mech-Misskey（mech.8）: 中身は部品の中で読む
+							const component = { mixrule: Mixrule, laminate: Laminate, plyfail: Plyfail, epolar: Epolar, sandwich: Sandwich }[token.props.name];
 							if (component == null) break;
 							return h(component, { source: fnChildText(token) });
 						}
