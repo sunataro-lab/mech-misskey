@@ -125,6 +125,16 @@ export type MfmRendererConfig = {
 		Dpend?: Component;
 		Critspeed?: Component;
 		Balance?: Component;
+		/**
+		 * mech.7 の MFM（props: source = 関数の中身の原文）（Mech-Misskey で追加）
+		 * 航空宇宙: atm（標準大気）・orbit（軌道）・rocket（ロケット方程式）・nozzle（ノズル）・aircraft（飛行機の性能）・wing（翼の平面形）
+		 */
+		Atm?: Component;
+		Orbit?: Component;
+		Rocket?: Component;
+		Nozzle?: Component;
+		Aircraft?: Component;
+		Wing?: Component;
 	};
 	/** 描画のたびに呼ばれる (設定の変更をリアクティブに反映するため) 。省略時はすべて有効 */
 	getOptions?: () => {
@@ -149,7 +159,7 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 		//provide('linkNavigationBehavior', props.linkNavigationBehavior);
 
 		const props = _props as P & MfmOptionalProps;
-		const { Url, Link, Mention, A, Time, Emoji, CustomEmoji, Code, CodeInline, Search, Sparkle, Math: MathFormula, Naca, Countdown, Linkage, Bode, Step, Pid, Windtunnel, Unit, Gear, Ra, Gdt, Nyquist, Pzmap, Pendulum, Beam, Mohr, Truss, Buckling, Fft, Uncertainty, Bridge, Cae, Cycle, Heat, Fin, Hx, Flow, Pipe, Pump, Vib, Vib2, Dpend, Critspeed, Balance } = config.components();
+		const { Url, Link, Mention, A, Time, Emoji, CustomEmoji, Code, CodeInline, Search, Sparkle, Math: MathFormula, Naca, Countdown, Linkage, Bode, Step, Pid, Windtunnel, Unit, Gear, Ra, Gdt, Nyquist, Pzmap, Pendulum, Beam, Mohr, Truss, Buckling, Fft, Uncertainty, Bridge, Cae, Cycle, Heat, Fin, Hx, Flow, Pipe, Pump, Vib, Vib2, Dpend, Critspeed, Balance, Atm, Orbit, Rocket, Nozzle, Aircraft, Wing } = config.components();
 
 		const isNote = props.isNote ?? true;
 		const shouldNyaize = props.nyaize ? props.nyaize === 'respect' ? props.author?.isCat : false : false;
@@ -490,6 +500,17 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 						case 'balance': {
 							// Mech-Misskey（mech.6）: 中身は部品の中で読む
 							const component = { cycle: Cycle, heat: Heat, fin: Fin, hx: Hx, flow: Flow, pipe: Pipe, pump: Pump, vib: Vib, vib2: Vib2, dpend: Dpend, critspeed: Critspeed, balance: Balance }[token.props.name];
+							if (component == null) break;
+							return h(component, { source: fnChildText(token) });
+						}
+						case 'atm':
+						case 'orbit':
+						case 'rocket':
+						case 'nozzle':
+						case 'aircraft':
+						case 'wing': {
+							// Mech-Misskey（mech.7）: 中身は部品の中で読む
+							const component = { atm: Atm, orbit: Orbit, rocket: Rocket, nozzle: Nozzle, aircraft: Aircraft, wing: Wing }[token.props.name];
 							if (component == null) break;
 							return h(component, { source: fnChildText(token) });
 						}

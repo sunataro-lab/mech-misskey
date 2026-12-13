@@ -51,6 +51,12 @@ import MkMfmVib2 from '@/components/MkMfmVib2.vue';
 import MkMfmDpend from '@/components/MkMfmDpend.vue';
 import MkMfmCritspeed from '@/components/MkMfmCritspeed.vue';
 import MkMfmBalance from '@/components/MkMfmBalance.vue';
+import MkMfmAtm from '@/components/MkMfmAtm.vue';
+import MkMfmOrbit from '@/components/MkMfmOrbit.vue';
+import MkMfmRocket from '@/components/MkMfmRocket.vue';
+import MkMfmNozzle from '@/components/MkMfmNozzle.vue';
+import MkMfmAircraft from '@/components/MkMfmAircraft.vue';
+import MkMfmWing from '@/components/MkMfmWing.vue';
 import MkA from '@/components/global/MkA.vue';
 import { prefer } from '@/preferences.js';
 
@@ -109,6 +115,12 @@ export default createMfmRenderer<MfmProps>({
 		Dpend: MkMfmDpend,
 		Critspeed: MkMfmCritspeed,
 		Balance: MkMfmBalance,
+		Atm: MkMfmAtm,
+		Orbit: MkMfmOrbit,
+		Rocket: MkMfmRocket,
+		Nozzle: MkMfmNozzle,
+		Aircraft: MkMfmAircraft,
+		Wing: MkMfmWing,
 	}),
 	getOptions: () => ({
 		advancedMfm: prefer.s.advancedMfm,

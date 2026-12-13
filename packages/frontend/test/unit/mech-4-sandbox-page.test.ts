@@ -68,8 +68,9 @@ describe('工房のページ', () => {
 		const r = render(XLab, { global: { directives, components } });
 		assert.equal(r.container.querySelectorAll('a[href^="/mech-sandbox?puzzle="]').length, 10);
 		// MFM の見本は mech.4 までの 14 個に、mech.5 の 8 個（beam・mohr・truss・buckling・fft・uncertainty・bridge・cae）と、
-		// 2026.12.0-mech.1 の 12 個（cycle・heat・fin・hx・flow・pipe・pump・vib・vib2・dpend・critspeed・balance）を足して 34 個
-		assert.equal(r.container.querySelectorAll('button[aria-expanded]').length, 34);
+		// 2026.12.0-mech.1 の 12 個（cycle・heat・fin・hx・flow・pipe・pump・vib・vib2・dpend・critspeed・balance）と、
+		// 2026.12.0-mech.2 の 6 個（atm・orbit・rocket・nozzle・aircraft・wing）を足して 40 個
+		assert.equal(r.container.querySelectorAll('button[aria-expanded]').length, 40);
 		// mech.5 で足した CAE のエディタへの入口
 		assert.equal(r.container.querySelectorAll('a[href="/mech-cae"]').length, 1);
 		// 一番下に数式の書き方（見本の原文 4 つ）。説明の文に「この画面の中で計算」は書かない

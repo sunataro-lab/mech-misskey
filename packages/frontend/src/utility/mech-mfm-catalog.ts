@@ -1,0 +1,108 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+// 独自の MFM の目録（Mech-Misskey で追加。mech.7）。工房のページの分野分け・見本・組み立て器はここから作る。
+// 値の範囲と既定値は各 MFM の読み取りの関数が正本なので、ここには書かない（見本が読めることは単体試験で確かめる）
+
+import { finiteNumber, splitKeyValues } from '@/utility/mech-expr.js';
+
+/** 分野（並べる順） */
+export const MFM_FIELDS = ['common', 'structure', 'dynamics', 'thermo', 'heat', 'fluid', 'mechanism', 'control', 'design', 'measure', 'aerospace'] as const;
+export type MfmField = typeof MFM_FIELDS[number];
+
+export type MfmCatalogEntry = {
+	/** MFM の名前（$[名前 …]） */
+	name: string;
+	field: MfmField;
+	/** そのまま描ける見本（使い方のページの例と同じもの） */
+	example: string;
+};
+
+export const MFM_CATALOG: readonly MfmCatalogEntry[] = [
+	{ name: 'countdown', field: 'common', example: '$[countdown 2027-01-01T00:00:00+09:00]' },
+	{ name: 'beam', field: 'structure', example: '$[beam simple L=6 w=2 P=10@3]' },
+	{ name: 'mohr', field: 'structure', example: '$[mohr sx=80 sy=-20 txy=30]' },
+	{ name: 'truss', field: 'structure', example: '$[truss warren panels=4 span=12 h=3 P=10]' },
+	{ name: 'buckling', field: 'structure', example: '$[buckling L=1000 d=20 end=pinned]' },
+	{ name: 'cae', field: 'structure', example: '$[cae plate-hole w=200 h=100 r=10 load=10kN]' },
+	{ name: 'vib', field: 'dynamics', example: '$[vib m=1 k=100 zeta=0.05 F=1 w=8]' },
+	{ name: 'vib2', field: 'dynamics', example: '$[vib2 m1=1 k1=100 m2=0.1 k2=8 c2=0.3]' },
+	{ name: 'dpend', field: 'dynamics', example: '$[dpend th1=120 th2=-10 d=0.01]' },
+	{ name: 'critspeed', field: 'dynamics', example: '$[critspeed L=1000 d=30 disk=300,5;700,10]' },
+	{ name: 'balance', field: 'dynamics', example: '$[balance planes=0,300 mass=0.2,100,0,50;0.1,80,120,250 rc=100 n=3000]' },
+	{ name: 'cycle', field: 'thermo', example: '$[cycle otto r=10]' },
+	{ name: 'heat', field: 'heat', example: '$[heat L=100 left=100 right=conv h=25 mat=al]' },
+	{ name: 'fin', field: 'heat', example: '$[fin L=50 d=5 h=25 k=200 Tb=100 Tinf=20]' },
+	{ name: 'hx', field: 'heat', example: '$[hx Th=150 Tc=20 Ch=2000 Cc=4000 UA=1500 flow=counter]' },
+	{ name: 'windtunnel', field: 'fluid', example: '$[windtunnel 0012 aoa=-4]' },
+	{ name: 'flow', field: 'fluid', example: '$[flow cylinder U=1 R=1 G=4]' },
+	{ name: 'pipe', field: 'fluid', example: '$[pipe D=50 L=10 V=2 e=0.045]' },
+	{ name: 'pump', field: 'fluid', example: '$[pump H0=30 Q0=0.02 Hs=5 K=20000]' },
+	{ name: 'linkage', field: 'mechanism', example: '$[linkage 40 100 120 80 point=50,20]' },
+	{ name: 'gear', field: 'mechanism', example: '$[gear m2 z20 z40]' },
+	{ name: 'step', field: 'control', example: '$[step 10/(s^2+2s+10)]' },
+	{ name: 'bode', field: 'control', example: '$[bode 1/(s(s+1)(s+2))]' },
+	{ name: 'nyquist', field: 'control', example: '$[nyquist 2/((s+1)(s+2)(s+3))]' },
+	{ name: 'pzmap', field: 'control', example: '$[pzmap (s+3)/(s^2+2s+5)]' },
+	{ name: 'pid', field: 'control', example: '$[pid 1/((s+1)(s+2)(s+3)) kp=20]' },
+	{ name: 'pendulum', field: 'control', example: '$[pendulum kp=40 kd=8]' },
+	{ name: 'naca', field: 'design', example: '$[naca 2412]' },
+	{ name: 'unit', field: 'design', example: '$[unit 10 N*m to=kgf*m,lbf*ft]' },
+	{ name: 'ra', field: 'design', example: '$[ra 1.6]' },
+	{ name: 'gdt', field: 'design', example: '$[gdt position dia0.05(M) A B]' },
+	{ name: 'fft', field: 'measure', example: '$[fft sin(2*pi*50*t)+0.5*sin(2*pi*120*t) fs=1000 n=1024]' },
+	{ name: 'uncertainty', field: 'measure', example: '$[uncertainty R=V/I V=5±0.01 I=0.1±0.001]' },
+	{ name: 'bridge', field: 'measure', example: '$[bridge half V=5 K=2.1 e=500]' },
+	{ name: 'atm', field: 'aerospace', example: '$[atm h=10000]' },
+	{ name: 'orbit', field: 'aerospace', example: '$[orbit h1=300 h2=35786]' },
+	{ name: 'rocket', field: 'aerospace', example: '$[rocket isp=300,350 mr=4,3]' },
+	{ name: 'nozzle', field: 'aerospace', example: '$[nozzle area=4 gamma=1.4 shock=2]' },
+	{ name: 'aircraft', field: 'aerospace', example: '$[aircraft W=50000 S=30 CD0=0.025 AR=8 e=0.8]' },
+	{ name: 'wing', field: 'aerospace', example: '$[wing AR=8 taper=0.5 aoa=5]' },
+];
+
+/** 見本の `$[名前 中身]` から中身を取り出す。形が違えば null */
+export function exampleBody(entry: MfmCatalogEntry): string | null {
+	const prefix = `$[${entry.name} `;
+	if (!entry.example.startsWith(prefix) || !entry.example.endsWith(']')) return null;
+	return entry.example.slice(prefix.length, -1);
+}
+
+/** 組み立て器で値を変えられる形（先頭に語を 1 つまで、残りは `名前=数` だけ） */
+export type BuilderForm = { word: string | null; keys: { key: string; value: number }[] };
+
+/**
+ * 見本が「数の引数だけ」なら、組み立て器のための形を返す。式・組・単位つきの値などを含むものは null
+ * （それらは組み立て器では見本の文字を直す欄で扱う。2026-12-13 の決定）
+ */
+export function builderForm(entry: MfmCatalogEntry): BuilderForm | null {
+	const body = exampleBody(entry);
+	if (body == null) return null;
+	const { kv, rest, dup } = splitKeyValues(body);
+	if (dup.length > 0 || rest.length > 1 || kv.size === 0) return null;
+	const word = rest[0] ?? null;
+	// 先頭の語は英字の名前だけ（数や式は語として扱わない）
+	if (word != null && !/^[a-z][a-z0-9-]*$/i.test(word)) return null;
+	const keys: BuilderForm['keys'] = [];
+	for (const [key, raw] of kv) {
+		const value = finiteNumber(raw);
+		if (value == null) return null;
+		keys.push({ key, value });
+	}
+	return { word, keys };
+}
+
+/** 組み立て器の形から、ノートに貼る文字を作る */
+export function buildMfm(name: string, form: BuilderForm): string {
+	const parts = [form.word, ...form.keys.map(k => `${k.key}=${k.value}`)].filter((p): p is string => p != null);
+	return `$[${name} ${parts.join(' ')}]`;
+}
+
+/** 名前・分野の名前・見出しの言葉で絞り込む（大文字と小文字は区別しない。空なら全部） */
+export function filterCatalog(entries: readonly MfmCatalogEntry[], query: string, label: (e: MfmCatalogEntry) => string): MfmCatalogEntry[] {
+	const q = query.trim().toLowerCase();
+	if (q === '') return [...entries];
+	return entries.filter(e => e.name.toLowerCase().includes(q) || label(e).toLowerCase().includes(q));
+}

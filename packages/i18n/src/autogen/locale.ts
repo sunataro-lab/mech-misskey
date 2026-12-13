@@ -15826,6 +15826,250 @@ export interface Locale extends ILocale {
              */
             "legend": ParameterizedString<"rc">;
         };
+        "_atm": {
+            /**
+             * 標準大気の書き方が読めません（例: 10000、10km、h=10000。幾何高度 m、0〜86 km）
+             */
+            "invalid": string;
+            /**
+             * 高度 {z} km の標準大気
+             */
+            "title": ParameterizedString<"z">;
+            /**
+             * 高さと気温
+             */
+            "profile": string;
+            /**
+             * 気温
+             */
+            "temperature": string;
+            /**
+             * 気圧
+             */
+            "pressure": string;
+            /**
+             * 密度
+             */
+            "density": string;
+            /**
+             * 音速
+             */
+            "sound": string;
+            /**
+             * 層
+             */
+            "layer": string;
+            /**
+             * 対流圏
+             */
+            "troposphere": string;
+            /**
+             * 対流圏界面の上
+             */
+            "tropopause": string;
+            /**
+             * 成層圏
+             */
+            "stratosphere": string;
+            /**
+             * 成層圏界面
+             */
+            "stratopause": string;
+            /**
+             * 中間圏
+             */
+            "mesosphere": string;
+            /**
+             * U.S. Standard Atmosphere 1976（国際標準大気と 32 km まで同じ）の層ごとの式です。高さは幾何高度で受け、ジオポテンシャル高度 H に直して解きます。温度は分子量の温度で、80 km より上では運動の温度とわずかに違います
+             */
+            "note": string;
+        };
+        "_orbit": {
+            /**
+             * 軌道の書き方が読めません（例: r1=6678 r2=42164、h1=300 h2=35786、rp=7000 ra=20000。km、body=earth・moon・mars）
+             */
+            "invalid": string;
+            /**
+             * {body}のまわりのホーマン遷移
+             */
+            "titleHohmann": ParameterizedString<"body">;
+            /**
+             * {body}のまわりの楕円軌道
+             */
+            "titleEllipse": ParameterizedString<"body">;
+            /**
+             * 星と軌道の図
+             */
+            "scene": string;
+            /**
+             * 地球
+             */
+            "earth": string;
+            /**
+             * 月
+             */
+            "moon": string;
+            /**
+             * 火星
+             */
+            "mars": string;
+            /**
+             * 合わせて
+             */
+            "total": string;
+            /**
+             * 遷移にかかる時間
+             */
+            "tof": string;
+            /**
+             * 周期
+             */
+            "period": string;
+            /**
+             * 2 体問題の式です（ほかの星の重力・空気の抗力・星の自転は入れていません）。赤い点で加速します
+             */
+            "note": string;
+        };
+        "_rocket": {
+            /**
+             * ロケットの書き方が読めません（例: isp=300,350 mr=4,3、または isp=300,350 eps=0.1 pay=0.02。段は 5 つまで）
+             */
+            "invalid": string;
+            /**
+             * {n} 段のロケットの Δv
+             */
+            "title": ParameterizedString<"n">;
+            /**
+             * 段ごとの Δv
+             */
+            "bars": string;
+            /**
+             * {n} 段目
+             */
+            "stage": ParameterizedString<"n">;
+            /**
+             * 段の数
+             */
+            "stages": string;
+            /**
+             * 段の数と Δv
+             */
+            "staging": string;
+            /**
+             * 合わせて
+             */
+            "total": string;
+            /**
+             * ツィオルコフスキーの式 Δv = Isp·g₀·ln(m₀/m_f) を段ごとに足しています。重力と空気の抗力による損失は入れていません
+             */
+            "note": string;
+            /**
+             * 各段の搭載物の比を等しく分けたときの質量比です（構造係数 ε = 構造 /（構造 + 推進剤））。下の図は、1 段目の Isp と ε のまま段の数を変えたときです
+             */
+            "noteSplit": string;
+        };
+        "_nozzle": {
+            /**
+             * ノズルの書き方が読めません（例: area=4 gamma=1.4、area=4 shock=2、area=4 sub。area は出口とのどの面積比）
+             */
+            "invalid": string;
+            /**
+             * 面積比 {area} のラバルノズル（{kind}）
+             */
+            "title": ParameterizedString<"area" | "kind">;
+            /**
+             * 超音速で出る
+             */
+            "super": string;
+            /**
+             * 中に垂直衝撃波
+             */
+            "shock": string;
+            /**
+             * 全部が亜音速
+             */
+            "sub": string;
+            /**
+             * ノズルの形
+             */
+            "shape": string;
+            /**
+             * マッハ数（濃い線）と静圧の比（薄い線）
+             */
+            "flow": string;
+            /**
+             * 出口
+             */
+            "exit": string;
+            /**
+             * 準 1 次元の等エントロピーの流れです（壁の摩擦と熱は入れていません）。衝撃波の前後で全圧が下がり、後ろは亜音速になります
+             */
+            "note": string;
+        };
+        "_aircraft": {
+            /**
+             * 飛行機の書き方が読めません（例: W=50000 S=30 CD0=0.025 AR=8 e=0.8。W は N、S は m²、rho= か h= で空気の密度、ct= fuel= で航続距離）
+             */
+            "invalid": string;
+            /**
+             * 重さ {w} kN・翼面積 {s} m² の飛行機
+             */
+            "title": ParameterizedString<"w" | "s">;
+            /**
+             * 揚抗曲線
+             */
+            "polar": string;
+            /**
+             * 必要推力（濃い線）と、形の抗力・誘導抗力（薄い線）
+             */
+            "thrust": string;
+            /**
+             * 最大の揚抗比
+             */
+            "ldmax": string;
+            /**
+             * 必要パワーが最小の速さ
+             */
+            "minPower": string;
+            /**
+             * ブレゲーの航続距離（ジェット）
+             */
+            "range": string;
+            /**
+             * 揚抗曲線は CD = CD0 + CL²/(πeAR) の放物線です。航続距離は高さと速さを一定とし、√CL/CD が最大の速さで飛ぶとしています
+             */
+            "note": string;
+        };
+        "_wing": {
+            /**
+             * 翼の書き方が読めません（例: AR=8 taper=0.5 aoa=5。a0= で 2 次元の揚力傾斜、alpha0= で零揚力角、n= で項の数 4〜24）
+             */
+            "invalid": string;
+            /**
+             * アスペクト比 {ar}・テーパー比 {taper} の翼
+             */
+            "title": ParameterizedString<"ar" | "taper">;
+            /**
+             * 翼の平面形（半分）
+             */
+            "planform": string;
+            /**
+             * 揚力の分布（濃い線）と楕円の分布（薄い線）
+             */
+            "load": string;
+            /**
+             * テーパー比
+             */
+            "taper": string;
+            /**
+             * スパン効率
+             */
+            "efficiency": string;
+            /**
+             * プラントルの揚力線理論をフーリエ級数で解いています（後退角とねじりは入れていません）。楕円の分布に近いほど e が 1 に近く、誘導抗力が小さくなります
+             */
+            "note": string;
+        };
         "_lab": {
             /**
              * 工房
@@ -16004,6 +16248,88 @@ export interface Locale extends ILocale {
                  * 回転体のつり合い
                  */
                 "balance": string;
+                /**
+                 * 標準大気
+                 */
+                "atm": string;
+                /**
+                 * 軌道とホーマン遷移
+                 */
+                "orbit": string;
+                /**
+                 * ロケット方程式と多段化
+                 */
+                "rocket": string;
+                /**
+                 * ノズルの流れと衝撃波
+                 */
+                "nozzle": string;
+                /**
+                 * 飛行機の性能
+                 */
+                "aircraft": string;
+                /**
+                 * 翼の平面形と誘導抗力
+                 */
+                "wing": string;
+            };
+            /**
+             * 名前で絞り込む
+             */
+            "filter": string;
+            /**
+             * 見本を写す
+             */
+            "copy": string;
+            /**
+             * 当てはまる MFM はありません
+             */
+            "noMatch": string;
+            "field": {
+                /**
+                 * 数式・図の共通
+                 */
+                "common": string;
+                /**
+                 * 材料力学・構造
+                 */
+                "structure": string;
+                /**
+                 * 機械力学・振動
+                 */
+                "dynamics": string;
+                /**
+                 * 熱力学
+                 */
+                "thermo": string;
+                /**
+                 * 伝熱
+                 */
+                "heat": string;
+                /**
+                 * 流体力学
+                 */
+                "fluid": string;
+                /**
+                 * 機構学
+                 */
+                "mechanism": string;
+                /**
+                 * 制御
+                 */
+                "control": string;
+                /**
+                 * 設計・製図・機械要素
+                 */
+                "design": string;
+                /**
+                 * 計測・信号処理
+                 */
+                "measure": string;
+                /**
+                 * 航空宇宙
+                 */
+                "aerospace": string;
             };
             /**
              * 数式の書き方

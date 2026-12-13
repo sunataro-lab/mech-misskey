@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: syuilo and misskey-project
 SPDX-License-Identifier: AGPL-3.0-only
 -->
 
-<!-- 工房（Mech-Misskey で追加）: 機械の遊び場（砂場・パズル・グライダー）と、ノートで使える製図・計算の MFM の入口 -->
+<!-- 工房（Mech-Misskey で追加）: 機械の遊び場（砂場・パズル・グライダー）と、ノートで使える製図・計算の MFM の入口（mech.7 で MFM を分野ごとにまとめ、絞り込みと写すボタンを足した） -->
 <template>
 <PageWithHeader>
 	<div class="_spacer" style="--MI_SPACER-w: 800px;">
@@ -53,16 +53,26 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div class="_panel" :class="$style.panel">
 				<div :class="$style.subtitle"><i class="ti ti-math-function"></i> {{ i18n.ts._mech._lab.mfmTitle }}</div>
 				<div :class="$style.note">{{ i18n.ts._mech._lab.mfmDesc }}</div>
-				<div v-for="m in MFM_EXAMPLES" :key="m.name" :class="$style.mfm">
-					<button class="_button" :class="$style.mfmHead" :aria-expanded="expanded === m.name" @click="expanded = expanded === m.name ? null : m.name">
-						<span :class="$style.mfmName">{{ mfmName(m.name) }}</span>
-						<i :class="[$style.mfmChevron, expanded === m.name ? 'ti ti-chevron-up' : 'ti ti-chevron-down']"></i>
-						<code :class="$style.code">{{ m.example }}</code>
-					</button>
-					<div v-if="expanded === m.name" :class="$style.mfmBody">
-						<Mfm :text="m.example"/>
+				<MkInput v-model="query" type="search" :class="$style.search" :placeholder="i18n.ts._mech._lab.filter">
+					<template #prefix><i class="ti ti-search"></i></template>
+				</MkInput>
+				<div v-for="g in groups" :key="g.field" :class="$style.group">
+					<div :class="$style.groupTitle">{{ i18n.ts._mech._lab.field[g.field] }}<span :class="$style.groupCount">{{ g.entries.length }}</span></div>
+					<div v-for="m in g.entries" :key="m.name" :class="$style.mfm">
+						<div :class="$style.mfmRow">
+							<button class="_button" :class="$style.mfmHead" :aria-expanded="expanded === m.name" @click="expanded = expanded === m.name ? null : m.name">
+								<span :class="$style.mfmName">{{ mfmName(m.name) }}</span>
+								<i :class="[$style.mfmChevron, expanded === m.name ? 'ti ti-chevron-up' : 'ti ti-chevron-down']"></i>
+								<code :class="$style.code">{{ m.example }}</code>
+							</button>
+							<button v-tooltip="i18n.ts._mech._lab.copy" class="_button" :class="$style.copy" :aria-label="i18n.ts._mech._lab.copy" @click="copyToClipboard(m.example)"><i class="ti ti-copy"></i></button>
+						</div>
+						<div v-if="expanded === m.name" :class="$style.mfmBody">
+							<Mfm :text="m.example"/>
+						</div>
 					</div>
 				</div>
+				<div v-if="groups.length === 0" :class="$style.note">{{ i18n.ts._mech._lab.noMatch }}</div>
 			</div>
 
 			<div class="_panel" :class="$style.panel">
@@ -81,49 +91,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
+import MkInput from '@/components/MkInput.vue';
 import { GEAR_PUZZLES } from '@/utility/gear-puzzles.js';
+import { MFM_CATALOG, MFM_FIELDS, filterCatalog } from '@/utility/mech-mfm-catalog.js';
+import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
-
-/** フォークで足した MFM と、そのまま描ける見本（使い方のページの例と同じもの） */
-const MFM_EXAMPLES = [
-	{ name: 'naca', example: '$[naca 2412]' },
-	{ name: 'windtunnel', example: '$[windtunnel 0012 aoa=-4]' },
-	{ name: 'linkage', example: '$[linkage 40 100 120 80 point=50,20]' },
-	{ name: 'gear', example: '$[gear m2 z20 z40]' },
-	{ name: 'ra', example: '$[ra 1.6]' },
-	{ name: 'gdt', example: '$[gdt position dia0.05(M) A B]' },
-	{ name: 'unit', example: '$[unit 10 N*m to=kgf*m,lbf*ft]' },
-	{ name: 'step', example: '$[step 10/(s^2+2s+10)]' },
-	{ name: 'bode', example: '$[bode 1/(s(s+1)(s+2))]' },
-	{ name: 'nyquist', example: '$[nyquist 2/((s+1)(s+2)(s+3))]' },
-	{ name: 'pzmap', example: '$[pzmap (s+3)/(s^2+2s+5)]' },
-	{ name: 'pid', example: '$[pid 1/((s+1)(s+2)(s+3)) kp=20]' },
-	{ name: 'pendulum', example: '$[pendulum kp=40 kd=8]' },
-	{ name: 'beam', example: '$[beam simple L=6 w=2 P=10@3]' },
-	{ name: 'mohr', example: '$[mohr sx=80 sy=-20 txy=30]' },
-	{ name: 'truss', example: '$[truss warren panels=4 span=12 h=3 P=10]' },
-	{ name: 'buckling', example: '$[buckling L=1000 d=20 end=pinned]' },
-	{ name: 'fft', example: '$[fft sin(2*pi*50*t)+0.5*sin(2*pi*120*t) fs=1000 n=1024]' },
-	{ name: 'uncertainty', example: '$[uncertainty R=V/I V=5±0.01 I=0.1±0.001]' },
-	{ name: 'bridge', example: '$[bridge half V=5 K=2.1 e=500]' },
-	{ name: 'cae', example: '$[cae plate-hole w=200 h=100 r=10 load=10kN]' },
-	{ name: 'cycle', example: '$[cycle otto r=10]' },
-	{ name: 'heat', example: '$[heat L=100 left=100 right=conv h=25 mat=al]' },
-	{ name: 'fin', example: '$[fin L=50 d=5 h=25 k=200 Tb=100 Tinf=20]' },
-	{ name: 'hx', example: '$[hx Th=150 Tc=20 Ch=2000 Cc=4000 UA=1500 flow=counter]' },
-	{ name: 'flow', example: '$[flow cylinder U=1 R=1 G=4]' },
-	{ name: 'pipe', example: '$[pipe D=50 L=10 V=2 e=0.045]' },
-	{ name: 'pump', example: '$[pump H0=30 Q0=0.02 Hs=5 K=20000]' },
-	{ name: 'vib', example: '$[vib m=1 k=100 zeta=0.05 F=1 w=8]' },
-	{ name: 'vib2', example: '$[vib2 m1=1 k1=100 m2=0.1 k2=8 c2=0.3]' },
-	{ name: 'dpend', example: '$[dpend th1=120 th2=-10 d=0.01]' },
-	{ name: 'critspeed', example: '$[critspeed L=1000 d=30 disk=300,5;700,10]' },
-	{ name: 'balance', example: '$[balance planes=0,300 mass=0.2,100,0,50;0.1,80,120,250 rc=100 n=3000]' },
-	{ name: 'countdown', example: '$[countdown 2027-01-01T00:00:00+09:00]' },
-] as const;
 
 /** 数式の書き方の見本（使い方のページと同じ書き方） */
 const MATH_EXAMPLES = [
@@ -134,6 +109,13 @@ const MATH_EXAMPLES = [
 ] as const;
 
 const expanded = ref<string | null>(null);
+const query = ref('');
+
+/** 分野ごとにまとめた見本（絞り込みの言葉に当たるものだけ。空の分野は出さない） */
+const groups = computed(() => {
+	const hits = filterCatalog(MFM_CATALOG, query.value, e => `${mfmName(e.name)} ${i18n.ts._mech._lab.field[e.field]}`);
+	return MFM_FIELDS.map(field => ({ field, entries: hits.filter(e => e.field === field) })).filter(g => g.entries.length > 0);
+});
 
 function loadKeys(key: 'miux:mechGearPuzzle' | 'miux:mechGearPuzzleStar'): string[] {
 	try {
@@ -275,6 +257,46 @@ definePage(() => ({
 	color: #2fb36b;
 }
 
+.search {
+	margin-top: 12px;
+}
+
+.group {
+	margin-top: 16px;
+}
+
+.groupTitle {
+	font-weight: bold;
+	font-size: 0.95em;
+	padding-bottom: 2px;
+	border-bottom: solid 2px var(--MI_THEME-accentedBg);
+}
+
+.groupCount {
+	margin-left: 0.5em;
+	font-weight: normal;
+	font-size: 0.85em;
+	opacity: 0.6;
+}
+
+.mfmRow {
+	display: flex;
+	gap: 8px;
+	align-items: flex-start;
+}
+
+.copy {
+	flex-shrink: 0;
+	padding: 4px 6px;
+	border-radius: 6px;
+	opacity: 0.7;
+
+	&:hover {
+		opacity: 1;
+		background: var(--MI_THEME-buttonHoverBg);
+	}
+}
+
 .mfm {
 	margin-top: 8px;
 	border-top: solid 0.5px var(--MI_THEME-divider);
@@ -287,7 +309,8 @@ definePage(() => ({
 	grid-template-columns: 1fr auto;
 	gap: 4px 12px;
 	align-items: center;
-	width: 100%;
+	flex: 1;
+	min-width: 0;
 	text-align: left;
 }
 

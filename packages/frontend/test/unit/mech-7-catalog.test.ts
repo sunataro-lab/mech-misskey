@@ -1,0 +1,83 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+// Mech-Misskey の工房の MFM の一覧（mech.7 で分野ごとに分け、組み立て器の形を足した）の試験
+
+import { describe, expect, test } from 'vitest';
+import { MFM_TAGS } from '@@/js/const.js';
+import { MECH_MFM_LIMITS } from '@@/js/mfm-extra.js';
+import { MFM_CATALOG, MFM_FIELDS, builderForm, buildMfm, exampleBody, filterCatalog } from '@/utility/mech-mfm-catalog.js';
+import { parseAircraft, parseAtm, parseNozzle, parseOrbit, parseRocket, parseWing } from '@/utility/aerospace.js';
+
+const byName = (name: string) => {
+	const e = MFM_CATALOG.find(x => x.name === name);
+	if (e == null) throw new Error(`no ${name}`);
+	return e;
+};
+
+describe('MFM の一覧', () => {
+	test('名前は重ならず、すべて MFM_TAGS にあり、上限の表にある独自の MFM を全部含む', () => {
+		const names = MFM_CATALOG.map(e => e.name);
+		expect(new Set(names).size).toBe(names.length);
+		for (const n of names) expect(MFM_TAGS).toContain(n);
+		for (const n of Object.keys(MECH_MFM_LIMITS)) expect(names).toContain(n);
+		expect(names.length).toBe(40);
+	});
+
+	test('分野は決めたものだけで、どの分野にも 1 つ以上ある', () => {
+		for (const e of MFM_CATALOG) expect(MFM_FIELDS).toContain(e.field);
+		for (const f of MFM_FIELDS) expect(MFM_CATALOG.some(e => e.field === f)).toBe(true);
+	});
+
+	test('見本はどれも $[名前 中身] の形', () => {
+		for (const e of MFM_CATALOG) expect(exampleBody(e)).not.toBeNull();
+	});
+
+	test('航空宇宙の見本はそれぞれの読み取りで読める', () => {
+		const parsers: Record<string, (s: string) => unknown> = {
+			atm: parseAtm, orbit: parseOrbit, rocket: parseRocket, nozzle: parseNozzle, aircraft: parseAircraft, wing: parseWing,
+		};
+		for (const [name, parse] of Object.entries(parsers)) {
+			const body = exampleBody(byName(name));
+			expect(body).not.toBeNull();
+			expect(parse(body!), name).not.toBeNull();
+		}
+	});
+});
+
+describe('組み立て器の形', () => {
+	test('数の引数だけの見本は形を返し、組・式を含む見本は null', () => {
+		for (const n of ['atm', 'orbit', 'nozzle', 'aircraft', 'wing', 'vib', 'mohr']) expect(builderForm(byName(n)), n).not.toBeNull();
+		// rocket は数の並び（isp=300,350）、step は式、countdown は日時なので組み立て器では扱わない
+		for (const n of ['rocket', 'step', 'countdown']) expect(builderForm(byName(n)), n).toBeNull();
+	});
+
+	test('形から組み立て直すと見本と同じ MFM になる', () => {
+		for (const n of ['orbit', 'nozzle', 'aircraft', 'wing', 'vib']) {
+			const e = byName(n);
+			const form = builderForm(e)!;
+			expect(buildMfm(e.name, form)).toBe(e.example);
+		}
+	});
+
+	test('先頭の語も残す', () => {
+		const form = builderForm(byName('buckling'));
+		// buckling は end=pinned が数ではないので null
+		expect(form).toBeNull();
+		const truss = builderForm(byName('truss'))!;
+		expect(truss.word).toBe('warren');
+		expect(buildMfm('truss', truss)).toBe(byName('truss').example);
+	});
+});
+
+describe('絞り込み', () => {
+	test('名前と表示の名前のどちらでも当たり、空なら全部', () => {
+		const label = (e: { name: string }) => (e.name === 'wing' ? '翼の平面形' : e.name);
+		expect(filterCatalog(MFM_CATALOG, '', label).length).toBe(MFM_CATALOG.length);
+		expect(filterCatalog(MFM_CATALOG, '翼', label).map(e => e.name)).toEqual(['wing']);
+		expect(filterCatalog(MFM_CATALOG, ' ORBIT ', label).map(e => e.name)).toEqual(['orbit']);
+		expect(filterCatalog(MFM_CATALOG, 'zzz', label)).toEqual([]);
+	});
+});
