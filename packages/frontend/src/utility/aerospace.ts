@@ -417,9 +417,10 @@ export function parseAircraft(src: string): AircraftInput | null {
 	if (a == null || a.dup.length > 0 || a.rest.length > 0) return null;
 	if (a.kv.has('rho') && a.kv.has('h')) return null;
 	const v = readNumbers(a.kv, {
-		W: { def: 50000, min: 0, max: 1e8, open: true },
-		S: { def: 30, min: 0, max: 2000, open: true },
-		CD0: { def: 0.025, min: 0, max: 1, open: true },
+		// 下限は、桁の小さい値で速さや航続距離が何十桁にもならないように（模型の大きさまでは描ける）
+		W: { def: 50000, min: 1, max: 1e8 },
+		S: { def: 30, min: 0.01, max: 2000 },
+		CD0: { def: 0.025, min: 0.001, max: 1 },
 		AR: { def: 8, min: 0.5, max: 40 },
 		e: { def: 0.8, min: 0.3, max: 1 },
 		rho: { def: 1.225, min: 0.01, max: 2 },
@@ -466,7 +467,7 @@ export function solveAircraft(p: AircraftInput): AircraftResult {
 	const CLc = Math.sqrt(p.CD0 / (3 * k));
 	const LDcruise = CLc / (p.CD0 + k * CLc * CLc);
 	const Vcruise = Math.sqrt(2 * p.W / (p.rho * p.S * CLc));
-	// ブレゲーの式（高さと速さを一定とする形）: R = (V / ct)·(L/D)·ln(W0 / W1)
+	// ブレゲーの式（速さと揚力係数を一定に保つ巡航上昇の形）: R = (V / ct)·(L/D)·ln(W0 / W1)
 	const range = Vcruise / (p.ct / 3600) * LDcruise * Math.log(1 / (1 - p.fuel)) / 1000;
 	const polar: [number, number][] = [];
 	for (let i = 0; i <= 40; i++) {
@@ -567,16 +568,20 @@ export function solveWing(w: WingInput): WingResult | null {
 			row.push(Math.sin(n * th) * (mu * n + Math.sin(th)));
 		}
 		A.push(row);
-		rhs.push(mu * alpha * Math.sin(th));
+		// 右辺は α − α₀ = 1 rad として解く（Aₙ は α − α₀ に比例するので、e・δ・揚力傾斜・分布の形はこの解から出す。
+		// α = α₀ のときも e と揚力傾斜は出せる）
+		rhs.push(mu * Math.sin(th));
 	}
-	const coef = solveLinear(A, rhs);
-	if (coef == null || !coef.every(Number.isFinite)) return null;
-	const A1 = coef[0];
-	const CL = Math.PI * w.AR * A1;
+	const unit = solveLinear(A, rhs);
+	if (unit == null || !unit.every(Number.isFinite) || !(Math.abs(unit[0]) > 1e-12)) return null;
+	const A1 = unit[0];
+	// 3 次元の揚力傾斜 a = π AR Â₁、CL = a (α − α₀)
+	const a = Math.PI * w.AR * A1;
+	const CL = a * alpha;
 	let delta = 0;
 	for (let j = 1; j < N; j++) {
 		const n = 2 * j + 1;
-		delta += n * (coef[j] / A1) ** 2;
+		delta += n * (unit[j] / A1) ** 2;
 	}
 	const e = 1 / (1 + delta);
 	const CDi = CL * CL / (Math.PI * e * w.AR);
@@ -589,12 +594,13 @@ export function solveWing(w: WingInput): WingResult | null {
 		const th = Math.PI / 2 * (1 - i / steps);
 		const y = Math.cos(th);
 		let s = 0;
-		for (let j = 0; j < N; j++) s += coef[j] * Math.sin((2 * j + 1) * th);
-		// 循環 Γ = 2 b V Σ A_n sin nθ、c·cl = 2Γ/V なので c·cl / b = 4 Σ A_n sin nθ
+		for (let j = 0; j < N; j++) s += unit[j] * Math.sin((2 * j + 1) * th);
+		// 循環 Γ = 2 b V Σ A_n sin nθ、c·cl = 2Γ/V なので c·cl / b = 4 Σ A_n sin nθ。
+		// 分布の形は α − α₀ に依らないので、単位の解のまま c̄·(π AR Â₁) で割る
 		const ccl = 4 * s;
-		load.push([y, Math.abs(CL) > 1e-12 ? ccl / (cMean * CL) : 0]);
+		load.push([y, ccl / (cMean * a)]);
 		elliptic.push([y, 4 / Math.PI * Math.sqrt(Math.max(0, 1 - y * y))]);
 		chord.push([y, crOverB * (1 - (1 - w.taper) * y) / cMean]);
 	}
-	return { CL, e, CDi, a: alpha !== 0 ? CL / alpha : Number.NaN, load, elliptic, chord };
+	return { CL, e, CDi, a, load, elliptic, chord };
 }

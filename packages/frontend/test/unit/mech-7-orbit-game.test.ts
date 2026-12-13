@@ -10,7 +10,7 @@ import {
 	GAME, PLANET, ROCKET, advance, altitude, elements, energy, initialState, localVelocity, mass, remainingDv, score, separate, step,
 } from '@/utility/orbit-game.js';
 import type { GameState } from '@/utility/orbit-game.js';
-import { ORBIT_PUZZLES, PUZZLE_TOL, bestPlan, flyPuzzle, hohmannTotal, puzzleIndexOf, puzzlePar, puzzleStar } from '@/utility/orbit-puzzles.js';
+import { ORBIT_PUZZLES, PUZZLE_BODIES, PUZZLE_TOL, bestPlan, flyPuzzle, hohmannTotal, puzzleIndexOf, puzzlePar, puzzleStar } from '@/utility/orbit-puzzles.js';
 import { G0 } from '@/utility/aerospace.js';
 
 const rel = (a: number, b: number) => Math.abs(a - b) / Math.abs(b);
@@ -203,6 +203,10 @@ describe('ホーマン遷移のパズル', () => {
 		expect(flyPuzzle(p, [1]).failure).toBe('input');
 		expect(flyPuzzle(p, [0, 0], -1).failure).toBe('input');
 		expect(flyPuzzle(p, [20000, 0]).failure).toBe('input');
+		// 円の速さ（√(μ/r) ≈ 2138 m/s）より大きく後ろへ吹くと逆に回る。端の半径が合っても解けない
+		const vCirc = Math.sqrt(PUZZLE_BODIES.small.mu / (PUZZLE_BODIES.small.R + 100)) * 1000;
+		expect(flyPuzzle(p, [-(2 * vCirc), 0]).failure).toBe('retrograde');
+		expect(flyPuzzle(p, [-(2 * vCirc), 0]).solved).toBe(false);
 	});
 
 	test('目安を超える遠回りは、解けても星がない', () => {

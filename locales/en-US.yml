@@ -4137,7 +4137,7 @@ _mech:
     total: "total"
     tof: "Transfer time"
     period: "Period"
-    note: "Two-body equations (no other bodies, no drag, no rotation). Burns at the red dots"
+    note: "Two-body equations (no other bodies, no drag, no rotation). The red dots are the burns for a Hohmann transfer (slowing down when moving inward) and the periapsis for an ellipse"
   _rocket:
     invalid: "Could not read the rocket (e.g. isp=300,350 mr=4,3, or isp=300,350 eps=0.1 pay=0.02; up to 5 stages)"
     title: "Δv of a {n}-stage rocket"
@@ -4166,7 +4166,7 @@ _mech:
     ldmax: "Maximum lift-to-drag ratio"
     minPower: "Speed for minimum power"
     range: "Breguet range (jet)"
-    note: "The drag polar is the parabola CD = CD0 + CL²/(πeAR). The range assumes constant altitude and speed at the maximum √CL/CD"
+    note: "The drag polar is the parabola CD = CD0 + CL²/(πeAR). The range assumes a cruise climb at constant speed and lift coefficient (altitude rises as fuel burns), flown at the lift coefficient for the maximum √CL/CD"
   _wing:
     invalid: "Could not read the wing (e.g. AR=8 taper=0.5 aoa=5; a0= 2D lift slope, alpha0= zero-lift angle, n= 4 to 24 terms)"
     title: "Wing of aspect ratio {ar} and taper ratio {taper}"
@@ -4229,6 +4229,7 @@ _mech:
     crash: "The periapsis is too low; you hit the air or the ground"
     escape: "You escape the planet's gravity"
     tooFar: "You go beyond the altitude limit"
+    retrograde: "You slowed down so much that you orbit the wrong way"
     inputError: "A number is too large or cannot be read"
     solvedHint: "Solved. ★ if the total is within {par} m/s"
     starred: "Solved within par"

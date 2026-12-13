@@ -39,7 +39,8 @@ const props = defineProps<{
 const seen = ref(false);
 const input = parseNozzle(props.source);
 // 出口の面積比のつまみ（衝撃波があるときは、衝撃波の場所より広い範囲だけ）
-const areaMin = input != null && input.shock > 1 ? input.shock : 1.05;
+// 書いた面積比がつまみの下限より小さくても、範囲の外にしない
+const areaMin = input != null && input.shock > 1 ? input.shock : Math.min(1.05, input?.area ?? 1.05);
 const areaMax = Math.max(10, input?.area ?? 4);
 const area = ref(input?.area ?? 4);
 

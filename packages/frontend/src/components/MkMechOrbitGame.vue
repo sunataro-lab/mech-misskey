@@ -449,7 +449,8 @@ onUnmounted(() => {
 	display: block;
 	width: 100%;
 	aspect-ratio: 1.6 / 1;
-	touch-action: none;
+	// 狭い画面でも、上の札と下の帯のあいだに星とロケットが見える高さを残す
+	min-height: 260px;
 }
 
 .hud {
@@ -514,6 +515,9 @@ onUnmounted(() => {
 	justify-content: center;
 	gap: 16px;
 	user-select: none;
+	// 押しっぱなしのボタンで、指が少し動いてもスクロールにせず（pointercancel で止まらない）、長押しの吹き出しも出さない
+	touch-action: none;
+	-webkit-touch-callout: none;
 }
 
 .tilt {

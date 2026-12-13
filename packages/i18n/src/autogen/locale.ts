@@ -15926,7 +15926,7 @@ export interface Locale extends ILocale {
              */
             "period": string;
             /**
-             * 2 体問題の式です（ほかの星の重力・空気の抗力・星の自転は入れていません）。赤い点で加速します
+             * 2 体問題の式です（ほかの星の重力・空気の抗力・星の自転は入れていません）。赤い点は、ホーマン遷移では噴射するところ（内へ移るときは減速）、楕円では近点です
              */
             "note": string;
         };
@@ -16036,7 +16036,7 @@ export interface Locale extends ILocale {
              */
             "range": string;
             /**
-             * 揚抗曲線は CD = CD0 + CL²/(πeAR) の放物線です。航続距離は高さと速さを一定とし、√CL/CD が最大の速さで飛ぶとしています
+             * 揚抗曲線は CD = CD0 + CL²/(πeAR) の放物線です。航続距離は、速さと揚力係数を一定に保つ飛び方（巡航上昇。燃料が減るにつれて高さが上がる）とし、√CL/CD が最大になる揚力係数で飛ぶとしています
              */
             "note": string;
         };
@@ -16282,6 +16282,10 @@ export interface Locale extends ILocale {
              * 上限の高さより遠くへ行ってしまいます
              */
             "tooFar": string;
+            /**
+             * 減速しすぎて、逆向きに回ってしまいます
+             */
+            "retrograde": string;
             /**
              * 数が大きすぎるか、読めません
              */

@@ -71,7 +71,7 @@ export type PuzzleResult = {
 	initial: { rp: number; ra: number };
 	totalDv: number;
 	/** 失敗の理由（null なら飛び終えた） */
-	failure: null | 'crash' | 'escape' | 'tooFar' | 'input';
+	failure: null | 'crash' | 'escape' | 'tooFar' | 'retrograde' | 'input';
 	/** 最後の噴射の時刻 [s]・最後の向き [rad] と、そのときの目標の衛星の向き [rad] */
 	arrival: { time: number; angle: number; targetAngle: number | null };
 	solved: boolean;
@@ -92,8 +92,12 @@ function otherApse(mu: number, r: number, rp: number, ra: number, dv: number): n
 	const inv = 2 / r - v2 * v2 / mu;
 	if (!(inv > 1e-12)) return null;
 	const a2 = 1 / inv;
-	// 後ろへ吹きすぎて向きが逆になっても、軌道の形（端の半径）は同じ
 	return 2 * a2 - r;
+}
+
+/** 半径 r の端にいるときの速さ [km/s] */
+function speedAt(mu: number, r: number, rp: number, ra: number): number {
+	return Math.sqrt(mu * (2 / r - 2 / (rp + ra)));
 }
 
 const halfPeriod = (mu: number, rp: number, ra: number) => Math.PI * Math.sqrt(((rp + ra) / 2) ** 3 / mu);
@@ -131,6 +135,8 @@ export function flyPuzzle(p: OrbitPuzzle, dvs: number[], waitMin = 0): PuzzleRes
 	for (let i = 0; i < dvs.length; i++) {
 		const dv = dvs[i] / 1000;
 		totalDv += Math.abs(dvs[i]);
+		// 後ろへ吹きすぎて向きが逆になったら失敗（端の半径は同じでも、逆に回る軌道は目標と違う）
+		if (speedAt(mu, at, rp, ra) + dv < 0) return fail('retrograde', legs, totalDv, time, angle);
 		const other = otherApse(mu, at, rp, ra, dv);
 		if (other == null) return fail('escape', legs, totalDv, time, angle);
 		rp = Math.min(at, other);

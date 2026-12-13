@@ -183,6 +183,11 @@ describe('飛行機の性能', () => {
 		expect(parseAircraft('h=1000 rho=1')).toBeNull();
 		expect(parseAircraft('W=0')).toBeNull();
 		expect(parseAircraft('fuel=0.9')).toBeNull();
+		// 桁の小さい値は読まない（速さや航続距離が何十桁にもならない）
+		expect(parseAircraft('S=1e-300')).toBeNull();
+		expect(parseAircraft('CD0=1e-300')).toBeNull();
+		expect(parseAircraft('W=1e-300')).toBeNull();
+		expect(parseAircraft('W=1 S=0.01 CD0=0.001')).not.toBeNull();
 	});
 });
 
@@ -201,6 +206,20 @@ describe('翼の平面形（揚力線理論）', () => {
 		const mid = solveWing(parseWing('AR=8 taper=0.4')!)!.e;
 		expect(solveWing(parseWing('AR=8 taper=1')!)!.e).toBeLessThan(mid);
 		expect(solveWing(parseWing('AR=8 taper=0.05')!)!.e).toBeLessThan(mid);
+	});
+
+	test('迎角がゼロ揚力角と同じでも、e と揚力傾斜は出せて、CL は 0', () => {
+		const zero = solveWing(parseWing('AR=8 taper=0.4 aoa=0')!)!;
+		const five = solveWing(parseWing('AR=8 taper=0.4 aoa=5')!)!;
+		expect(zero.CL).toBe(0);
+		expect(zero.CDi).toBe(0);
+		expect(zero.e).toBeCloseTo(five.e, 12);
+		expect(zero.a).toBeCloseTo(five.a, 12);
+		expect(five.CL).toBeCloseTo(five.a * 5 * Math.PI / 180, 12);
+		expect(zero.load.every(([, v]) => Number.isFinite(v))).toBe(true);
+		const shifted = solveWing(parseWing('AR=8 taper=0.4 aoa=-2 alpha0=-2')!)!;
+		expect(shifted.CL).toBe(0);
+		expect(shifted.e).toBeCloseTo(five.e, 12);
 	});
 
 	test('揚力の分布の面積は CL に合う（平均が 1）', () => {

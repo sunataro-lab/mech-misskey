@@ -19,7 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<code :class="$style.code">{{ text }}</code>
 	</div>
 	<div :class="$style.preview">
-		<Mfm :key="text" :text="text"/>
+		<Mfm :key="shown" :text="shown"/>
 	</div>
 	<div :class="$style.buttons">
 		<MkButton small rounded @click="copyToClipboard(text)"><i class="ti ti-copy"></i> {{ i18n.ts._mech._lab.copy }}</MkButton>
@@ -30,7 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, ref } from 'vue';
+import { computed, onUnmounted, ref, watch } from 'vue';
 import MkInput from '@/components/MkInput.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
 import MkButton from '@/components/MkButton.vue';
@@ -62,6 +62,21 @@ const text = computed(() => {
 			return { key: k.key, value: typeof v === 'number' && Number.isFinite(v) ? v : k.value };
 		}),
 	});
+});
+
+// 描くのは入力が 300 ms 止まってから（1 文字ごとに MFM を作り直して計算し直さない）
+const PREVIEW_DELAY = 300;
+const shown = ref(text.value);
+let timer: number | null = null;
+watch(text, (t) => {
+	if (timer != null) window.clearTimeout(timer);
+	timer = window.setTimeout(() => {
+		timer = null;
+		shown.value = t;
+	}, PREVIEW_DELAY);
+});
+onUnmounted(() => {
+	if (timer != null) window.clearTimeout(timer);
 });
 
 /** 見本の値の桁に合わせた刻み */

@@ -137,6 +137,7 @@ const failureText = computed(() => {
 		case 'crash': return i18n.ts._mech._orbitPuzzle.crash;
 		case 'escape': return i18n.ts._mech._orbitPuzzle.escape;
 		case 'tooFar': return i18n.ts._mech._orbitPuzzle.tooFar;
+		case 'retrograde': return i18n.ts._mech._orbitPuzzle.retrograde;
 		default: return i18n.ts._mech._orbitPuzzle.inputError;
 	}
 });
