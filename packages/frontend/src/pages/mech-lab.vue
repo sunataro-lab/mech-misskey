@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: syuilo and misskey-project
 SPDX-License-Identifier: AGPL-3.0-only
 -->
 
-<!-- 工房（Mech-Misskey で追加）: 機械の遊び場（砂場・パズル・グライダー）と、ノートで使える製図・計算の MFM の入口（mech.7 で MFM を分野ごとにまとめ、絞り込みと写すボタンを足した） -->
+<!-- 工房（Mech-Misskey で追加）: 機械の遊び場（砂場・パズル・グライダー・軌道）と、ノートで使える製図・計算の MFM の入口（mech.7 で MFM を分野ごとにまとめ、絞り込み・写すボタン・組み立て器を足した） -->
 <template>
 <PageWithHeader>
 	<div class="_spacer" style="--MI_SPACER-w: 800px;">
@@ -35,6 +35,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<div :class="$style.cardDesc">{{ i18n.ts._mech._lab.gliderDesc }}</div>
 					</div>
 				</MkA>
+				<MkA to="/mech-orbit" class="_panel" :class="$style.card">
+					<div :class="$style.cardIcon"><i class="ti ti-rocket"></i></div>
+					<div>
+						<div :class="$style.cardTitle">{{ i18n.ts._mech._orbitGame.title }}</div>
+						<div :class="$style.cardDesc">{{ i18n.ts._mech._lab.orbitDesc }}</div>
+					</div>
+				</MkA>
 			</div>
 
 			<div class="_panel" :class="$style.panel">
@@ -46,6 +53,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<span>{{ puzzleTitle(p.key) }}</span>
 						<span v-if="starKeys.includes(p.key)" :class="$style.starDone" :title="i18n.ts._mech._lab.starred">★</span>
 						<i v-else-if="solvedKeys.includes(p.key)" class="ti ti-circle-check" :class="$style.done" :aria-label="i18n.ts._mech._lab.done"></i>
+					</MkA>
+				</div>
+			</div>
+
+			<div class="_panel" :class="$style.panel">
+				<div :class="$style.subtitle"><i class="ti ti-planet"></i> {{ i18n.ts._mech._orbitPuzzle.title }}</div>
+				<div :class="$style.note">{{ i18n.ts._mech._lab.orbitPuzzleDesc }}</div>
+				<div :class="$style.puzzles">
+					<MkA v-for="(p, i) in ORBIT_PUZZLES" :key="p.key" :to="`/mech-orbit?puzzle=${p.key}`" :class="$style.puzzle">
+						<span :class="$style.puzzleNo">{{ i + 1 }}</span>
+						<span>{{ orbitPuzzleTitle(p.key) }}</span>
+						<span v-if="orbitStarKeys.includes(p.key)" :class="$style.starDone" :title="i18n.ts._mech._lab.starred">★</span>
+						<i v-else-if="orbitSolvedKeys.includes(p.key)" class="ti ti-circle-check" :class="$style.done" :aria-label="i18n.ts._mech._lab.done"></i>
 					</MkA>
 				</div>
 			</div>
@@ -68,7 +88,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<button v-tooltip="i18n.ts._mech._lab.copy" class="_button" :class="$style.copy" :aria-label="i18n.ts._mech._lab.copy" @click="copyToClipboard(m.example)"><i class="ti ti-copy"></i></button>
 						</div>
 						<div v-if="expanded === m.name" :class="$style.mfmBody">
-							<Mfm :text="m.example"/>
+							<MkMechMfmBuilder :entry="m"/>
 						</div>
 					</div>
 				</div>
@@ -93,7 +113,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed, ref } from 'vue';
 import MkInput from '@/components/MkInput.vue';
+import MkMechMfmBuilder from '@/components/MkMechMfmBuilder.vue';
 import { GEAR_PUZZLES } from '@/utility/gear-puzzles.js';
+import { ORBIT_PUZZLES } from '@/utility/orbit-puzzles.js';
 import { MFM_CATALOG, MFM_FIELDS, filterCatalog } from '@/utility/mech-mfm-catalog.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import { miLocalStorage } from '@/local-storage.js';
@@ -117,7 +139,7 @@ const groups = computed(() => {
 	return MFM_FIELDS.map(field => ({ field, entries: hits.filter(e => e.field === field) })).filter(g => g.entries.length > 0);
 });
 
-function loadKeys(key: 'miux:mechGearPuzzle' | 'miux:mechGearPuzzleStar'): string[] {
+function loadKeys(key: 'miux:mechGearPuzzle' | 'miux:mechGearPuzzleStar' | 'miux:mechOrbitPuzzle' | 'miux:mechOrbitPuzzleStar'): string[] {
 	try {
 		const v = JSON.parse(miLocalStorage.getItem(key) ?? '[]');
 		return Array.isArray(v) ? v.filter((k): k is string => typeof k === 'string') : [];
@@ -128,9 +150,15 @@ function loadKeys(key: 'miux:mechGearPuzzle' | 'miux:mechGearPuzzleStar'): strin
 
 const solvedKeys = ref(loadKeys('miux:mechGearPuzzle'));
 const starKeys = ref(loadKeys('miux:mechGearPuzzleStar'));
+const orbitSolvedKeys = ref(loadKeys('miux:mechOrbitPuzzle'));
+const orbitStarKeys = ref(loadKeys('miux:mechOrbitPuzzleStar'));
 
 function puzzleTitle(key: string): string {
 	return (i18n.ts._mech._gearPuzzle as unknown as Record<string, { title: string } | undefined>)[key]?.title ?? key;
+}
+
+function orbitPuzzleTitle(key: string): string {
+	return (i18n.ts._mech._orbitPuzzle as unknown as Record<string, { title: string } | undefined>)[key]?.title ?? key;
 }
 
 function mfmName(name: string): string {

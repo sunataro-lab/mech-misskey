@@ -601,6 +601,14 @@ export const ROUTE_DEF = [{
 	},
 	loginRequired: false,
 }, {
+	// Mech-Misskey: 軌道に乗せるゲームと、ホーマン遷移のパズル（?puzzle=…。計算は画面だけ。共有はノートで、ログインしているときだけ）
+	path: '/mech-orbit',
+	component: page(() => import('@/pages/mech-orbit.vue')),
+	query: {
+		puzzle: 'puzzle',
+	},
+	loginRequired: false,
+}, {
 	// Mech-Misskey: 2 次元の CAE の編集ページ（?mfm=… は MFM の $[cae] から、?open=handoff は添付の帯から。計算は画面の Web Worker で。共有はノートで、ログインしているときだけ）
 	path: '/mech-cae',
 	component: page(() => import('@/pages/mech-cae.vue')),

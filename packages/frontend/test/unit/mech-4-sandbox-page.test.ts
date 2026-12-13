@@ -73,6 +73,9 @@ describe('工房のページ', () => {
 		assert.equal(r.container.querySelectorAll('button[aria-expanded]').length, 40);
 		// mech.5 で足した CAE のエディタへの入口
 		assert.equal(r.container.querySelectorAll('a[href="/mech-cae"]').length, 1);
+		// 2026.12.0-mech.2 で足した軌道のゲームの入口と、軌道のパズル 10 問
+		assert.equal(r.container.querySelectorAll('a[href="/mech-orbit"]').length, 1);
+		assert.equal(r.container.querySelectorAll('a[href^="/mech-orbit?puzzle="]').length, 10);
 		// 一番下に数式の書き方（見本の原文 4 つ）。説明の文に「この画面の中で計算」は書かない
 		const pres = [...r.container.querySelectorAll('pre')].map(e => e.textContent ?? '');
 		assert.equal(pres.length, 4);

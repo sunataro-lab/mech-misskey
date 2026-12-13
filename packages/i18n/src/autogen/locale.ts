@@ -16070,6 +16070,355 @@ export interface Locale extends ILocale {
              */
             "note": string;
         };
+        "_orbitGame": {
+            /**
+             * 軌道に乗せる
+             */
+            "title": string;
+            /**
+             * 半径 600 km の小さい星から、ロケットを高さ 80 km の円軌道に乗せます
+             */
+            "description": string;
+            /**
+             * 高さ
+             */
+            "altitude": string;
+            /**
+             * 速さ
+             */
+            "speed": string;
+            /**
+             * 遠点
+             */
+            "apo": string;
+            /**
+             * 近点
+             */
+            "peri": string;
+            /**
+             * {n} 段目
+             */
+            "stageN": ParameterizedString<"n">;
+            /**
+             * 左へ傾ける
+             */
+            "left": string;
+            /**
+             * 右へ傾ける
+             */
+            "right": string;
+            /**
+             * 傾き
+             */
+            "tilt": string;
+            /**
+             * 推力
+             */
+            "throttle": string;
+            /**
+             * 打ち上げる
+             */
+            "launch": string;
+            /**
+             * やり直す
+             */
+            "restart": string;
+            /**
+             * 切り離す
+             */
+            "separate": string;
+            /**
+             * 止める
+             */
+            "pause": string;
+            /**
+             * 続ける
+             */
+            "resume": string;
+            /**
+             * 全体を見る
+             */
+            "mapView": string;
+            /**
+             * 近くを見る
+             */
+            "nearView": string;
+            /**
+             * 早送り
+             */
+            "warp": string;
+            /**
+             * 記録する
+             */
+            "finish": string;
+            /**
+             * 記録をノートにする
+             */
+            "share": string;
+            /**
+             * 記録
+             */
+            "history": string;
+            /**
+             * 遊び方
+             */
+            "howToPlay": string;
+            /**
+             * 推力を上げて打ち上げ、ボタンか ← → （A D）でロケットを傾けます。スペースで 1 段目を切り離します
+             */
+            "howToPlay1": string;
+            /**
+             * まっすぐ上がってから東（右）へ傾けて、横向きの速さを稼ぎます。空気は高さ 50 km まであります
+             */
+            "howToPlay2": string;
+            /**
+             * 近点が空気の外に出れば ★1、遠点と近点が両方 {target} ± {band} km に入れば ★2、さらに Δv を {reserve} m/s 以上残せば ★3 です
+             */
+            "howToPlay3": ParameterizedString<"target" | "band" | "reserve">;
+            /**
+             * 遠点まで待つあいだは早送りが使えます。軌道に乗ったら「記録する」を押します
+             */
+            "howToPlay4": string;
+            /**
+             * 2 次元の点の重力と、高さで薄くなる空気の抗力だけの計算です（星の自転は入れていません）。この画面の中で計算し、記録はサーバーに送りません
+             */
+            "model": string;
+            /**
+             * 地面にぶつかりました
+             */
+            "crashed": string;
+            /**
+             * 星の重力を振り切りました
+             */
+            "escaped": string;
+            /**
+             * 1 時間が過ぎました
+             */
+            "timeout": string;
+            /**
+             * 軌道に乗りました
+             */
+            "inOrbit": string;
+            /**
+             * 記録しました
+             */
+            "recorded": string;
+            /**
+             * 小さい星の軌道に乗せた {stars}
+             * 近点 {peri} km・遠点 {apo} km、残りの Δv {dv} m/s（{time}）
+             */
+            "shareText": ParameterizedString<"stars" | "peri" | "apo" | "dv" | "time">;
+        };
+        "_orbitPuzzle": {
+            /**
+             * 軌道のパズル
+             */
+            "title": string;
+            /**
+             * 決まった回数の噴射で、目標の軌道に移る問題です。Δv を目安以内に抑えると ★
+             */
+            "description": string;
+            /**
+             * 小さい星
+             */
+            "small": string;
+            /**
+             * {body}: {from} → {to}
+             */
+            "goal": ParameterizedString<"body" | "from" | "to">;
+            /**
+             * 高さ {h} km の円軌道
+             */
+            "circle": ParameterizedString<"h">;
+            /**
+             * 近点 {hp} km・遠点 {ha} km の楕円軌道
+             */
+            "ellipseText": ParameterizedString<"hp" | "ha">;
+            /**
+             * {n} 回目の噴射
+             */
+            "burn": ParameterizedString<"n">;
+            /**
+             * 進む向きに加速は正、減速は負の数です。2 回目からは、前の噴射から半周したところで噴きます
+             */
+            "burnHint": string;
+            /**
+             * 1 回目の噴射までに待つ時間
+             */
+            "wait": string;
+            /**
+             * 目標の衛星に、着いたときに出会えるように待ちます
+             */
+            "waitHint": string;
+            /**
+             * 分
+             */
+            "minutes": string;
+            /**
+             * 合わせて
+             */
+            "total": string;
+            /**
+             * 目安
+             */
+            "par": string;
+            /**
+             * 最後の軌道
+             */
+            "final": string;
+            /**
+             * 衛星とのずれ
+             */
+            "phaseError": string;
+            /**
+             * 近点が低すぎて、空気か地面にぶつかります
+             */
+            "crash": string;
+            /**
+             * 星の重力を振り切ってしまいます
+             */
+            "escape": string;
+            /**
+             * 上限の高さより遠くへ行ってしまいます
+             */
+            "tooFar": string;
+            /**
+             * 数が大きすぎるか、読めません
+             */
+            "inputError": string;
+            /**
+             * 解けました。合わせて {par} m/s 以内なら ★
+             */
+            "solvedHint": ParameterizedString<"par">;
+            /**
+             * 目安以内で解きました
+             */
+            "starred": string;
+            /**
+             * 最初に戻す
+             */
+            "reset": string;
+            /**
+             * 前の問題
+             */
+            "prev": string;
+            /**
+             * 次の問題
+             */
+            "next": string;
+            /**
+             * ノートにする
+             */
+            "share": string;
+            /**
+             * 軌道のパズル {n}「{title}」を Δv {dv} m/s で解いた{star}
+             */
+            "shareText": ParameterizedString<"n" | "title" | "dv" | "star">;
+            /**
+             * 2 体問題の式（活力の式）で、噴射は一瞬で進む向きだけです。この画面の中で計算します
+             */
+            "note": string;
+            "first": {
+                /**
+                 * はじめての遷移
+                 */
+                "title": string;
+                /**
+                 * 100 km の円から 300 km の円へ、2 回の加速で移ります
+                 */
+                "description": string;
+            };
+            "down": {
+                /**
+                 * 下りる
+                 */
+                "title": string;
+                /**
+                 * 400 km の円から 150 km の円へ。減速は負の数で入れます
+                 */
+                "description": string;
+            };
+            "apo": {
+                /**
+                 * 遠地点を上げる
+                 */
+                "title": string;
+                /**
+                 * 地球の 300 km の円から、遠地点が静止軌道の高さの楕円へ、1 回で移ります
+                 */
+                "description": string;
+            };
+            "circ": {
+                /**
+                 * 円にする
+                 */
+                "title": string;
+                /**
+                 * 1 回目は今いる近地点、2 回目は遠地点で噴いて、静止軌道の円にします
+                 */
+                "description": string;
+            };
+            "geo": {
+                /**
+                 * 静止軌道へ
+                 */
+                "title": string;
+                /**
+                 * 300 km の円から、高さ 35,786 km の静止軌道へ移ります
+                 */
+                "description": string;
+            };
+            "moon": {
+                /**
+                 * 月のまわり
+                 */
+                "title": string;
+                /**
+                 * 月の 100 km の円から 1,000 km の円へ移ります
+                 */
+                "description": string;
+            };
+            "mars": {
+                /**
+                 * 火星の静止軌道
+                 */
+                "title": string;
+                /**
+                 * 火星の 300 km の円から、火星の静止軌道（17,032 km）へ移ります
+                 */
+                "description": string;
+            };
+            "meet": {
+                /**
+                 * 待ち合わせ
+                 */
+                "title": string;
+                /**
+                 * 120° 先を回る衛星に、着いたときに出会えるよう、待つ時間も選びます
+                 */
+                "description": string;
+            };
+            "meetEarth": {
+                /**
+                 * 宇宙ステーションへ
+                 */
+                "title": string;
+                /**
+                 * 地球の 300 km の円から、30° 先を回る 400 km の衛星へ
+                 */
+                "description": string;
+            };
+            "far": {
+                /**
+                 * 遠回りのほうが安い
+                 */
+                "title": string;
+                /**
+                 * 127,182 km の円へ。3 回まで噴けます。一度もっと遠くへ上がってから戻ると…
+                 */
+                "description": string;
+            };
+        };
         "_lab": {
             /**
              * 工房
@@ -16087,6 +16436,10 @@ export interface Locale extends ILocale {
              * 翼型と迎角を選んで、グライダーを投げます
              */
             "gliderDesc": string;
+            /**
+             * 小さい星からロケットを打ち上げて、軌道に乗せます
+             */
+            "orbitDesc": string;
             /**
              * 穴あき板・片持ちはり・L 字などの形を描いて、応力・固有振動・トポロジー最適化を画面の中で解きます
              */
@@ -16108,7 +16461,7 @@ export interface Locale extends ILocale {
              */
             "mfmTitle": string;
             /**
-             * ノートにそのまま書けます。押すと見本が開きます
+             * ノートにそのまま書けます。押すと見本と組み立て器が開き、数を変えて試せます
              */
             "mfmDesc": string;
             "mfm": {
@@ -16285,6 +16638,26 @@ export interface Locale extends ILocale {
              * 当てはまる MFM はありません
              */
             "noMatch": string;
+            /**
+             * ホーマン遷移などで、目標の軌道に移る問題です。Δv を目安以内に抑えると ★。/games からも遊べます
+             */
+            "orbitPuzzleDesc": string;
+            /**
+             * 見本を直す
+             */
+            "builderEdit": string;
+            /**
+             * {max} 字まで使います
+             */
+            "builderEditHint": ParameterizedString<"max">;
+            /**
+             * ノートにする
+             */
+            "builderNote": string;
+            /**
+             * 見本に戻す
+             */
+            "builderReset": string;
             "field": {
                 /**
                  * 数式・図の共通
