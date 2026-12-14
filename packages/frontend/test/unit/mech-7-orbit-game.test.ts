@@ -217,6 +217,48 @@ describe('ホーマン遷移のパズル', () => {
 		expect(puzzleStar(p, { ...r, totalDv: puzzlePar(p) + 1 })).toBe(false);
 	});
 
+	test('手がかりの速さ: 解き方の一例で飛ぶと、最後の噴射の差（必要 − 今）が最後の Δv と同じ。2 回の問題は 1 回目も同じ', () => {
+		for (const p of ORBIT_PUZZLES) {
+			const plan = bestPlan(p);
+			const r = flyPuzzle(p, plan.dvs, plan.wait);
+			expect(r.guides.length, p.key).toBe(p.burns);
+			const last = p.burns - 1;
+			expect(r.guides[last].vNeed - r.guides[last].vNow, p.key).toBeCloseTo(plan.dvs[last], 6);
+			if (p.burns <= 2) expect(r.guides[0].vNeed - r.guides[0].vNow, p.key).toBeCloseTo(plan.dvs[0], 6);
+		}
+	});
+
+	test('手がかりの速さ: 1 回目の点の今の速さは円の速さ √(μ/r)。前の噴射で失敗したら次の手がかりは無い', () => {
+		const p = ORBIT_PUZZLES[0];
+		const b = PUZZLE_BODIES.small;
+		const r = flyPuzzle(p, [0, 0]);
+		expect(r.guides[0].vNow).toBeCloseTo(Math.sqrt(b.mu / (b.R + 100)) * 1000, 6);
+		expect(r.guides[0].r).toBe(b.R + 100);
+		expect(flyPuzzle(p, [5000, 0]).guides.length).toBe(1);
+	});
+
+	test('最初の 2 問は合格の幅が ±1%、ほかは ±0.3%。★ の目安は変わらない', () => {
+		const first = ORBIT_PUZZLES.find(x => x.key === 'first')!;
+		const geo = ORBIT_PUZZLES.find(x => x.key === 'geo')!;
+		expect(first.tol).toBe(0.01);
+		expect(ORBIT_PUZZLES.find(x => x.key === 'down')!.tol).toBe(0.01);
+		for (const p of ORBIT_PUZZLES.slice(2)) expect(p.tol, p.key).toBeUndefined();
+		// 1 問目: 1 回目を少し強く吹き、目標の 900 km の半径から 0.5% ほど外れても解ける
+		const plan = bestPlan(first);
+		const off = flyPuzzle(first, [plan.dvs[0] + 2, plan.dvs[1]]);
+		const err = Math.abs(off.legs.at(-1)!.ra - (PUZZLE_BODIES.small.R + 300)) / (PUZZLE_BODIES.small.R + 300);
+		expect(err).toBeGreaterThan(PUZZLE_TOL.radius);
+		expect(err).toBeLessThan(0.01);
+		expect(off.solved).toBe(true);
+		// 静止軌道へ: 同じくらいの割合で外れると解けない
+		const gplan = bestPlan(geo);
+		const goff = flyPuzzle(geo, [gplan.dvs[0] + 6, gplan.dvs[1]]);
+		const gerr = Math.abs(goff.legs.at(-1)!.ra - (PUZZLE_BODIES.earth.R + 35786)) / (PUZZLE_BODIES.earth.R + 35786);
+		expect(gerr).toBeGreaterThan(PUZZLE_TOL.radius);
+		expect(goff.solved).toBe(false);
+		expect(puzzlePar(first)).toBe(254);
+	});
+
 	test('?puzzle= の鍵: 無ければ -1、知らない鍵は 1 問目', () => {
 		expect(puzzleIndexOf(undefined)).toBe(-1);
 		expect(puzzleIndexOf('geo')).toBe(ORBIT_PUZZLES.findIndex(p => p.key === 'geo'));

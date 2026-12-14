@@ -16243,6 +16243,22 @@ export interface Locale extends ILocale {
              */
             "burnHint": string;
             /**
+             * 噴射の前の速さ
+             */
+            "speedNow": string;
+            /**
+             * 反対側を目標の高さにする速さ
+             */
+            "speedNeed": string;
+            /**
+             * 噴射する高さ {h} km
+             */
+            "burnAlt": ParameterizedString<"h">;
+            /**
+             * 噴射の点ごとに、今の速さと、そこから半周した反対側を目標の高さにする速さを出しています（活力の式 v² = μ(2/r − 1/a)）。差が、その点でのホーマン遷移の Δv の目安です
+             */
+            "guideNote": string;
+            /**
              * 1 回目の噴射までに待つ時間
              */
             "wait": string;

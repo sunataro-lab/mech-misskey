@@ -32,12 +32,14 @@ export type OrbitPuzzle = {
 	maxAlt: number;
 	/** 待ち合わせ（ランデブー）: 目標の衛星が、始めに何度先にいるか */
 	phase?: number;
+	/** 目標の軌道との合いの許し（半径の割合）。無ければ PUZZLE_TOL.radius。操作に慣れるための最初の問題だけ広くする */
+	tol?: number;
 	/** 目安の Δv [m/s]（この内で解くと星）。bestPlan の Δv の 1% 増しを関数で出す */
 };
 
 export const ORBIT_PUZZLES: OrbitPuzzle[] = [
-	{ key: 'first', body: 'small', start: { hp: 100, ha: 100 }, target: { hp: 300, ha: 300 }, burns: 2, maxAlt: 2000 },
-	{ key: 'down', body: 'small', start: { hp: 400, ha: 400 }, target: { hp: 150, ha: 150 }, burns: 2, maxAlt: 2000 },
+	{ key: 'first', body: 'small', start: { hp: 100, ha: 100 }, target: { hp: 300, ha: 300 }, burns: 2, maxAlt: 2000, tol: 0.01 },
+	{ key: 'down', body: 'small', start: { hp: 400, ha: 400 }, target: { hp: 150, ha: 150 }, burns: 2, maxAlt: 2000, tol: 0.01 },
 	{ key: 'apo', body: 'earth', start: { hp: 300, ha: 300 }, target: { hp: 300, ha: 35786 }, burns: 1, maxAlt: 400000 },
 	{ key: 'circ', body: 'earth', start: { hp: 300, ha: 35786 }, target: { hp: 35786, ha: 35786 }, burns: 2, maxAlt: 400000 },
 	{ key: 'geo', body: 'earth', start: { hp: 300, ha: 300 }, target: { hp: 35786, ha: 35786 }, burns: 2, maxAlt: 400000 },
@@ -64,9 +66,20 @@ export type PuzzleLeg = {
 	time: number;
 };
 
+/** 噴射の前の手がかり（画面に出す。噴射に着く前に失敗したら、その噴射の分は無い） */
+export type BurnGuide = {
+	/** 噴射する所の半径 [km] */
+	r: number;
+	/** 噴射の前の速さ [m/s] */
+	vNow: number;
+	/** この点から、反対の端を目標の高さにする速さ [m/s]（目標が楕円なら、目標の近点・遠点のうち r から遠いほう） */
+	vNeed: number;
+};
+
 export type PuzzleResult = {
 	/** 噴射ごとの、噴射の後の軌道 */
 	legs: PuzzleLeg[];
+	guides: BurnGuide[];
 	/** 始めの軌道 */
 	initial: { rp: number; ra: number };
 	totalDv: number;
@@ -115,8 +128,11 @@ export function flyPuzzle(p: OrbitPuzzle, dvs: number[], waitMin = 0): PuzzleRes
 	const rp0 = b.R + p.start.hp;
 	const ra0 = b.R + p.start.ha;
 	const initial = { rp: rp0, ra: ra0 };
+	const guides: BurnGuide[] = [];
 	const fail = (failure: PuzzleResult['failure'], legs: PuzzleLeg[], totalDv: number, time: number, angle: number): PuzzleResult =>
-		({ legs, initial, totalDv, failure, arrival: { time, angle, targetAngle: null }, solved: false, phaseError: null });
+		({ legs, guides, initial, totalDv, failure, arrival: { time, angle, targetAngle: null }, solved: false, phaseError: null });
+	const tHp = b.R + p.target.hp;
+	const tHa = b.R + p.target.ha;
 
 	if (dvs.length !== p.burns || dvs.some(v => !Number.isFinite(v) || Math.abs(v) > PUZZLE_INPUT.maxDv) || !Number.isFinite(waitMin) || waitMin < 0 || waitMin > PUZZLE_INPUT.maxWait) {
 		return fail('input', [], 0, 0, 0);
@@ -135,6 +151,9 @@ export function flyPuzzle(p: OrbitPuzzle, dvs: number[], waitMin = 0): PuzzleRes
 	for (let i = 0; i < dvs.length; i++) {
 		const dv = dvs[i] / 1000;
 		totalDv += Math.abs(dvs[i]);
+		// 手がかり: 今の速さと、反対の端を目標の高さにする速さ（活力の式 v² = μ(2/r − 1/a)）
+		const otherT = Math.abs(at - tHp) >= Math.abs(at - tHa) ? tHp : tHa;
+		guides.push({ r: at, vNow: speedAt(mu, at, rp, ra) * 1000, vNeed: speedAt(mu, at, at, otherT) * 1000 });
 		// 後ろへ吹きすぎて向きが逆になったら失敗（端の半径は同じでも、逆に回る軌道は目標と違う）
 		if (speedAt(mu, at, rp, ra) + dv < 0) return fail('retrograde', legs, totalDv, time, angle);
 		const other = otherApse(mu, at, rp, ra, dv);
@@ -153,7 +172,8 @@ export function flyPuzzle(p: OrbitPuzzle, dvs: number[], waitMin = 0): PuzzleRes
 		}
 	}
 
-	const okR = (r: number, t: number) => Math.abs(r - (b.R + t)) <= PUZZLE_TOL.radius * (b.R + t);
+	const tol = p.tol ?? PUZZLE_TOL.radius;
+	const okR = (r: number, t: number) => Math.abs(r - (b.R + t)) <= tol * (b.R + t);
 	let solved = okR(rp, p.target.hp) && okR(ra, p.target.ha);
 	let targetAngle: number | null = null;
 	let phaseError: number | null = null;
@@ -163,7 +183,7 @@ export function flyPuzzle(p: OrbitPuzzle, dvs: number[], waitMin = 0): PuzzleRes
 		phaseError = Math.abs(wrapPi(angle - targetAngle)) * 180 / Math.PI;
 		solved &&= phaseError <= PUZZLE_TOL.phase;
 	}
-	return { legs, initial, totalDv, failure: null, arrival: { time, angle, targetAngle }, solved, phaseError };
+	return { legs, guides, initial, totalDv, failure: null, arrival: { time, angle, targetAngle }, solved, phaseError };
 }
 
 /** 2 つの円の間のホーマン遷移の Δv [m/s]（符号つき。外へは ＋、内へは −） */
