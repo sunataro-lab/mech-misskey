@@ -16488,6 +16488,128 @@ export interface Locale extends ILocale {
              */
             "note": string;
         };
+        "_sph": {
+            /**
+             * 流す
+             */
+            "run": string;
+            /**
+             * もう一度流す
+             */
+            "rerun": string;
+            /**
+             * 止める
+             */
+            "stop": string;
+            /**
+             * 終わりました
+             */
+            "ended": string;
+            /**
+             * 計算が発散したので止めました（値が大きくなりすぎました）。引数を変えてください
+             */
+            "diverged": string;
+            /**
+             * 30 秒たったので、途中で止めました
+             */
+            "timeout": string;
+            /**
+             * 画面の外に出たので止めました。押すと初めから流します
+             */
+            "hidden": string;
+            /**
+             * ほかの粒子法の計算を始めたので止めました
+             */
+            "replaced": string;
+            /**
+             * 止めました
+             */
+            "cancelled": string;
+            /**
+             * 計算できませんでした
+             */
+            "failed": string;
+            /**
+             * 粒子が多すぎます（壁を含めて 2,000 個まで）。寸法を小さくするか、すき間を広くしてください
+             */
+            "tooMany": string;
+            /**
+             * 計算が長すぎます（粒子の数 × 刻みの数の上限を超えます）。速さか寸法を小さくしてください
+             */
+            "tooLong": string;
+        };
+        "_orifice": {
+            /**
+             * 小孔からの流出の書き方が読めません（例: h=100 d=10 W=60。h は初めの水深 mm（5〜5000）、d はすき間の幅 mm、W は水槽の幅 mm（d の 2 倍以上）。g=（m/s²）、Cd=（解析の線の流量係数、0.1〜1）、nu=（動粘度 mm²/s）も書ける）
+             */
+            "invalid": string;
+            /**
+             * 水槽の底のすき間からの流出（h = {h} mm、d = {d} mm、W = {W} mm）
+             */
+            "title": ParameterizedString<"h" | "d" | "W">;
+            /**
+             * 水槽と噴流の粒子。速さで色を付ける
+             */
+            "scene": string;
+            /**
+             * 水位と時間（細い線: 解析解、太い線: 粒子法）
+             */
+            "plot": string;
+            /**
+             * 水位
+             */
+            "level": string;
+            /**
+             * すき間の少し下の噴流の速さ
+             */
+            "jet": string;
+            /**
+             * 粒子法の水位から読んだ流量係数
+             */
+            "cd": string;
+            /**
+             * 解析の線は Cd = {cd}
+             */
+            "cdLine": ParameterizedString<"cd">;
+            /**
+             * 粒子の間隔に合わせて、W = {W} mm、h = {h} mm に丸めました
+             */
+            "rounded": ParameterizedString<"W" | "h">;
+            /**
+             * 2 次元（奥行きに一様なすき間）。水位は水槽に残った粒子の量から出します。すき間の幅に粒子は 4 つだけなので縮流は粗く、流量係数は解析の値より大きめに出ます
+             */
+            "note": string;
+        };
+        "_poiseuille": {
+            /**
+             * 平行平板のあいだの流れの書き方が読めません（例: H=1 nu=1 dpdx=-10。H は板の間隔 mm、nu は動粘度 mm²/s、dpdx は圧力の勾配 Pa/m（負で +x へ流れる。0 は不可）、rho= は密度 kg/m³（既定 1000））
+             */
+            "invalid": string;
+            /**
+             * 平行平板のあいだの流れ（H = {H} mm、ν = {nu} mm²/s）
+             */
+            "title": ParameterizedString<"H" | "nu">;
+            /**
+             * 板のあいだの粒子。速さで色を付ける（周期の向きに 4 枚並べて描く）
+             */
+            "scene": string;
+            /**
+             * 速さの分布（細い線: 定常、太い線: 今の時刻の解析解、点: 粒子法の列ごとの平均）
+             */
+            "plot": string;
+            /**
+             * 中央の速さ（定常の解析解）
+             */
+            "umax": string;
+            /**
+             * 解析解との最大の差（中央の速さに対して）
+             */
+            "error": string;
+            /**
+             * x の向きは周期で、圧力の勾配の代わりに同じ大きさの体積力で押します（Morris ほか 1997 と同じ形）。粒子は板のあいだに 24 列。静止から動き出して、定常の 98% ほどまで育つところまで計算します
+             */
+            "note": string;
+        };
         "_orbitGame": {
             /**
              * 軌道に乗せる
@@ -17313,6 +17435,14 @@ export interface Locale extends ILocale {
                  * 累積損傷（マイナー則）
                  */
                 "miner": string;
+                /**
+                 * 小孔からの流出（粒子法）
+                 */
+                "orifice": string;
+                /**
+                 * 平行平板のあいだの流れ（粒子法）
+                 */
+                "poiseuille": string;
             };
             /**
              * 名前で絞り込む
@@ -17383,6 +17513,10 @@ export interface Locale extends ILocale {
                  * 流体力学
                  */
                 "fluid": string;
+                /**
+                 * 粒子法（SPH）
+                 */
+                "sph": string;
                 /**
                  * 機構学
                  */

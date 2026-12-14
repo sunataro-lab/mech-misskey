@@ -149,6 +149,9 @@ export type MfmRendererConfig = {
 		Crackgrowth?: Component;
 		Goodman?: Component;
 		Miner?: Component;
+		/** mech.9 の粒子法（SPH）: orifice（小孔からの流出）・poiseuille（平行平板のあいだの流れ）。押してから計算する */
+		Orifice?: Component;
+		Poiseuille?: Component;
 	};
 	/** 描画のたびに呼ばれる (設定の変更をリアクティブに反映するため) 。省略時はすべて有効 */
 	getOptions?: () => {
@@ -173,7 +176,7 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 		//provide('linkNavigationBehavior', props.linkNavigationBehavior);
 
 		const props = _props as P & MfmOptionalProps;
-		const { Url, Link, Mention, A, Time, Emoji, CustomEmoji, Code, CodeInline, Search, Sparkle, Math: MathFormula, Naca, Countdown, Linkage, Bode, Step, Pid, Windtunnel, Unit, Gear, Ra, Gdt, Nyquist, Pzmap, Pendulum, Beam, Mohr, Truss, Buckling, Fft, Uncertainty, Bridge, Cae, Cycle, Heat, Fin, Hx, Flow, Pipe, Pump, Vib, Vib2, Dpend, Critspeed, Balance, Atm, Orbit, Rocket, Nozzle, Aircraft, Wing, Mixrule, Laminate, Plyfail, Epolar, Sandwich, Sif, Crackgrowth, Goodman, Miner } = config.components();
+		const { Url, Link, Mention, A, Time, Emoji, CustomEmoji, Code, CodeInline, Search, Sparkle, Math: MathFormula, Naca, Countdown, Linkage, Bode, Step, Pid, Windtunnel, Unit, Gear, Ra, Gdt, Nyquist, Pzmap, Pendulum, Beam, Mohr, Truss, Buckling, Fft, Uncertainty, Bridge, Cae, Cycle, Heat, Fin, Hx, Flow, Pipe, Pump, Vib, Vib2, Dpend, Critspeed, Balance, Atm, Orbit, Rocket, Nozzle, Aircraft, Wing, Mixrule, Laminate, Plyfail, Epolar, Sandwich, Sif, Crackgrowth, Goodman, Miner, Orifice, Poiseuille } = config.components();
 
 		const isNote = props.isNote ?? true;
 		const shouldNyaize = props.nyaize ? props.nyaize === 'respect' ? props.author?.isCat : false : false;
@@ -539,6 +542,13 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 						case 'miner': {
 							// Mech-Misskey（mech.8）: 中身は部品の中で読む
 							const component = { mixrule: Mixrule, laminate: Laminate, plyfail: Plyfail, epolar: Epolar, sandwich: Sandwich, sif: Sif, crackgrowth: Crackgrowth, goodman: Goodman, miner: Miner }[token.props.name];
+							if (component == null) break;
+							return h(component, { source: fnChildText(token) });
+						}
+						case 'orifice':
+						case 'poiseuille': {
+							// Mech-Misskey（mech.9）: 中身は部品の中で読む。計算は押してから
+							const component = { orifice: Orifice, poiseuille: Poiseuille }[token.props.name];
 							if (component == null) break;
 							return h(component, { source: fnChildText(token) });
 						}

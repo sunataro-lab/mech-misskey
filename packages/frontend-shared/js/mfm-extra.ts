@@ -177,6 +177,9 @@ export function parseLinkage(text: string): LinkageParams | null {
 export const MECH_MFM_LIMITS: Readonly<Record<string, number>> = {
 	windtunnel: 2,
 	cae: 2,
+	// 粒子法（mech.9）。押してから計算し、同時に走るのは画面全体で 1 つ
+	orifice: 2,
+	poiseuille: 2,
 	wing: 4,
 	laminate: 4,
 	plyfail: 4,

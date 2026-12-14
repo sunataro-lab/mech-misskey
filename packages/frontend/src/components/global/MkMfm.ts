@@ -66,6 +66,8 @@ import MkMfmSif from '@/components/MkMfmSif.vue';
 import MkMfmCrackgrowth from '@/components/MkMfmCrackgrowth.vue';
 import MkMfmGoodman from '@/components/MkMfmGoodman.vue';
 import MkMfmMiner from '@/components/MkMfmMiner.vue';
+import MkMfmOrifice from '@/components/MkMfmOrifice.vue';
+import MkMfmPoiseuille from '@/components/MkMfmPoiseuille.vue';
 import MkA from '@/components/global/MkA.vue';
 import { prefer } from '@/preferences.js';
 
@@ -139,6 +141,8 @@ export default createMfmRenderer<MfmProps>({
 		Crackgrowth: MkMfmCrackgrowth,
 		Goodman: MkMfmGoodman,
 		Miner: MkMfmMiner,
+		Orifice: MkMfmOrifice,
+		Poiseuille: MkMfmPoiseuille,
 	}),
 	getOptions: () => ({
 		advancedMfm: prefer.s.advancedMfm,
