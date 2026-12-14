@@ -314,6 +314,11 @@ export function isSymmetric(r: Abd): boolean {
 	return r.B.every(v => v === 0);
 }
 
+/** 曲げとねじれの連成（D16・D26 が 0 でない）があるか。三角関数の丸めの誤差は D11 + D22 に比べて小さければ 0 とみなす */
+export function bendTwist(r: Abd): boolean {
+	return Math.abs(r.D[2]) + Math.abs(r.D[5]) > 1e-9 * (Math.abs(r.D[0]) + Math.abs(r.D[4]));
+}
+
 /**
  * 等価弾性率（曲がりを拘束しないときの面内のコンプライアンスから。対称の積層では A⁻¹ と同じ）。
  * Ex = 1/(a11·h) など（Roylance の教材の [0/90] の例と同じ求め方）
@@ -409,12 +414,29 @@ export function loadFactor(s0: V3, sm: V3, l: Lamina, crit: Criterion, f12 = -0.
 		return Math.max(0, r);
 	}
 	if (crit === 'tsaihill') {
-		// 強度の引張りと圧縮は、R が大きいときの符号（σm の符号。σm が 0 なら σ0 の符号）で選ぶ
-		const pick = (a0: number, am: number) => (am !== 0 ? am : a0) >= 0;
-		const X = pick(s0[0], sm[0]) ? l.Xt : l.Xc;
-		const Y = pick(s0[1], sm[1]) ? l.Yt : l.Yc;
-		const quad = (a: V3, b: V3) => a[0] * b[0] / (X * X) - (a[0] * b[1] + a[1] * b[0]) / (2 * X * X) + a[1] * b[1] / (Y * Y) + a[2] * b[2] / (l.S * l.S);
-		return positiveRoot(quad(sm, sm), 2 * quad(s0, sm), quad(s0, s0) - 1);
+		// 強度の引張りと圧縮は σ1・σ2 の符号で変わるので、符号が変わる R で区切り、区間ごとに 2 次式を解く。
+		// σ1・σ2 が 0 になる所では式の値がつながるので、最初に 1 になる R が求める倍率
+		const cuts = [0];
+		for (const i of [0, 1]) {
+			if (sm[i] !== 0) {
+				const r = -s0[i] / sm[i];
+				if (r > 0 && Number.isFinite(r)) cuts.push(r);
+			}
+		}
+		cuts.sort((a, b) => a - b);
+		cuts.push(Infinity);
+		for (let k = 0; k + 1 < cuts.length; k++) {
+			const lo = cuts[k];
+			const hi = cuts[k + 1];
+			const mid = hi === Infinity ? lo + 1 + lo : (lo + hi) / 2;
+			const at = (i: number) => s0[i] + mid * sm[i];
+			const X = at(0) >= 0 ? l.Xt : l.Xc;
+			const Y = at(1) >= 0 ? l.Yt : l.Yc;
+			const quad = (a: V3, b: V3) => a[0] * b[0] / (X * X) - (a[0] * b[1] + a[1] * b[0]) / (2 * X * X) + a[1] * b[1] / (Y * Y) + a[2] * b[2] / (l.S * l.S);
+			const r = rootIn(quad(sm, sm), 2 * quad(s0, sm), quad(s0, s0) - 1, lo, hi);
+			if (r != null) return r;
+		}
+		return Infinity;
 	}
 	const F1 = 1 / l.Xt - 1 / l.Xc; const F2 = 1 / l.Yt - 1 / l.Yc;
 	const F11 = 1 / (l.Xt * l.Xc); const F22 = 1 / (l.Yt * l.Yc); const F66 = 1 / (l.S * l.S);
@@ -422,6 +444,23 @@ export function loadFactor(s0: V3, sm: V3, l: Lamina, crit: Criterion, f12 = -0.
 	const quad = (a: V3, b: V3) => F11 * a[0] * b[0] + F22 * a[1] * b[1] + F66 * a[2] * b[2] + F12 * (a[0] * b[1] + a[1] * b[0]);
 	const lin = (a: V3) => F1 * a[0] + F2 * a[1];
 	return positiveRoot(quad(sm, sm), 2 * quad(s0, sm) + lin(sm), quad(s0, s0) + lin(s0) - 1);
+}
+
+/** a·R² + b·R + c = 0 の根のうち [lo, hi] にある最小のもの。無ければ null（境目の丸めの誤差は少し許す） */
+function rootIn(a: number, b: number, c: number, lo: number, hi: number): number | null {
+	const roots: number[] = [];
+	if (Math.abs(a) < 1e-300) {
+		if (b !== 0) roots.push(-c / b);
+	} else {
+		const disc = b * b - 4 * a * c;
+		if (disc >= 0) {
+			const sq = Math.sqrt(disc);
+			roots.push((-b - sq) / (2 * a), (-b + sq) / (2 * a));
+		}
+	}
+	const eps = 1e-9 * Math.max(1, lo);
+	const inside = roots.filter(r => r >= lo - eps && r > 0 && r <= hi + eps);
+	return inside.length > 0 ? Math.max(lo, Math.min(...inside)) : null;
 }
 
 /** a·R² + b·R + c = 0 の最小の正の根（c < 0 の前提）。無ければ Infinity */

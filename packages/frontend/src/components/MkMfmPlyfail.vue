@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span v-else-if="view.state === 'already'" :class="$style.ng">{{ i18n.ts._mech._plyfail.already }}</span>
 			<span v-else>{{ i18n.ts._mech._plyfail.noLoad }}</span>
 			<span>{{ i18n.ts._mech._plyfail.criterion }}: {{ CRIT_NAMES[input.crit] }}{{ input.crit === 'tsaiwu' ? `（f12 = ${fmt(input.f12)}）` : '' }}、{{ input.matName }}</span>
-			<span>N = ({{ input.load.N.map(v => fmt(v)).join(', ') }}) N/mm、M = ({{ input.load.M.map(v => fmt(v)).join(', ') }}) N、ΔT = {{ fmt(input.load.dT) }} K</span>
+			<span>N = ({{ input.load.N.map(v => fmt(v)).join(', ') }}) N/mm、M = ({{ input.load.M.map(v => fmt(v)).join(', ') }}) N·mm/mm、ΔT = {{ fmt(input.load.dT) }} K</span>
 			<span :class="$style.note">{{ i18n.ts._mech._plyfail.note }}</span>
 		</span>
 	</template>

@@ -15,6 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span>ε0 = ({{ view.eps0 }})、κ = ({{ view.kappa }}) 1/mm</span>
 			<span>{{ i18n.ts._mech._laminate.material }}: {{ input.matName }}（E1 = {{ fmt(input.lam.lamina.E1 / 1000) }}、E2 = {{ fmt(input.lam.lamina.E2 / 1000) }}、G12 = {{ fmt(input.lam.lamina.G12 / 1000) }} GPa、ν12 = {{ fmt(input.lam.lamina.nu12) }}、t = {{ fmt(input.lam.lamina.t) }} mm）</span>
 			<span :class="$style.note">{{ view.sym ? i18n.ts._mech._laminate.sym : i18n.ts._mech._laminate.unsym }}</span>
+			<span v-if="view.twist" :class="$style.note">{{ i18n.ts._mech._laminate.twist }}</span>
 			<span :class="$style.note">{{ i18n.ts._mech._laminate.note }}</span>
 		</span>
 	</template>
@@ -26,7 +27,7 @@ import { computed, ref } from 'vue';
 import MkMfmMechCard from '@/components/MkMfmMechCard.vue';
 import MkMfmPlot from '@/components/MkMfmPlot.vue';
 import MkMfmKnob from '@/components/MkMfmKnob.vue';
-import { abd, effectiveModuli, isSymmetric, parseLaminate, respond } from '@/utility/composite.js';
+import { abd, bendTwist, effectiveModuli, isSymmetric, parseLaminate, respond } from '@/utility/composite.js';
 import { axesOf } from '@/utility/mech-plot.js';
 import { fmt } from '@/utility/mech-expr.js';
 import { i18n } from '@/i18n.js';
@@ -43,7 +44,7 @@ const dT = ref(input?.load.dT ?? 0);
 const stiffness = computed(() => (input == null ? null : abd(input.lam)));
 
 const view = computed(() => {
-	const none = { title: '', m: null, s1: [], s2: [], t12: [], axes1: null, axes2: null, eps0: '', kappa: '', sym: true };
+	const none = { title: '', m: null, s1: [], s2: [], t12: [], axes1: null, axes2: null, eps0: '', kappa: '', sym: true, twist: false };
 	const r = stiffness.value;
 	if (input == null || r == null) return { ...none, error: i18n.ts._mech._laminate.invalid };
 	const res = respond(input.lam, r, { ...input.load, dT: dT.value });
@@ -67,6 +68,7 @@ const view = computed(() => {
 		eps0: res.eps0.map(v => fmt(v)).join(', '),
 		kappa: res.kappa.map(v => fmt(v)).join(', '),
 		sym: isSymmetric(r),
+		twist: bendTwist(r),
 	};
 });
 </script>

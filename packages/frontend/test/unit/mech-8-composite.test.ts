@@ -7,7 +7,7 @@
 
 import { describe, expect, test } from 'vitest';
 import {
-	LAMINA_PRESETS, abd, effectiveModuli, failureEnvelope, failureIndex, firstPlyFailure, halpinTsai, isSymmetric,
+	LAMINA_PRESETS, abd, bendTwist, effectiveModuli, failureEnvelope, failureIndex, firstPlyFailure, halpinTsai, isSymmetric,
 	laminaProblem, layupLabel, loadFactor, mixture, offAxisEx, parseEpolar, parseLaminate, parseLayup, parseMixrule,
 	parsePlyfail, parseSandwich, respond, rotatedModuli, solveSandwich,
 } from '@/utility/composite.js';
@@ -160,6 +160,17 @@ describe('古典積層理論', () => {
 	});
 });
 
+describe('曲げとねじれの連成', () => {
+	test('(0/90)s と 0° だけは D16・D26 が 0、±45 を含む対称の積層は 0 でない', () => {
+		const l = LAMINA_PRESETS.cfrp;
+		const of = (s: string) => abd({ angles: parseLayup(s)!, lamina: l })!;
+		expect(bendTwist(of('(0/90)s'))).toBe(false);
+		expect(bendTwist(of('(0)4'))).toBe(false);
+		expect(bendTwist(of('(0/±45/90)s'))).toBe(true);
+		expect(bendTwist(of('(45/-45)s'))).toBe(true);
+	});
+});
+
 describe('破壊基準', () => {
 	const l = LAMINA_PRESETS.cfrp;
 	const zero: V3 = [0, 0, 0];
@@ -178,6 +189,40 @@ describe('破壊基準', () => {
 	test('すでに壊れている応力の倍率は 0、荷重が 0 なら壊れない', () => {
 		expect(loadFactor([2 * l.Xt, 0, 0], [1, 0, 0], l, 'tsaiwu')).toBe(0);
 		expect(loadFactor([10, 0, 0], zero, l, 'maxstress')).toBe(Infinity);
+	});
+
+	test('Tsai-Hill: σ0 と σm の符号が逆で途中で σ1・σ2 の符号が変わっても、倍率で指数がちょうど 1 になる', () => {
+		// 走査で最初に 1 を越える R を探して比べる
+		const scan = (s0: V3, sm: V3) => {
+			let lo = 0;
+			let hi = 1;
+			const fi = (r: number) => failureIndex([s0[0] + r * sm[0], s0[1] + r * sm[1], s0[2] + r * sm[2]], l, 'tsaihill');
+			while (fi(hi) < 1) hi *= 2;
+			// 細かく刻んで最初に越える区間を見つけ、二分法で詰める
+			const n = 20000;
+			for (let i = 1; i <= n; i++) {
+				const r = hi * i / n;
+				if (fi(r) >= 1) { lo = hi * (i - 1) / n; hi = r; break; }
+			}
+			for (let k = 0; k < 80; k++) {
+				const m = (lo + hi) / 2;
+				if (fi(m) >= 1) hi = m; else lo = m;
+			}
+			return hi;
+		};
+		const cases: [V3, V3][] = [
+			[[300, 10, 0], [-1, 0, 0]], // σ1 が引張りから圧縮へ
+			[[0, 20, 10], [0, -1, 0.1]], // σ2 が引張りから圧縮へ
+			[[-200, -50, 0], [2, 1, 0.5]], // 両方が圧縮から引張りへ
+			[[500, -20, 5], [-3, 0.2, 0.1]],
+		];
+		for (const [s0, sm] of cases) {
+			const r = loadFactor(s0, sm, l, 'tsaihill');
+			expect(Number.isFinite(r) && r > 0, `${s0} ${sm}`).toBe(true);
+			expect(rel(r, scan(s0, sm)), `${s0} ${sm}`).toBeLessThan(1e-6);
+			const at: V3 = [s0[0] + r * sm[0], s0[1] + r * sm[1], s0[2] + r * sm[2]];
+			expect(Math.abs(failureIndex(at, l, 'tsaihill') - 1), `${s0} ${sm}`).toBeLessThan(1e-9);
+		}
 	});
 
 	test('最初の層の破壊: (0/90)s の Nx では 90° の層が先に壊れる（横の強度が小さい）', () => {

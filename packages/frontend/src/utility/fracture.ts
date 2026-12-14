@@ -68,6 +68,14 @@ export function sifMaxA(s: Pick<SifInput, 'shape' | 'a' | 'W' | 't' | 'c'>): num
 	}
 }
 
+/**
+ * つまみの範囲。下限は上限の 1/100 か書いた値の小さいほう、上限は上限か書いた値の大きいほう。
+ * 書いた値がそのまま範囲に入るので、つまみの下限で値が丸められない
+ */
+export function knobRange(value: number, max: number): { min: number; max: number } {
+	return { min: Math.min(max / 100, value), max: Math.max(max, value) };
+}
+
 /** Newman–Raju の半楕円の表面き裂（a/c ≤ 1、引張り）の補正 F（K = σ√(πa/Q)·F） */
 function newmanRaju(a: number, c: number, t: number, W: number, phi: number): number {
 	const ac = a / c;
@@ -384,7 +392,22 @@ export type MinerInput = {
 	/** [応力の振幅 MPa, 回数] の並び */
 	blocks: [number, number][];
 	sn: SnCurve;
+	/** sn= を書かず、既定（900,-0.1）を使ったか */
+	snDefault?: boolean;
 };
+
+/** S-N 曲線を 1 行で（Basquin は Sf と b、点の形は両端の点と [点の数]） */
+export function snLabel(sn: SnCurve): string {
+	if (sn.kind === 'basquin') return `Sf = ${fmtSn(sn.Sf)} MPa, b = ${fmtSn(sn.b)}`;
+	const a = sn.pts[0];
+	const b = sn.pts[sn.pts.length - 1];
+	return `(N, S MPa) = (${fmtSn(a[0])}, ${fmtSn(a[1])}) … (${fmtSn(b[0])}, ${fmtSn(b[1])}) [${sn.pts.length}]`;
+}
+
+function fmtSn(v: number): string {
+	if (Math.abs(v) >= 1e5) return Number(v.toPrecision(4)).toExponential().replace('e+', 'e');
+	return Number(v.toPrecision(4)).toString();
+}
 
 export type MinerResult = {
 	/** 段ごとの壊れるまでの回数と損傷 n/N */
@@ -408,6 +431,7 @@ export function parseMiner(src: string): MinerInput | null {
 	if (p == null || p.dup.length > 0 || p.rest.length > 0) return null;
 	for (const k of p.kv.keys()) if (k !== 'blocks' && k !== 'sn') return null;
 	const t = readTuples(p.kv.get('blocks'), 2, 12);
+	const snDefault = !p.kv.has('sn');
 	const sn = readSn(p.kv.get('sn') ?? '900,-0.1');
 	if (t == null || sn == null) return null;
 	for (const [sa, n] of t) {
@@ -416,5 +440,5 @@ export function parseMiner(src: string): MinerInput | null {
 	const blocks = t.map(([sa, n]) => [sa, n] as [number, number]);
 	const r = solveMiner({ blocks, sn });
 	if (!r.rows.every(x => Number.isFinite(x.N) && x.N > 0)) return null;
-	return { blocks, sn };
+	return snDefault ? { blocks, sn, snDefault } : { blocks, sn };
 }

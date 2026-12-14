@@ -29,7 +29,7 @@ import { computed, ref } from 'vue';
 import MkMfmMechCard from '@/components/MkMfmMechCard.vue';
 import MkMfmPlot from '@/components/MkMfmPlot.vue';
 import MkMfmKnob from '@/components/MkMfmKnob.vue';
-import { parseGoodman, snStrength, solveGoodman } from '@/utility/fracture.js';
+import { knobRange, parseGoodman, snStrength, solveGoodman } from '@/utility/fracture.js';
 import { axesOf } from '@/utility/mech-plot.js';
 import { decadeTicks } from '@/utility/control-plot.js';
 import { fmt } from '@/utility/mech-expr.js';
@@ -82,11 +82,11 @@ const view = computed(() => {
 	const saMax = Math.max(input.sa * 2, input.Se);
 	return {
 		error: null,
-		r: solveGoodman({ ...input, sa: Math.max(sa.value, saMax / 1000) }),
+		r: solveGoodman({ ...input, sa: sa.value }),
 		series: f.series,
 		axes: f.axes,
 		sn: f.sn,
-		saMin: saMax / 100,
+		saMin: knobRange(input.sa, saMax).min,
 		saMax,
 		saStep: Number((saMax / 200).toPrecision(2)),
 	};

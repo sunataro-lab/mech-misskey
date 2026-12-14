@@ -7,8 +7,8 @@
 
 import { describe, expect, test } from 'vitest';
 import {
-	criticalA, integrateParis, parseCrackgrowth, parseGoodman, parseMiner, parseSif, readSn, shapeQ, sifAt, sifMaxA,
-	snLife, snStrength, solveGoodman, solveMiner, solveParis,
+	criticalA, integrateParis, knobRange, parseCrackgrowth, parseGoodman, parseMiner, parseSif, readSn, shapeQ, sifAt, sifMaxA,
+	snLabel, snLife, snStrength, solveGoodman, solveMiner, solveParis,
 } from '@/utility/fracture.js';
 
 const rel = (a: number, b: number) => Math.abs(a / b - 1);
@@ -69,6 +69,19 @@ describe('応力拡大係数', () => {
 		expect(parseSif('center a=5 sigma=-1')).toBeNull();
 		expect(parseSif('center a=5 a=6')).toBeNull();
 		expect(parseSif('center a=5 x=1')).toBeNull();
+	});
+
+	test('つまみの範囲は書いた値を含む（小さい a でも K がつまみの下限で丸められない）', () => {
+		const s = parseSif('center a=0.1 W=100 sigma=100')!;
+		const max = sifMaxA(s);
+		const r = knobRange(s.a, max);
+		expect(r.min).toBe(0.1);
+		expect(r.min).toBeLessThan(max / 100);
+		expect(r.max).toBe(max);
+		// 書いた a の K は幅の補正がほぼ 1 の σ√(πa)
+		expect(rel(sifAt(s, Math.min(s.a, max))!.K, 100 * Math.sqrt(Math.PI * 0.1e-3))).toBeLessThan(1e-5);
+		expect(knobRange(50, 100)).toEqual({ min: 1, max: 100 });
+		expect(knobRange(300, 100)).toEqual({ min: 1, max: 300 });
 	});
 });
 
@@ -184,6 +197,14 @@ describe('マイナー則', () => {
 		expect(parseMiner('blocks=200,1e4 x=1')).toBeNull();
 		expect(parseMiner(`blocks=${Array.from({ length: 13 }, () => '100,1').join(';')}`)).toBeNull();
 		expect(parseMiner('blocks=200,1e4')).not.toBeNull(); // sn= の既定は 900,-0.1
+	});
+
+	test('sn= を書かなければ既定を使ったと分かり、使った曲線を 1 行で出せる', () => {
+		const d = parseMiner('blocks=200,1e4')!;
+		expect(d.snDefault).toBe(true);
+		expect(snLabel(d.sn)).toBe('Sf = 900 MPa, b = -0.1');
+		expect(parseMiner('blocks=200,1e4 sn=900,-0.1')!.snDefault).toBeUndefined();
+		expect(snLabel(readSn('1e3,500;1e6,250;1e7,200')!)).toBe('(N, S MPa) = (1000, 500) … (1e7, 200) [3]');
 	});
 });
 

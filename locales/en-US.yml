@@ -4200,6 +4200,7 @@ _mech:
     material: "Ply"
     sym: "Symmetric layup (B = 0): in-plane loads cause no bending"
     unsym: "Unsymmetric layup (B is not zero): in-plane loads and temperature changes also cause bending and warping"
+    twist: "D16 and D26 are not zero, so bending also causes twisting (bend-twist coupling)"
     note: "Classical lamination theory (plane stress, perfectly bonded plies), z measured from the midplane. Stresses are at the bottom and top of each ply, in material axes (1 along the fibers)"
   _plyfail:
     invalid: "Could not read the layup (e.g. (0/90)s mat=cfrp crit=tsaiwu Nx=100 Ny=50; crit is maxstress, tsaihill or tsaiwu; f12 between −1 and 1, exclusive)"
@@ -4209,7 +4210,7 @@ _mech:
     bottom: "bottom"
     top: "top"
     noLoad: "Add a load such as Nx= to see the factor to failure"
-    already: "A ply has already failed under the given temperature change and load"
+    already: "A ply has already failed under the given temperature change alone"
     criterion: "Failure criterion"
     maxstress: "Maximum stress"
     note: "Only the first ply failure is checked (no stiffness reduction after failure). The temperature change is not scaled. Tsai-Wu F12 is f12·√(F11·F22), with f12 = −0.5 by default"
@@ -4279,6 +4280,8 @@ _mech:
     N: "Life N"
     total: "Total damage D"
     repeats: "Times the sequence can be repeated"
+    sn: "S-N curve used"
+    snDefault: "default, because sn= was not given"
     failed: "D ≥ 1, so failure is expected within this sequence"
     note: "Damage is summed linearly. Load-sequence effects and the endurance limit are not included"
   _orbitGame:

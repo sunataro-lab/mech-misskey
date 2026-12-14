@@ -16166,6 +16166,10 @@ export interface Locale extends ILocale {
              */
             "unsym": string;
             /**
+             * D16・D26 が 0 でないので、曲げるとねじれも出ます（曲げとねじれの連成）
+             */
+            "twist": string;
+            /**
              * 古典積層理論（平面応力、層どうしは完全に接着）で、z は中央面から測ります。応力は各層の下面と上面の値で、材料の向き（1 が繊維の向き）に直しています
              */
             "note": string;
@@ -16200,7 +16204,7 @@ export interface Locale extends ILocale {
              */
             "noLoad": string;
             /**
-             * 書いた温度差と荷重で、すでにどれかの層が壊れています
+             * 書いた温度差だけで、すでにどれかの層が壊れています
              */
             "already": string;
             /**
@@ -16467,6 +16471,14 @@ export interface Locale extends ILocale {
              * 同じ並びを繰り返せる回数
              */
             "repeats": string;
+            /**
+             * 使った S-N 曲線
+             */
+            "sn": string;
+            /**
+             * sn= を書かなかったので既定の値
+             */
+            "snDefault": string;
             /**
              * D ≥ 1 なので、この並びの途中で壊れる見込みです
              */

@@ -28,7 +28,7 @@ import { computed, ref } from 'vue';
 import MkMfmMechCard from '@/components/MkMfmMechCard.vue';
 import MkMfmPlot from '@/components/MkMfmPlot.vue';
 import MkMfmKnob from '@/components/MkMfmKnob.vue';
-import { criticalA, parseSif, sifAt, sifMaxA } from '@/utility/fracture.js';
+import { criticalA, knobRange, parseSif, sifAt, sifMaxA } from '@/utility/fracture.js';
 import { axesOf } from '@/utility/mech-plot.js';
 import { fmt } from '@/utility/mech-expr.js';
 import { i18n } from '@/i18n.js';
@@ -46,7 +46,7 @@ const a = ref(input?.a ?? 10);
 const fixed = computed(() => {
 	if (input == null || !seen.value) return null;
 	const aMax = sifMaxA(input);
-	const aMin = aMax / 100;
+	const aMin = knobRange(input.a, aMax).min;
 	const curve: [number, number][] = [];
 	for (let i = 0; i <= 100; i++) {
 		const x = aMin + (aMax - aMin) * i / 100;
@@ -63,7 +63,7 @@ const view = computed(() => {
 	if (input == null) return { ...none, error: i18n.ts._mech._sif.invalid };
 	const f = fixed.value;
 	if (f == null) return { ...none, error: null };
-	const k = sifAt(input, Math.min(Math.max(a.value, f.aMin), f.aMax));
+	const k = sifAt(input, Math.min(a.value, f.aMax));
 	return {
 		error: null,
 		title: i18n.tsx._mech._sif.title({ shape: i18n.ts._mech._sif[input.shape] }),
