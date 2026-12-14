@@ -42,11 +42,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<template #suffix>{{ i18n.ts._mech._orbitPuzzle.minutes }}</template>
 			<template #caption>{{ i18n.ts._mech._orbitPuzzle.waitHint }}</template>
 		</MkInput>
-		<MkInput v-for="(_, i) in dvs" :key="`${puzzle.key}-${i}`" v-model="dvs[i]" type="number" :min="-PUZZLE_INPUT.maxDv" :max="PUZZLE_INPUT.maxDv" :step="0.1">
-			<template #label>{{ i18n.tsx._mech._orbitPuzzle.burn({ n: (i + 1).toString() }) }}</template>
-			<template #suffix>m/s</template>
-			<template v-if="i === 0" #caption>{{ i18n.ts._mech._orbitPuzzle.burnHint }}</template>
-		</MkInput>
+		<template v-for="(_, i) in dvs" :key="`${puzzle.key}-${i}`">
+			<MkInput v-model="dvs[i]" type="number" :min="-PUZZLE_INPUT.maxDv" :max="PUZZLE_INPUT.maxDv" :step="0.1">
+				<template #label>{{ i18n.tsx._mech._orbitPuzzle.burn({ n: (i + 1).toString() }) }}</template>
+				<template #suffix>m/s</template>
+				<template v-if="i === 0" #caption>{{ i18n.ts._mech._orbitPuzzle.burnHint }}</template>
+			</MkInput>
+			<!-- 手がかり: その噴射の点での今の速さと、反対の端を目標の高さにする速さ。前の噴射で失敗したときも行は残し、値を「—」にする（下が上下に動かないように） -->
+			<div :class="$style.guide">
+				<span>{{ i18n.ts._mech._orbitPuzzle.speedNow }}: <b>{{ result.guides[i] != null ? `${fmt1(result.guides[i].vNow)} m/s` : '—' }}</b></span>
+				<span>{{ i18n.ts._mech._orbitPuzzle.speedNeed }}: <b>{{ result.guides[i] != null ? `${fmt1(result.guides[i].vNeed)} m/s` : '—' }}</b></span>
+				<span>{{ i18n.tsx._mech._orbitPuzzle.burnAlt({ h: result.guides[i] != null ? fmtAlt(result.guides[i].r) : '—' }) }}</span>
+			</div>
+		</template>
+		<div :class="$style.note">{{ i18n.ts._mech._orbitPuzzle.guideNote }}</div>
 		<div :class="$style.result">
 			<div>{{ i18n.ts._mech._orbitPuzzle.total }}: <b>{{ fmt1(result.totalDv) }} m/s</b>（{{ i18n.ts._mech._orbitPuzzle.par }} {{ par }} m/s）</div>
 			<div v-if="result.failure == null">{{ i18n.ts._mech._orbitPuzzle.final }}: {{ fmtAlt(finalOrbit.rp) }} × {{ fmtAlt(finalOrbit.ra) }} km</div>
@@ -224,6 +233,15 @@ function share() {
 </script>
 
 <style module lang="scss">
+.guide {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 12px;
+	margin-top: -6px;
+	font-size: 85%;
+	opacity: 0.85;
+}
+
 .panel {
 	padding: 16px;
 	border-radius: 16px;
