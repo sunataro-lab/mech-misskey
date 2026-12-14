@@ -6,6 +6,7 @@
 // SPH の MFM の読み取りと、粒子の並べ方・解析解・進め方（Mech-Misskey で追加。mech.9）。
 // $[orifice h=100 d=10 W=60]: 水槽の底の細いすき間（2 次元）からの流出。水位の下がり方と噴流の速さを、トリチェリの式と比べる
 // $[poiseuille H=1 nu=1 dpdx=-10]: 2 枚の板のあいだの流れ（周期の向きに体積力で駆動）。速さの分布の育ち方を、級数の解と比べる
+// $[hele ratio=10]: Hele-Shaw のセルの粘性フィンガリング（厚さ方向に平均した式。抵抗 −12νv/b² を足す）。定性の様子だけ
 // 粒子の数・刻みの数・計算の量は、粒子を並べる前に数える（上限を超えたら読めない扱いにして原文を出す）
 
 import { finiteNumber, splitKeyValues } from '@/utility/mech-expr.js';
@@ -52,8 +53,14 @@ export const POISEUILLE_RANGES = {
 	rho: [1, 20000],
 } as const satisfies Record<string, Range>;
 
+export const HELE_RANGES = {
+	/** 粘性の比 M = もとの液の粘性 ÷ 押し込む液の粘性（1 より大きいと押し込む液のほうがさらさら） */
+	ratio: [0.05, 20],
+} as const satisfies Record<string, Range>;
+
 export type OrificeInput = { h: number; d: number; W: number; g: number; Cd: number; nu: number };
 export type PoiseuilleInput = { H: number; nu: number; dpdx: number; rho: number };
+export type HeleInput = { ratio: number };
 
 function readArgs<K extends string>(src: string, ranges: Record<K, Range>, required: readonly K[], defaults: Partial<Record<K, number>>): Record<K, number> | null {
 	const { kv, rest, dup } = splitKeyValues(src);
@@ -95,6 +102,10 @@ export function parsePoiseuille(src: string): PoiseuilleInput | null {
 	return a;
 }
 
+export function parseHele(src: string): HeleInput | null {
+	return readArgs<keyof typeof HELE_RANGES>(src, HELE_RANGES, ['ratio'], {});
+}
+
 // ---- 解析解 ----
 
 /**
@@ -128,6 +139,14 @@ export function orificeTime(h0: number, h1: number, d: number, W: number, Cd: nu
 export function orificeCd(t: number, h0: number, h: number, d: number, W: number, g: number): number {
 	if (!(t > 0) || !(h < h0)) return NaN;
 	return 2 * W * (Math.sqrt(h0) - Math.sqrt(Math.max(0, h))) / (d * Math.sqrt(2 * g) * t);
+}
+
+/**
+ * Hele-Shaw のセルで、表面張力のない境界のゆらぎ（波数 k）の育つ速さ σ = U·k·(M − 1)/(M + 1)（Saffman–Taylor 1958）。
+ * 正なら育つ（指が伸びる）、負なら消える
+ */
+export function heleGrowthRate(U: number, k: number, M: number): number {
+	return U * k * (M - 1) / (M + 1);
 }
 
 /** トリチェリの速さ √(2gh) */
@@ -229,9 +248,44 @@ export function planOrifice(input: OrificeInput): PlanResult {
 	return checkPlan({ dx: g.dx, nFluid: g.cols * g.rows, nWall: orificeWallCount(g), dt, steps, tEnd, c0 });
 }
 
+// 粘性フィンガリングは無次元（周期の長さ 1、初めの平均の速さ 1）。比だけが効くので、大きさの引数は持たない
+/** 周期の向き（流れの向き）の列と、板のあいだの行 */
+const HELE_COLS = 44;
+const HELE_ROWS = 26;
+/** 初めの境界の位置（周期の長さに対する割合） */
+const HELE_FRONT = 0.3;
+/** 押し込む液の先がここまで来たら止める（継ぎ目で液の種類を付け替えるので、そこに届く前に） */
+export const HELE_TIP_STOP = 0.9;
+/** さらさらの側の抵抗の係数 λ [1/(無次元の時間)]。速さが落ち着く時間 1/λ = 0.1 が、流れの時間（0.5）より短い大きさ */
+const HELE_LAMBDA_LOW = 10;
+/** 計算を止める無次元の時刻 */
+const HELE_T_END = 0.5;
+
+type HeleSetup = { dx: number; lamInj: number; lamDisp: number; G: number; c0: number; dt: number };
+
+function heleSetup(input: HeleInput): HeleSetup {
+	const dx = 1 / HELE_COLS;
+	const m = Math.max(input.ratio, 1 / input.ratio);
+	const lamHigh = HELE_LAMBDA_LOW * m;
+	const lamInj = input.ratio >= 1 ? HELE_LAMBDA_LOW : lamHigh;
+	const lamDisp = input.ratio >= 1 ? lamHigh : HELE_LAMBDA_LOW;
+	// 直列に並んだ 2 つの液を平均の速さ 1 で流す体積力（Darcy の式 v = G/λ を長さで重み付け）
+	const G = lamInj * HELE_FRONT + lamDisp * (1 - HELE_FRONT);
+	// 音速: 抵抗による圧力の差で密度が 3% ほどしか変わらない大きさ（Δρ/ρ ≈ λUL/c0²）、かつ速さの上限の見込みの 10 倍
+	const c0 = Math.max(6 * Math.sqrt(lamHigh), 10 * Math.min(G / HELE_LAMBDA_LOW, 5));
+	const dt = stableDt(H_RATIO * dx, c0, 0, 0);
+	return { dx, lamInj, lamDisp, G, c0, dt };
+}
+
+export function planHele(input: HeleInput): PlanResult {
+	const s = heleSetup(input);
+	const steps = Math.ceil(HELE_T_END / s.dt);
+	return checkPlan({ dx: s.dx, nFluid: HELE_COLS * HELE_ROWS, nWall: 2 * WALL_LAYERS * HELE_COLS, dt: s.dt, steps, tEnd: HELE_T_END, c0: s.c0 });
+}
+
 // ---- 並べて進める ----
 
-export type SphRequest = { kind: 'orifice'; input: OrificeInput } | { kind: 'poiseuille'; input: PoiseuilleInput };
+export type SphRequest = { kind: 'orifice'; input: OrificeInput } | { kind: 'poiseuille'; input: PoiseuilleInput } | { kind: 'hele'; input: HeleInput };
 
 /** 描くための動かないもの（壁の粒子の位置、描く範囲） [m] */
 export type SphInfo = {
@@ -254,8 +308,10 @@ export type SphSnapshot = {
 	t: number;
 	pos: Float32Array;
 	spd: Float32Array;
-	/** orifice: [水位 m, 噴流の速さ m/s]、poiseuille: 列ごとの x の速さの平均 [m/s] */
+	/** orifice: [水位 m, 噴流の速さ m/s]、poiseuille: 列ごとの x の速さの平均 [m/s]、hele: [押し込む液の先, もとの液の後ろ, 平均の速さ]（無次元） */
 	data: number[];
+	/** hele: 粒子ごとの液の種類（1 = 押し込む液、0 = もとの液）。pos と同じ並び */
+	phase?: Uint8Array;
 };
 
 export type SphAdvance = 'running' | 'end' | 'diverged';
@@ -277,19 +333,21 @@ function wallsArray(xs: number[], ys: number[]): Float32Array {
 	return a;
 }
 
-function snapshotOf(sys: SphSystem, data: number[]): SphSnapshot {
+function snapshotOf(sys: SphSystem, data: number[], phaseOf?: Uint8Array): SphSnapshot {
 	const n = activeFluid(sys);
 	const pos = new Float32Array(n * 2);
 	const spd = new Float32Array(n);
+	const phase = phaseOf != null ? new Uint8Array(n) : undefined;
 	let k = 0;
 	for (let i = 0; i < sys.nFluid; i++) {
 		if (sys.active[i] === 0) continue;
 		pos[k * 2] = sys.x[i];
 		pos[k * 2 + 1] = sys.y[i];
 		spd[k] = Math.hypot(sys.vx[i], sys.vy[i]);
+		if (phase != null && phaseOf != null) phase[k] = phaseOf[i];
 		k++;
 	}
-	return { t: sys.t, pos, spd, data };
+	return phase != null ? { t: sys.t, pos, spd, data, phase } : { t: sys.t, pos, spd, data };
 }
 
 function makeAdvance(sys: SphSystem, tEnd: number, finished: () => boolean): (budgetMs: number, now: () => number) => SphAdvance {
@@ -442,6 +500,107 @@ export function createOrifice(input: OrificeInput): SphRun | null {
 	};
 }
 
+/** 決まった種から作る乱数（同じ入力ならいつも同じ並び。試験と、ノートを見た人ごとの絵をそろえる） */
+function seededRandom(seed: number): () => number {
+	let s = seed >>> 0;
+	return () => {
+		// xorshift32
+		s ^= s << 13; s >>>= 0;
+		s ^= s >>> 17;
+		s ^= s << 5; s >>>= 0;
+		return s / 4294967296;
+	};
+}
+
+export function createHele(input: HeleInput): SphRun | null {
+	const r = planHele(input);
+	if (!r.ok) return null;
+	const { dx, lamInj, lamDisp, G, c0, dt } = heleSetup(input);
+	const lx = HELE_COLS * dx;
+	const ly = HELE_ROWS * dx;
+	const params: SphParams = {
+		dx, h: H_RATIO * dx, rho0: 1, c0,
+		// 板の面の向きの粘性は入れない（壁が滑らない扱いになり、壁ぎわだけ境界が遅れる）。抵抗がほとんどを決める
+		nu: 0, alpha: 0,
+		gx: G, gy: 0,
+		periodicX: [0, lx],
+		bounds: { x0: -lx, x1: 2 * lx, y0: -ly, y1: 2 * ly },
+		sinkY: null,
+		dt,
+		// 抵抗による負の圧力で粒子が寄り集まらないように
+		pBack: 0.05 * c0 * c0,
+	};
+	// 初めの境界に小さなゆらぎ（6 つの波を足したもの）を入れる。ゆらぎがないと、育つものも粒子の並びの誤差だけになる
+	const rand = seededRandom(20261214);
+	const modes = Array.from({ length: 6 }, (_, k) => ({ k: k + 1, a: 0.012 * (rand() - 0.5), ph: 2 * Math.PI * rand() }));
+	const front = (y: number) => HELE_FRONT + modes.reduce((s, m) => s + m.a * Math.cos(2 * Math.PI * m.k * y / ly + m.ph), 0);
+	const fx: number[] = []; const fy: number[] = [];
+	const phase = new Uint8Array(HELE_COLS * HELE_ROWS);
+	for (let j = 0; j < HELE_ROWS; j++) {
+		for (let i = 0; i < HELE_COLS; i++) {
+			const x = (i + 0.5) * dx;
+			const y = (j + 0.5) * dx;
+			phase[fx.length] = x < front(y) ? 1 : 0;
+			fx.push(x);
+			fy.push(y);
+		}
+	}
+	const wx: number[] = []; const wy: number[] = [];
+	for (let k = 0; k < WALL_LAYERS; k++) {
+		for (let i = 0; i < HELE_COLS; i++) {
+			wx.push((i + 0.5) * dx); wy.push(-(k + 0.5) * dx);
+			wx.push((i + 0.5) * dx); wy.push(ly + (k + 0.5) * dx);
+		}
+	}
+	const sys = createSystem(params, { x: fx, y: fy }, { x: wx, y: wy });
+	const drag = new Float64Array(sys.n);
+	for (let i = 0; i < sys.nFluid; i++) drag[i] = phase[i] === 1 ? lamInj : lamDisp;
+	sys.drag = drag;
+	const info: SphInfo = {
+		kind: 'hele',
+		walls: wallsArray(wx, wy),
+		view: { x0: 0, x1: lx, y0: -WALL_LAYERS * dx, y1: ly + WALL_LAYERS * dx },
+		dx, tEnd: HELE_T_END, h0: 0, d: 0, W: 0, rowsY: [],
+	};
+	const prevX = new Float64Array(sys.nFluid);
+	const measure = (): number[] => {
+		let tip = 0; let tail = lx; let u = 0;
+		for (let i = 0; i < sys.nFluid; i++) {
+			if (phase[i] === 1) tip = Math.max(tip, sys.x[i]); else tail = Math.min(tail, sys.x[i]);
+			u += sys.vx[i];
+		}
+		return [tip, tail, u / sys.nFluid];
+	};
+	const advance = (budgetMs: number, now: () => number): SphAdvance => {
+		const start = now();
+		for (;;) {
+			for (let k = 0; k < 4; k++) {
+				if (sys.t >= HELE_T_END || measure()[0] >= HELE_TIP_STOP * lx) return 'end';
+				for (let i = 0; i < sys.nFluid; i++) prevX[i] = sys.x[i];
+				if (stepSystem(sys) === 'diverged') return 'diverged';
+				// 周期の継ぎ目（右の端）を越えた粒子は、押し込む液として左から入り直す
+				for (let i = 0; i < sys.nFluid; i++) {
+					if (phase[i] === 0 && sys.x[i] < prevX[i] - lx / 2) {
+						phase[i] = 1;
+						drag[i] = lamInj;
+					}
+				}
+			}
+			if (now() - start >= budgetMs) return 'running';
+		}
+	};
+	return {
+		info,
+		sys,
+		advance,
+		snapshot: () => snapshotOf(sys, measure(), phase),
+	};
+}
+
 export function createRun(req: SphRequest): SphRun | null {
-	return req.kind === 'orifice' ? createOrifice(req.input) : createPoiseuille(req.input);
+	switch (req.kind) {
+		case 'orifice': return createOrifice(req.input);
+		case 'poiseuille': return createPoiseuille(req.input);
+		case 'hele': return createHele(req.input);
+	}
 }

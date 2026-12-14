@@ -77,6 +77,36 @@ export function parseCountdownTime(text: string): number | null {
 	return Number.isNaN(time) ? null : time;
 }
 
+/** 砂時計の長さ（`$[countdown.sand=1h …]`、mech.9）の下限と上限 [ms]: 1 分〜30 日 */
+export const COUNTDOWN_SAND_MIN = 60_000;
+export const COUNTDOWN_SAND_MAX = 30 * 86_400_000;
+/** 1 つのノートで砂が落ちる（動く）砂時計の数。残りは止めた絵（量だけ 1 秒ごとに変わる） */
+export const COUNTDOWN_SAND_ANIMATED = 2;
+
+const SAND_LENGTH = /^([0-9]{1,6}(?:\.[0-9]{1,3})?)(s|m|h|d)$/;
+const SAND_UNIT_MS: Record<string, number> = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 };
+
+/**
+ * 砂時計の長さ（`sand=90m` の値）をミリ秒にする。単位は s・m・h・d（小文字）で、1 分〜30 日。
+ * 値が無い（`$[countdown.sand …]`）・読めない・範囲の外は null（呼ぶ側は関数の原文のまま出す）
+ */
+export function parseSandLength(value: unknown): number | null {
+	if (typeof value !== 'string') return null;
+	const m = SAND_LENGTH.exec(value);
+	if (m == null) return null;
+	const ms = Number(m[1]) * SAND_UNIT_MS[m[2]];
+	if (!Number.isFinite(ms) || ms < COUNTDOWN_SAND_MIN || ms > COUNTDOWN_SAND_MAX) return null;
+	return ms;
+}
+
+/** 1 つのノートを描くあいだ、砂を動かしてよい砂時計かを数える（counts は mechMfmAllowed と同じ入れ物。関数の名前と重ならない鍵を使う） */
+export function sandAnimated(counts: Map<string, number>): boolean {
+	const key = 'countdown.sand';
+	const n = counts.get(key) ?? 0;
+	counts.set(key, n + 1);
+	return n < COUNTDOWN_SAND_ANIMATED;
+}
+
 /** `$[linkage …]` の 4 節リンク機構の長さ（Mech-Misskey で追加。連合向けの HTML では読まない） */
 export type LinkageParams = {
 	/** 固定節（原動節と従動節の支点の間） */
@@ -180,6 +210,7 @@ export const MECH_MFM_LIMITS: Readonly<Record<string, number>> = {
 	// 粒子法（mech.9）。押してから計算し、同時に走るのは画面全体で 1 つ
 	orifice: 2,
 	poiseuille: 2,
+	hele: 2,
 	wing: 4,
 	laminate: 4,
 	plyfail: 4,

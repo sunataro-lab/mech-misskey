@@ -7,6 +7,7 @@
 // 核関数は Wendland C2（台は 2h）、密度は連続の式、圧力は Tait の状態方程式（γ = 7）。
 // 粘性は Morris ほか（1997）の層流の項。自由表面の流れには Monaghan の人工粘性を足せる。
 // 壁は 3 層の粒子で、壁の粒子の圧力と速さを近くの流体から外挿する（Adami ほか 2012 の形）。
+// Hele-Shaw のセル（厚さ方向に平均した式）では、粒子ごとの抵抗 −λv を半陰的に足す。
 // 時間は半陰的 Euler（密度を今の速さで進めてから圧力と加速度を求め、新しい速さで位置を進める）。刻みは決まった値（数える前に決める）。
 // 単位は SI（m・s・kg）。描く側・読み取りの側で mm などに直す
 
@@ -54,6 +55,8 @@ export type SphParams = {
 	sinkY: number | null;
 	/** 時間の刻み [s] */
 	dt: number;
+	/** 運動の式だけに足す背景の圧力 [Pa]（負の圧力で粒子が寄り集まるのを防ぐ。省略は 0） */
+	pBack?: number;
 };
 
 export type SphSystem = {
@@ -79,6 +82,11 @@ export type SphSystem = {
 	ax: Float64Array;
 	ay: Float64Array;
 	drho: Float64Array;
+	/**
+	 * 流体の粒子ごとの抵抗の係数 λ [1/s]（Hele-Shaw のセルの 12ν/b²）。加速度に −λv を足す。
+	 * 刻みを縛らないよう半陰的に（v ← (v + dt·a)/(1 + dt·λ)）。null なら抵抗なし
+	 */
+	drag: Float64Array | null;
 	t: number;
 	steps: number;
 	/** 近傍の一覧（CSR の形）。作り直すたびに使い回す */
@@ -148,6 +156,7 @@ export function createSystem(params: SphParams, fluid: { x: number[]; y: number[
 		ax: new Float64Array(n),
 		ay: new Float64Array(n),
 		drho: new Float64Array(n),
+		drag: null,
 		t: 0,
 		steps: 0,
 		nbStart: new Int32Array(n + 1),
@@ -324,10 +333,11 @@ export function computeAccel(sys: SphSystem): void {
 	const eta2 = 0.01 * h * h;
 	const nu = params.nu;
 	const alpha = params.alpha;
+	const pBack = params.pBack ?? 0;
 	for (let i = 0; i < nFluid; i++) {
 		if (sys.active[i] === 0) continue;
 		const rhoi = sys.rho[i];
-		const pr = sys.p[i] / (rhoi * rhoi);
+		const pr = (sys.p[i] + pBack) / (rhoi * rhoi);
 		const vxi = sys.vx[i];
 		const vyi = sys.vy[i];
 		let ax = params.gx;
@@ -346,7 +356,7 @@ export function computeAccel(sys: SphSystem): void {
 			// 粘性は壁の外挿の速さで（滑らない）
 			const uvx = vxi - (wall ? sys.wvx[j] : sys.vx[j]);
 			const uvy = vyi - (wall ? sys.wvy[j] : sys.vy[j]);
-			let f = -mass * (pr + sys.p[j] / (rhoj * rhoj));
+			let f = -mass * (pr + (sys.p[j] + pBack) / (rhoj * rhoj));
 			// Morris の層流の粘性（μ = ρν）。r·∇W = r dW/dr は負なので、速さの差を減らす向き
 			const visc = mass * (rhoi + rhoj) * nu * (r * dwdr) / (rhoi * rhoj * (r * r + eta2));
 			ax += visc * uvx;
@@ -391,10 +401,12 @@ export function stepSystem(sys: SphSystem): StepResult {
 	const { x0, x1, y0, y1 } = params.bounds;
 	// 音速を超える速さは、計算が壊れたしるし
 	const vmax2 = params.c0 * params.c0;
+	const drag = sys.drag;
 	for (let i = 0; i < nFluid; i++) {
 		if (sys.active[i] === 0) continue;
-		const vx = sys.vx[i] + dt * sys.ax[i];
-		const vy = sys.vy[i] + dt * sys.ay[i];
+		const damp = drag != null ? 1 / (1 + dt * drag[i]) : 1;
+		const vx = (sys.vx[i] + dt * sys.ax[i]) * damp;
+		const vy = (sys.vy[i] + dt * sys.ay[i]) * damp;
 		let x = sys.x[i] + dt * vx;
 		const y = sys.y[i] + dt * vy;
 		if (!Number.isFinite(vx) || !Number.isFinite(vy) || !Number.isFinite(x) || !Number.isFinite(y)) return 'diverged';

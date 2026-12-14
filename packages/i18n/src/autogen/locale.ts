@@ -16610,6 +16610,58 @@ export interface Locale extends ILocale {
              */
             "note": string;
         };
+        "_hele": {
+            /**
+             * 粘性フィンガリングの書き方が読めません（例: ratio=10。ratio はもとの液の粘度 ÷ 押し込む液の粘度で、0.05〜20）
+             */
+            "invalid": string;
+            /**
+             * Hele-Shaw のセルの粘性フィンガリング（粘度の比 M = {M}）
+             */
+            "title": ParameterizedString<"M">;
+            /**
+             * せまい 2 枚の板のあいだを上から見た粒子。押し込む液ともとの液で色を分ける（周期の向きに並べて描く）
+             */
+            "scene": string;
+            /**
+             * 混ざった帯の幅 ℓ（押し込む液の先 − もとの液が残る後ろ）の時間の変化
+             */
+            "plot": string;
+            /**
+             * 混ざった帯の幅
+             */
+            "band": string;
+            /**
+             * 押し込む液のほうがさらさら。境界の小さなゆらぎが指のように育つ
+             */
+            "unstable": string;
+            /**
+             * 押し込む液のほうがねばい。境界は平らに保たれる
+             */
+            "stableViscous": string;
+            /**
+             * 粘度が同じ。境界はほとんど動かない
+             */
+            "neutral": string;
+            /**
+             * 板の間隔で平均した流れの式に、粘度に比例する抵抗を足した粒子法の模型です。表面張力は入れていません。指の形・数は格子と初めのゆらぎで変わるので、様子を見るためのもので、実験の値とは比べられません。長さと時間は、周期の長さと初めの速さを 1 にした無次元です
+             */
+            "note": string;
+            /**
+             * もとの液
+             */
+            "displaced": string;
+            /**
+             * 押し込む液
+             */
+            "injected": string;
+        };
+        "_hourglass": {
+            /**
+             * 砂時計（上に残る砂 {percent}%）
+             */
+            "label": ParameterizedString<"percent">;
+        };
         "_orbitGame": {
             /**
              * 軌道に乗せる
@@ -17443,6 +17495,10 @@ export interface Locale extends ILocale {
                  * 平行平板のあいだの流れ（粒子法）
                  */
                 "poiseuille": string;
+                /**
+                 * 粘性フィンガリング（粒子法）
+                 */
+                "hele": string;
             };
             /**
              * 名前で絞り込む

@@ -51,6 +51,7 @@ export const MFM_CATALOG: readonly MfmCatalogEntry[] = [
 	{ name: 'pump', field: 'fluid', example: '$[pump H0=30 Q0=0.02 Hs=5 K=20000]' },
 	{ name: 'orifice', field: 'sph', example: '$[orifice h=100 d=10 W=60]' },
 	{ name: 'poiseuille', field: 'sph', example: '$[poiseuille H=1 nu=1 dpdx=-10]' },
+	{ name: 'hele', field: 'sph', example: '$[hele ratio=10]' },
 	{ name: 'linkage', field: 'mechanism', example: '$[linkage 40 100 120 80 point=50,20]' },
 	{ name: 'gear', field: 'mechanism', example: '$[gear m2 z20 z40]' },
 	{ name: 'step', field: 'control', example: '$[step 10/(s^2+2s+10)]' },

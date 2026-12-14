@@ -4316,6 +4316,20 @@ _mech:
     umax: "Centerline speed (steady analytic)"
     error: "Largest difference from the analytic solution (relative to the centerline speed)"
     note: "Periodic in x, driven by a body force equal to the pressure gradient (the same setup as Morris et al. 1997). 24 rows of particles between the plates. Runs from rest until the flow reaches about 98% of the steady state"
+  _hele:
+    invalid: "Could not read the viscous fingering input (e.g. ratio=10. ratio is the viscosity of the original fluid divided by that of the injected fluid, 0.05 to 20)"
+    title: "Viscous fingering in a Hele-Shaw cell (viscosity ratio M = {M})"
+    scene: "Particles seen from above between two close plates, colored by injected and original fluid (drawn repeatedly along the periodic direction)"
+    plot: "Width ℓ of the mixed band (tip of the injected fluid minus the tail of the original fluid) over time"
+    band: "Mixed band width"
+    unstable: "The injected fluid is thinner, so small ripples on the interface grow into fingers"
+    stableViscous: "The injected fluid is thicker, so the interface stays flat"
+    neutral: "Same viscosity, so the interface barely changes"
+    note: "An SPH model of the gap-averaged flow with a drag proportional to viscosity. Surface tension is not included. The shape and number of fingers depend on the grid and the initial ripples, so this shows the behavior only and cannot be compared with experiments. Length and time are nondimensional, with the period length and the initial speed set to 1"
+    displaced: "Original fluid"
+    injected: "Injected fluid"
+  _hourglass:
+    label: "Hourglass ({percent}% of the sand left on top)"
   _orbitGame:
     title: "Make orbit"
     description: "Put a rocket into an 80 km circular orbit around a small planet (radius 600 km)"
@@ -4537,6 +4551,7 @@ _mech:
       miner: "Cumulative damage (Miner's rule)"
       orifice: "Outflow from a slot (SPH)"
       poiseuille: "Flow between parallel plates (SPH)"
+      hele: "Viscous fingering (SPH)"
     filter: "Filter by name"
     copy: "Copy the example"
     noMatch: "No MFM matches"

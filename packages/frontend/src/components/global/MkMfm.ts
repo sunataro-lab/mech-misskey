@@ -68,6 +68,7 @@ import MkMfmGoodman from '@/components/MkMfmGoodman.vue';
 import MkMfmMiner from '@/components/MkMfmMiner.vue';
 import MkMfmOrifice from '@/components/MkMfmOrifice.vue';
 import MkMfmPoiseuille from '@/components/MkMfmPoiseuille.vue';
+import MkMfmHele from '@/components/MkMfmHele.vue';
 import MkA from '@/components/global/MkA.vue';
 import { prefer } from '@/preferences.js';
 
@@ -143,6 +144,7 @@ export default createMfmRenderer<MfmProps>({
 		Miner: MkMfmMiner,
 		Orifice: MkMfmOrifice,
 		Poiseuille: MkMfmPoiseuille,
+		Hele: MkMfmHele,
 	}),
 	getOptions: () => ({
 		advancedMfm: prefer.s.advancedMfm,

@@ -3,11 +3,17 @@ SPDX-FileCopyrightText: syuilo and misskey-project
 SPDX-License-Identifier: AGPL-3.0-only
 -->
 
-<!-- SPH の MFM の粒子の図（Mech-Misskey で追加。mech.9）。壁は灰色、流体は速さで青から赤に塗る -->
+<!-- SPH の MFM の粒子の図（Mech-Misskey で追加。mech.9）。壁は灰色、流体は速さで青から赤に塗る（液の種類を渡したときは種類で塗り分ける） -->
 <template>
 <span ref="boxEl" :class="$style.box">
 	<canvas ref="canvasEl" :class="$style.canvas" role="img" :aria-label="ariaLabel"></canvas>
-	<span :class="$style.legend">
+	<span v-if="phaseLabels != null" :class="$style.legend">
+		<span :class="$style.swatch" :style="{ background: PHASE_COLORS[1] }"></span>
+		<span>{{ phaseLabels[1] }}</span>
+		<span :class="$style.swatch" :style="{ background: PHASE_COLORS[0] }"></span>
+		<span>{{ phaseLabels[0] }}</span>
+	</span>
+	<span v-else :class="$style.legend">
 		<span :class="$style.bar"></span>
 		<span>0 〜 {{ legendMax }}</span>
 	</span>
@@ -32,13 +38,19 @@ const props = withDefaults(defineProps<{
 	unitScale?: number;
 	unit?: string;
 	ariaLabel?: string;
+	/** 液の種類で塗り分けるときの凡例 [もとの液（0）, 押し込む液（1）]。省略なら速さで塗る */
+	phaseLabels?: [string, string];
 }>(), {
 	tileX: 1,
 	maxHeight: 240,
 	unitScale: 1,
 	unit: 'm/s',
 	ariaLabel: undefined,
+	phaseLabels: undefined,
 });
+
+/** 液の種類の色 [もとの液, 押し込む液] */
+const PHASE_COLORS = ['hsl(35, 85%, 50%)', 'hsl(210, 80%, 55%)'] as const;
 
 const boxEl = useTemplateRef('boxEl');
 const canvasEl = useTemplateRef('canvasEl');
@@ -92,9 +104,10 @@ function draw() {
 	}
 	const snap = props.snapshot;
 	if (snap == null) return;
+	const phase = props.phaseLabels != null ? snap.phase : undefined;
 	for (let k = 0; k < props.tileX; k++) {
 		for (let i = 0; i < snap.spd.length; i++) {
-			ctx.fillStyle = colorOf(snap.spd[i]);
+			ctx.fillStyle = phase != null ? PHASE_COLORS[phase[i] === 1 ? 1 : 0] : colorOf(snap.spd[i]);
 			ctx.beginPath();
 			ctx.arc(px(snap.pos[i * 2], k), py(snap.pos[i * 2 + 1]), r, 0, Math.PI * 2);
 			ctx.fill();
@@ -143,6 +156,13 @@ onUnmounted(() => {
 	gap: 4px;
 	font-size: 70%;
 	opacity: 0.8;
+}
+
+.swatch {
+	display: inline-block;
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
 }
 
 .bar {

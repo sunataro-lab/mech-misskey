@@ -7,7 +7,7 @@ import { h } from 'vue';
 import * as mfm from 'mfm-js';
 import * as Misskey from 'misskey-js';
 import { host } from './config.js';
-import { fnChildText, mechMfmAllowed, parseNacaCode, parseCountdownTime, parseLinkage, parseWindtunnel } from './mfm-extra.js';
+import { fnChildText, mechMfmAllowed, parseNacaCode, parseCountdownTime, parseLinkage, parseSandLength, parseWindtunnel, sandAnimated } from './mfm-extra.js';
 import type { Component, VNode, SetupContext } from 'vue';
 
 function safeParseFloat(str: unknown): number | null {
@@ -74,7 +74,7 @@ export type MfmRendererConfig = {
 		Math?: Component;
 		/** `$[naca 2412]` の翼型（props: code）。省略時は関数の原文のまま（Mech-Misskey で追加） */
 		Naca?: Component;
-		/** `$[countdown …]` のカウントダウン（props: time = ミリ秒）。省略時は関数の原文のまま（Mech-Misskey で追加） */
+		/** `$[countdown …]` のカウントダウン（props: time = ミリ秒。`.sand=1h` があれば sand = 砂時計の長さ ms と animate）。省略時は関数の原文のまま（Mech-Misskey で追加） */
 		Countdown?: Component;
 		/** `$[linkage …]` の 4 節リンク機構（props: params = LinkageParams か null、source = 原文）。省略時は関数の原文のまま（Mech-Misskey で追加） */
 		Linkage?: Component;
@@ -149,9 +149,10 @@ export type MfmRendererConfig = {
 		Crackgrowth?: Component;
 		Goodman?: Component;
 		Miner?: Component;
-		/** mech.9 の粒子法（SPH）: orifice（小孔からの流出）・poiseuille（平行平板のあいだの流れ）。押してから計算する */
+		/** mech.9 の粒子法（SPH）: orifice（小孔からの流出）・poiseuille（平行平板のあいだの流れ）・hele（粘性フィンガリング）。押してから計算する */
 		Orifice?: Component;
 		Poiseuille?: Component;
+		Hele?: Component;
 	};
 	/** 描画のたびに呼ばれる (設定の変更をリアクティブに反映するため) 。省略時はすべて有効 */
 	getOptions?: () => {
@@ -176,7 +177,7 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 		//provide('linkNavigationBehavior', props.linkNavigationBehavior);
 
 		const props = _props as P & MfmOptionalProps;
-		const { Url, Link, Mention, A, Time, Emoji, CustomEmoji, Code, CodeInline, Search, Sparkle, Math: MathFormula, Naca, Countdown, Linkage, Bode, Step, Pid, Windtunnel, Unit, Gear, Ra, Gdt, Nyquist, Pzmap, Pendulum, Beam, Mohr, Truss, Buckling, Fft, Uncertainty, Bridge, Cae, Cycle, Heat, Fin, Hx, Flow, Pipe, Pump, Vib, Vib2, Dpend, Critspeed, Balance, Atm, Orbit, Rocket, Nozzle, Aircraft, Wing, Mixrule, Laminate, Plyfail, Epolar, Sandwich, Sif, Crackgrowth, Goodman, Miner, Orifice, Poiseuille } = config.components();
+		const { Url, Link, Mention, A, Time, Emoji, CustomEmoji, Code, CodeInline, Search, Sparkle, Math: MathFormula, Naca, Countdown, Linkage, Bode, Step, Pid, Windtunnel, Unit, Gear, Ra, Gdt, Nyquist, Pzmap, Pendulum, Beam, Mohr, Truss, Buckling, Fft, Uncertainty, Bridge, Cae, Cycle, Heat, Fin, Hx, Flow, Pipe, Pump, Vib, Vib2, Dpend, Critspeed, Balance, Atm, Orbit, Rocket, Nozzle, Aircraft, Wing, Mixrule, Laminate, Plyfail, Epolar, Sandwich, Sif, Crackgrowth, Goodman, Miner, Orifice, Poiseuille, Hele } = config.components();
 
 		const isNote = props.isNote ?? true;
 		const shouldNyaize = props.nyaize ? props.nyaize === 'respect' ? props.author?.isCat : false : false;
@@ -455,7 +456,11 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 							// Mech-Misskey: カウントダウン
 							const time = parseCountdownTime(fnChildText(token));
 							if (Countdown == null || time == null) break;
-							return h(Countdown, { time });
+							if (!Object.hasOwn(token.props.args, 'sand')) return h(Countdown, { time });
+							// mech.9: 砂時計。長さが読めなければ原文のまま。砂が動くのは 1 つのノートに 2 つまで
+							const sand = parseSandLength(token.props.args.sand);
+							if (sand == null) break;
+							return h(Countdown, { time, sand, animate: sandAnimated(mechCounts) });
 						}
 						case 'linkage': {
 							// Mech-Misskey: 4 節リンク機構。読めないときも部品に渡して、原文とエラーを出す
@@ -546,9 +551,10 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 							return h(component, { source: fnChildText(token) });
 						}
 						case 'orifice':
-						case 'poiseuille': {
+						case 'poiseuille':
+						case 'hele': {
 							// Mech-Misskey（mech.9）: 中身は部品の中で読む。計算は押してから
-							const component = { orifice: Orifice, poiseuille: Poiseuille }[token.props.name];
+							const component = { orifice: Orifice, poiseuille: Poiseuille, hele: Hele }[token.props.name];
 							if (component == null) break;
 							return h(component, { source: fnChildText(token) });
 						}
