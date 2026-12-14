@@ -626,6 +626,14 @@ export const ROUTE_DEF = [{
 	},
 	loginRequired: false,
 }, {
+	// Mech-Misskey: 粒子法の工房（バードストライク。?open=handoff は添付の帯から。計算は押してから画面の Web Worker で。共有はノートで、ログインしているときだけ）
+	path: '/mech-sph',
+	component: page(() => import('@/pages/mech-sph.vue')),
+	query: {
+		open: 'open',
+	},
+	loginRequired: false,
+}, {
 	path: '/reversi',
 	component: page(() => import('@/pages/reversi/index.vue')),
 	loginRequired: false,

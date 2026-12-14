@@ -28,6 +28,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<div :class="$style.cardDesc">{{ i18n.ts._mech._lab.caeDesc }}</div>
 					</div>
 				</MkA>
+				<MkA to="/mech-sph" class="_panel" :class="$style.card">
+					<div :class="$style.cardIcon"><i class="ti ti-feather"></i></div>
+					<div>
+						<div :class="$style.cardTitle">{{ i18n.ts._mech._sphLab.title }}</div>
+						<div :class="$style.cardDesc">{{ i18n.ts._mech._lab.sphDesc }}</div>
+					</div>
+				</MkA>
 				<MkA to="/mech-glider" class="_panel" :class="$style.card">
 					<div :class="$style.cardIcon"><i class="ti ti-plane-tilt"></i></div>
 					<div>

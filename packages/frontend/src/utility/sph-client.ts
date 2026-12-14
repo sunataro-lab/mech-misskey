@@ -4,14 +4,17 @@
  */
 
 // SPH の計算を Web Worker で走らせる（Mech-Misskey で追加。mech.9）。
-// 同時に走るのは画面全体で 1 つだけ（新しく始めると、前のものは 'replaced' で止まる）。
-// Worker が使えない環境では、画面の側でコマごとに少しずつ（8 ms まで）進める。どちらも 30 秒で止める
+// 同時に走るのは画面全体で 1 つだけ（新しく始めると、前のものは 'replaced' で止まる）。流体の MFM と工房のバードストライクも合わせて 1 つ。
+// Worker が使えない環境では、画面の側でコマごとに少しずつ（8 ms まで）進める。どちらも決めた時間（流体 30 秒、バードストライク 180 秒）で止める
 
 import SphSolver from '@/workers/sph-solver?worker';
+import BirdSolver from '@/workers/sph-bird-solver?worker';
 import { createRun, SPH_MAX_MS } from '@/utility/sph-cases.js';
 import type { SphInfo, SphRequest, SphSnapshot } from '@/utility/sph-cases.js';
+import { BIRD_MAX_MS, createBird } from '@/utility/sph-bird.js';
+import type { BirdInfo, BirdInput, BirdSnapshot } from '@/utility/sph-bird.js';
 
-/** 終わり方: end（決めた時刻・水位に着いた）、diverged（計算が壊れた）、timeout（30 秒）、cancelled（止めた）、replaced（ほかの計算を始めた）、invalid（読めない）、failed（Worker が落ちた） */
+/** 終わり方: end（決めた時刻・水位に着いた）、diverged（計算が壊れた）、timeout（時間の上限）、cancelled（止めた）、replaced（ほかの計算を始めた）、invalid（読めない）、failed（Worker が落ちた） */
 export type SphEnd = 'end' | 'diverged' | 'timeout' | 'cancelled' | 'replaced' | 'invalid' | 'failed';
 
 export type SphJob = {
@@ -19,19 +22,31 @@ export type SphJob = {
 	cancel: () => void;
 };
 
-type Handlers = {
-	onInfo: (info: SphInfo, first: SphSnapshot) => void;
-	onFrame: (snapshot: SphSnapshot) => void;
+type Handlers<I, S> = {
+	onInfo: (info: I, first: S) => void;
+	onFrame: (snapshot: S) => void;
+};
+
+type LocalRun<I, S> = {
+	info: I;
+	advance: (budgetMs: number, now: () => number) => 'running' | 'end' | 'diverged';
+	snapshot: () => S;
 };
 
 /** 画面の側で進めるときの、1 コマあたりの時間 [ms] */
 const FALLBACK_BUDGET = 8;
-/** Worker が何も返さないまま、この時間を過ぎたら止める [ms]（Worker の中の 30 秒に少し足す） */
-const WATCHDOG = SPH_MAX_MS + 5_000;
+/** Worker が何も返さないまま、上限にこの時間を足して過ぎたら止める [ms] */
+const WATCHDOG_EXTRA = 5_000;
 
 let current: { stop: (end: SphEnd) => void } | null = null;
 
-export function startSph(req: SphRequest, handlers: Handlers): SphJob {
+function startJob<R, I, S>(
+	req: R,
+	makeWorker: () => Worker,
+	makeRun: (req: R) => LocalRun<I, S> | null,
+	maxMs: number,
+	handlers: Handlers<I, S>,
+): SphJob {
 	current?.stop('replaced');
 	current = null;
 
@@ -53,19 +68,19 @@ export function startSph(req: SphRequest, handlers: Handlers): SphJob {
 
 	let worker: Worker | null = null;
 	try {
-		worker = new SphSolver();
+		worker = makeWorker();
 	} catch {
 		worker = null;
 	}
 
 	if (worker != null) {
 		const w = worker;
-		const timer = window.setTimeout(() => me.stop('timeout'), WATCHDOG);
+		const timer = window.setTimeout(() => me.stop('timeout'), maxMs + WATCHDOG_EXTRA);
 		cleanup = () => {
 			window.clearTimeout(timer);
 			w.terminate();
 		};
-		w.onmessage = (ev: MessageEvent<{ type: 'info'; info: SphInfo; snapshot: SphSnapshot } | { type: 'frame'; snapshot: SphSnapshot } | { type: 'done'; result: SphEnd }>) => {
+		w.onmessage = (ev: MessageEvent<{ type: 'info'; info: I; snapshot: S } | { type: 'frame'; snapshot: S } | { type: 'done'; result: SphEnd }>) => {
 			if (settle == null) return;
 			if (ev.data.type === 'info') handlers.onInfo(ev.data.info, ev.data.snapshot);
 			else if (ev.data.type === 'frame') handlers.onFrame(ev.data.snapshot);
@@ -78,7 +93,7 @@ export function startSph(req: SphRequest, handlers: Handlers): SphJob {
 	}
 
 	// Worker が無い環境（とても古いブラウザなど）
-	const run = createRun(JSON.parse(JSON.stringify(req)) as SphRequest);
+	const run = makeRun(JSON.parse(JSON.stringify(req)) as R);
 	if (run == null) {
 		me.stop('invalid');
 		return { promise, cancel: () => {} };
@@ -93,7 +108,7 @@ export function startSph(req: SphRequest, handlers: Handlers): SphJob {
 		used += performance.now() - t0;
 		handlers.onFrame(run.snapshot());
 		if (r !== 'running') me.stop(r);
-		else if (used > SPH_MAX_MS) me.stop('timeout');
+		else if (used > maxMs) me.stop('timeout');
 		else raf = window.requestAnimationFrame(frame);
 	};
 	cleanup = () => {
@@ -102,4 +117,13 @@ export function startSph(req: SphRequest, handlers: Handlers): SphJob {
 	};
 	raf = window.requestAnimationFrame(frame);
 	return { promise, cancel: () => me.stop('cancelled') };
+}
+
+export function startSph(req: SphRequest, handlers: Handlers<SphInfo, SphSnapshot>): SphJob {
+	return startJob(req, () => new SphSolver(), createRun, SPH_MAX_MS, handlers);
+}
+
+/** バードストライク（工房だけ）。押してから始める */
+export function startBird(input: BirdInput, handlers: Handlers<BirdInfo, BirdSnapshot>): SphJob {
+	return startJob(input, () => new BirdSolver(), createBird, BIRD_MAX_MS, handlers);
 }

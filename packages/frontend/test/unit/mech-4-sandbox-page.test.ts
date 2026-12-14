@@ -73,6 +73,8 @@ describe('工房のページ', () => {
 		assert.equal(r.container.querySelectorAll('button[aria-expanded]').length, 52);
 		// mech.5 で足した CAE のエディタへの入口
 		assert.equal(r.container.querySelectorAll('a[href="/mech-cae"]').length, 1);
+		// 2026.12.0-mech.4 で足した粒子法の工房（バードストライク）の入口
+		assert.equal(r.container.querySelectorAll('a[href="/mech-sph"]').length, 1);
 		// 2026.12.0-mech.2 で足した軌道のゲームの入口と、軌道のパズル 10 問
 		assert.equal(r.container.querySelectorAll('a[href="/mech-orbit"]').length, 1);
 		assert.equal(r.container.querySelectorAll('a[href^="/mech-orbit?puzzle="]').length, 10);
