@@ -16845,6 +16845,220 @@ export interface Locale extends ILocale {
                 "description": string;
             };
         };
+        "_laminatePuzzle": {
+            /**
+             * 積層のパズル
+             */
+            "title": string;
+            /**
+             * 0°・±45°・90° の層を積んで、荷重で壊れない板を作る問題です。層の数を目安以内に抑えると ★
+             */
+            "description": string;
+            /**
+             * {mat}: {loads}
+             */
+            "goal": ParameterizedString<"mat" | "loads">;
+            /**
+             * 対称に積みます（外側から中央まで半分を積むと、残りは鏡に写ります。点線が中央）
+             */
+            "symmetricRule": string;
+            /**
+             * 並べ方は自由です（下から上へ積みます）
+             */
+            "freeRule": string;
+            /**
+             * +45° と −45° は同じ数にします
+             */
+            "balancedRule": string;
+            /**
+             * {a} の層を足す
+             */
+            "add": ParameterizedString<"a">;
+            /**
+             * +45° と −45° を 1 枚ずつ足す
+             */
+            "addPair": string;
+            /**
+             * 最後に足した層を消す
+             */
+            "removeLast": string;
+            /**
+             * 半分で {n} 枚まで積めます。図は全体で、薄い色は鏡に写した層です。右の数は層ごとの倍率です
+             */
+            "halfHint": ParameterizedString<"n">;
+            /**
+             * {n} 枚まで積めます。図は下が先に積んだ層です。右の数は層ごとの倍率です
+             */
+            "stackHint": ParameterizedString<"n">;
+            /**
+             * 積層
+             */
+            "layup": string;
+            /**
+             * 層の数
+             */
+            "plies": string;
+            /**
+             * 目安
+             */
+            "par": string;
+            /**
+             * 最初の層が壊れるまでの倍率
+             */
+            "factor": string;
+            /**
+             * 最初に壊れる層: 下から {n} 枚目（{a}）
+             */
+            "weakest": ParameterizedString<"n" | "a">;
+            /**
+             * ボタンで層を積みます
+             */
+            "empty": string;
+            /**
+             * +45° と −45° の数がそろっていません
+             */
+            "unbalanced": string;
+            /**
+             * この荷重で壊れます（倍率が 1 未満）
+             */
+            "weak": string;
+            /**
+             * 層が多すぎるか、読めません
+             */
+            "inputError": string;
+            /**
+             * 解けました。{par} 枚以内なら ★
+             */
+            "solvedHint": ParameterizedString<"par">;
+            /**
+             * 目安以内で解きました
+             */
+            "starred": string;
+            /**
+             * 最初に戻す
+             */
+            "reset": string;
+            /**
+             * 前の問題
+             */
+            "prev": string;
+            /**
+             * 次の問題
+             */
+            "next": string;
+            /**
+             * ノートにする
+             */
+            "share": string;
+            /**
+             * 積層のパズル {n}「{title}」を {layup}（{plies} 枚）で解いた{star}
+             */
+            "shareText": ParameterizedString<"n" | "title" | "layup" | "plies" | "star">;
+            /**
+             * 古典積層理論で層の応力を出し、Tsai-Wu の基準（F12* = −1/2）で、層ごとに上面と下面の倍率を見ます。硬化のときの温度差は入れません。材料の値は $[laminate] の例と同じです。この画面の中で計算します
+             */
+            "note": string;
+            "pull": {
+                /**
+                 * 引っ張る
+                 */
+                "title": string;
+                /**
+                 * x の向きに引っ張ります。繊維の向きをそろえると強い板になります
+                 */
+                "description": string;
+            };
+            "cross": {
+                /**
+                 * 横にも少し
+                 */
+                "title": string;
+                /**
+                 * x に引っ張り、y にも少し。並べ方は自由ですが、上下でそろっていないと板が反ります
+                 */
+                "description": string;
+            };
+            "shear": {
+                /**
+                 * せん断
+                 */
+                "title": string;
+                /**
+                 * せん断の力 Nxy だけがかかります。繊維をどの向きに置くと効くでしょう
+                 */
+                "description": string;
+            };
+            "push": {
+                /**
+                 * 押しつぶす
+                 */
+                "title": string;
+                /**
+                 * x の向きに押します。炭素繊維は、引っ張りより押しつぶしに弱い材料です
+                 */
+                "description": string;
+            };
+            "vessel": {
+                /**
+                 * 圧力の容器
+                 */
+                "title": string;
+                /**
+                 * 筒の形の圧力容器の壁です。周の向き（y）に、軸の向き（x）の 2 倍の力がかかります
+                 */
+                "description": string;
+            };
+            "torque": {
+                /**
+                 * 引っ張りとねじり
+                 */
+                "title": string;
+                /**
+                 * 引っ張りとせん断が一緒にかかります。+45° と −45° はそろえます
+                 */
+                "description": string;
+            };
+            "kevlar": {
+                /**
+                 * アラミドの曲げ
+                 */
+                "title": string;
+                /**
+                 * アラミド繊維で、引っ張りに曲げが加わります。アラミドは押しつぶしにとても弱い材料です
+                 */
+                "description": string;
+            };
+            "bend": {
+                /**
+                 * 曲げ
+                 */
+                "title": string;
+                /**
+                 * 曲げのモーメント Mx だけがかかります。どの層を外側に置くかが効きます
+                 */
+                "description": string;
+            };
+            "glass": {
+                /**
+                 * ガラス繊維の板
+                 */
+                "title": string;
+                /**
+                 * ガラス繊維で、x と y の引っ張りとせん断がかかります。+45° と −45° はそろえます
+                 */
+                "description": string;
+            };
+            "wing": {
+                /**
+                 * 翼の外板
+                 */
+                "title": string;
+                /**
+                 * 引っ張り・横の力・せん断・曲げが全部かかります
+                 */
+                "description": string;
+            };
+        };
         "_lab": {
             /**
              * 工房
@@ -17104,6 +17318,10 @@ export interface Locale extends ILocale {
              * ホーマン遷移などで、目標の軌道に移る問題です。Δv を目安以内に抑えると ★。/games からも遊べます
              */
             "orbitPuzzleDesc": string;
+            /**
+             * 炭素・ガラス・アラミドの層を積んで、荷重で壊れない板を作る問題です。層の数を目安以内に抑えると ★。/games からも遊べます
+             */
+            "laminatePuzzleDesc": string;
             /**
              * 見本を直す
              */

@@ -4379,6 +4379,65 @@ _mech:
     far:
       title: "The long way is cheaper"
       description: "To a 127,182 km circle with up to three burns. Going farther out first and coming back…"
+  _laminatePuzzle:
+    title: "Laminate puzzles"
+    description: "Stack 0°, ±45° and 90° plies into a plate that holds the load. Keep the ply count within par for ★"
+    goal: "{mat}: {loads}"
+    symmetricRule: "Stack symmetrically (stack half from the outside to the middle; the rest is mirrored. The dashed line is the middle)"
+    freeRule: "Any order is allowed (plies stack from the bottom up)"
+    balancedRule: "Use the same number of +45° and −45° plies"
+    add: "Add a {a} ply"
+    addPair: "Add one +45° and one −45° ply"
+    removeLast: "Remove the last ply added"
+    halfHint: "You can stack up to {n} plies in the half. The figure shows the whole laminate; lighter plies are the mirrored ones. The numbers on the right are the factor of each ply"
+    stackHint: "You can stack up to {n} plies. The bottom of the figure is the first ply. The numbers on the right are the factor of each ply"
+    layup: "Layup"
+    plies: "Plies"
+    par: "par"
+    factor: "Load factor to first-ply failure"
+    weakest: "First ply to fail: ply {n} from the bottom ({a})"
+    empty: "Stack plies with the buttons"
+    unbalanced: "The numbers of +45° and −45° plies differ"
+    weak: "It fails under this load (factor below 1)"
+    inputError: "Too many plies, or it cannot be read"
+    solvedHint: "Solved. Use {par} plies or fewer for ★"
+    starred: "Solved within par"
+    reset: "Reset"
+    prev: "Previous puzzle"
+    next: "Next puzzle"
+    share: "Post as a note"
+    shareText: "Solved laminate puzzle {n} \"{title}\" with {layup} ({plies} plies){star}"
+    note: "Ply stresses come from classical lamination theory, checked with the Tsai-Wu criterion (F12* = −1/2) at the top and bottom of each ply. Cure temperature is not included. The materials are the same as the $[laminate] examples. Everything is computed on this screen"
+    pull:
+      title: "Pull"
+      description: "Pulled along x. Lining up the fibers makes a strong plate"
+    cross:
+      title: "A little sideways"
+      description: "Pulled along x and a little along y. Any order is allowed, but a stack that differs top and bottom makes the plate warp"
+    shear:
+      title: "Shear"
+      description: "Only the shear force Nxy. Which fiber direction helps?"
+    push:
+      title: "Crush"
+      description: "Pushed along x. Carbon fiber is weaker in compression than in tension"
+    vessel:
+      title: "Pressure vessel"
+      description: "The wall of a cylindrical pressure vessel. The hoop direction (y) carries twice the force of the axial direction (x)"
+    torque:
+      title: "Tension and torsion"
+      description: "Tension and shear together. Keep +45° and −45° balanced"
+    kevlar:
+      title: "Aramid in bending"
+      description: "Aramid fiber under tension plus bending. Aramid is very weak in compression"
+    bend:
+      title: "Bending"
+      description: "Only the bending moment Mx. Which plies go on the outside matters"
+    glass:
+      title: "Glass fiber plate"
+      description: "Glass fiber under tension along x and y plus shear. Keep +45° and −45° balanced"
+    wing:
+      title: "Wing skin"
+      description: "Tension, sideways force, shear and bending all at once"
   _lab:
     title: "Workshop"
     description: "A playground for machines and the entry to the drawing and calculation MFM functions"
@@ -4445,6 +4504,7 @@ _mech:
     copy: "Copy the example"
     noMatch: "No MFM matches"
     orbitPuzzleDesc: "Move to target orbits with Hohmann transfers and more. Keep the Δv within par for ★. Also playable from /games"
+    laminatePuzzleDesc: "Stack carbon, glass or aramid plies into a plate that holds the load. Keep the ply count within par for ★. Also playable from /games"
     builderEdit: "Edit the example"
     builderEditHint: "Up to {max} characters are used"
     builderNote: "Write as a note"

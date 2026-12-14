@@ -4496,6 +4496,65 @@ _mech:
     far:
       title: "遠回りのほうが安い"
       description: "127,182 km の円へ。3 回まで噴けます。一度もっと遠くへ上がってから戻ると…"
+  _laminatePuzzle:
+    title: "積層のパズル"
+    description: "0°・±45°・90° の層を積んで、荷重で壊れない板を作る問題です。層の数を目安以内に抑えると ★"
+    goal: "{mat}: {loads}"
+    symmetricRule: "対称に積みます（外側から中央まで半分を積むと、残りは鏡に写ります。点線が中央）"
+    freeRule: "並べ方は自由です（下から上へ積みます）"
+    balancedRule: "+45° と −45° は同じ数にします"
+    add: "{a} の層を足す"
+    addPair: "+45° と −45° を 1 枚ずつ足す"
+    removeLast: "最後に足した層を消す"
+    halfHint: "半分で {n} 枚まで積めます。図は全体で、薄い色は鏡に写した層です。右の数は層ごとの倍率です"
+    stackHint: "{n} 枚まで積めます。図は下が先に積んだ層です。右の数は層ごとの倍率です"
+    layup: "積層"
+    plies: "層の数"
+    par: "目安"
+    factor: "最初の層が壊れるまでの倍率"
+    weakest: "最初に壊れる層: 下から {n} 枚目（{a}）"
+    empty: "ボタンで層を積みます"
+    unbalanced: "+45° と −45° の数がそろっていません"
+    weak: "この荷重で壊れます（倍率が 1 未満）"
+    inputError: "層が多すぎるか、読めません"
+    solvedHint: "解けました。{par} 枚以内なら ★"
+    starred: "目安以内で解きました"
+    reset: "最初に戻す"
+    prev: "前の問題"
+    next: "次の問題"
+    share: "ノートにする"
+    shareText: "積層のパズル {n}「{title}」を {layup}（{plies} 枚）で解いた{star}"
+    note: "古典積層理論で層の応力を出し、Tsai-Wu の基準（F12* = −1/2）で、層ごとに上面と下面の倍率を見ます。硬化のときの温度差は入れません。材料の値は $[laminate] の例と同じです。この画面の中で計算します"
+    pull:
+      title: "引っ張る"
+      description: "x の向きに引っ張ります。繊維の向きをそろえると強い板になります"
+    cross:
+      title: "横にも少し"
+      description: "x に引っ張り、y にも少し。並べ方は自由ですが、上下でそろっていないと板が反ります"
+    shear:
+      title: "せん断"
+      description: "せん断の力 Nxy だけがかかります。繊維をどの向きに置くと効くでしょう"
+    push:
+      title: "押しつぶす"
+      description: "x の向きに押します。炭素繊維は、引っ張りより押しつぶしに弱い材料です"
+    vessel:
+      title: "圧力の容器"
+      description: "筒の形の圧力容器の壁です。周の向き（y）に、軸の向き（x）の 2 倍の力がかかります"
+    torque:
+      title: "引っ張りとねじり"
+      description: "引っ張りとせん断が一緒にかかります。+45° と −45° はそろえます"
+    kevlar:
+      title: "アラミドの曲げ"
+      description: "アラミド繊維で、引っ張りに曲げが加わります。アラミドは押しつぶしにとても弱い材料です"
+    bend:
+      title: "曲げ"
+      description: "曲げのモーメント Mx だけがかかります。どの層を外側に置くかが効きます"
+    glass:
+      title: "ガラス繊維の板"
+      description: "ガラス繊維で、x と y の引っ張りとせん断がかかります。+45° と −45° はそろえます"
+    wing:
+      title: "翼の外板"
+      description: "引っ張り・横の力・せん断・曲げが全部かかります"
   _lab:
     title: "工房"
     description: "機械の遊び場と、ノートで使える製図・計算の MFM の入口です"
@@ -4562,6 +4621,7 @@ _mech:
     copy: "見本を写す"
     noMatch: "当てはまる MFM はありません"
     orbitPuzzleDesc: "ホーマン遷移などで、目標の軌道に移る問題です。Δv を目安以内に抑えると ★。/games からも遊べます"
+    laminatePuzzleDesc: "炭素・ガラス・アラミドの層を積んで、荷重で壊れない板を作る問題です。層の数を目安以内に抑えると ★。/games からも遊べます"
     builderEdit: "見本を直す"
     builderEditHint: "{max} 字まで使います"
     builderNote: "ノートにする"
