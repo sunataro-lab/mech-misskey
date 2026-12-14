@@ -48,11 +48,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<template #suffix>m/s</template>
 				<template v-if="i === 0" #caption>{{ i18n.ts._mech._orbitPuzzle.burnHint }}</template>
 			</MkInput>
-			<!-- 手がかり: その噴射の点での今の速さと、反対の端を目標の高さにする速さ（前の噴射で失敗したら出さない） -->
-			<div v-if="result.guides[i] != null" :class="$style.guide">
-				<span>{{ i18n.ts._mech._orbitPuzzle.speedNow }}: <b>{{ fmt1(result.guides[i].vNow) }} m/s</b></span>
-				<span>{{ i18n.ts._mech._orbitPuzzle.speedNeed }}: <b>{{ fmt1(result.guides[i].vNeed) }} m/s</b></span>
-				<span>{{ i18n.tsx._mech._orbitPuzzle.burnAlt({ h: fmtAlt(result.guides[i].r) }) }}</span>
+			<!-- 手がかり: その噴射の点での今の速さと、反対の端を目標の高さにする速さ。前の噴射で失敗したときも行は残し、値を「—」にする（下が上下に動かないように） -->
+			<div :class="$style.guide">
+				<span>{{ i18n.ts._mech._orbitPuzzle.speedNow }}: <b>{{ result.guides[i] != null ? `${fmt1(result.guides[i].vNow)} m/s` : '—' }}</b></span>
+				<span>{{ i18n.ts._mech._orbitPuzzle.speedNeed }}: <b>{{ result.guides[i] != null ? `${fmt1(result.guides[i].vNeed)} m/s` : '—' }}</b></span>
+				<span>{{ i18n.tsx._mech._orbitPuzzle.burnAlt({ h: result.guides[i] != null ? fmtAlt(result.guides[i].r) : '—' }) }}</span>
 			</div>
 		</template>
 		<div :class="$style.note">{{ i18n.ts._mech._orbitPuzzle.guideNote }}</div>
