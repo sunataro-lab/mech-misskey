@@ -11,6 +11,8 @@
 import { SingularError, SparseSolver, SparseSym, symmetricEigen } from '@/utility/mech-linear.js';
 import type { CaeMesh } from '@/utility/cae-mesh.js';
 import type { CaeModel } from '@/utility/cae-model.js';
+import { densityOf, orthoLamina } from '@/utility/cae-model.js';
+import { alphaBar, loadFactor, qBar, qMatrix, toMaterial } from '@/utility/composite.js';
 
 export class CaeSolveError extends Error {
 	constructor(public code: 'unstable' | 'noSupport' | 'noLoad') {
@@ -82,13 +84,19 @@ function bMatrix(xy: Float64Array, nodes: ArrayLike<number>, xi: number, eta: nu
 	return { b, det, n: s.n };
 }
 
-/** 要素の剛性の行列（12 × 12、厚さ t、弾性の行列 D）と、熱のひずみ ε0 による節点の力 */
-export function elementStiffness(xy: Float64Array, nodes: ArrayLike<number>, d: number[], t: number, eps0: number): { k: Float64Array; fth: Float64Array; area: number } {
+/**
+ * 要素の剛性の行列（12 × 12、厚さ t、弾性の行列 D）と、熱のひずみ ε0 による節点の力。
+ * ε0 は等方なら 1 つの数（εx = εy = ε0、γxy = 0）、直交異方性なら [εx, εy, γxy]（mech.8）
+ */
+export function elementStiffness(xy: Float64Array, nodes: ArrayLike<number>, d: number[], t: number, eps0: number | readonly number[]): { k: Float64Array; fth: Float64Array; area: number } {
 	const k = new Float64Array(144);
 	const fth = new Float64Array(12);
 	let area = 0;
-	const sig0x = (d[0] + d[1]) * eps0;
-	const sig0y = (d[3] + d[4]) * eps0;
+	const [e0x, e0y, e0xy] = typeof eps0 === 'number' ? [eps0, eps0, 0] : eps0;
+	const hasTh = e0x !== 0 || e0y !== 0 || e0xy !== 0;
+	const sig0x = d[0] * e0x + d[1] * e0y + d[2] * e0xy;
+	const sig0y = d[3] * e0x + d[4] * e0y + d[5] * e0xy;
+	const sig0xy = d[6] * e0x + d[7] * e0y + d[8] * e0xy;
 	for (const [xi, eta, w] of GAUSS3) {
 		const { b, det } = bMatrix(xy, nodes, xi, eta);
 		const f = w * det * t;
@@ -101,7 +109,7 @@ export function elementStiffness(xy: Float64Array, nodes: ArrayLike<number>, d: 
 			const db2 = d[6] * b0 + d[7] * b1 + d[8] * b2;
 			for (let i = 0; i < 12; i++) k[i * 12 + j] += f * (b[i] * db0 + b[12 + i] * db1 + b[24 + i] * db2);
 		}
-		if (eps0 !== 0) for (let i = 0; i < 12; i++) fth[i] += f * (b[i] * sig0x + b[12 + i] * sig0y);
+		if (hasTh) for (let i = 0; i < 12; i++) fth[i] += f * (b[i] * sig0x + b[12 + i] * sig0y + b[24 + i] * sig0xy);
 	}
 	return { k, fth, area };
 }
@@ -123,12 +131,18 @@ function elementMass(xy: Float64Array, nodes: ArrayLike<number>, rhoT: number): 
 	return m;
 }
 
-function materialParams(m: CaeModel) {
+/** 弾性の行列 D と、熱のひずみ [εx, εy, γxy]。直交異方性（mech.8）は繊維の向きに回した Q̄ と ᾱ·ΔT（平面応力だけ） */
+function materialParams(m: CaeModel): { d: number[]; eps0: [number, number, number] } {
+	if (m.ortho != null) {
+		const lam = orthoLamina(m.ortho);
+		const a = alphaBar(lam, m.ortho.angle);
+		return { d: qBar(qMatrix(lam), m.ortho.angle), eps0: [a[0] * m.dT, a[1] * m.dT, a[2] * m.dT] };
+	}
 	const { E, nu, alpha } = m.material;
 	const d = elasticity(E, nu, m.plane);
 	// 平面ひずみでは、厚さの向きの伸びが拘束されるぶん、面内の熱ひずみが (1 + ν) 倍になる
-	const eps0 = alpha * m.dT * (m.plane === 'strain' ? 1 + nu : 1);
-	return { d, eps0 };
+	const e = alpha * m.dT * (m.plane === 'strain' ? 1 + nu : 1);
+	return { d, eps0: [e, e, 0] };
 }
 
 export type CaeBc = {
@@ -236,6 +250,13 @@ export type CaeField = {
 	/** 要素ごとのミーゼス応力の最大（色の段の参考） */
 	maxMises: number;
 	maxMisesNode: number;
+	/**
+	 * 直交異方性のとき（mech.8）だけ。節点ごとの Tsai-Wu の強度比の逆数 1/R（R は、その点の応力 [σ1, σ2, τ12] を何倍すると
+	 * Tsai-Wu の式の左辺が 1 になるか。1 以上で壊れる）。F12 は composite.ts と同じ −1/2·√(F11·F22)
+	 */
+	strength?: Float64Array;
+	maxStrength?: number;
+	maxStrengthNode?: number;
 	maxDisp: number;
 	/** 支えの反力の合計 [N] */
 	reaction: [number, number];
@@ -263,7 +284,7 @@ function assemble(model: CaeModel, mesh: CaeMesh, bc: CaeBc, opts: { mass?: bool
 	const fth = new Float64Array(nn * 2);
 	const { d, eps0 } = materialParams(model);
 	// 質量は t/mm³（kg/m³ × 1e-12）
-	const rhoT = model.material.rho * 1e-12 * model.thickness;
+	const rhoT = densityOf(model) * 1e-12 * model.thickness;
 	const keList: Float64Array[] = opts.ke ?? [];
 	const dofs = new Int32Array(12);
 	for (let e = 0; e < ne; e++) {
@@ -321,15 +342,15 @@ export function stresses(model: CaeModel, mesh: CaeMesh, u: Float64Array): Omit<
 		const nodes = mesh.tri.subarray(e * 6, e * 6 + 6);
 		for (let a = 0; a < 6; a++) {
 			const { b } = bMatrix(mesh.xy, nodes, natural[a][0], natural[a][1]);
-			let ex = -eps0; let ey = -eps0; let gxy = 0;
+			let ex = -eps0[0]; let ey = -eps0[1]; let gxy = -eps0[2];
 			for (let i = 0; i < 12; i++) {
 				const ui = u[nodes[i >> 1] * 2 + (i & 1)];
 				ex += b[i] * ui; ey += b[12 + i] * ui; gxy += b[24 + i] * ui;
 			}
 			const n = nodes[a];
-			sx[n] += d[0] * ex + d[1] * ey;
-			sy[n] += d[3] * ex + d[4] * ey;
-			txy[n] += d[8] * gxy;
+			sx[n] += d[0] * ex + d[1] * ey + d[2] * gxy;
+			sy[n] += d[3] * ex + d[4] * ey + d[5] * gxy;
+			txy[n] += d[6] * ex + d[7] * ey + d[8] * gxy;
 			cnt[n]++;
 		}
 	}
@@ -346,7 +367,19 @@ export function stresses(model: CaeModel, mesh: CaeMesh, u: Float64Array): Omit<
 		mises[n] = v;
 		if (v > maxMises) { maxMises = v; maxMisesNode = n; }
 	}
-	return { sx, sy, txy, mises, maxMises, maxMisesNode };
+	if (model.ortho == null) return { sx, sy, txy, mises, maxMises, maxMisesNode };
+	const lam = orthoLamina(model.ortho);
+	const strength = new Float64Array(nn);
+	let maxStrength = 0;
+	let maxStrengthNode = 0;
+	for (let n = 0; n < nn; n++) {
+		if (cnt[n] === 0) continue;
+		const r = loadFactor([0, 0, 0], toMaterial([sx[n], sy[n], txy[n]], model.ortho.angle), lam, 'tsaiwu');
+		const v = r === Infinity ? 0 : 1 / r;
+		strength[n] = v;
+		if (v > maxStrength) { maxStrength = v; maxStrengthNode = n; }
+	}
+	return { sx, sy, txy, mises, maxMises, maxMisesNode, strength, maxStrength, maxStrengthNode };
 }
 
 /** 静解析 */

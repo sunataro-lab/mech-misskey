@@ -121,6 +121,22 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<div v-if="matError != null" :class="$style.error">{{ matError }}</div>
 						<div :class="$style.note">{{ i18n.ts._mech._caeEditor.materialNote }}</div>
 					</template>
+					<!-- 直交異方性の材料（mech.8）。選ぶと弾性・熱膨張・密度はこちらを使い、平面応力になる -->
+					<div :class="$style.row">
+						<span :class="$style.label">{{ i18n.ts._mech._caeEditor.ortho }}</span>
+						<button class="_button" :class="[$style.chip, model.ortho == null ? $style.active : null]" type="button" @click="setOrtho(null)">{{ i18n.ts._mech._caeEditor.orthoNone }}</button>
+						<button v-for="key in ORTHO_KEYS" :key="key" class="_button" :class="[$style.chip, model.ortho?.name === LAMINA_PRESETS[key].name ? $style.active : null]" type="button" @click="setOrtho(key)">{{ key.toUpperCase() }}</button>
+					</div>
+					<template v-if="model.ortho != null">
+						<div :class="$style.note">{{ model.ortho.name }}: E1 = {{ fmt(model.ortho.E1) }}, E2 = {{ fmt(model.ortho.E2) }}, G12 = {{ fmt(model.ortho.G12) }} MPa, ν12 = {{ fmt(model.ortho.nu12) }}, α1 = {{ fmt(model.ortho.a1) }}, α2 = {{ fmt(model.ortho.a2) }} /K, Xt = {{ fmt(model.ortho.Xt) }}, Xc = {{ fmt(model.ortho.Xc) }}, Yt = {{ fmt(model.ortho.Yt) }}, Yc = {{ fmt(model.ortho.Yc) }}, S = {{ fmt(model.ortho.S) }} MPa, ρ = {{ fmt(model.ortho.rho) }} kg/m³</div>
+						<div :class="$style.row">
+							<MkInput :modelValue="model.ortho.angle" type="number" small :class="$style.num" @update:modelValue="v => setOrthoAngle(v)">
+								<template #label>{{ i18n.ts._mech._caeEditor.orthoAngle }}</template>
+								<template #suffix>°</template>
+							</MkInput>
+						</div>
+						<div :class="$style.note">{{ i18n.ts._mech._caeEditor.orthoNote }}</div>
+					</template>
 					<div :class="$style.row">
 						<MkInput :modelValue="model.thickness" type="number" small :class="$style.num" @update:modelValue="v => setNumber('thickness', v, 1e-3, 1e4)">
 							<template #label>{{ i18n.ts._mech._caeEditor.thickness }}</template>
@@ -138,7 +154,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div :class="$style.note">{{ i18n.ts._mech._caeEditor.meshSizeNote }}</div>
 					<div :class="$style.row">
 						<span :class="$style.label">{{ i18n.ts._mech._caeEditor.plane }}</span>
-						<button v-for="p in PLANES" :key="p" class="_button" :class="[$style.chip, model.plane === p ? $style.active : null]" type="button" @click="change(m => ({ ...m, plane: p }))">{{ i18n.ts._mech._caeEditor.planes[p] }}</button>
+						<button v-for="p in PLANES" :key="p" class="_button" :class="[$style.chip, model.plane === p ? $style.active : null]" type="button" :disabled="p === 'strain' && model.ortho != null" @click="change(m => ({ ...m, plane: p }))">{{ i18n.ts._mech._caeEditor.planes[p] }}</button>
 					</div>
 					<template v-if="analysis === 'heat'">
 						<div :class="$style.row">
@@ -222,7 +238,9 @@ import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkSelect from '@/components/MkSelect.vue';
 import MkCaePanel from '@/components/MkCaePanel.vue';
-import { CAE_FILE_SUFFIX, CAE_HANDOFF_KEY, CAE_LIMITS, CAE_MATERIAL_EDITED, CAE_MATERIAL_INPUT_SCALE, CAE_MATERIAL_RANGE, CAE_MATERIALS, checkGeometry, draftToMaterial, heatDefaults, materialProblem, materialToDraft, validateCaeModel } from '@/utility/cae-model.js';
+import { CAE_FILE_SUFFIX, CAE_HANDOFF_KEY, CAE_LIMITS, CAE_MATERIAL_EDITED, CAE_MATERIAL_INPUT_SCALE, CAE_MATERIAL_RANGE, CAE_MATERIALS, checkGeometry, draftToMaterial, heatDefaults, materialProblem, materialToDraft, orthoPreset, validateCaeModel, withOrtho } from '@/utility/cae-model.js';
+import { LAMINA_PRESETS } from '@/utility/composite.js';
+import type { LaminaKey } from '@/utility/composite.js';
 import type { CaeHeat, CaeHeatBc, CaeMaterial, CaeMaterialKey, CaeModel, CaeTarget } from '@/utility/cae-model.js';
 import { CAE_PRESETS, parseCaeMfm, presetDefaults, presetSource } from '@/utility/cae-presets.js';
 import type { CaeAnalysis, CaePreset } from '@/utility/cae-presets.js';
@@ -442,6 +460,23 @@ function setMatField(key: CaeMaterialKey, v: unknown): void {
 
 //#endregion
 
+//#region 直交異方性の材料（mech.8）
+
+const ORTHO_KEYS = Object.keys(LAMINA_PRESETS) as LaminaKey[];
+
+/** 例の材料を付ける・外す。向きは今の値を残す */
+function setOrtho(key: LaminaKey | null): void {
+	change(m => withOrtho(m, key == null ? null : orthoPreset(key, m.ortho?.angle ?? 0)));
+}
+
+function setOrthoAngle(v: unknown): void {
+	const n = toNumber(v);
+	if (n == null || n < -90 || n > 90) return;
+	change(m => (m.ortho != null ? withOrtho(m, { ...m.ortho, angle: n }) : m));
+}
+
+//#endregion
+
 function setMeshSize(v: unknown): void {
 	const n = toNumber(v);
 	if (n == null || n < 0 || n > CAE_LIMITS.coord) return;
@@ -499,7 +534,9 @@ async function buildPreset(): Promise<void> {
 	if (canceled) return;
 	// 材料は今のものを残す（選んだ材料や自分で入れた定数を、形を作り直すたびに失わないように）。熱伝導率と比熱もその材料の値に
 	const keep = model.value.material;
-	model.value = { ...next.model, material: keep, ...(next.model.heat != null ? { heat: { ...next.model.heat, ...heatDefaults(keep) } } : {}) };
+	const rebuilt = { ...next.model, material: keep, ...(next.model.heat != null ? { heat: { ...next.model.heat, ...heatDefaults(keep) } } : {}) };
+	// 直交異方性の材料も残す（mech.8）
+	model.value = model.value.ortho != null ? withOrtho(rebuilt, model.value.ortho) : rebuilt;
 	if (matOpen.value) openMatDraft();
 	selected.value = null;
 	presetPick.value = null;

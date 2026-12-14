@@ -14862,6 +14862,10 @@ export interface Locale extends ILocale {
                  * 熱流束
                  */
                 "flux": string;
+                /**
+                 * Tsai-Wu
+                 */
+                "strength": string;
             };
             /**
              * 節点 {nodes}・要素 {elements}（2 次の三角形、大きさ {size} mm）
@@ -14875,6 +14879,14 @@ export interface Locale extends ILocale {
              * 降伏までの安全率
              */
             "safety": string;
+            /**
+             * Tsai-Wu の強度比の最大（1/R。1 以上で壊れる）
+             */
+            "maxStrength": string;
+            /**
+             * 壊れるまでの倍率 R（荷重と温度差を一緒に倍にしたとき）
+             */
+            "strengthFactor": string;
             /**
              * 最大の変位
              */
@@ -15253,6 +15265,22 @@ export interface Locale extends ILocale {
              * 今の材料の値から始まります。値を変えた材料は名前に * が付きます。ν は 0〜0.49 です（0.5 以上は平面ひずみの式が成り立たないため。負の ν は扱いません）。熱伝導率と比熱は、熱伝導の解析の欄で入れます。ノートでは mat=al E=70000 nu=0.33 のように書けます
              */
             "materialNote": string;
+            /**
+             * 直交異方性
+             */
+            "ortho": string;
+            /**
+             * なし（等方）
+             */
+            "orthoNone": string;
+            /**
+             * 繊維の向き
+             */
+            "orthoAngle": string;
+            /**
+             * 繊維の向きは x 軸から反時計回りの角度（−90〜90°）です。弾性・熱膨張・密度はこの材料の値を使い、平面応力だけで解きます。熱伝導は等方のままで、熱伝導率と比熱は熱伝導の解析の欄の値です。強度は Tsai-Wu の式（F12 = −½√(F11·F22)）で比べ、色は強度比の逆数 1/R です。値は複合材料の MFM と同じ例の値（目安）です。この材料を使ったモデルは version 2 のファイルになり、前の版の Mech-Misskey では開けません
+             */
+            "orthoNote": string;
             /**
              * 保存と共有
              */
