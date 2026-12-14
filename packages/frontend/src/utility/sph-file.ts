@@ -4,7 +4,7 @@
  */
 
 // 粒子法の条件のファイル（*.mechsph.json、Mech-Misskey で追加。mech.9）の名前と大きさの上限。
-// ノートの添付の一覧から読むので、計算の部品を持ち込まないよう分けてある（中身を確かめるのは sph-bird.ts の validateSphFile）
+// ノートの添付の一覧から読むので、計算の部品を持ち込まないよう分けてある（中身を確かめるのは sph-impact.ts の validateSphFile）
 
 export const SPH_FILE_SUFFIX = '.mechsph.json';
 /** ファイルの大きさの上限 [byte] */

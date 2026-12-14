@@ -3,103 +3,116 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-// Mech-Misskey で足した固体の粒子法とバードストライクの題材（mech.9）の試験
+// Mech-Misskey で足した軸対称の固体の粒子法とバードストライクの題材（mech.9）の試験
 
 import { describe, expect, test } from 'vitest';
-import { MAT_BIRD, MAT_PLATE, createSolidSystem, liquidMaterial, solidMaterial, stepSolid, totalMomentum, vonMises } from '@/utility/sph-solid.js';
-import type { SolidParams } from '@/utility/sph-solid.js';
-import {
-	BIRD_DEFAULTS, BIRD_MAX_PARTICLES, BIRD_MAX_WORK, SPH_FILE_BYTES, birdInputProblem, birdToFile, createBird, hugoniot, isSphFile, planBird, stagnation, validateSphFile,
-} from '@/utility/sph-bird.js';
+import { axialMomentum, createAxiSystem, linearLiquid, linearSolid, stepAxi, vonMises } from '@/utility/sph-axi.js';
+import type { AxiMaterial, AxiParticles } from '@/utility/sph-axi.js';
+import { BIRD_DEFAULTS, BIRD_MAX_PARTICLES, BIRD_MAX_WORK, birdInputProblem, birdToFile, capsuleVolume, createBird, hugoniot, planBird, stagnation } from '@/utility/sph-bird.js';
+import { validateSphFile } from '@/utility/sph-impact.js';
+import { SPH_FILE_BYTES, isSphFile } from '@/utility/sph-file.js';
 
-const al = solidMaterial(68.9e9, 0.33, 2700, 276e6);
+const al = linearSolid(68.9e9, 0.33, 2700, 276e6, 0);
 
-function block(x0: number, y0: number, nx: number, ny: number, dx: number, mat: number, vx: number, vy: number) {
-	const x: number[] = []; const y: number[] = []; const m: number[] = []; const vxs: number[] = []; const vys: number[] = [];
-	for (let j = 0; j < ny; j++) {
-		for (let i = 0; i < nx; i++) {
-			x.push(x0 + (i + 0.5) * dx); y.push(y0 + (j + 0.5) * dx); m.push(mat); vxs.push(vx); vys.push(vy);
+/** r ≥ 0 の半面の格子の塊 */
+function block(r0: number, z0: number, nr: number, nz: number, dx: number, mat: number, vz: number): Required<AxiParticles> {
+	const out = { r: [] as number[], z: [] as number[], mat: [] as number[], vr: [] as number[], vz: [] as number[] };
+	for (let j = 0; j < nz; j++) {
+		for (let i = 0; i < nr; i++) {
+			out.r.push(r0 + (i + 0.5) * dx); out.z.push(z0 + (j + 0.5) * dx); out.mat.push(mat); out.vr.push(0); out.vz.push(vz);
 		}
 	}
-	return { x, y, mat: m, vx: vxs, vy: vys };
+	return out;
 }
 
-function join(...bs: ReturnType<typeof block>[]) {
-	return { x: bs.flatMap(b => b.x), y: bs.flatMap(b => b.y), mat: bs.flatMap(b => b.mat), vx: bs.flatMap(b => b.vx), vy: bs.flatMap(b => b.vy) };
+function join(...bs: Required<AxiParticles>[]): Required<AxiParticles> {
+	return { r: bs.flatMap(b => b.r), z: bs.flatMap(b => b.z), mat: bs.flatMap(b => b.mat), vr: bs.flatMap(b => b.vr), vz: bs.flatMap(b => b.vz) };
 }
 
-function params(dx: number, dt: number): SolidParams {
-	return {
-		dx, h: 1.5 * dx, dt,
-		materials: [liquidMaterial(950, 1480), al, al],
-		alpha: 1, beta: 1, artEps: 0.3, artN: 4,
-		bounds: { x0: -1, x1: 1, y0: -1, y1: 1 },
-	};
+function system(dx: number, dt: number, materials: AxiMaterial[], parts: AxiParticles, bodies: number) {
+	return createAxiSystem({
+		dx, h: 1.5 * dx, dt, materials, alpha: 1, beta: 1, artEps: 0.3, artN: 4,
+		bounds: { r1: 1, z0: -1, z1: 1 }, vLimit: 1e4, bodies,
+	}, parts);
 }
 
-describe('固体の材料', () => {
-	test('K・G と縦波の速さ', () => {
+describe('材料', () => {
+	test('K・G と縦波の速さ、液体の下限', () => {
 		const K = 68.9e9 / (3 * (1 - 2 * 0.33));
 		const G = 68.9e9 / (2 * 1.33);
 		expect(al.G).toBeCloseTo(G, 0);
-		expect(al.cK).toBeCloseTo(Math.sqrt(K / 2700), 6);
 		expect(al.cWave).toBeCloseTo(Math.sqrt((K + 4 * G / 3) / 2700), 6);
 		expect(al.pMin).toBe(-Infinity);
-		expect(liquidMaterial(950, 1480).pMin).toBe(0);
+		expect(linearLiquid(950, 1480, 0).pMin).toBe(0);
 	});
 
-	test('von Mises の相当応力（単純せん断で √3 τ）', () => {
+	test('von Mises の相当応力（単純せん断で √3 τ、軸対称の 4 成分）', () => {
 		expect(vonMises(0, 0, 0, 10)).toBeCloseTo(Math.sqrt(3) * 10, 10);
+		// 一軸の引っ張り σ（偏差は 2σ/3・−σ/3・−σ/3）で σ
+		expect(vonMises(-50, 100, -50, 0)).toBeCloseTo(150, 10);
 	});
 });
 
-describe('固体の粒子法', () => {
-	test('固体どうしのぶつかりで運動量が保たれる', () => {
-		const dx = 0.005;
-		const parts = join(block(-0.06, 0, 10, 6, dx, MAT_PLATE, 50, 0), block(0.0005, 0.01, 8, 6, dx, MAT_PLATE, -30, 0));
-		const dt = 0.2 * 1.5 * dx / (al.cWave + 80);
-		const sys = createSolidSystem(params(dx, dt), parts);
-		const p0 = totalMomentum(sys);
-		for (let k = 0; k < 400; k++) expect(stepSolid(sys)).toBe('ok');
-		const p1 = totalMomentum(sys);
-		const scale = Math.abs(p0[0]) + 1;
-		expect(Math.abs(p1[0] - p0[0]) / scale).toBeLessThan(1e-9);
-		expect(Math.abs(p1[1] - p0[1]) / scale).toBeLessThan(1e-9);
+describe('軸対称の粒子法', () => {
+	test('一様な圧力の塊は、軸のそばでも中で釣り合う', () => {
+		const dx = 1e-3;
+		const NR = 20; const NZ = 30;
+		const sys = system(dx, 1e-12, [{ ...al, Y: Infinity }], block(0, 0, NR, NZ, dx, 0, 0), 1);
+		for (let i = 0; i < sys.n; i++) sys.rho[i] = 2700 * 1.001;
+		expect(stepAxi(sys)).toBe('ok');
+		const scale = sys.p[0] / (2700 * dx);
+		expect(scale).toBeGreaterThan(0);
+		let worst = 0;
+		for (let i = 0; i < sys.n; i++) {
+			// 外の面から 4 列より内側だけ（外の面は押し出されて当然）
+			if (sys.x[i] > (NR - 4) * dx || sys.y[i] < 4 * dx || sys.y[i] > (NZ - 4) * dx) continue;
+			worst = Math.max(worst, Math.hypot(sys.ax[i], sys.ay[i]) / scale);
+		}
+		// 外の面の 1 粒子が受ける加速度 p/(ρ dx) の 2% 未満
+		expect(worst).toBeLessThan(0.02);
 	});
 
-	test('鳥（液体）と固体のぶつかりでも運動量が保たれ、相当応力は降伏応力を越えない', () => {
-		const dx = 0.004;
-		const parts = join(block(-0.02, 0.0025, 10, 10, dx, MAT_BIRD, 0, -200), block(-0.05, -0.012, 25, 3, dx, MAT_PLATE, 0, 0));
-		const dt = 0.2 * 1.5 * dx / (al.cWave + 200);
-		const sys = createSolidSystem(params(dx, dt), parts);
-		const p0 = totalMomentum(sys);
+	test('塊どうしのぶつかりで、軸の向きの運動量が保たれ、相当応力は降伏応力を越えない', () => {
+		const dx = 1e-3;
+		const a = linearSolid(68.9e9, 0.33, 2700, 276e6, 0);
+		const b = linearSolid(68.9e9, 0.33, 2700, 276e6, 1);
+		const parts = join(block(0, 0.0005, 6, 6, dx, 0, -150), block(0, -0.006, 10, 6, dx, 1, 0));
+		const sys = system(dx, 0.2 * 1.5 * dx / (a.cWave + 300), [a, b], parts, 2);
+		const p0 = axialMomentum(sys);
 		let maxRatio = 0;
-		for (let k = 0; k < 600; k++) {
-			expect(stepSolid(sys)).toBe('ok');
-			for (let i = 0; i < sys.n; i++) {
-				if (sys.mat[i] === MAT_PLATE) maxRatio = Math.max(maxRatio, vonMises(sys.sxx[i], sys.syy[i], sys.szz[i], sys.sxy[i]) / al.Y);
-				if (sys.mat[i] === MAT_BIRD) expect(sys.p[i]).toBeGreaterThanOrEqual(0);
-			}
+		for (let k = 0; k < 300; k++) {
+			expect(stepAxi(sys)).toBe('ok');
+			for (let i = 0; i < sys.n; i++) maxRatio = Math.max(maxRatio, vonMises(sys.sxx[i], sys.syy[i], sys.stt[i], sys.sxy[i]) / 276e6);
 		}
-		const p1 = totalMomentum(sys);
-		expect(Math.abs(p1[1] - p0[1]) / Math.abs(p0[1])).toBeLessThan(1e-9);
-		expect(maxRatio).toBeLessThanOrEqual(1 + 1e-12);
-		// 板は押されて下の向きに動いている
-		let vy = 0; let m = 0;
-		for (let i = 0; i < sys.n; i++) if (sys.mat[i] === MAT_PLATE) { vy += sys.mass[i] * sys.vy[i]; m += sys.mass[i]; }
-		expect(vy / m).toBeLessThan(0);
+		expect(Math.abs(axialMomentum(sys) - p0) / Math.abs(p0)).toBeLessThan(1e-9);
+		expect(maxRatio).toBeLessThanOrEqual(1 + 1e-9);
+		// 下の塊が押されて下の向きに動いている
+		let pz = 0;
+		for (let i = 0; i < sys.n; i++) if (sys.mat[i] === 1) pz += sys.mass[i] * sys.vy[i];
+		expect(pz).toBeLessThan(0);
+	});
+
+	test('液体は引っ張りを持たない', () => {
+		const dx = 1e-3;
+		const w = linearLiquid(1000, 1500, 0);
+		const sys = system(dx, 0.2 * 1.5 * dx / 1500, [w], block(0, 0, 6, 6, dx, 0, 0), 1);
+		for (let i = 0; i < sys.n; i++) sys.rho[i] = 990;
+		expect(stepAxi(sys)).toBe('ok');
+		for (let i = 0; i < sys.n; i++) expect(sys.p[i]).toBeGreaterThanOrEqual(0);
 	});
 });
 
 describe('バードストライクの題材', () => {
-	test('ユゴニオの圧力とよどみの圧力', () => {
+	test('ユゴニオの圧力・よどみの圧力・鳥の体積', () => {
 		const { us, pH } = hugoniot(950, 1480, 100);
 		expect(us * (us - 100)).toBeCloseTo(1480 * 1480, 6);
 		expect(pH).toBeCloseTo(950 * us * 100, 6);
 		expect(stagnation(950, 100)).toBeCloseTo(4.75e6, 6);
+		// 両端が半球の円柱: πR²(L − 2R) + 4πR³/3 [mm³]
+		expect(capsuleVolume(100, 200)).toBeCloseTo(Math.PI * 2500 * 100 + 4 * Math.PI * 125000 / 3, 6);
 	});
 
-	test('既定の条件は上限の内側', () => {
+	test('既定の条件は上限の内側、質量は形の体積から', () => {
 		const r = planBird(BIRD_DEFAULTS);
 		expect(r.ok).toBe(true);
 		if (!r.ok) return;
@@ -107,6 +120,7 @@ describe('バードストライクの題材', () => {
 		expect(n).toBeLessThanOrEqual(BIRD_MAX_PARTICLES);
 		expect(n * r.plan.steps).toBeLessThanOrEqual(BIRD_MAX_WORK);
 		expect(r.plan.rows).toBe(3);
+		expect(r.plan.mass).toBeCloseTo(950 * capsuleVolume(100, 200) * 1e-9, 6);
 	});
 
 	test('数える前と数えたあとの断り', () => {
@@ -117,37 +131,44 @@ describe('バードストライクの題材', () => {
 		expect(birdInputProblem({ ...BIRD_DEFAULTS, t: 5 })).toBe('thin');
 		expect(birdInputProblem({ ...BIRD_DEFAULTS, span: 110 })).toBe('span');
 		expect(birdInputProblem({ ...BIRD_DEFAULTS, sy: 100_000, E: 50_000 })).toBe('range');
-		expect(planBird({ ...BIRD_DEFAULTS, res: 40, L: 400 })).toEqual({ ok: false, code: 'tooMany' });
-		expect(planBird({ ...BIRD_DEFAULTS, D: 20, L: 20, res: 8, t: 10, span: 5000 })).toEqual({ ok: false, code: 'tooMany' });
-		expect(planBird({ ...BIRD_DEFAULTS, v: 10 })).toEqual({ ok: false, code: 'tooLong' });
+		expect(planBird({ ...BIRD_DEFAULTS, res: 40, L: 400, span: 5000 })).toEqual({ ok: false, code: 'tooMany' });
+		expect(planBird({ ...BIRD_DEFAULTS, v: 10, L: 400 })).toEqual({ ok: false, code: 'tooLong' });
 		expect(createBird({ ...BIRD_DEFAULTS, t: 5 })).toBeNull();
 	});
 
-	test('粗い計算で、当たった瞬間の圧力はユゴニオの圧力、続く圧力はよどみの圧力の桁', () => {
-		const run = createBird({ ...BIRD_DEFAULTS, res: 12, t: 30 })!;
+	test('粗い計算で、板が受ける力 ÷ 断面積は運動量の流れ ρv² の桁、コマは上限まで', () => {
+		const a = { ...BIRD_DEFAULTS, res: 10, t: 30 };
+		const run = createBird(a)!;
 		let r: string = 'running';
-		while (r === 'running') r = run.advance(1000, () => Date.now());
+		let frames = 0;
+		while (r === 'running') {
+			r = run.advance(1000, () => Date.now());
+			frames += run.takeFrames().length;
+		}
 		expect(r).toBe('end');
 		const { pH, pS } = run.info.plan;
 		const h = run.history;
-		expect(h.peakPc / pH).toBeGreaterThan(0.3);
+		expect(h.peakPc / pH).toBeGreaterThan(0.1);
 		expect(h.peakPc / pH).toBeLessThan(1.5);
 		// 鳥の長さの 1/4〜1/2 が潰れたころ
-		const tv = 0.2 / 100;
-		const mid = h.t.map((t, k) => [t, h.pc[k]] as const).filter(([t]) => t > 0.25 * tv && t < 0.5 * tv).map(([, p]) => p);
-		const mean = mid.reduce((s, p) => s + p, 0) / mid.length;
-		expect(mean / pS).toBeGreaterThan(0.3);
-		expect(mean / pS).toBeLessThan(3);
+		const tv = a.L / 1000 / a.v;
+		const ks = h.t.map((_, k) => k).filter(k => h.t[k] > 0.25 * tv && h.t[k] < 0.5 * tv);
+		const mean = ks.reduce((s, k) => s + h.pAvg[k], 0) / ks.length;
+		expect(mean / pS).toBeGreaterThan(1);
+		expect(mean / pS).toBeLessThan(3.5);
 		expect(h.maxDefl).toBeGreaterThan(0);
+		expect(frames).toBeGreaterThan(100);
+		expect(frames).toBeLessThanOrEqual(241);
 		const snap = run.snapshot();
-		expect(snap.pos.length).toBe(snap.mat.length * 2);
-	});
+		expect(snap.pos.length).toBe(snap.kind.length * 2);
+		expect(snap.val.length).toBe(snap.kind.length);
+	}, 30_000);
 });
 
 describe('条件のファイル', () => {
 	test('書いて読むと同じ', () => {
 		const f = birdToFile(BIRD_DEFAULTS);
-		expect(validateSphFile(JSON.parse(JSON.stringify(f)))).toEqual(BIRD_DEFAULTS);
+		expect(validateSphFile(JSON.parse(JSON.stringify(f)))).toEqual({ case: 'bird', bird: BIRD_DEFAULTS });
 	});
 
 	test('知らない項目・足りない項目・形の違い・範囲の外は読まない', () => {
@@ -159,10 +180,11 @@ describe('条件のファイル', () => {
 		expect(validateSphFile({ ...f, version: 2 })).toBeNull();
 		expect(validateSphFile({ ...f, type: 'mech-cae' })).toBeNull();
 		expect(validateSphFile({ ...f, case: 'debris' })).toBeNull();
+		expect(validateSphFile({ ...f, case: 'tsunami' })).toBeNull();
 		expect(validateSphFile({ ...f, bird: { ...f.bird, v: '100' } })).toBeNull();
 		expect(validateSphFile({ ...f, bird: { ...f.bird, v: 1e6 } })).toBeNull();
 		expect(validateSphFile({ ...f, plate: [1, 2] })).toBeNull();
-		expect(validateSphFile({ ...f, res: 40, bird: { ...f.bird, L: 400 } })).toBeNull();
+		expect(validateSphFile({ ...f, res: 40, bird: { ...f.bird, L: 400 }, plate: { ...f.plate, span: 5000 } })).toBeNull();
 		expect(validateSphFile(null)).toBeNull();
 		expect(validateSphFile([])).toBeNull();
 		expect(SPH_FILE_BYTES).toBe(65536);

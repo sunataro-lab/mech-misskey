@@ -4,13 +4,15 @@
  */
 
 // バードストライクの題材（Mech-Misskey で追加。mech.9）。工房（/mech-sph）で使う。
-// 鳥は両端が半円の円柱（2 次元なので奥行きの向きに無限に長い板状の塊）で、液体として扱う。すき間（ゼラチンの泡）は入れない。
-// 当てられる側は両端を押さえた平らな板（弾完全塑性）。鳥は板に垂直に当たる。
+// 軸対称（r–z）で解く。鳥は両端が半球の円柱（本当の 3 次元の形）で、液体として扱う。すき間（ゼラチンの泡）は入れない。
+// 当てられる側は、外の縁を押さえた丸い板（円板。弾完全塑性）。鳥は板の真ん中に垂直に当たる。
 // 比べるもの: 当たった瞬間の圧力（この状態方程式のユゴニオの圧力 P_H = ρ0·Us·v）と、続く定常のよどみの圧力 P_s = ½ρ0v²（Wilbeck 1978）。
-// 条件はファイル（*.mechsph.json、version 1）にしてノートに添付できる。読むときは大きさ・形・範囲を確かめ、知らない項目があれば読まない
+// 条件はファイル（*.mechsph.json、version 1、case bird）にしてノートに添付できる。読むときは大きさ・形・範囲を確かめ、知らない項目があれば読まない
 
-import { createSolidSystem, liquidMaterial, MAT_BIRD, MAT_CLAMP, MAT_PLATE, solidMaterial, stepSolid, vonMises } from '@/utility/sph-solid.js';
-import type { SolidParams, SolidSystem } from '@/utility/sph-solid.js';
+import { createAxiSystem, linearLiquid, linearSolid, vonMises } from '@/utility/sph-axi.js';
+import type { AxiMaterial, AxiParams, AxiSystem } from '@/utility/sph-axi.js';
+import { KIND_CLAMP, KIND_HIT, KIND_TARGET, frameOf, makeAdvance, massFraction, outOfRange, plainObject } from '@/utility/sph-impact-common.js';
+import type { Advance, ImpactFrame, ImpactView } from '@/utility/sph-impact-common.js';
 
 /** 粒子の数の上限（工房だけなので MFM より大きい） */
 export const BIRD_MAX_PARTICLES = 4000;
@@ -20,7 +22,7 @@ export const BIRD_MAX_WORK = 8e7;
 export const BIRD_MAX_MS = 180_000;
 /** 板の厚さの向きに並べる粒子の数の下限（これより少ないと曲げを表せない） */
 export const BIRD_MIN_PLATE_ROWS = 3;
-/** 押さえ（板の両端の先に足す、動かない粒子）の列の数 */
+/** 押さえ（板の外の縁の先に足す、動かない粒子のリング）の列の数 */
 const CLAMP_COLS = 3;
 const H_RATIO = 1.5;
 
@@ -40,7 +42,7 @@ export const BIRD_RANGES = {
 	cB: [300, 3000],
 	/** 板の厚さ [mm] */
 	t: [1, 200],
-	/** 押さえのあいだの板の長さ [mm] */
+	/** 押さえの内側の板の直径 [mm] */
 	span: [20, 5000],
 	/** 板のヤング率 [MPa] */
 	E: [1000, 500_000],
@@ -70,11 +72,7 @@ export type BirdProblem = 'range' | 'shape' | 'thin' | 'span' | 'tooMany' | 'too
 
 /** 範囲の外・形の矛盾があれば、その理由（数える前の確かめ） */
 export function birdInputProblem(a: BirdInput): 'range' | 'shape' | 'thin' | 'span' | null {
-	for (const key of Object.keys(BIRD_RANGES) as (keyof BirdInput)[]) {
-		const v = a[key];
-		const [lo, hi] = BIRD_RANGES[key];
-		if (typeof v !== 'number' || !Number.isFinite(v) || v < lo || v > hi) return 'range';
-	}
+	if (outOfRange(a, BIRD_RANGES)) return 'range';
 	if (!Number.isInteger(a.res)) return 'range';
 	if (a.L < a.D || a.L > 4 * a.D) return 'shape';
 	if (a.sy >= a.E) return 'range';
@@ -86,43 +84,46 @@ export function birdInputProblem(a: BirdInput): 'range' | 'shape' | 'thin' | 'sp
 }
 
 export type BirdPlan = {
+	/** 粒子の間隔 [mm] */
 	dx: number;
 	nBird: number;
 	nPlate: number;
 	nClamp: number;
+	/** 板の厚さの向きの粒子の数と、押さえの内側の半径の向きの粒子の数 */
 	rows: number;
 	cols: number;
 	dt: number;
 	steps: number;
 	tEnd: number;
+	/** 鳥の質量 [kg]（3 次元の形） */
+	mass: number;
 	/** この状態方程式のユゴニオの圧力と衝撃波の速さ、よどみの圧力 [Pa]・[m/s] */
 	pH: number;
 	us: number;
 	pS: number;
 };
 
-/** 鳥の形（両端が半円の円柱。中心は原点、長い向きが y）の中にあるか [mm] */
-function inCapsule(x: number, y: number, D: number, L: number): boolean {
+/** 鳥の形（両端が半球の円柱。中心は原点、軸が z）の中にあるか [mm] */
+function inCapsule(r: number, z: number, D: number, L: number): boolean {
 	const R = D / 2;
 	const half = L / 2 - R;
-	const yy = Math.max(0, Math.abs(y) - half);
-	return x * x + yy * yy <= R * R;
+	const zz = Math.max(0, Math.abs(z) - half);
+	return r * r + zz * zz <= R * R;
 }
 
-/** 鳥の粒子の位置 [mm]（中心が原点）。格子の点のうち形の中にあるもの */
-function birdPoints(D: number, L: number, dx: number): { x: number[]; y: number[] } {
-	const xs: number[] = []; const ys: number[] = [];
-	const nx = Math.ceil(D / dx) + 1;
-	const ny = Math.ceil(L / dx) + 1;
-	for (let j = -ny; j <= ny; j++) {
-		for (let i = -nx; i <= nx; i++) {
-			// 直径の向きは粒子が中心を挟むよう半分ずらす
-			const x = (i + 0.5) * dx;
-			const y = (j + 0.5) * dx;
-			if (inCapsule(x, y, D, L)) { xs.push(x); ys.push(y); }
+/** 鳥の粒子の位置 [mm]（r ≥ 0 の半面、中心が原点）。格子の点のうち形の中にあるもの */
+function birdPoints(D: number, L: number, dx: number): { r: number[]; z: number[] } {
+	const rs: number[] = []; const zs: number[] = [];
+	const nr = Math.ceil(D / 2 / dx) + 1;
+	const nz = Math.ceil(L / dx) + 1;
+	for (let j = -nz; j <= nz; j++) {
+		for (let i = 0; i <= nr; i++) {
+			const r = (i + 0.5) * dx;
+			const z = (j + 0.5) * dx;
+			if (inCapsule(r, z, D, L)) { rs.push(r); zs.push(z); }
 		}
 	}
-	return { x: xs, y: ys };
+	return { r: rs, z: zs };
 }
 
 /** 線形の状態方程式 p = c²(ρ − ρ0) の衝撃波: Us(Us − v) = c² から Us、P_H = ρ0·Us·v */
@@ -136,9 +137,23 @@ export function stagnation(rho0: number, v: number): number {
 	return 0.5 * rho0 * v * v;
 }
 
-function materialsOf(a: BirdInput) {
-	const plate = solidMaterial(a.E * 1e6, a.nu, a.rhoP, a.sy * 1e6);
-	return [liquidMaterial(a.rhoB, a.cB), plate, plate];
+/** 鳥の体積 [mm³]（両端が半球の円柱） */
+export function capsuleVolume(D: number, L: number): number {
+	return Math.PI * D * D / 4 * (L - D) + Math.PI * D * D * D / 6;
+}
+
+const BODY_BIRD = 0;
+const BODY_PLATE = 1;
+const M_BIRD = 0;
+const M_PLATE = 1;
+const M_CLAMP = 2;
+
+function materialsOf(a: BirdInput): AxiMaterial[] {
+	return [
+		linearLiquid(a.rhoB, a.cB, BODY_BIRD),
+		linearSolid(a.E * 1e6, a.nu, a.rhoP, a.sy * 1e6, BODY_PLATE),
+		linearSolid(a.E * 1e6, a.nu, a.rhoP, a.sy * 1e6, BODY_PLATE, { fixed: true }),
+	];
 }
 
 export function planBird(a: BirdInput): { ok: true; plan: BirdPlan } | { ok: false; code: BirdProblem } {
@@ -146,15 +161,14 @@ export function planBird(a: BirdInput): { ok: true; plan: BirdPlan } | { ok: fal
 	if (bad != null) return { ok: false, code: bad };
 	const dx = a.D / a.res;
 	const rows = Math.round(a.t / dx);
-	let cols = Math.round(a.span / dx);
-	if (cols % 2 === 1) cols++;
-	// 鳥の粒子は並べずに面積から見積もる（大きすぎる入力で配列を作らない）
-	const area = (a.L - a.D) * a.D + Math.PI * a.D * a.D / 4;
-	const nBirdEst = Math.ceil(area / (dx * dx) * 1.05) + 4 * a.res;
-	if (nBirdEst + rows * (cols + 2 * CLAMP_COLS) > BIRD_MAX_PARTICLES * 1.1) return { ok: false, code: 'tooMany' };
-	const nBird = birdPoints(a.D, a.L, dx).x.length;
+	const cols = Math.round(a.span / 2 / dx);
+	// 鳥の粒子は並べずに半面の面積から見積もる（大きすぎる入力で配列を作らない）
+	const area = (a.L - a.D) * a.D / 2 + Math.PI * a.D * a.D / 8;
+	const nBirdEst = Math.ceil(area / (dx * dx) * 1.05) + 2 * a.res;
+	if (nBirdEst + rows * (cols + CLAMP_COLS) > BIRD_MAX_PARTICLES * 1.1) return { ok: false, code: 'tooMany' };
+	const nBird = birdPoints(a.D, a.L, dx).r.length;
 	const nPlate = rows * cols;
-	const nClamp = rows * 2 * CLAMP_COLS;
+	const nClamp = rows * CLAMP_COLS;
 	if (nBird + nPlate + nClamp > BIRD_MAX_PARTICLES) return { ok: false, code: 'tooMany' };
 	const mats = materialsOf(a);
 	const h = H_RATIO * dx / 1000;
@@ -165,15 +179,17 @@ export function planBird(a: BirdInput): { ok: true; plan: BirdPlan } | { ok: fal
 	const steps = Math.ceil(tEnd / dt);
 	if (!Number.isFinite(steps) || (nBird + nPlate + nClamp) * steps > BIRD_MAX_WORK) return { ok: false, code: 'tooLong' };
 	const { us, pH } = hugoniot(a.rhoB, a.cB, a.v);
-	return { ok: true, plan: { dx, nBird, nPlate, nClamp, rows, cols, dt, steps, tEnd, pH, us, pS: stagnation(a.rhoB, a.v) } };
+	const mass = a.rhoB * capsuleVolume(a.D, a.L) * 1e-9;
+	return { ok: true, plan: { dx, nBird, nPlate, nClamp, rows, cols, dt, steps, tEnd, mass, pH, us, pS: stagnation(a.rhoB, a.v) } };
 }
 
 /** 描くための動かないもの [m] */
 export type BirdInfo = {
+	case: 'bird';
 	plan: BirdPlan;
-	view: { x0: number; x1: number; y0: number; y1: number };
-	/** 板の上面の高さ（0）と、真ん中の下面の粒子の初めの高さ [m] */
-	plateBottom: number;
+	view: ImpactView;
+	/** 粒子の間隔 [m] */
+	dx: number;
 };
 
 /** 時間の記録の点の数 */
@@ -192,13 +208,13 @@ export type BirdHistory = {
 	maxDefl: number;
 };
 
-/** 途中の様子。pos は残っている粒子の (x, y)、mat は材料、val は色の値（鳥は p/P_H、板は相当応力 ÷ 降伏応力） */
-export type BirdSnapshot = {
-	t: number;
-	pos: Float32Array;
-	mat: Uint8Array;
-	val: Float32Array;
-	/** 真ん中の圧力（鳥の側、板の上の幅 D/2 の平均）[Pa]、板が受けた力を鳥の幅で割った平均の圧力 [Pa]、真ん中のたわみ [m]、降伏した板の粒子の割合 */
+/**
+ * 途中の様子。色の値は、鳥は p/P_H、板は相当応力 ÷ 降伏応力。
+ * pc は真ん中の圧力（板の半径 D/4 ほどの内側が鳥から受けた力 ÷ その面積）[Pa]、pAvg は板が受けた力を鳥の断面積 πD²/4 で割った平均の圧力 [Pa]、
+ * defl は真ん中のたわみ [m]、yielded は降伏した板の体積の割合
+ */
+export type BirdSnapshot = ImpactFrame & {
+	case: 'bird';
 	pc: number;
 	pAvg: number;
 	defl: number;
@@ -209,10 +225,11 @@ export type BirdSnapshot = {
 
 export type BirdRun = {
 	info: BirdInfo;
-	sys: SolidSystem;
+	sys: AxiSystem;
 	history: BirdHistory;
-	advance: (budgetMs: number, now: () => number) => 'running' | 'end' | 'diverged';
+	advance: Advance;
 	snapshot: () => BirdSnapshot;
+	takeFrames: () => ImpactFrame[];
 };
 
 export function createBird(a: BirdInput): BirdRun | null {
@@ -223,65 +240,71 @@ export function createBird(a: BirdInput): BirdRun | null {
 	const dx = dxm / 1000;
 	const D = a.D / 1000;
 	const L = a.L / 1000;
-	const span = plan.cols * dx;
+	const rPlate = plan.cols * dx;
 	const tPl = plan.rows * dx;
-	const xs: number[] = []; const ys: number[] = []; const mat: number[] = []; const vy: number[] = [];
-	// 鳥: 下の端が板の上面の半間隔だけ上に来るよう置く
+	const rs: number[] = []; const zs: number[] = []; const mat: number[] = []; const vz: number[] = [];
+	// 鳥: 下の端が板の上面の 1.5 間隔だけ上に来るよう置く
 	const bird = birdPoints(a.D, a.L, dxm);
-	let minY = Infinity;
-	for (const y of bird.y) minY = Math.min(minY, y);
-	const lift = (0.5 * dxm + dxm) - minY;
-	for (let k = 0; k < bird.x.length; k++) {
-		xs.push(bird.x[k] / 1000);
-		ys.push((bird.y[k] + lift) / 1000);
-		mat.push(MAT_BIRD);
-		vy.push(-a.v);
+	let minZ = Infinity;
+	for (const z of bird.z) minZ = Math.min(minZ, z);
+	const lift = 1.5 * dxm - minZ;
+	for (let k = 0; k < bird.r.length; k++) {
+		rs.push(bird.r[k] / 1000);
+		zs.push((bird.z[k] + lift) / 1000);
+		mat.push(M_BIRD);
+		vz.push(-a.v);
 	}
-	// 板と押さえ
+	// 板と押さえ（外の縁のリング）
 	let centerIdx = -1;
-	const half = plan.cols / 2;
 	for (let j = 0; j < plan.rows; j++) {
-		const y = -(j + 0.5) * dx;
-		for (let i = -half - CLAMP_COLS; i < half + CLAMP_COLS; i++) {
-			const x = (i + 0.5) * dx;
-			const clamp = i < -half || i >= half;
-			if (!clamp && i === 0 && j === plan.rows - 1) centerIdx = xs.length;
-			xs.push(x); ys.push(y); mat.push(clamp ? MAT_CLAMP : MAT_PLATE); vy.push(0);
+		const z = -(j + 0.5) * dx;
+		for (let i = 0; i < plan.cols + CLAMP_COLS; i++) {
+			const clamp = i >= plan.cols;
+			if (i === 0 && j === plan.rows - 1) centerIdx = rs.length;
+			rs.push((i + 0.5) * dx); zs.push(z); mat.push(clamp ? M_CLAMP : M_PLATE); vz.push(0);
 		}
 	}
 	// 箱は大きすぎないように（近傍のセルの数がこれで決まる）。鳥は横に飛び散って出たら消える
-	const reach = span / 2 + (CLAMP_COLS + 4) * dx + 2 * L;
-	const params: SolidParams = {
+	const reach = rPlate + (CLAMP_COLS + 4) * dx + 2 * L;
+	const params: AxiParams = {
 		dx, h: H_RATIO * dx, dt: plan.dt,
 		materials: materialsOf(a),
 		alpha: 1, beta: 1,
 		artEps: 0.3, artN: 4,
-		bounds: { x0: -reach, x1: reach, y0: -tPl - span / 2 - 4 * dx, y1: L + D + 8 * dx },
+		bounds: { r1: reach, z0: -tPl - rPlate - 4 * dx, z1: L + D + 8 * dx },
+		vLimit: 20 * (a.v + a.cB),
+		bodies: 2,
 	};
-	const sys = createSolidSystem(params, { x: xs, y: ys, mat, vy });
-	const y0Center = centerIdx >= 0 ? ys[centerIdx] : -tPl;
+	const sys = createAxiSystem(params, { r: rs, z: zs, mat, vz });
+	const z0Center = centerIdx >= 0 ? zs[centerIdx] : -tPl;
 	const info: BirdInfo = {
+		case: 'bird',
 		plan,
-		view: { x0: -span / 2 - CLAMP_COLS * dx, x1: span / 2 + CLAMP_COLS * dx, y0: -tPl - Math.max(tPl, 0.25 * span), y1: L + 2 * dx },
-		plateBottom: y0Center,
+		dx,
+		view: { r1: rPlate + CLAMP_COLS * dx, z0: -tPl - Math.max(tPl, 0.5 * rPlate), z1: L + 2 * dx },
 	};
 	const Y = a.sy * 1e6;
-	/** 真ん中の圧力（板の上 2 間隔まで、幅 D/2 の鳥の粒子の平均） */
+	const area = Math.PI * D * D / 4;
+	// 真ん中の圧力: 板の上の面の、半径 rc の内側の粒子が鳥から受けた力 ÷ πrc²（rc は D/4 を粒子の列で丸めた半径）
+	const kc = Math.max(1, Math.round(D / 4 / dx));
+	const rc = kc * dx;
 	const centerPressure = (): number => {
-		let sum = 0; let cnt = 0;
+		let f = 0;
 		for (let i = 0; i < sys.n; i++) {
-			if (sys.active[i] === 0 || sys.mat[i] !== MAT_BIRD) continue;
-			if (Math.abs(sys.x[i]) < D / 4 && sys.y[i] < 2 * dx) { sum += sys.p[i]; cnt++; }
+			if (sys.mat[i] !== M_PLATE || sys.x[i] >= rc) continue;
+			f -= sys.mass[i] * sys.contactAz[i];
 		}
-		return cnt > 0 ? sum / cnt : 0;
+		return f / (Math.PI * rc * rc);
 	};
-	const deflection = () => centerIdx >= 0 ? y0Center - sys.y[centerIdx] : 0;
+	const deflection = () => centerIdx >= 0 ? z0Center - sys.y[centerIdx] : 0;
+	// 板は −z の向きに押されるので、力の符号を変える
+	const plateForce = () => -sys.contactFz[BODY_PLATE];
 	const history: BirdHistory = { t: [], pc: [], pAvg: [], defl: [], peakPc: 0, peakT: 0, maxDefl: 0 };
 	const every = Math.max(1, Math.ceil(plan.steps / BIRD_HISTORY));
 	let accPc = 0; let accF = 0; let accN = 0;
 	const record = () => {
 		accPc += centerPressure();
-		accF += -sys.contactFy / D;
+		accF += plateForce() / area;
 		accN++;
 		const d = deflection();
 		if (d > history.maxDefl) history.maxDefl = d;
@@ -294,58 +317,25 @@ export function createBird(a: BirdInput): BirdRun | null {
 		if (pc > history.peakPc) { history.peakPc = pc; history.peakT = sys.t; }
 		accPc = 0; accF = 0; accN = 0;
 	};
-	const snapshot = (): BirdSnapshot => {
-		let n = 0;
-		for (let i = 0; i < sys.n; i++) n += sys.active[i];
-		const pos = new Float32Array(n * 2);
-		const m = new Uint8Array(n);
-		const val = new Float32Array(n);
-		let k = 0; let plastic = 0; let plates = 0;
-		for (let i = 0; i < sys.n; i++) {
-			if (sys.active[i] === 0) continue;
-			pos[k * 2] = sys.x[i];
-			pos[k * 2 + 1] = sys.y[i];
-			m[k] = sys.mat[i];
-			if (sys.mat[i] === MAT_BIRD) {
-				val[k] = sys.p[i] / plan.pH;
-			} else {
-				val[k] = vonMises(sys.sxx[i], sys.syy[i], sys.szz[i], sys.sxy[i]) / Y;
-				if (sys.mat[i] === MAT_PLATE) {
-					plates++;
-					if (sys.ep[i] > 0) plastic++;
-				}
-			}
-			k++;
-		}
-		return {
-			t: sys.t, pos, mat: m, val,
-			pc: centerPressure(),
-			// 板は −y の向きに押されるので、力の符号を変える
-			pAvg: -sys.contactFy / D,
-			defl: deflection(),
-			yielded: plates > 0 ? plastic / plates : 0,
-			history: { ...history, t: history.t.slice(), pc: history.pc.slice(), pAvg: history.pAvg.slice(), defl: history.defl.slice() },
-		};
-	};
-	const advance = (budgetMs: number, now: () => number): 'running' | 'end' | 'diverged' => {
-		const start = now();
-		for (;;) {
-			for (let k = 0; k < 8; k++) {
-				if (sys.t >= plan.tEnd) return 'end';
-				if (stepSolid(sys) === 'diverged') return 'diverged';
-				record();
-			}
-			if (now() - start >= budgetMs) return 'running';
-		}
-	};
-	return { info, sys, history, advance, snapshot };
+	const kindOf = (i: number) => sys.mat[i] === M_BIRD ? KIND_HIT : sys.mat[i] === M_CLAMP ? KIND_CLAMP : KIND_TARGET;
+	const valOf = (i: number) => sys.mat[i] === M_BIRD ? sys.p[i] / plan.pH : vonMises(sys.sxx[i], sys.syy[i], sys.stt[i], sys.sxy[i]) / Y;
+	const frame = () => frameOf(sys, kindOf, valOf);
+	const { advance, takeFrames } = makeAdvance(sys, plan.tEnd, record, frame);
+	const snapshot = (): BirdSnapshot => ({
+		...frame(),
+		case: 'bird',
+		pc: centerPressure(),
+		pAvg: plateForce() / area,
+		defl: deflection(),
+		yielded: massFraction(sys, i => sys.mat[i] === M_PLATE, i => sys.ep[i] > 0),
+		history: { ...history, t: history.t.slice(), pc: history.pc.slice(), pAvg: history.pAvg.slice(), defl: history.defl.slice() },
+	});
+	return { info, sys, history, advance, snapshot, takeFrames };
 }
 
-// ---- 条件のファイル（名前と大きさの上限は sph-file.ts）----
+// ---- 条件のファイル（version 1、case bird。名前と大きさの上限は sph-file.ts、読み分けは sph-impact.ts）----
 
-export { SPH_FILE_BYTES, SPH_FILE_SUFFIX, SPH_HANDOFF_KEY, isSphFile } from '@/utility/sph-file.js';
-
-export type SphFile = {
+export type BirdFile = {
 	type: 'mech-sph';
 	version: 1;
 	case: 'bird';
@@ -354,7 +344,7 @@ export type SphFile = {
 	res: number;
 };
 
-export function birdToFile(a: BirdInput): SphFile {
+export function birdToFile(a: BirdInput): BirdFile {
 	return {
 		type: 'mech-sph',
 		version: 1,
@@ -365,17 +355,8 @@ export function birdToFile(a: BirdInput): SphFile {
 	};
 }
 
-function plainObject(v: unknown, keys: readonly string[]): Record<string, unknown> | null {
-	if (typeof v !== 'object' || v == null || Array.isArray(v)) return null;
-	const o = v as Record<string, unknown>;
-	const own = Object.keys(o);
-	if (own.length !== keys.length) return null;
-	for (const k of own) if (!keys.includes(k)) return null;
-	return o;
-}
-
-/** 読み込んだ JSON を確かめて入力にする。知らない項目・足りない項目・範囲の外・数えて上限を超えるものは null */
-export function validateSphFile(v: unknown): BirdInput | null {
+/** case bird のファイルを確かめて入力にする。知らない項目・足りない項目・範囲の外・数えて上限を超えるものは null */
+export function validateBirdFile(v: unknown): BirdInput | null {
 	const o = plainObject(v, ['type', 'version', 'case', 'bird', 'plate', 'res']);
 	if (o == null || o.type !== 'mech-sph' || o.version !== 1 || o.case !== 'bird') return null;
 	const b = plainObject(o.bird, ['D', 'L', 'v', 'rho', 'c']);

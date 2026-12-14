@@ -16540,17 +16540,33 @@ export interface Locale extends ILocale {
         };
         "_sphLab": {
             /**
-             * 粒子法の工房（バードストライク）
+             * 粒子法の工房（衝突）
              */
             "title": string;
             /**
-             * 液体の塊（鳥のかわり）を、両端を押さえた板に垂直に当てます。条件を決めて「計算する」を押すと、この画面の中で粒子法（SPH）で計算します
+             * バードストライク
+             */
+            "caseBird": string;
+            /**
+             * デブリの超高速衝突
+             */
+            "caseDebris": string;
+            /**
+             * 円柱の液体の塊（鳥のかわり）を、まわりを押さえた円板に垂直に当てます。条件を決めて「計算する」を押すと、この画面の中で軸対称の粒子法（SPH）で計算します
              */
             "intro": string;
             /**
-             * 鳥と板の粒子。鳥は圧力（P_H に対して）、板は相当応力（降伏応力に対して）で色を付ける。灰色は押さえ
+             * アルミの球を、薄いバンパーと間をあけた壁（ホイップルシールド）に垂直に当てます。条件を決めて「計算する」を押すと、この画面の中で軸対称の粒子法（SPH）で計算します
+             */
+            "introDebris": string;
+            /**
+             * 鳥と板の粒子（軸を真ん中にして左右に鏡写しで描く）。鳥は圧力（P_H に対して）、板は相当応力（降伏応力に対して）で色を付ける。灰色は押さえ
              */
             "scene": string;
+            /**
+             * 球・バンパー・壁の粒子（軸を真ん中にして左右に鏡写しで描く）。球とバンパーの破片は圧力、壁は相当応力（降伏応力に対して）で色を付ける。茶色は破断、灰色は押さえ
+             */
+            "sceneDebris": string;
             /**
              * 鳥の圧力 0 〜 P_H
              */
@@ -16560,21 +16576,45 @@ export interface Locale extends ILocale {
              */
             "plateColor": string;
             /**
-             * 真ん中の圧力と時間（太い線: 鳥の真ん中の圧力、細い線: 板が受けた力 ÷ D。どちらも P_s に対して。横線は P_s と P_H）
+             * 球とバンパーの圧力
+             */
+            "debrisColor": string;
+            /**
+             * 壁の相当応力 0 〜 降伏応力
+             */
+            "wallColor": string;
+            /**
+             * 破断
+             */
+            "failedColor": string;
+            /**
+             * 真ん中の圧力と時間（太い線: 板の真ん中が受けた圧力、細い線: 板が受けた力 ÷ 鳥の断面積。どちらも P_s に対して。横線は P_s と P_H）
              */
             "plot": string;
             /**
-             * 鳥（液体の塊）
+             * 壁の真ん中のたわみと時間
+             */
+            "plotDebris": string;
+            /**
+             * 鳥（液体の円柱）
              */
             "bird": string;
             /**
-             * 板（両端を押さえる）
+             * 板（まわりを押さえた円板）
              */
             "plate": string;
             /**
-             * 既定の値はアルミ合金 6061-T6 の表の値（E 68.9 GPa、ν 0.33、2700 kg/m³、降伏応力 276 MPa）。鳥の密度 950 kg/m³ はゼラチンの試験の値、音速 1480 m/s は水の目安です
+             * 既定の値はアルミ合金 6061-T6 の表の値（E 68.9 GPa、ν 0.33、2700 kg/m³、降伏応力 276 MPa）。鳥の密度 950 kg/m³ はゼラチンの試験の値（すき間は入れない）、音速 1480 m/s は水の目安です
              */
             "plateNote": string;
+            /**
+             * 球とシールド
+             */
+            "debris": string;
+            /**
+             * 球・バンパー・壁はどれもアルミ合金 6061-T6（Mie–Grüneisen の状態方程式、降伏応力 276 MPa、圧力 −1.2 GPa で破断）。バンパーの半径は球の直径の 3 倍、壁はそれより広くとり、どちらもまわりを押さえます
+             */
+            "debrisNote": string;
             /**
              * 粒子
              */
@@ -16605,7 +16645,7 @@ export interface Locale extends ILocale {
                  */
                 "t": string;
                 /**
-                 * 押さえのあいだ
+                 * 押さえの内側の直径
                  */
                 "span": string;
                 /**
@@ -16629,6 +16669,32 @@ export interface Locale extends ILocale {
                  */
                 "res": string;
             };
+            "debrisFields": {
+                /**
+                 * 球の直径 d
+                 */
+                "d": string;
+                /**
+                 * 当たる速さ v
+                 */
+                "v": string;
+                /**
+                 * バンパーの厚さ
+                 */
+                "tb": string;
+                /**
+                 * バンパーと壁の間隔
+                 */
+                "S": string;
+                /**
+                 * 壁の厚さ
+                 */
+                "tw": string;
+                /**
+                 * 直径あたりの粒子の数
+                 */
+                "res": string;
+            };
             /**
              * 既定に戻す
              */
@@ -16637,6 +16703,18 @@ export interface Locale extends ILocale {
              * 粒子 {n} 個、刻み {steps} 回、粒子の間隔 {dx} mm
              */
             "planLine": ParameterizedString<"n" | "steps" | "dx">;
+            /**
+             * 鳥の質量 {m} kg
+             */
+            "birdMass": ParameterizedString<"m">;
+            /**
+             * 球の質量 {m} g、運動エネルギー {e} kJ
+             */
+            "debrisMass": ParameterizedString<"m" | "e">;
+            /**
+             * 当たった瞬間の圧力の目安 {p} GPa（同じ材料どうしの平らな衝突）
+             */
+            "debrisImpact": ParameterizedString<"p">;
             "problems": {
                 /**
                  * 範囲の外の値があります（D 20〜500 mm、L は D〜4D、v 10〜400 m/s、板の厚さ 1〜200 mm、粒子の数 8〜40 の整数など。降伏応力はヤング率より小さく）
@@ -16651,7 +16729,7 @@ export interface Locale extends ILocale {
                  */
                 "thin": string;
                 /**
-                 * 押さえのあいだは鳥の直径の 1.2 倍以上にしてください
+                 * 押さえの内側の直径は鳥の直径の 1.2 倍以上にしてください
                  */
                 "span": string;
                 /**
@@ -16660,6 +16738,24 @@ export interface Locale extends ILocale {
                 "tooMany": string;
                 /**
                  * 計算が長すぎます（粒子の数 × 刻みの数の上限を超えます）。速さを上げるか、粒子の数を減らしてください
+                 */
+                "tooLong": string;
+            };
+            "debrisProblems": {
+                /**
+                 * 範囲の外の値があります（球 1〜20 mm、速さ 1,000〜8,000 m/s、バンパー 0.2〜10 mm、間隔 5〜200 mm、壁 0.5〜20 mm、粒子の数 6〜24 の整数）
+                 */
+                "range": string;
+                /**
+                 * バンパーか壁が粒子に比べて薄すぎます（バンパーは厚さの向きに 2 粒子、壁は 3 粒子以上要ります）。厚くするか、粒子の数を増やしてください
+                 */
+                "thin": string;
+                /**
+                 * 粒子が多すぎます（押さえを含めて 6,000 個まで）。粒子の数を減らすか、間隔を狭くしてください
+                 */
+                "tooMany": string;
+                /**
+                 * 計算が長すぎます（粒子の数 × 刻みの数の上限を超えます）。粒子の数を減らすか、間隔を狭くしてください
                  */
                 "tooLong": string;
             };
@@ -16684,17 +16780,81 @@ export interface Locale extends ILocale {
              */
             "steady": string;
             /**
+             * 同じ時間の、板が受けた力 ÷ 鳥の断面積の平均
+             */
+            "force": string;
+            /**
              * 板の真ん中のたわみの最大
              */
             "defl": string;
             /**
-             * 降伏した板の粒子
+             * 降伏した板（体積の割合）
              */
             "yielded": string;
             /**
-             * 2 次元（奥行きに一様、板は平面ひずみ）の粗い模型です。鳥は泡の無い液体（引っ張りは 0 で切る）、板は弾完全塑性（von Mises）、鳥と板のあいだは滑ってくっつきません。当たった瞬間の圧力は短く狭いので、粒子の細かさで P_H より小さく出ます。続く真ん中の圧力は、よどみの圧力 P_s と比べます。設計の判断には使わないでください
+             * 壁の真ん中のたわみの最大
+             */
+            "wallDefl": string;
+            /**
+             * 降伏か破断した壁（体積の割合）
+             */
+            "wallYield": string;
+            /**
+             * うち破断
+             */
+            "wallFailed": string;
+            /**
+             * 壁の下の面より下に抜けた破片
+             */
+            "through": string;
+            /**
+             * 壁の下に抜けた破片はありません
+             */
+            "throughNone": string;
+            /**
+             * 軸対称（鳥は円柱、板は円板）の粗い模型です。鳥は泡の無い液体（引っ張りは 0 で切る）、板は弾完全塑性（von Mises）、鳥と板のあいだは滑ってくっつきません。真ん中の圧力は板の側で、鳥の直径の 1/4 の半径の内側が受けた力から出します。当たった瞬間の圧力は短く狭いので、粒子の細かさで P_H より小さく出ます。続く真ん中の圧力は、よどみの圧力 P_s と比べます。設計の判断には使わないでください
              */
             "note": string;
+            /**
+             * 軸対称（球が真上から当たる）の粗い模型です。融けることと気化は扱わず、破断は圧力（引っ張り）だけで決め、破断した粒子は膨らむ向きの圧力を持ちません。破片の雲の広がり方や、壁が抜けるかの境目は、粒子の細かさで大きく変わります。シールドの設計の判断には使わないでください
+             */
+            "noteDebris": string;
+            /**
+             * 動画
+             */
+            "video": string;
+            /**
+             * 動画にする
+             */
+            "videoMake": string;
+            /**
+             * コマを描いています（{done} / {all}）
+             */
+            "videoMaking": ParameterizedString<"done" | "all">;
+            /**
+             * 計算が終わってから、記録したコマを決まった速さで描き直して動画にします（横 720 px まで、20 秒まで）。ドライブに上げられる大きさを超えたら保存だけにします
+             */
+            "videoNote": string;
+            /**
+             * このブラウザは動画の書き出しに対応していません
+             */
+            "videoNone": string;
+            /**
+             * 動画にできませんでした
+             */
+            "videoFailed": string;
+            /**
+             * 動画が大きすぎます（{size}、上限 {max}）。保存も共有もできません。粒子の数を減らすと小さくなります
+             */
+            "videoTooLarge": ParameterizedString<"size" | "max">;
+            /**
+             * ノートに添える
+             */
+            "videoShare": string;
+            /**
+             * 粒子法の衝突の動画
+             */
+            "videoShareText": string;
             /**
              * 条件をファイル（*.mechsph.json）にして保存・共有できます。共有はノートに添付し、見た人は工房で開いて自分で計算します
              */
@@ -16703,6 +16863,10 @@ export interface Locale extends ILocale {
              * 粒子法のバードストライクの条件
              */
             "shareText": string;
+            /**
+             * 粒子法のデブリの超高速衝突の条件
+             */
+            "shareTextDebris": string;
         };
         "_sphFile": {
             /**
@@ -16721,6 +16885,10 @@ export interface Locale extends ILocale {
              * 鳥 D = {D} mm・L = {L} mm・v = {v} m/s、板 {t} mm・押さえのあいだ {span} mm
              */
             "summary": ParameterizedString<"D" | "L" | "v" | "t" | "span">;
+            /**
+             * 球 {d} mm・{v} m/s、バンパー {tb} mm、間隔 {S} mm、壁 {tw} mm
+             */
+            "summaryDebris": ParameterizedString<"d" | "v" | "tb" | "S" | "tw">;
             /**
              * ここでは計算しません。工房で開いて「計算する」を押すと計算します
              */
@@ -17459,7 +17627,7 @@ export interface Locale extends ILocale {
              */
             "caeDesc": string;
             /**
-             * 液体の塊を板に当てて、当たった瞬間の圧力とよどみの圧力を粒子法で確かめます（バードストライク）
+             * 液体の円柱を板に当てるバードストライクと、球をホイップルシールドに当てるデブリの超高速衝突を、軸対称の粒子法で計算して動画にもできます
              */
             "sphDesc": string;
             /**

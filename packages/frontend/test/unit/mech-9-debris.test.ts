@@ -1,0 +1,117 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+// Mech-Misskey で足したデブリの超高速衝突（ホイップルシールド。mech.9）の試験
+
+import { describe, expect, test } from 'vitest';
+import { eosPressure, mieSolid } from '@/utility/sph-axi.js';
+import {
+	AL6061, DEBRIS_DEFAULTS, DEBRIS_MAX_PARTICLES, DEBRIS_MAX_WORK, createDebris, debrisInputProblem, debrisToFile, planDebris, symmetricImpactPressure,
+} from '@/utility/sph-debris.js';
+import { createImpact, impactPlanOk, impactToFile, validateSphFile } from '@/utility/sph-impact.js';
+import { BIRD_DEFAULTS } from '@/utility/sph-bird.js';
+
+const al = mieSolid({ ...AL6061, body: 0 });
+
+describe('Mie–Grüneisen の状態方程式', () => {
+	test('基準の密度・エネルギー 0 で圧力 0、わずかな圧縮は ρ0 c0² μ', () => {
+		expect(eosPressure(al, AL6061.rho0, 0)).toBe(0);
+		const mu = 1e-6;
+		expect(eosPressure(al, AL6061.rho0 * (1 + mu), 0) / (AL6061.rho0 * AL6061.c0 ** 2 * mu)).toBeCloseTo(1, 4);
+		expect(eosPressure(al, AL6061.rho0 * (1 - mu), 0) / (-AL6061.rho0 * AL6061.c0 ** 2 * mu)).toBeCloseTo(1, 9);
+	});
+
+	test('圧縮の式（Radioss の /EOS/GRUNEISEN の形）とエネルギーの項', () => {
+		const { rho0, c0, s, gamma0, a } = AL6061;
+		const mu = 0.2;
+		const e = 2e5;
+		const E = rho0 * e;
+		const want = rho0 * c0 * c0 * mu * (1 + (1 - gamma0 / 2) * mu - a / 2 * mu * mu) / (1 - (s - 1) * mu) ** 2 + (gamma0 + a * mu) * E;
+		expect(eosPressure(al, rho0 * (1 + mu), e) / want).toBeCloseTo(1, 12);
+		// 膨張の側
+		expect(eosPressure(al, rho0 * 0.9, e)).toBeCloseTo(rho0 * c0 * c0 * -0.1 + (gamma0 - 0.1 * a) * E, 0);
+	});
+
+	test('同じ材料どうしの衝突の圧力 ρ0 (c0 + s v/2) v/2', () => {
+		const v = 6500;
+		expect(symmetricImpactPressure(v)).toBeCloseTo(AL6061.rho0 * (AL6061.c0 + AL6061.s * v / 2) * v / 2, 0);
+		// 6.5 km/s では 87 GPa ほど
+		expect(symmetricImpactPressure(v) / 1e9).toBeGreaterThan(80);
+		expect(symmetricImpactPressure(v) / 1e9).toBeLessThan(95);
+	});
+});
+
+describe('デブリの題材', () => {
+	test('既定の条件は上限の内側', () => {
+		const r = planDebris(DEBRIS_DEFAULTS);
+		expect(r.ok).toBe(true);
+		if (!r.ok) return;
+		const n = r.plan.nProj + r.plan.nBumper + r.plan.nWall + r.plan.nClamp;
+		expect(n).toBeLessThanOrEqual(DEBRIS_MAX_PARTICLES);
+		expect(n * r.plan.steps).toBeLessThanOrEqual(DEBRIS_MAX_WORK);
+		// 5 mm の球の質量と運動エネルギー
+		const m = AL6061.rho0 * Math.PI * 0.005 ** 3 / 6;
+		expect(r.plan.mass).toBeCloseTo(m, 9);
+		expect(r.plan.energy).toBeCloseTo(m * 6500 ** 2 / 2, 3);
+	});
+
+	test('数える前と数えたあとの断り', () => {
+		expect(debrisInputProblem({ ...DEBRIS_DEFAULTS, v: 9000 })).toBe('range');
+		expect(debrisInputProblem({ ...DEBRIS_DEFAULTS, res: 10.5 })).toBe('range');
+		expect(debrisInputProblem({ ...DEBRIS_DEFAULTS, tb: 0.3 })).toBe('thin');
+		expect(debrisInputProblem({ ...DEBRIS_DEFAULTS, tw: 0.6 })).toBe('thin');
+		expect(planDebris({ ...DEBRIS_DEFAULTS, res: 24, S: 200, tw: 20 })).toEqual({ ok: false, code: 'tooMany' });
+		expect(createDebris({ ...DEBRIS_DEFAULTS, tb: 0.3 })).toBeNull();
+	});
+
+	test('粗い計算で最後まで進み、壁はたわみ、記録とコマが残る', () => {
+		const a = { ...DEBRIS_DEFAULTS, res: 8, S: 20, tb: 1.5, tw: 3 };
+		const run = createDebris(a)!;
+		let r: string = 'running';
+		let frames = 0;
+		while (r === 'running') {
+			r = run.advance(1000, () => Date.now());
+			frames += run.takeFrames().length;
+		}
+		expect(r).toBe('end');
+		const s = run.snapshot();
+		expect(s.case).toBe('debris');
+		expect(run.history.maxDefl).toBeGreaterThan(0);
+		expect(s.wallYield).toBeGreaterThan(0);
+		expect(s.wallYield).toBeLessThanOrEqual(1);
+		expect(s.wallFailed).toBeLessThanOrEqual(s.wallYield);
+		expect(s.through).toBeGreaterThanOrEqual(0);
+		expect(frames).toBeGreaterThan(100);
+		expect(frames).toBeLessThanOrEqual(241);
+	}, 30_000);
+});
+
+describe('条件のファイル（デブリと振り分け）', () => {
+	test('書いて読むと同じ', () => {
+		const f = debrisToFile(DEBRIS_DEFAULTS);
+		expect(validateSphFile(JSON.parse(JSON.stringify(f)))).toEqual({ case: 'debris', debris: DEBRIS_DEFAULTS });
+		expect(impactToFile({ case: 'debris', debris: DEBRIS_DEFAULTS })).toEqual(f);
+	});
+
+	test('知らない項目・足りない項目・範囲の外・数えて上限を超えるものは読まない', () => {
+		const f = debrisToFile(DEBRIS_DEFAULTS) as unknown as Record<string, any>;
+		expect(validateSphFile({ ...f, extra: 1 })).toBeNull();
+		expect(validateSphFile({ ...f, projectile: { ...f.projectile, x: 1 } })).toBeNull();
+		expect(validateSphFile({ ...f, projectile: { ...f.projectile, v: 20000 } })).toBeNull();
+		expect(validateSphFile({ ...f, wall: { t: 3 } })).toBeNull();
+		expect(validateSphFile({ ...f, bumper: { t: '1.5' } })).toBeNull();
+		expect(validateSphFile({ ...f, version: 2 })).toBeNull();
+		expect(validateSphFile({ ...f, case: 'bird' })).toBeNull();
+		expect(validateSphFile({ ...f, res: 24, wall: { S: 200, t: 20 } })).toBeNull();
+	});
+
+	test('題材の振り分け', () => {
+		expect(impactPlanOk({ case: 'bird', bird: BIRD_DEFAULTS })).toBe(true);
+		expect(impactPlanOk({ case: 'debris', debris: { ...DEBRIS_DEFAULTS, v: 1 } })).toBe(false);
+		expect(createImpact({ case: 'debris', debris: { ...DEBRIS_DEFAULTS, v: 1 } })).toBeNull();
+		const run = createImpact({ case: 'debris', debris: DEBRIS_DEFAULTS });
+		expect(run?.info.case).toBe('debris');
+	});
+});

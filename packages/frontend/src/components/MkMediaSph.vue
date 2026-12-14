@@ -36,7 +36,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-if="state === 'loading'" :class="$style.note"><MkLoading :em="true"/></div>
 		<div v-if="state === 'error'" :class="$style.note"><i class="ti ti-alert-triangle"></i> {{ i18n.ts._mech._sphFile.loadFailed }}</div>
 		<div v-if="state === 'ready' && input != null" :class="$style.note">
-			{{ i18n.tsx._mech._sphFile.summary({ D: input.D, L: input.L, v: input.v, t: input.t, span: input.span }) }}
+			<template v-if="input.case === 'bird'">{{ i18n.tsx._mech._sphFile.summary({ D: input.bird.D, L: input.bird.L, v: input.bird.v, t: input.bird.t, span: input.bird.span }) }}</template>
+			<template v-else>{{ i18n.tsx._mech._sphFile.summaryDebris({ d: input.debris.d, v: input.debris.v, tb: input.debris.tb, S: input.debris.S, tw: input.debris.tw }) }}</template>
 			<br>{{ i18n.ts._mech._sphFile.hint }}
 		</div>
 	</template>
@@ -46,8 +47,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed, onUnmounted, ref, shallowRef } from 'vue';
 import * as Misskey from 'misskey-js';
-import { SPH_FILE_BYTES, SPH_HANDOFF_KEY, birdToFile, validateSphFile } from '@/utility/sph-bird.js';
-import type { BirdInput } from '@/utility/sph-bird.js';
+import { SPH_FILE_BYTES, SPH_HANDOFF_KEY } from '@/utility/sph-file.js';
+import { impactToFile, validateSphFile } from '@/utility/sph-impact.js';
+import type { ImpactInput } from '@/utility/sph-impact.js';
 import { fetchWithLimit } from '@/utility/stl.js';
 import { shouldHideFileByDefault, canRevealFile } from '@/utility/sensitive-file.js';
 import { useRouter } from '@/router.js';
@@ -62,7 +64,7 @@ const router = useRouter();
 const hide = ref(shouldHideFileByDefault(props.media));
 const tooLarge = computed(() => props.media.size > SPH_FILE_BYTES);
 const state = ref<'idle' | 'loading' | 'ready' | 'error'>('idle');
-const input = shallowRef<BirdInput | null>(null);
+const input = shallowRef<ImpactInput | null>(null);
 let abort: AbortController | null = null;
 
 async function reveal() {
@@ -101,7 +103,7 @@ function close() {
 function openLab() {
 	if (input.value == null) return;
 	try {
-		window.sessionStorage.setItem(SPH_HANDOFF_KEY, JSON.stringify(birdToFile(input.value)));
+		window.sessionStorage.setItem(SPH_HANDOFF_KEY, JSON.stringify(impactToFile(input.value)));
 	} catch {
 		return;
 	}

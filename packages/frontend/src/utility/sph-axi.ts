@@ -1,0 +1,554 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+// 軸対称（r–z）の固体の粒子法（SPH）。Mech-Misskey で追加（mech.9）。工房（/mech-sph）のバードストライクとデブリの衝突で使い、MFM にはしない。
+// 粒子は r ≥ 0 の半面に置いたリング（質量は 2π r ρ0 dx²）で、核は 2 次元の Wendland C2。
+// 面密度 η = 2π r ρ を使う対称の形（García-Senz ほか 2009 の式と同じ形）に、フープの項 −σθθ/(ρ r) を足す。
+// 軸の向こうは鏡に映した粒子で補う（位置 (−r, z)、速さ (−vr, vz)、応力の rz は符号を変える。
+// 質量と面密度は奇関数として延ばす: 質量 −m・面密度 −η。このとき η と 2π r σ が軸をなめらかに通る）。
+// 映した粒子との組は、r の向きの式では P̃_j − P_i（軸のそばの一様な応力で釣り合う）、z の向きの式では P_i + P̃_j（組の z の力が打ち消し合い、z の運動量が保たれる）とする。
+// 固体は弾完全塑性（von Mises）。偏差応力 Srr・Szz・Sθθ・Srz を Jaumann の速さで進め、降伏面を越えたら半径の向きに戻す（Gray ほか 2001 の形）。
+// 状態方程式は線形 p = c²(ρ − ρ0) か Mie–Grüneisen（内部エネルギーも進める）。
+// 引張りの不安定には Monaghan（2000）の人工応力、衝撃には Monaghan の人工粘性。
+// 破断は簡単な形: 圧力が破断の圧力（負）を下回ったら、その粒子は以後せん断も引っ張りも持たず、膨らむ向きでは圧力も持たない。
+// 別の体（鳥と板、弾と板など）のあいだは押す向きの圧力と人工粘性だけ（滑る・くっつかない）。
+// 単位は SI（m・s・kg・Pa・J）。x 配列が r、y 配列が z
+
+import { kernelDW, kernelW } from '@/utility/sph-core.js';
+
+export type AxiEos =
+	| { kind: 'linear'; c: number }
+	/** Mie–Grüneisen（衝撃波の速さが粒子の速さの 1 次の式）。c0 は音速、s は傾き、gamma0 と a はエネルギーの係数 */
+	| { kind: 'mie'; c0: number; s: number; gamma0: number; a: number };
+
+export type AxiMaterial = {
+	/** 基準の密度 [kg/m³] */
+	rho0: number;
+	eos: AxiEos;
+	/** せん断弾性係数 [Pa]（0 なら液体） */
+	G: number;
+	/** 降伏応力 [Pa] */
+	Y: number;
+	/** 人工粘性と刻みに使う縦波の速さ [m/s] */
+	cWave: number;
+	/** 圧力の下限 [Pa]（液体は 0、固体は −∞） */
+	pMin: number;
+	/** 破断の圧力 [Pa]（負。これを下回ったら破断。−∞ なら破断しない） */
+	pFrac: number;
+	/** 体の番号（同じ番号どうしは応力でつながり、違う番号どうしは押し合うだけ） */
+	body: number;
+	/** 動かさない（押さえ） */
+	fixed: boolean;
+	/** 箱の外に出たら消してよい（そうでない粒子が出たら計算が壊れたとみなす） */
+	canLeave: boolean;
+};
+
+/** 縦波の速さ √((K + 4G/3)/ρ0)。K = ρ0 c² */
+function waveSpeed(rho0: number, c: number, G: number): number {
+	return Math.sqrt(c * c + 4 * G / (3 * rho0));
+}
+
+/** ヤング率・ポアソン比・密度・降伏応力（SI）から、線形の状態方程式の固体を作る */
+export function linearSolid(E: number, nu: number, rho0: number, Y: number, body: number, opts: { fixed?: boolean; canLeave?: boolean } = {}): AxiMaterial {
+	const K = E / (3 * (1 - 2 * nu));
+	const G = E / (2 * (1 + nu));
+	const c = Math.sqrt(K / rho0);
+	return { rho0, eos: { kind: 'linear', c }, G, Y, cWave: waveSpeed(rho0, c, G), pMin: -Infinity, pFrac: -Infinity, body, fixed: opts.fixed ?? false, canLeave: opts.canLeave ?? false };
+}
+
+/** 液体（強さなし、引っ張りは 0 で切る） */
+export function linearLiquid(rho0: number, c: number, body: number): AxiMaterial {
+	return { rho0, eos: { kind: 'linear', c }, G: 0, Y: Infinity, cWave: c, pMin: 0, pFrac: -Infinity, body, fixed: false, canLeave: true };
+}
+
+/** Mie–Grüneisen の固体 */
+export function mieSolid(o: { rho0: number; c0: number; s: number; gamma0: number; a: number; G: number; Y: number; pFrac: number; body: number; fixed?: boolean; canLeave?: boolean }): AxiMaterial {
+	return {
+		rho0: o.rho0,
+		eos: { kind: 'mie', c0: o.c0, s: o.s, gamma0: o.gamma0, a: o.a },
+		G: o.G, Y: o.Y, cWave: waveSpeed(o.rho0, o.c0, o.G), pMin: -Infinity, pFrac: o.pFrac, body: o.body,
+		fixed: o.fixed ?? false, canLeave: o.canLeave ?? false,
+	};
+}
+
+/** 状態方程式の音速（線形は c、Mie–Grüneisen は c0） */
+export function bulkSpeed(m: AxiMaterial): number {
+	return m.eos.kind === 'linear' ? m.eos.c : m.eos.c0;
+}
+
+/**
+ * 圧力 [Pa]。e は単位質量あたりの内部エネルギー [J/kg]（線形では使わない）。
+ * Mie–Grüneisen: μ = ρ/ρ0 − 1、E = ρ0 e（基準の体積あたり）として、
+ * 圧縮（μ > 0）は ρ0 c0² μ [1 + (1 − γ0/2) μ − (a/2) μ²] / [1 − (s − 1) μ]² + (γ0 + a μ) E、膨張は ρ0 c0² μ + (γ0 + a μ) E
+ */
+export function eosPressure(m: AxiMaterial, rho: number, e: number): number {
+	const eos = m.eos;
+	if (eos.kind === 'linear') return eos.c * eos.c * (rho - m.rho0);
+	const mu = rho / m.rho0 - 1;
+	const E = m.rho0 * e;
+	const k = m.rho0 * eos.c0 * eos.c0;
+	if (mu <= 0) return k * mu + (eos.gamma0 + eos.a * mu) * E;
+	// 分母が 0 に近づく（とても強い圧縮）ところは止めておく（そこまで行く前に刻みの確かめで止まる）
+	const den = Math.max(0.05, 1 - (eos.s - 1) * mu);
+	return k * mu * (1 + (1 - eos.gamma0 / 2) * mu - eos.a / 2 * mu * mu) / (den * den) + (eos.gamma0 + eos.a * mu) * E;
+}
+
+/** 偏差応力の von Mises の相当応力 √(3 J2) */
+export function vonMises(srr: number, szz: number, stt: number, srz: number): number {
+	return Math.sqrt(1.5 * (srr * srr + szz * szz + stt * stt + 2 * srz * srz));
+}
+
+export type AxiParams = {
+	dx: number;
+	h: number;
+	dt: number;
+	materials: AxiMaterial[];
+	alpha: number;
+	beta: number;
+	/** 人工応力の係数 ε と指数 n（Monaghan 2000）。ε = 0 で使わない */
+	artEps: number;
+	artN: number;
+	/** 粒子が出たら消す（または壊れたとみなす）箱 [m]。r は 0 から */
+	bounds: { r1: number; z0: number; z1: number };
+	/** この速さを越えたら計算が壊れたとみなす [m/s] */
+	vLimit: number;
+	/** 体の数（体ごとに受けた力を数える） */
+	bodies: number;
+};
+
+export type AxiSystem = {
+	params: AxiParams;
+	n: number;
+	mat: Uint8Array;
+	mass: Float64Array;
+	/** r と z [m] */
+	x: Float64Array;
+	y: Float64Array;
+	vx: Float64Array;
+	vy: Float64Array;
+	rho: Float64Array;
+	p: Float64Array;
+	/** 単位質量あたりの内部エネルギー [J/kg] */
+	e: Float64Array;
+	/** 偏差応力 Srr・Szz・Sθθ・Srz [Pa] */
+	sxx: Float64Array;
+	syy: Float64Array;
+	stt: Float64Array;
+	sxy: Float64Array;
+	/** 相当塑性ひずみ */
+	ep: Float64Array;
+	/** 破断した粒子は 1 */
+	dmg: Uint8Array;
+	/** 消えた粒子は 0 */
+	active: Uint8Array;
+	drho: Float64Array;
+	de: Float64Array;
+	lxx: Float64Array;
+	lxy: Float64Array;
+	lyx: Float64Array;
+	lyy: Float64Array;
+	ax: Float64Array;
+	ay: Float64Array;
+	rxx: Float64Array;
+	ryy: Float64Array;
+	rxy: Float64Array;
+	/** 直前の刻みで、体ごとにほかの体から受けた力の z 成分 [N]（リングを合わせた全体） */
+	contactFz: Float64Array;
+	/** 直前の刻みで、粒子ごとにほかの体から受けた加速度の z 成分 [m/s²] */
+	contactAz: Float64Array;
+	t: number;
+	steps: number;
+	/** 近傍の一覧（CSR）。mirror が 1 の組は軸の向こうに映した粒子 */
+	nbStart: Int32Array;
+	nbJ: Int32Array;
+	nbM: Uint8Array;
+	nbDx: Float64Array;
+	nbDy: Float64Array;
+	nbR: Float64Array;
+	cellStart: Int32Array;
+	cellIdx: Int32Array;
+	cellOf: Int32Array;
+	grid: { nr: number; nz: number; size: number; z0: number };
+};
+
+export type AxiParticles = { r: number[]; z: number[]; mat: number[]; vr?: number[]; vz?: number[] };
+
+export function createAxiSystem(params: AxiParams, parts: AxiParticles): AxiSystem {
+	const n = parts.r.length;
+	const f = () => new Float64Array(n);
+	const size = 2 * params.h;
+	const nr = Math.max(1, Math.ceil(params.bounds.r1 / size));
+	const nz = Math.max(1, Math.ceil((params.bounds.z1 - params.bounds.z0) / size));
+	const cap = n * 40;
+	const sys: AxiSystem = {
+		params, n,
+		mat: new Uint8Array(n),
+		mass: f(), x: f(), y: f(), vx: f(), vy: f(), rho: f(), p: f(), e: f(),
+		sxx: f(), syy: f(), stt: f(), sxy: f(), ep: f(),
+		dmg: new Uint8Array(n),
+		active: new Uint8Array(n),
+		drho: f(), de: f(), lxx: f(), lxy: f(), lyx: f(), lyy: f(), ax: f(), ay: f(),
+		rxx: f(), ryy: f(), rxy: f(),
+		contactFz: new Float64Array(params.bodies),
+		contactAz: f(),
+		t: 0, steps: 0,
+		nbStart: new Int32Array(n + 1),
+		nbJ: new Int32Array(cap),
+		nbM: new Uint8Array(cap),
+		nbDx: new Float64Array(cap),
+		nbDy: new Float64Array(cap),
+		nbR: new Float64Array(cap),
+		cellStart: new Int32Array(nr * nz + 1),
+		cellIdx: new Int32Array(n),
+		cellOf: new Int32Array(n),
+		grid: { nr, nz, size, z0: params.bounds.z0 },
+	};
+	const dx2 = params.dx * params.dx;
+	for (let i = 0; i < n; i++) {
+		const m = params.materials[parts.mat[i]];
+		sys.mat[i] = parts.mat[i];
+		sys.x[i] = parts.r[i];
+		sys.y[i] = parts.z[i];
+		sys.rho[i] = m.rho0;
+		sys.mass[i] = m.rho0 * 2 * Math.PI * parts.r[i] * dx2;
+		sys.vx[i] = parts.vr?.[i] ?? 0;
+		sys.vy[i] = parts.vz?.[i] ?? 0;
+		sys.active[i] = 1;
+	}
+	return sys;
+}
+
+function cellOfPoint(sys: AxiSystem, r: number, z: number): number {
+	const g = sys.grid;
+	let cr = Math.floor(r / g.size);
+	let cz = Math.floor((z - g.z0) / g.size);
+	if (cr < 0) cr = 0; else if (cr >= g.nr) cr = g.nr - 1;
+	if (cz < 0) cz = 0; else if (cz >= g.nz) cz = g.nz - 1;
+	return cz * g.nr + cr;
+}
+
+function growNeighbors(sys: AxiSystem): void {
+	const cap = sys.nbJ.length * 2;
+	const j = new Int32Array(cap); j.set(sys.nbJ); sys.nbJ = j;
+	const m = new Uint8Array(cap); m.set(sys.nbM); sys.nbM = m;
+	const a = new Float64Array(cap); a.set(sys.nbDx); sys.nbDx = a;
+	const b = new Float64Array(cap); b.set(sys.nbDy); sys.nbDy = b;
+	const c = new Float64Array(cap); c.set(sys.nbR); sys.nbR = c;
+}
+
+/** 近傍の一覧を作り直す（自分は入れない。軸の近くでは映した粒子も入れる。映した自分は入れる） */
+export function buildAxiNeighbors(sys: AxiSystem): void {
+	const { n, grid: g } = sys;
+	const nCells = g.nr * g.nz;
+	const start = sys.cellStart;
+	start.fill(0);
+	for (let i = 0; i < n; i++) {
+		if (sys.active[i] === 0) { sys.cellOf[i] = -1; continue; }
+		const c = cellOfPoint(sys, sys.x[i], sys.y[i]);
+		sys.cellOf[i] = c;
+		start[c + 1]++;
+	}
+	for (let c = 0; c < nCells; c++) start[c + 1] += start[c];
+	const fill = start.slice(0, nCells);
+	for (let i = 0; i < n; i++) {
+		const c = sys.cellOf[i];
+		if (c < 0) continue;
+		sys.cellIdx[fill[c]++] = i;
+	}
+	const support = 2 * sys.params.h;
+	const s2 = support * support;
+	let count = 0;
+	const push = (j: number, mirror: number, dx: number, dy: number, r2: number) => {
+		if (count >= sys.nbJ.length) growNeighbors(sys);
+		sys.nbJ[count] = j;
+		sys.nbM[count] = mirror;
+		sys.nbDx[count] = dx;
+		sys.nbDy[count] = dy;
+		sys.nbR[count] = Math.sqrt(r2);
+		count++;
+	};
+	for (let i = 0; i < n; i++) {
+		sys.nbStart[i] = count;
+		const c = sys.cellOf[i];
+		if (c < 0) continue;
+		const ri = sys.x[i];
+		const zi = sys.y[i];
+		const cr = c % g.nr;
+		const cz = (c - cr) / g.nr;
+		for (let dcz = -1; dcz <= 1; dcz++) {
+			const z = cz + dcz;
+			if (z < 0 || z >= g.nz) continue;
+			for (let dcr = -1; dcr <= 1; dcr++) {
+				const r = cr + dcr;
+				if (r < 0 || r >= g.nr) continue;
+				const cell = z * g.nr + r;
+				for (let k = start[cell]; k < start[cell + 1]; k++) {
+					const j = sys.cellIdx[k];
+					if (j === i) continue;
+					const dx = ri - sys.x[j];
+					const dy = zi - sys.y[j];
+					const r2 = dx * dx + dy * dy;
+					if (r2 < s2) push(j, 0, dx, dy, r2);
+				}
+			}
+			// 軸の近く: 映した粒子（−r_j, z_j）。セルは r の向きの最初の 2 列だけ見ればよい
+			if (ri < support) {
+				for (let r = 0; r <= 1 && r < g.nr; r++) {
+					const cell = z * g.nr + r;
+					for (let k = start[cell]; k < start[cell + 1]; k++) {
+						const j = sys.cellIdx[k];
+						const dx = ri + sys.x[j];
+						const dy = zi - sys.y[j];
+						const r2 = dx * dx + dy * dy;
+						if (r2 < s2 && dx > 0) push(j, 1, dx, dy, r2);
+					}
+				}
+			}
+		}
+	}
+	sys.nbStart[n] = count;
+}
+
+/** 人工応力（Monaghan 2000）。r–z 面の主応力のうち引張りのものだけ −ε σ にする（ここでは Pa のまま。使う側で ρη で割る） */
+function artificialStress(sys: AxiSystem, i: number): void {
+	const eps = sys.params.artEps;
+	if (eps <= 0) {
+		sys.rxx[i] = 0; sys.ryy[i] = 0; sys.rxy[i] = 0;
+		return;
+	}
+	const p = sys.p[i];
+	const txx = sys.sxx[i] - p;
+	const tyy = sys.syy[i] - p;
+	const txy = sys.sxy[i];
+	const th = 0.5 * Math.atan2(2 * txy, txx - tyy);
+	const c = Math.cos(th);
+	const s = Math.sin(th);
+	const s1 = c * c * txx + 2 * c * s * txy + s * s * tyy;
+	const s2 = s * s * txx - 2 * c * s * txy + c * c * tyy;
+	const r1 = s1 > 0 ? -eps * s1 : 0;
+	const r2 = s2 > 0 ? -eps * s2 : 0;
+	sys.rxx[i] = c * c * r1 + s * s * r2;
+	sys.ryy[i] = s * s * r1 + c * c * r2;
+	sys.rxy[i] = c * s * (r1 - r2);
+}
+
+export type AxiStep = 'ok' | 'diverged';
+
+/** 粒子の r（軸のすぐそばでは面密度とフープの項が大きくなりすぎないよう、dx/4 を下限にする） */
+function rEff(sys: AxiSystem, i: number): number {
+	return Math.max(sys.x[i], 0.25 * sys.params.dx);
+}
+
+/**
+ * 1 刻み進める。順番は平面の固体と同じ（密度・内部エネルギー・応力を今の速さで進め → 加速度 → 速さ → 位置）。
+ * 押さえの粒子は動かさないが、応力は進める
+ */
+export function stepAxi(sys: AxiSystem): AxiStep {
+	const { params, n } = sys;
+	const { dt, h, materials } = params;
+	buildAxiNeighbors(sys);
+	const eta2 = 0.01 * h * h;
+	const wRef = kernelW(params.dx, h);
+	const TWO_PI = 2 * Math.PI;
+
+	// 速さの勾配、密度と内部エネルギーの変化
+	for (let i = 0; i < n; i++) {
+		if (sys.active[i] === 0) continue;
+		const mi = materials[sys.mat[i]];
+		const strong = mi.G > 0 && sys.dmg[i] === 0;
+		let div = 0; let lxx = 0; let lxy = 0; let lyx = 0; let lyy = 0;
+		for (let k = sys.nbStart[i]; k < sys.nbStart[i + 1]; k++) {
+			const j = sys.nbJ[k];
+			const r = sys.nbR[k];
+			if (r <= 0) continue;
+			const dw = kernelDW(r, h) / r;
+			const gx = dw * sys.nbDx[k];
+			const gy = dw * sys.nbDy[k];
+			const vol = sys.mass[j] / (TWO_PI * rEff(sys, j) * sys.rho[j]);
+			const vjx = sys.nbM[k] === 1 ? -sys.vx[j] : sys.vx[j];
+			const dvx = sys.vx[i] - vjx;
+			const dvy = sys.vy[i] - sys.vy[j];
+			div += vol * (dvx * gx + dvy * gy);
+			if (strong && materials[sys.mat[j]].body === mi.body) {
+				lxx -= vol * dvx * gx;
+				lxy -= vol * dvx * gy;
+				lyx -= vol * dvy * gx;
+				lyy -= vol * dvy * gy;
+			}
+		}
+		const ri = rEff(sys, i);
+		const ett = sys.vx[i] / ri;
+		// ∇·v = −Σ V (v_i − v_j)·∇W + v_r / r
+		const divv = -div + ett;
+		sys.drho[i] = -sys.rho[i] * divv;
+		sys.lxx[i] = lxx; sys.lxy[i] = lxy; sys.lyx[i] = lyx; sys.lyy[i] = lyy;
+		if (mi.eos.kind === 'mie') {
+			const exy = 0.5 * (lxy + lyx);
+			const work = sys.sxx[i] * lxx + sys.syy[i] * lyy + sys.stt[i] * ett + 2 * sys.sxy[i] * exy;
+			sys.de[i] = (-sys.p[i] * divv + work) / sys.rho[i];
+		}
+	}
+
+	// 密度・内部エネルギー・圧力・偏差応力を進める
+	for (let i = 0; i < n; i++) {
+		if (sys.active[i] === 0) continue;
+		const m = materials[sys.mat[i]];
+		const rho = sys.rho[i] + dt * sys.drho[i];
+		if (!(rho > 0) || !Number.isFinite(rho)) return 'diverged';
+		sys.rho[i] = rho;
+		if (m.eos.kind === 'mie') sys.e[i] += dt * sys.de[i];
+		let p = eosPressure(m, rho, sys.e[i]);
+		if (sys.dmg[i] === 0 && p < m.pFrac) {
+			sys.dmg[i] = 1;
+			sys.sxx[i] = 0; sys.syy[i] = 0; sys.stt[i] = 0; sys.sxy[i] = 0;
+		}
+		// 破断した粒子は引っ張りを持たず、膨らむ向き（ρ < ρ0）では圧力も持たない（ばらばらの破片として扱う。
+		// Mie–Grüneisen のエネルギーの項が、薄くなった破片で大きな圧力を出さないように）
+		if (sys.dmg[i] === 1) p = rho < m.rho0 ? 0 : Math.max(0, p);
+		sys.p[i] = Math.max(m.pMin, p);
+		if (m.G > 0 && sys.dmg[i] === 0) {
+			const exx = sys.lxx[i];
+			const eyy = sys.lyy[i];
+			const ett = sys.vx[i] / rEff(sys, i);
+			const exy = 0.5 * (sys.lxy[i] + sys.lyx[i]);
+			const w = 0.5 * (sys.lxy[i] - sys.lyx[i]);
+			const tr3 = (exx + eyy + ett) / 3;
+			const sxx = sys.sxx[i]; const syy = sys.syy[i]; const sxy = sys.sxy[i];
+			let nxx = sxx + dt * (2 * m.G * (exx - tr3) + 2 * w * sxy);
+			let nyy = syy + dt * (2 * m.G * (eyy - tr3) - 2 * w * sxy);
+			let ntt = sys.stt[i] + dt * (2 * m.G * (ett - tr3));
+			let nxy = sxy + dt * (2 * m.G * exy + w * (syy - sxx));
+			const eq = vonMises(nxx, nyy, ntt, nxy);
+			if (eq > m.Y) {
+				const f = m.Y / eq;
+				sys.ep[i] += (eq - m.Y) / (3 * m.G);
+				nxx *= f; nyy *= f; ntt *= f; nxy *= f;
+			}
+			sys.sxx[i] = nxx; sys.syy[i] = nyy; sys.stt[i] = ntt; sys.sxy[i] = nxy;
+		}
+		artificialStress(sys, i);
+	}
+
+	// 加速度
+	sys.contactFz.fill(0);
+	for (let i = 0; i < n; i++) {
+		if (sys.active[i] === 0) continue;
+		const mi = materials[sys.mat[i]];
+		const ri = rEff(sys, i);
+		const rhoI = sys.rho[i];
+		const etaI = TWO_PI * ri * rhoI;
+		const di = rhoI * etaI;
+		// σ / (ρ η)
+		const pxx = (sys.sxx[i] - sys.p[i]) / di;
+		const pyy = (sys.syy[i] - sys.p[i]) / di;
+		const pxy = sys.sxy[i] / di;
+		const qxx = sys.rxx[i] / di;
+		const qyy = sys.ryy[i] / di;
+		const qxy = sys.rxy[i] / di;
+		const pcI = Math.max(0, sys.p[i]) / di;
+		const ci = mi.cWave;
+		let ax = 0; let ay = 0; let cz = 0; let heat = 0;
+		for (let k = sys.nbStart[i]; k < sys.nbStart[i + 1]; k++) {
+			const j = sys.nbJ[k];
+			const r = sys.nbR[k];
+			if (r <= 0) continue;
+			const mirror = sys.nbM[k] === 1;
+			const rx = sys.nbDx[k];
+			const ry = sys.nbDy[k];
+			const dw = kernelDW(r, h) / r;
+			const gx = dw * rx;
+			const gy = dw * ry;
+			const mj = sys.mass[j];
+			const mjMat = materials[sys.mat[j]];
+			const rhoJ = sys.rho[j];
+			const etaJ = TWO_PI * rEff(sys, j) * rhoJ;
+			const dj = rhoJ * etaJ;
+			const sgn = mirror ? -1 : 1;
+			// 人工粘性（近づく組だけ）
+			const vjx = mirror ? -sys.vx[j] : sys.vx[j];
+			const dvx = sys.vx[i] - vjx;
+			const dvy = sys.vy[i] - sys.vy[j];
+			const vr = dvx * rx + dvy * ry;
+			let pi = 0;
+			if (vr < 0) {
+				const mu = h * vr / (r * r + eta2);
+				const cbar = 0.5 * (ci + mjMat.cWave);
+				pi = (-params.alpha * cbar * mu + params.beta * mu * mu) / (0.5 * (etaI + etaJ));
+				heat += 0.5 * mj * pi * vr * dw;
+			}
+			if (mjMat.body === mi.body) {
+				// 実の粒子: P_i + P_j。映した粒子（rz の符号を変えた P̃_j）は、r の向きの式では P̃_j − P_i
+				// （軸のそばの一様な応力で釣り合う）、z の向きの式では P_i + P̃_j（組の z の力が打ち消し合い、z の運動量が保たれる）
+				const rzJ = sgn * sys.sxy[j] / dj;
+				let rxx = sgn * pxx + (sys.sxx[j] - sys.p[j]) / dj;
+				let rxy = sgn * pxy + rzJ;
+				let zxy = pxy + rzJ;
+				let zyy = pyy + (sys.syy[j] - sys.p[j]) / dj;
+				if (params.artEps > 0) {
+					const fn = Math.pow(kernelW(r, h) / wRef, params.artN);
+					const qrzJ = sgn * sys.rxy[j] / dj;
+					rxx += (sgn * qxx + sys.rxx[j] / dj) * fn;
+					rxy += (sgn * qxy + qrzJ) * fn;
+					zxy += (qxy + qrzJ) * fn;
+					zyy += (qyy + sys.ryy[j] / dj) * fn;
+				}
+				rxx -= pi; zyy -= pi;
+				ax += mj * (rxx * gx + rxy * gy);
+				ay += mj * (zxy * gx + zyy * gy);
+			} else {
+				// 別の体とは押す向きの圧力と人工粘性だけ（映した粒子は上と同じ分け方）
+				const pcJ = Math.max(0, sys.p[j]) / dj;
+				const qr = (mirror ? -(pcJ - pcI) : -(pcI + pcJ)) - pi;
+				const qz = -(pcI + pcJ) - pi;
+				const fy = mj * qz * gy;
+				ax += mj * qr * gx;
+				ay += fy;
+				cz += fy;
+			}
+		}
+		// フープの項 −σθθ / (ρ r)
+		ax += -(sys.stt[i] - sys.p[i]) / (rhoI * ri);
+		sys.ax[i] = ax;
+		sys.ay[i] = ay;
+		sys.contactAz[i] = cz;
+		sys.contactFz[mi.body] += sys.mass[i] * cz;
+		if (mi.eos.kind === 'mie') sys.e[i] += dt * heat;
+	}
+
+	// 速さと位置
+	const { r1, z0, z1 } = params.bounds;
+	const vmax2 = params.vLimit * params.vLimit;
+	for (let i = 0; i < n; i++) {
+		if (sys.active[i] === 0) continue;
+		const m = materials[sys.mat[i]];
+		if (m.fixed) continue;
+		let vx = sys.vx[i] + dt * sys.ax[i];
+		const vy = sys.vy[i] + dt * sys.ay[i];
+		let x = sys.x[i] + dt * vx;
+		const y = sys.y[i] + dt * vy;
+		if (!Number.isFinite(vx) || !Number.isFinite(vy) || !Number.isFinite(x) || !Number.isFinite(y)) return 'diverged';
+		if (vx * vx + vy * vy > vmax2) return 'diverged';
+		// 軸を越えたら映して戻す
+		if (x < 0) { x = -x; vx = -vx; }
+		sys.vx[i] = vx; sys.vy[i] = vy; sys.x[i] = x; sys.y[i] = y;
+		if (x > r1 || y < z0 || y > z1) {
+			if (!m.canLeave) return 'diverged';
+			sys.active[i] = 0;
+		}
+	}
+	sys.t += dt;
+	sys.steps++;
+	return 'ok';
+}
+
+/** z の向きの全運動量（試験用） [kg·m/s] */
+export function axialMomentum(sys: AxiSystem): number {
+	let pz = 0;
+	for (let i = 0; i < sys.n; i++) {
+		if (sys.active[i] === 0) continue;
+		pz += sys.mass[i] * sys.vy[i];
+	}
+	return pz;
+}
