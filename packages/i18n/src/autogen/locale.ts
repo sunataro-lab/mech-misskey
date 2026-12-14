@@ -16268,6 +16268,186 @@ export interface Locale extends ILocale {
              */
             "note": string;
         };
+        "_sif": {
+            /**
+             * 応力拡大係数の書き方が読めません（例: center a=10 W=100 sigma=100 KIc=30。形は center・edge・surface。a・W・t・c は mm、sigma は MPa、KIc は MPa√m。中央き裂は 2a/W ≤ 0.7、端のき裂は a/W ≤ 0.6、表面き裂は a/c が 0.05〜1・a/t ≤ 0.8・2c/W ≤ 0.5）
+             */
+            "invalid": string;
+            /**
+             * 応力拡大係数（{shape}）
+             */
+            "title": ParameterizedString<"shape">;
+            /**
+             * 中央き裂
+             */
+            "center": string;
+            /**
+             * 端のき裂
+             */
+            "edge": string;
+            /**
+             * 半楕円の表面き裂
+             */
+            "surface": string;
+            /**
+             * き裂の長さと K（横線: 破壊靭性）
+             */
+            "plot": string;
+            /**
+             * き裂の長さ a
+             */
+            "a": string;
+            /**
+             * 最深点
+             */
+            "deep": string;
+            /**
+             * 表面の点
+             */
+            "surf": string;
+            /**
+             * 破壊靭性との比
+             */
+            "ratio": string;
+            /**
+             * 限界のき裂の長さ
+             */
+            "critical": string;
+            /**
+             * 式の範囲の中では破壊靭性に届きません
+             */
+            "noCritical": string;
+            /**
+             * 線形破壊力学のモード I の K です。中央き裂の a は半長（全長は 2a）。有限の幅は Feddersen の式・Tada らの便覧の式・Newman–Raju の式で補正しています。き裂の先の塑性域の補正はしていません
+             */
+            "note": string;
+        };
+        "_crackgrowth": {
+            /**
+             * き裂の進展の書き方が読めません（例: C=1e-11 m=3 shape=center a0=1 W=100 ds=100 KIc=30。C は da/dN を m/cycle、ΔK を MPa√m としたときの値。a0・W は mm、ds は MPa。shape は center・edge）
+             */
+            "invalid": string;
+            /**
+             * き裂の進展（Paris 則、{shape}）
+             */
+            "title": ParameterizedString<"shape">;
+            /**
+             * 回数とき裂の長さ
+             */
+            "plot": string;
+            /**
+             * 応力の範囲 Δσ
+             */
+            "ds": string;
+            /**
+             * 回数
+             */
+            "life": string;
+            /**
+             * 限界の長さ {a} mm まで
+             */
+            "toCritical": ParameterizedString<"a">;
+            /**
+             * 式の範囲の終わり {a} mm まで（限界には届きません）
+             */
+            "toRange": ParameterizedString<"a">;
+            /**
+             * 初めのき裂で、すでに破壊靭性に届いています
+             */
+            "already": string;
+            /**
+             * da/dN = C·ΔK^m を数値で積分しています。R = 0（最大の応力 = Δσ）とし、ΔK のしきい値・R 比・荷重の順番の影響は入れていません
+             */
+            "note": string;
+        };
+        "_goodman": {
+            /**
+             * 疲労の線図の書き方が読めません（例: Su=400 Se=200 Sy=300 sm=100 sa=80。応力は MPa。sn= は Sf,b（振幅 = Sf·(2N)^b）か N,S;N,S… の点で、N= の回数の疲労強度を Se にします。Se ≤ Su、Sy ≤ Su）
+             */
+            "invalid": string;
+            /**
+             * 疲労の線図（修正グッドマン）
+             */
+            "title": string;
+            /**
+             * 平均応力と応力の振幅（濃い線: 修正グッドマン、薄い線: ガーバー・ゾーダーバーグ・降伏）
+             */
+            "plot": string;
+            /**
+             * S-N 曲線（横は回数の対数）
+             */
+            "snPlot": string;
+            /**
+             * 応力の振幅 σa
+             */
+            "sa": string;
+            /**
+             * 疲労の安全率（修正グッドマン）
+             */
+            "nFatigue": string;
+            /**
+             * 疲労の安全率（平均応力が圧縮なので σa = Se/n）
+             */
+            "nFatigueComp": string;
+            /**
+             * ガーバー
+             */
+            "nGerber": string;
+            /**
+             * ゾーダーバーグ
+             */
+            "nSoderberg": string;
+            /**
+             * 降伏の安全率
+             */
+            "nYield": string;
+            /**
+             * Se は S-N 曲線の {n} 回の値
+             */
+            "seFrom": ParameterizedString<"n">;
+            /**
+             * 安全率は、平均応力と振幅の比を保ったまま荷重を大きくしたときの倍率です。平均応力が圧縮のときは修正グッドマンを延ばさず、振幅だけで見ます
+             */
+            "note": string;
+        };
+        "_miner": {
+            /**
+             * マイナー則の書き方が読めません（例: blocks=200,1e4;150,1e5;100,5e5 sn=900,-0.1。blocks は「応力の振幅 MPa,回数」の組を 12 段まで。sn は Sf,b（振幅 = Sf·(2N)^b）か N,S;N,S… の点）
+             */
+            "invalid": string;
+            /**
+             * 累積損傷（マイナー則）
+             */
+            "title": string;
+            /**
+             * 振幅 MPa
+             */
+            "sa": string;
+            /**
+             * 回数 n
+             */
+            "n": string;
+            /**
+             * 壊れるまで N
+             */
+            "N": string;
+            /**
+             * 損傷の合計 D
+             */
+            "total": string;
+            /**
+             * 同じ並びを繰り返せる回数
+             */
+            "repeats": string;
+            /**
+             * D ≥ 1 なので、この並びの途中で壊れる見込みです
+             */
+            "failed": string;
+            /**
+             * 損傷は線形に足しています。荷重の順番の影響と耐久限度は入れていません
+             */
+            "note": string;
+        };
         "_orbitGame": {
             /**
              * 軌道に乗せる
@@ -16863,6 +17043,22 @@ export interface Locale extends ILocale {
                  * サンドイッチパネル
                  */
                 "sandwich": string;
+                /**
+                 * 応力拡大係数
+                 */
+                "sif": string;
+                /**
+                 * き裂の進展（Paris 則）
+                 */
+                "crackgrowth": string;
+                /**
+                 * 疲労の線図（修正グッドマン）
+                 */
+                "goodman": string;
+                /**
+                 * 累積損傷（マイナー則）
+                 */
+                "miner": string;
             };
             /**
              * 名前で絞り込む
@@ -16909,6 +17105,10 @@ export interface Locale extends ILocale {
                  * 複合材料
                  */
                 "composite": string;
+                /**
+                 * 破壊力学・疲労
+                 */
+                "fracture": string;
                 /**
                  * 機械力学・振動
                  */

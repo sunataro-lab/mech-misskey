@@ -23,7 +23,7 @@ describe('MFM の一覧', () => {
 		expect(new Set(names).size).toBe(names.length);
 		for (const n of names) expect(MFM_TAGS).toContain(n);
 		for (const n of Object.keys(MECH_MFM_LIMITS)) expect(names).toContain(n);
-		expect(names.length).toBe(45);
+		expect(names.length).toBe(49);
 	});
 
 	test('分野は決めたものだけで、どの分野にも 1 つ以上ある', () => {

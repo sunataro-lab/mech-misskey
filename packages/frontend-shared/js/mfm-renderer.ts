@@ -144,6 +144,11 @@ export type MfmRendererConfig = {
 		Plyfail?: Component;
 		Epolar?: Component;
 		Sandwich?: Component;
+		/** mech.8 の破壊力学・疲労: sif（応力拡大係数）・crackgrowth（Paris 則）・goodman（修正グッドマン線図）・miner（マイナー則） */
+		Sif?: Component;
+		Crackgrowth?: Component;
+		Goodman?: Component;
+		Miner?: Component;
 	};
 	/** 描画のたびに呼ばれる (設定の変更をリアクティブに反映するため) 。省略時はすべて有効 */
 	getOptions?: () => {
@@ -168,7 +173,7 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 		//provide('linkNavigationBehavior', props.linkNavigationBehavior);
 
 		const props = _props as P & MfmOptionalProps;
-		const { Url, Link, Mention, A, Time, Emoji, CustomEmoji, Code, CodeInline, Search, Sparkle, Math: MathFormula, Naca, Countdown, Linkage, Bode, Step, Pid, Windtunnel, Unit, Gear, Ra, Gdt, Nyquist, Pzmap, Pendulum, Beam, Mohr, Truss, Buckling, Fft, Uncertainty, Bridge, Cae, Cycle, Heat, Fin, Hx, Flow, Pipe, Pump, Vib, Vib2, Dpend, Critspeed, Balance, Atm, Orbit, Rocket, Nozzle, Aircraft, Wing, Mixrule, Laminate, Plyfail, Epolar, Sandwich } = config.components();
+		const { Url, Link, Mention, A, Time, Emoji, CustomEmoji, Code, CodeInline, Search, Sparkle, Math: MathFormula, Naca, Countdown, Linkage, Bode, Step, Pid, Windtunnel, Unit, Gear, Ra, Gdt, Nyquist, Pzmap, Pendulum, Beam, Mohr, Truss, Buckling, Fft, Uncertainty, Bridge, Cae, Cycle, Heat, Fin, Hx, Flow, Pipe, Pump, Vib, Vib2, Dpend, Critspeed, Balance, Atm, Orbit, Rocket, Nozzle, Aircraft, Wing, Mixrule, Laminate, Plyfail, Epolar, Sandwich, Sif, Crackgrowth, Goodman, Miner } = config.components();
 
 		const isNote = props.isNote ?? true;
 		const shouldNyaize = props.nyaize ? props.nyaize === 'respect' ? props.author?.isCat : false : false;
@@ -527,9 +532,13 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 						case 'laminate':
 						case 'plyfail':
 						case 'epolar':
-						case 'sandwich': {
+						case 'sandwich':
+						case 'sif':
+						case 'crackgrowth':
+						case 'goodman':
+						case 'miner': {
 							// Mech-Misskey（mech.8）: 中身は部品の中で読む
-							const component = { mixrule: Mixrule, laminate: Laminate, plyfail: Plyfail, epolar: Epolar, sandwich: Sandwich }[token.props.name];
+							const component = { mixrule: Mixrule, laminate: Laminate, plyfail: Plyfail, epolar: Epolar, sandwich: Sandwich, sif: Sif, crackgrowth: Crackgrowth, goodman: Goodman, miner: Miner }[token.props.name];
 							if (component == null) break;
 							return h(component, { source: fnChildText(token) });
 						}
