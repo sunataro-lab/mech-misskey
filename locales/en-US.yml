@@ -3969,7 +3969,7 @@ _mech:
     orthoNone: "None (isotropic)"
     orthoAngle: "Fiber angle"
     orthoNote: "The fiber angle is measured counterclockwise from the x axis (−90 to 90°). Stiffness, thermal expansion and density come from this material, and only plane stress is solved. Heat conduction stays isotropic, using the conductivity and specific heat from the heat conduction section. Strength is checked with the Tsai-Wu criterion (F12 = −½√(F11·F22)), and the colors show the inverse strength ratio 1/R. The values are the same example values as the composite MFMs (rough guides). A model using this material is saved as a version 2 file, which earlier versions of Mech-Misskey cannot open"
-    orthoIsoNote: "While an orthotropic material is selected, the values of the material above are not used (they are used again when you set orthotropic back to none)"
+    orthoIsoNote: "While an orthotropic material is selected, E, ν, ρ, α and σy of the material above are not used (they are used again when you set it back to None (isotropic)). Choosing another material above still sets the thermal conductivity and specific heat in the heat conduction fields to that material's values"
     file: "Save and share"
     save: "Save to file"
     open: "Open file"
@@ -4594,7 +4594,7 @@ _mech:
       description: "Only the shear force Nxy. Which fiber direction helps?"
     push:
       title: "Crush"
-      description: "Pushed along x. Carbon fiber is weaker in compression than in tension"
+      description: "Compressed along x. Carbon fiber is weaker in compression than in tension"
     vessel:
       title: "Pressure vessel"
       description: "The wall of a cylindrical pressure vessel. The hoop direction (y) carries twice the force of the axial direction (x)"

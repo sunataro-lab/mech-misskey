@@ -76,8 +76,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</g>
 		</svg>
 	</div>
-	<!-- 狭い画面で図が横に続くとき、右の岸が隠れていることを知らせる（右の端まで送ったら消す） -->
-	<div v-if="moreRight" :class="$style.note"><i class="ti ti-arrow-right"></i> {{ i18n.ts._mech._bridgePuzzle.scrollRight }}</div>
+	<!-- 狭い画面で図が横に続くとき、右の岸が隠れていることを知らせる（右の端まで送ったら隠す）。
+	     下の欄が上下に動かないよう、図が横に続く間は場所を取ったまま、見た目だけ隠す -->
+	<div v-if="scrollable" :class="[$style.note, !moreRight && $style.hiddenNote]" :aria-hidden="!moreRight"><i class="ti ti-arrow-right"></i> {{ i18n.ts._mech._bridgePuzzle.scrollRight }}</div>
 
 	<div class="_panel _gaps_m" :class="$style.panel">
 		<div :class="$style.buttons">
@@ -164,9 +165,12 @@ const svgEl = useTemplateRef<SVGSVGElement>('svgEl');
 const stageEl = useTemplateRef<HTMLDivElement>('stageEl');
 /** 図が横に続いていて、右にまだ隠れた所があるか */
 const moreRight = ref(false);
+/** 図が枠より広く、横に送れるか（このあいだは一言の場所を取ったままにする） */
+const scrollable = ref(false);
 
 function updateMoreRight() {
 	const el = stageEl.value;
+	scrollable.value = el != null && el.scrollWidth - el.clientWidth > 8;
 	moreRight.value = el != null && el.scrollWidth - el.clientWidth - el.scrollLeft > 8;
 }
 
@@ -1028,6 +1032,10 @@ function share() {
 	flex-wrap: wrap;
 	gap: 8px;
 	justify-content: center;
+}
+
+.hiddenNote {
+	visibility: hidden;
 }
 
 .note {
