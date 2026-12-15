@@ -130,8 +130,9 @@ watch([() => result.value.solved, star], ([solved, starred]) => {
 });
 
 type PuzzleText = { title: string; description: string };
-// 本体を { } で囲んで return で返す。組み立てのときに i18n.ts.… が文字列の塊（{"title":…}）に置き換わるので、
-// 矢印関数の本体にじかに置くと ()=>{"title":…} になり、ブロックと読まれて構文の誤りになる（2026-12-15 に mk-dev で起きた）
+// 組み立てのときに i18n.ts.… の部分木は {"title":…} の塊に置き換わる。矢印関数の本体の先頭に来ると構文の誤りになる
+// （2026-12-15 に mk-dev で起きた）。圧縮で ()=>X[k] にまとめられるので、ここでは防げず、frontend-builder の
+// locale-inliner の側で括弧を付けて直した
 const text = computed<PuzzleText>(() => {
 	const all = i18n.ts._mech._orbitPuzzle as unknown as Record<string, PuzzleText | undefined>;
 	return all[puzzle.value.key] ?? { title: puzzle.value.key, description: '' };

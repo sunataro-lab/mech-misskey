@@ -32,7 +32,11 @@ export function applyWithLocale(
 				if (accessed == null) {
 					fileLogger.warn(`Cannot find localization key ${modification.localizationKey.join('.')}`);
 				}
-				sourceCode.update(modification.begin, modification.end, JSON.stringify(accessed));
+				// 部分木（オブジェクト）は括弧で包む。圧縮のあとに矢印関数の本体の先頭に来ると、{"…":…} がブロックと読まれて
+				// 構文の誤りになる（例: ()=>i18n.ts.a[k] が ()=>{"x":"…"}[k] になる。2026-12-15 に mech-misskey で起きた）。
+				// 下の parameterized-function も同じ理由で括弧を付けている
+				const json = JSON.stringify(accessed);
+				sourceCode.update(modification.begin, modification.end, accessed != null && typeof accessed === 'object' ? `(${json})` : json);
 				break;
 			}
 			case 'parameterized-function': {
