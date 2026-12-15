@@ -53,6 +53,8 @@ export type RecordOptions = {
 	dx: number;
 	/** 左上に出す文字（コマの時刻から作る） */
 	label: (t: number) => string;
+	/** 何で塗るか（sph-draw の DrawOptions と同じ） */
+	colorBy?: 'value' | 'phase';
 	onProgress?: (done: number, all: number) => void;
 	/** 止めたら true を返す */
 	cancelled?: () => boolean;
@@ -85,7 +87,7 @@ export async function recordFrames(frames: ImpactFrame[], o: RecordOptions): Pro
 	const paint = (f: ImpactFrame) => {
 		ctx.fillStyle = '#101418';
 		ctx.fillRect(0, 0, w, h);
-		drawFrame(ctx, o.view, o.dx, f, size, { background: '#101418', clampColor: '#5a6068' });
+		drawFrame(ctx, o.view, o.dx, f, size, { background: '#101418', clampColor: '#5a6068', colorBy: o.colorBy });
 		ctx.fillStyle = '#ffffff';
 		ctx.font = `${Math.max(12, Math.round(h / 28))}px sans-serif`;
 		ctx.textBaseline = 'top';

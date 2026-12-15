@@ -23,6 +23,9 @@ export function targetColor(s: number): string {
 
 export const FAILED_COLOR = 'hsl(30, 25%, 55%)';
 
+/** 相の色（固体・溶融・気化し始め・気化）。相で塗るときは、破断した粒子も相の色にする */
+export const PHASE_COLORS = ['hsl(210, 15%, 60%)', 'hsl(25, 90%, 55%)', 'hsl(48, 95%, 55%)', 'hsl(300, 70%, 70%)'] as const;
+
 /** 描く大きさ [CSS px] と倍率（m → px）。横は maxW、縦は maxH まで */
 export function sceneSize(view: ImpactView, maxW: number, maxH: number): { w: number; h: number; scale: number } {
 	const worldW = 2 * view.r1;
@@ -37,6 +40,8 @@ export type DrawOptions = {
 	background: string | null;
 	/** 押さえの色 */
 	clampColor: string;
+	/** 何で塗るか。value は色の値（既定）、phase は相（押さえは押さえの色のまま） */
+	colorBy?: 'value' | 'phase';
 };
 
 /** 1 コマを描く。ctx は CSS px の座標にしておく（大きさは sceneSize の w・h） */
@@ -53,7 +58,7 @@ export function drawFrame(ctx: CanvasRenderingContext2D, view: ImpactView, dx: n
 	for (let k = 0; k < n; k++) {
 		const kind = frame.kind[k];
 		const s = frame.val[k] / 255 * VAL_MAX;
-		ctx.fillStyle = kind === KIND_HIT ? hitColor(s) : kind === KIND_CLAMP ? opts.clampColor : kind === KIND_FAILED ? FAILED_COLOR : targetColor(s);
+		ctx.fillStyle = opts.colorBy === 'phase' && kind !== KIND_CLAMP ? PHASE_COLORS[Math.min(3, frame.phase[k])] : kind === KIND_HIT ? hitColor(s) : kind === KIND_CLAMP ? opts.clampColor : kind === KIND_FAILED ? FAILED_COLOR : targetColor(s);
 		const px = frame.pos[k * 2] * scale;
 		const py = (view.z1 - frame.pos[k * 2 + 1]) * scale;
 		ctx.fillRect(cx + px - r, py - r, 2 * r, 2 * r);

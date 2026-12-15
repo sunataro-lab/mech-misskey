@@ -22,11 +22,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span>{{ kase === 'bird' ? i18n.ts._mech._sphLab.birdColor : i18n.ts._mech._sphLab.debrisColor }}</span>
 					<span :class="[$style.swatch, $style.plateBar]"></span>
 					<span>{{ kase === 'bird' ? i18n.ts._mech._sphLab.plateColor : i18n.ts._mech._sphLab.wallColor }}</span>
-					<template v-if="kase === 'debris'">
+					<template v-if="colorBy === 'phase'">
+						<template v-for="(c, k) in PHASE_COLORS" :key="k">
+							<span :class="$style.dot" :style="{ background: c }"></span>
+							<span>{{ i18n.ts._mech._sphLab.phases[PHASE_KEYS[k]] }}</span>
+						</template>
+					</template>
+					<template v-else-if="kase === 'debris' || birdDraft.plateFailure !== 'none' || birdDraft.plateStrength === 'jc'">
 						<span :class="[$style.dot, $style.failedDot]"></span>
 						<span>{{ i18n.ts._mech._sphLab.failedColor }}</span>
 					</template>
 				</div>
+				<MkSwitch v-model="phaseColor">{{ i18n.ts._mech._sphLab.colorByPhase }}</MkSwitch>
 				<MkMfmPlot v-if="plot != null" v-bind="plot.axes" :series="plot.series" :hlines="plot.hlines" :xLabel="plot.xLabel" :yLabel="plot.yLabel" :ariaLabel="plot.label"/>
 				<div :class="$style.info">
 					<span v-if="snapshot != null">t = {{ fmt(snapshot.t * 1e6, 4) }} µs</span>
@@ -35,13 +42,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<span v-if="birdResult.steady != null">{{ i18n.ts._mech._sphLab.steady }}: <b>{{ fmt(birdResult.steady / 1e6, 3) }} MPa</b>（P_s の {{ fmt(birdResult.steady / birdResult.pS, 2) }} 倍）</span>
 						<span v-if="birdResult.force != null">{{ i18n.ts._mech._sphLab.force }}: <b>{{ fmt(birdResult.force / 1e6, 3) }} MPa</b>（P_s の {{ fmt(birdResult.force / birdResult.pS, 2) }} 倍）</span>
 						<span>{{ i18n.ts._mech._sphLab.defl }}: <b>{{ fmt(birdResult.defl * 1000, 3) }} mm</b></span>
-						<span>{{ i18n.ts._mech._sphLab.yielded }}: <b>{{ fmt(birdResult.yielded * 100, 3) }} %</b></span>
+						<span>{{ i18n.ts._mech._sphLab.yielded }}: <b>{{ fmt(birdResult.yielded * 100, 3) }} %</b><template v-if="birdResult.failed > 0">（{{ i18n.ts._mech._sphLab.plateFailed }} {{ fmt(birdResult.failed * 100, 3) }} %）</template></span>
 					</template>
 					<template v-if="debrisResult != null">
 						<span>{{ i18n.ts._mech._sphLab.wallDefl }}: <b>{{ fmt(debrisResult.defl * 1000, 3) }} mm</b></span>
 						<span>{{ i18n.ts._mech._sphLab.wallYield }}: <b>{{ fmt(debrisResult.yielded * 100, 3) }} %</b>（{{ i18n.ts._mech._sphLab.wallFailed }} {{ fmt(debrisResult.failed * 100, 3) }} %）</span>
 						<span v-if="debrisResult.through > 0">{{ i18n.ts._mech._sphLab.through }}: <b>{{ fmt(debrisResult.through * 1e6, 3) }} mg</b></span>
 						<span v-else>{{ i18n.ts._mech._sphLab.throughNone }}</span>
+						<span>{{ i18n.ts._mech._sphLab.projPhase }}: {{ i18n.ts._mech._sphLab.phases.melt }} <b>{{ fmt(debrisResult.melt * 100, 3) }} %</b>、{{ i18n.ts._mech._sphLab.phases.vapourOnset }} <b>{{ fmt(debrisResult.vapourOnset * 100, 3) }} %</b>、{{ i18n.ts._mech._sphLab.phases.vapour }} <b>{{ fmt(debrisResult.vapour * 100, 3) }} %</b></span>
 					</template>
 					<span v-if="stateText != null" :class="state === 'diverged' || state === 'failed' ? $style.ng : undefined">{{ stateText }}</span>
 				</div>
@@ -73,7 +81,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<template v-if="f.unit !== ''" #suffix>{{ f.unit }}</template>
 							</MkInput>
 						</div>
+						<div :class="$style.row">
+							<MkSelect v-model="birdDraft.plateStrength" :items="PLATE_STRENGTH_ITEMS" small :disabled="state === 'running'">
+								<template #label>{{ i18n.ts._mech._sphLab.strength }}</template>
+							</MkSelect>
+							<MkSelect v-model="birdDraft.plateFailure" :items="PLATE_FAILURE_ITEMS" small :disabled="state === 'running'">
+								<template #label>{{ i18n.ts._mech._sphLab.failure }}</template>
+							</MkSelect>
+						</div>
 						<div :class="$style.note">{{ i18n.ts._mech._sphLab.plateNote }}</div>
+						<div v-if="birdDraft.plateStrength === 'jc' || birdDraft.plateFailure === 'jc'" :class="$style.note">{{ i18n.ts._mech._sphLab.plateJcNote }}</div>
 					</div>
 				</template>
 				<template v-else>
@@ -87,6 +104,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 							</MkInput>
 						</div>
 						<div :class="$style.note">{{ i18n.ts._mech._sphLab.debrisNote }}</div>
+					</div>
+					<!-- 材料の形 -->
+					<div class="_panel" :class="$style.panel">
+						<div :class="$style.subtitle"><i class="ti ti-flask"></i> {{ i18n.ts._mech._sphLab.model }}</div>
+						<MkSelect v-model="debrisDraft.eos" :items="EOS_ITEMS" small :disabled="state === 'running'">
+							<template #label>{{ i18n.ts._mech._sphLab.eos }}</template>
+						</MkSelect>
+						<MkSelect v-model="debrisDraft.strength" :items="STRENGTH_ITEMS" small :disabled="state === 'running'">
+							<template #label>{{ i18n.ts._mech._sphLab.strength }}</template>
+						</MkSelect>
+						<MkSelect v-model="debrisDraft.failure" :items="FAILURE_ITEMS" small :disabled="state === 'running'">
+							<template #label>{{ i18n.ts._mech._sphLab.failure }}</template>
+						</MkSelect>
+						<div :class="$style.note">{{ i18n.ts._mech._sphLab.modelNote }}</div>
 					</div>
 				</template>
 				<!-- 粒子と見込み -->
@@ -152,14 +183,16 @@ import { computed, onMounted, onUnmounted, reactive, ref, shallowRef, useTemplat
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkMfmPlot from '@/components/MkMfmPlot.vue';
-import { BIRD_DEFAULTS, planBird } from '@/utility/sph-bird.js';
+import MkSelect from '@/components/MkSelect.vue';
+import MkSwitch from '@/components/MkSwitch.vue';
+import { BIRD_DEFAULTS, BIRD_PLATE_OPTIONS, planBird } from '@/utility/sph-bird.js';
 import type { BirdInput } from '@/utility/sph-bird.js';
-import { DEBRIS_DEFAULTS, planDebris } from '@/utility/sph-debris.js';
+import { DEBRIS_DEFAULTS, DEBRIS_MODEL_OPTIONS, planDebris } from '@/utility/sph-debris.js';
 import type { DebrisInput } from '@/utility/sph-debris.js';
 import { impactToFile, validateSphFile } from '@/utility/sph-impact.js';
 import type { ImpactInfo, ImpactInput, ImpactSnapshot } from '@/utility/sph-impact.js';
 import type { ImpactFrame } from '@/utility/sph-impact-common.js';
-import { drawFrame, sceneSize } from '@/utility/sph-draw.js';
+import { PHASE_COLORS, drawFrame, sceneSize } from '@/utility/sph-draw.js';
 import { VIDEO_MAX_BYTES, pickVideoMime, recordFrames, videoExtension } from '@/utility/sph-video.js';
 import { SPH_FILE_BYTES, SPH_FILE_SUFFIX, SPH_HANDOFF_KEY } from '@/utility/sph-file.js';
 import { startImpact } from '@/utility/sph-client.js';
@@ -208,11 +241,24 @@ const kase = ref<'bird' | 'debris'>(first?.case ?? 'bird');
 const birdDraft = ref<BirdInput>(first?.case === 'bird' ? first.bird : { ...BIRD_DEFAULTS });
 const debrisDraft = ref<DebrisInput>(first?.case === 'debris' ? first.debris : { ...DEBRIS_DEFAULTS });
 
-function numbers<T extends Record<string, number>>(draft: T, keys: T): T {
-	const a = {} as Record<string, number>;
-	for (const k of Object.keys(keys)) a[k] = Number(draft[k]);
+/** 数の欄は数に直し、選ぶもの（文字）はそのまま渡す（知らない値は計算の側の確かめで止まる） */
+function numbers<T extends Record<string, number | string>>(draft: T, defaults: T): T {
+	const a = {} as Record<string, number | string>;
+	for (const k of Object.keys(defaults)) a[k] = typeof defaults[k] === 'number' ? Number(draft[k]) : draft[k];
 	return a as T;
 }
+
+const EOS_ITEMS = DEBRIS_MODEL_OPTIONS.eos.map(v => ({ value: v, label: i18n.ts._mech._sphLab.eosKinds[v] }));
+const STRENGTH_ITEMS = DEBRIS_MODEL_OPTIONS.strength.map(v => ({ value: v, label: i18n.ts._mech._sphLab.strengthKinds[v] }));
+const FAILURE_ITEMS = DEBRIS_MODEL_OPTIONS.failure.map(v => ({ value: v, label: i18n.ts._mech._sphLab.failureKinds[v] }));
+const PLATE_STRENGTH_ITEMS = BIRD_PLATE_OPTIONS.plateStrength.map(v => ({ value: v, label: i18n.ts._mech._sphLab.strengthKinds[v] }));
+const PLATE_FAILURE_ITEMS = BIRD_PLATE_OPTIONS.plateFailure.map(v => ({ value: v, label: i18n.ts._mech._sphLab.failureKinds[v] }));
+
+const PHASE_KEYS = ['solid', 'melt', 'vapourOnset', 'vapour'] as const;
+
+/** 相で色を付けるか（描くときだけの切り替え。計算と保存には入らない） */
+const phaseColor = ref(false);
+const colorBy = computed((): 'value' | 'phase' => phaseColor.value ? 'phase' : 'value');
 
 const input = computed((): ImpactInput => kase.value === 'bird'
 	? { case: 'bird', bird: numbers(birdDraft.value, BIRD_DEFAULTS) }
@@ -340,7 +386,7 @@ const birdResult = computed(() => {
 	}
 	const done = h.t[h.t.length - 1] >= 0.5 * tv;
 	return {
-		peak: h.peakPc, peakT: h.peakT, defl: h.maxDefl, yielded: s.yielded,
+		peak: h.peakPc, peakT: h.peakT, defl: h.maxDefl, yielded: s.yielded, failed: s.failed,
 		steady: done && n > 0 ? sum / n : null,
 		force: done && n > 0 ? sumF / n : null,
 		pH: i.plan.pH, pS: i.plan.pS,
@@ -350,7 +396,7 @@ const birdResult = computed(() => {
 const debrisResult = computed(() => {
 	const s = snapshot.value;
 	if (s == null || s.case !== 'debris') return null;
-	return { defl: s.history.maxDefl, yielded: s.wallYield, failed: s.wallFailed, through: s.through };
+	return { defl: s.history.maxDefl, yielded: s.wallYield, failed: s.wallFailed, through: s.through, melt: s.melt, vapourOnset: s.vapourOnset, vapour: s.vapour };
 });
 
 const plot = computed(() => {
@@ -420,14 +466,14 @@ function draw(): void {
 		return;
 	}
 	const muted = getComputedStyle(canvas).getPropertyValue('--MI_THEME-divider').trim() || '#888';
-	drawFrame(ctx, i.view, i.dx, s, size, { background: null, clampColor: muted });
+	drawFrame(ctx, i.view, i.dx, s, size, { background: null, clampColor: muted, colorBy: colorBy.value });
 }
 
 function schedule(): void {
 	if (raf == null) raf = window.requestAnimationFrame(draw);
 }
 
-watch([info, snapshot], schedule);
+watch([info, snapshot, colorBy], schedule);
 
 onMounted(() => {
 	schedule();
@@ -483,6 +529,7 @@ async function makeVideo(): Promise<void> {
 			view: i.view,
 			dx: i.dx,
 			label: t => `${title}  t = ${fmt(t * 1e6, 4)} µs`,
+			colorBy: colorBy.value,
 			onProgress: (done, all) => {
 				video.done = done;
 				video.all = all;

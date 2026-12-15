@@ -5,13 +5,16 @@
 
 // スペースデブリの超高速衝突（ホイップルシールド。Mech-Misskey で追加。mech.9）。工房（/mech-sph）で使う。
 // 軸対称（r–z）で解く。アルミの球が薄いバンパー（円板）に垂直に当たり、砕けた破片の雲が間隔 S の後ろの壁（円板）に当たる。
-// 材料は 3 つともアルミ 6061-T6。状態方程式は Mie–Grüneisen、固体は弾完全塑性、破断は圧力の下限（引張りの限界）を下回ったら。
-// 溶ける・気化する・材料ごとの破断のひずみは入れていない。比べるのは破片の雲の形と後ろの壁の傷み方（定性）。
-// 値は Cardone & Bisagni（2026）の表（ρ0・C・S1・γ0・a・G・破断の圧力）と、降伏応力は ASM の 6061-T6 の表
+// 材料は 3 つともアルミ 6061-T6。状態方程式・強さ・破壊は選べる（model）。
+// 状態方程式: Mie–Grüneisen だけ／膨らんで熱い所に Tillotson の膨張の式（hybrid）／Tillotson だけ／ばらばらの粒子に理想気体（gas）。
+// 強さ: 弾完全塑性（epp）か Johnson–Cook（jc。溶融で強さを外す）。破壊: 圧力の下限（spall）か、それに Johnson–Cook の損傷を足す（jc）。
+// 相（溶融・気化し始め・気化）は内部エネルギーの目安で数える（潜熱・相の境の圧力は入れない）。比べるのは破片の雲の形・相の割合・後ろの壁の傷み方（定性）。
+// 値は sph-al6061.ts
 // 条件はファイル（*.mechsph.json、version 1、case debris）にしてノートに添付できる
 
-import { createAxiSystem, mieSolid, vonMises } from '@/utility/sph-axi.js';
+import { createAxiSystem, mieSolid, tillotsonSolid, vonMises } from '@/utility/sph-axi.js';
 import type { AxiMaterial, AxiParams, AxiSystem } from '@/utility/sph-axi.js';
+import { AL6061, AL6061_JC, AL6061_JC_FAIL, AL_IDEAL_GAS, AL_PHASE_E, AL_TILLOTSON } from '@/utility/sph-al6061.js';
 import { KIND_CLAMP, KIND_FAILED, KIND_HIT, KIND_TARGET, frameOf, makeAdvance, massFraction, outOfRange, plainObject } from '@/utility/sph-impact-common.js';
 import type { Advance, ImpactFrame, ImpactView } from '@/utility/sph-impact-common.js';
 
@@ -27,17 +30,7 @@ export const DEBRIS_MIN_WALL_ROWS = 3;
 const CLAMP_COLS = 3;
 const H_RATIO = 1.5;
 
-/** アルミ 6061-T6（SI）。Mie–Grüneisen の係数・せん断弾性係数・破断の圧力は Cardone & Bisagni（2026）の表 3・5、降伏応力は ASM の表 */
-export const AL6061 = {
-	rho0: 2703,
-	c0: 5328,
-	s: 1.4,
-	gamma0: 1.97,
-	a: 0.48,
-	G: 27.6e9,
-	Y: 276e6,
-	pFrac: -1200e6,
-} as const;
+export { AL6061 };
 
 type Range = readonly [number, number];
 
@@ -46,7 +39,7 @@ export const DEBRIS_RANGES = {
 	/** 球の直径 [mm] */
 	d: [1, 20],
 	/** 当たる速さ [m/s] */
-	v: [1000, 8000],
+	v: [1000, 15000],
 	/** バンパーの厚さ [mm] */
 	tb: [0.2, 10],
 	/** バンパーと壁の間隔 [mm] */
@@ -57,15 +50,38 @@ export const DEBRIS_RANGES = {
 	res: [6, 24],
 } as const satisfies Record<string, Range>;
 
-export type DebrisInput = { -readonly [K in keyof typeof DEBRIS_RANGES]: number };
+/** 選べるもの。状態方程式・強さ・破壊 */
+export const DEBRIS_MODEL_OPTIONS = {
+	eos: ['mie', 'hybrid', 'tillotson', 'gas'],
+	strength: ['epp', 'jc'],
+	failure: ['spall', 'jc'],
+} as const;
+
+export type DebrisModel = { -readonly [K in keyof typeof DEBRIS_MODEL_OPTIONS]: (typeof DEBRIS_MODEL_OPTIONS)[K][number] };
+export type DebrisNumbers = { -readonly [K in keyof typeof DEBRIS_RANGES]: number };
+export type DebrisInput = DebrisNumbers & DebrisModel;
+
+/** model の無いファイル（B4 までの版）が使っていた形 */
+export const DEBRIS_LEGACY_MODEL: DebrisModel = { eos: 'mie', strength: 'epp', failure: 'spall' };
 
 /** 既定の値（球 5 mm・6.5 km/s、バンパー 1.5 mm、間隔 50 mm、壁 3 mm） */
-export const DEBRIS_DEFAULTS: DebrisInput = { d: 5, v: 6500, tb: 1.5, S: 50, tw: 3, res: 16 };
+export const DEBRIS_DEFAULTS: DebrisInput = { d: 5, v: 6500, tb: 1.5, S: 50, tw: 3, res: 16, eos: 'hybrid', strength: 'epp', failure: 'spall' };
+
+/** 選べるものの値として知っているものか */
+export function debrisModelOk(a: Record<string, unknown>): boolean {
+	for (const key of Object.keys(DEBRIS_MODEL_OPTIONS) as (keyof DebrisModel)[]) {
+		const list: readonly string[] = DEBRIS_MODEL_OPTIONS[key];
+		const v = a[key];
+		if (typeof v !== 'string' || !list.includes(v)) return false;
+	}
+	return true;
+}
 
 export type DebrisProblem = 'range' | 'thin' | 'tooMany' | 'tooLong';
 
 export function debrisInputProblem(a: DebrisInput): 'range' | 'thin' | null {
 	if (outOfRange(a, DEBRIS_RANGES)) return 'range';
+	if (!debrisModelOk(a)) return 'range';
 	if (!Number.isInteger(a.res)) return 'range';
 	const dx = a.d / a.res;
 	if (Math.round(a.tb / dx) < DEBRIS_MIN_BUMPER_ROWS || Math.round(a.tw / dx) < DEBRIS_MIN_WALL_ROWS) return 'thin';
@@ -99,8 +115,20 @@ function radii(a: DebrisInput): { rb: number; rw: number } {
 	return { rb: 3 * a.d, rw: 3 * a.d + 0.6 * a.S };
 }
 
-function materials(): AxiMaterial[] {
-	const al = (body: number, fixed = false) => mieSolid({ ...AL6061, body, fixed, canLeave: true });
+function materials(model: DebrisModel): AxiMaterial[] {
+	const opts = {
+		jc: model.strength === 'jc' ? AL6061_JC : null,
+		jcFail: model.failure === 'jc' ? AL6061_JC_FAIL : null,
+		phaseE: AL_PHASE_E,
+	};
+	const al = (body: number, fixed = false): AxiMaterial => {
+		const base = { G: AL6061.G, Y: AL6061.Y, pFrac: AL6061.pFrac, body, fixed, canLeave: true, ...opts };
+		if (model.eos === 'tillotson') return tillotsonSolid({ ...base, rho0: AL6061.rho0, t: AL_TILLOTSON, cRef: AL6061.c0 });
+		const mie = { ...base, rho0: AL6061.rho0, c0: AL6061.c0, s: AL6061.s, gamma0: AL6061.gamma0, a: AL6061.a };
+		if (model.eos === 'hybrid') return mieSolid({ ...mie, vapour: { kind: 'tillotson', t: AL_TILLOTSON } });
+		if (model.eos === 'gas') return mieSolid({ ...mie, vapour: AL_IDEAL_GAS });
+		return mieSolid(mie);
+	};
 	return [al(0), al(1), al(1, true), al(2), al(2, true)];
 }
 const M_PROJ = 0;
@@ -149,7 +177,7 @@ export function planDebris(a: DebrisInput): { ok: true; plan: DebrisPlan } | { o
 	const nClamp = (bRows + wRows) * CLAMP_COLS;
 	const n = nProj + nBumper + nWall + nClamp;
 	if (n > DEBRIS_MAX_PARTICLES) return { ok: false, code: 'tooMany' };
-	const mats = materials();
+	const mats = materials(a);
 	const h = H_RATIO * dx / 1000;
 	const v = a.v;
 	// 衝撃波の速さ（c0 + s·v）ほどまで考えて刻む
@@ -188,9 +216,10 @@ export type DebrisHistory = {
 };
 
 /**
- * 途中の様子。色の値は、球とバンパー（の破片）は速さ ÷ v、壁は相当応力 ÷ 降伏応力。破断した粒子は別の色。
+ * 途中の様子。色の値は、球とバンパー（の破片）は速さ ÷ v、壁は相当応力 ÷ 降伏応力（Johnson–Cook は A）。破断・溶融した粒子は別の色。
  * defl は壁の真ん中の下の面のたわみ [m]、wallYield・wallFailed は壁の体積のうち降伏・破断した割合、
- * through は壁の下の面より下に抜けた球とバンパーの破片の質量 [kg]（抜けたかの目安）
+ * through は壁の下の面より下に抜けた球とバンパーの破片の質量 [kg]（抜けたかの目安）。
+ * melt・vapourOnset・vapour は、球の質量（外に出たものも含む）のうち、溶融・気化し始め・気化まで進んだ割合（バンパーは当たらない外側が大部分なので数えない）
  */
 export type DebrisSnapshot = ImpactFrame & {
 	case: 'debris';
@@ -198,6 +227,9 @@ export type DebrisSnapshot = ImpactFrame & {
 	wallYield: number;
 	wallFailed: number;
 	through: number;
+	melt: number;
+	vapourOnset: number;
+	vapour: number;
 	history: DebrisHistory;
 };
 
@@ -247,7 +279,7 @@ export function createDebris(a: DebrisInput): DebrisRun | null {
 	const d = a.d / 1000;
 	const params: AxiParams = {
 		dx, h: H_RATIO * dx, dt: plan.dt,
-		materials: materials(),
+		materials: materials(a),
 		alpha: 1, beta: 1,
 		artEps: 0.3, artN: 4,
 		// 外に出た粒子は消す（破片が飛んでいく）
@@ -268,6 +300,8 @@ export function createDebris(a: DebrisInput): DebrisRun | null {
 	const deflection = () => sys.active[centerIdx] === 1 ? z0Center - sys.y[centerIdx] : 0;
 	const wallForce = () => -sys.contactFz[BODY_WALL];
 	const history: DebrisHistory = { t: [], defl: [], force: [], maxDefl: 0, maxForce: 0 };
+	const isProj = (i: number) => sys.mat[i] === M_PROJ;
+	const phaseFraction = (k: number) => massFraction(sys, isProj, i => sys.phase[i] >= k);
 	const every = Math.max(1, Math.ceil(plan.steps / DEBRIS_HISTORY));
 	let accF = 0; let accN = 0;
 	const record = () => {
@@ -287,11 +321,13 @@ export function createDebris(a: DebrisInput): DebrisRun | null {
 	const kindOf = (i: number) => {
 		const m = sys.mat[i];
 		if (m === M_BCLAMP || m === M_WCLAMP) return KIND_CLAMP;
-		if (sys.dmg[i] === 1) return KIND_FAILED;
+		if (sys.dmg[i] !== 0) return KIND_FAILED;
 		return m === M_WALL ? KIND_TARGET : KIND_HIT;
 	};
+	// 壁の色の基準: 弾完全塑性は Y、Johnson–Cook は A（ひずみ 0・常温の降伏応力）
+	const yieldRef = a.strength === 'jc' ? AL6061_JC.A : AL6061.Y;
 	const valOf = (i: number) => sys.mat[i] === M_WALL
-		? vonMises(sys.sxx[i], sys.syy[i], sys.stt[i], sys.sxy[i]) / AL6061.Y
+		? vonMises(sys.sxx[i], sys.syy[i], sys.stt[i], sys.sxy[i]) / yieldRef
 		: Math.hypot(sys.vx[i], sys.vy[i]) / a.v;
 	const frame = () => frameOf(sys, kindOf, valOf);
 	const { advance, takeFrames } = makeAdvance(sys, plan.tEnd, record, frame);
@@ -307,9 +343,12 @@ export function createDebris(a: DebrisInput): DebrisRun | null {
 		...frame(),
 		case: 'debris',
 		defl: deflection(),
-		wallYield: massFraction(sys, isWall, i => sys.ep[i] > 0 || sys.dmg[i] === 1),
-		wallFailed: massFraction(sys, isWall, i => sys.dmg[i] === 1),
+		wallYield: massFraction(sys, isWall, i => sys.ep[i] > 0 || sys.dmg[i] !== 0),
+		wallFailed: massFraction(sys, isWall, i => sys.dmg[i] !== 0),
 		through: through(),
+		melt: phaseFraction(1),
+		vapourOnset: phaseFraction(2),
+		vapour: phaseFraction(3),
 		history: { ...history, t: history.t.slice(), defl: history.defl.slice(), force: history.force.slice() },
 	});
 	return { info, sys, history, advance, snapshot, takeFrames };
@@ -325,6 +364,7 @@ export type DebrisFile = {
 	bumper: { t: number };
 	wall: { S: number; t: number };
 	res: number;
+	model: DebrisModel;
 };
 
 export function debrisToFile(a: DebrisInput): DebrisFile {
@@ -336,18 +376,27 @@ export function debrisToFile(a: DebrisInput): DebrisFile {
 		bumper: { t: a.tb },
 		wall: { S: a.S, t: a.tw },
 		res: a.res,
+		model: { eos: a.eos, strength: a.strength, failure: a.failure },
 	};
 }
 
+/** model の無いファイル（B4 までの版）は、そのときの形（Mie–Grüneisen・弾完全塑性・圧力の下限）で読む */
 export function validateDebrisFile(v: unknown): DebrisInput | null {
-	const o = plainObject(v, ['type', 'version', 'case', 'projectile', 'bumper', 'wall', 'res']);
+	const keys = ['type', 'version', 'case', 'projectile', 'bumper', 'wall', 'res'];
+	const o = plainObject(v, keys) ?? plainObject(v, [...keys, 'model']);
 	if (o == null || o.type !== 'mech-sph' || o.version !== 1 || o.case !== 'debris') return null;
 	const p = plainObject(o.projectile, ['d', 'v']);
 	const b = plainObject(o.bumper, ['t']);
 	const w = plainObject(o.wall, ['S', 't']);
 	if (p == null || b == null || w == null) return null;
-	const a = { d: p.d, v: p.v, tb: b.t, S: w.S, tw: w.t, res: o.res };
-	for (const val of Object.values(a)) if (typeof val !== 'number') return null;
-	const input = a as DebrisInput;
+	const nums = { d: p.d, v: p.v, tb: b.t, S: w.S, tw: w.t, res: o.res };
+	for (const val of Object.values(nums)) if (typeof val !== 'number') return null;
+	let model: Record<string, unknown> = DEBRIS_LEGACY_MODEL;
+	if ('model' in o) {
+		const m = plainObject(o.model, Object.keys(DEBRIS_MODEL_OPTIONS));
+		if (m == null || !debrisModelOk(m)) return null;
+		model = m;
+	}
+	const input = { ...nums, eos: model.eos, strength: model.strength, failure: model.failure } as DebrisInput;
 	return planDebris(input).ok ? input : null;
 }

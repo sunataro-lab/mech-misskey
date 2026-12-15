@@ -58,7 +58,7 @@ describe('デブリの題材', () => {
 	});
 
 	test('数える前と数えたあとの断り', () => {
-		expect(debrisInputProblem({ ...DEBRIS_DEFAULTS, v: 9000 })).toBe('range');
+		expect(debrisInputProblem({ ...DEBRIS_DEFAULTS, v: 16000 })).toBe('range');
 		expect(debrisInputProblem({ ...DEBRIS_DEFAULTS, res: 10.5 })).toBe('range');
 		expect(debrisInputProblem({ ...DEBRIS_DEFAULTS, tb: 0.3 })).toBe('thin');
 		expect(debrisInputProblem({ ...DEBRIS_DEFAULTS, tw: 0.6 })).toBe('thin');

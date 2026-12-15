@@ -30,6 +30,8 @@ export type ImpactFrame = {
 	kind: Uint8Array;
 	/** 色の値（0〜255 が 0〜VAL_MAX） */
 	val: Uint8Array;
+	/** 相（0 固体、1 溶融、2 気化し始め、3 気化。数えない題材は 0） */
+	phase: Uint8Array;
 };
 
 export function quantize(v: number): number {
@@ -43,6 +45,7 @@ export function frameOf(sys: AxiSystem, kindOf: (i: number) => number, valOf: (i
 	const pos = new Float32Array(n * 2);
 	const kind = new Uint8Array(n);
 	const val = new Uint8Array(n);
+	const phase = new Uint8Array(n);
 	let k = 0;
 	for (let i = 0; i < sys.n; i++) {
 		if (sys.active[i] === 0) continue;
@@ -50,9 +53,10 @@ export function frameOf(sys: AxiSystem, kindOf: (i: number) => number, valOf: (i
 		pos[k * 2 + 1] = sys.y[i];
 		kind[k] = kindOf(i);
 		val[k] = quantize(valOf(i));
+		phase[k] = sys.phase[i];
 		k++;
 	}
-	return { t: sys.t, pos, kind, val };
+	return { t: sys.t, pos, kind, val, phase };
 }
 
 export type Advance = (budgetMs: number, now: () => number) => 'running' | 'end' | 'diverged';
@@ -115,8 +119,8 @@ export function plainObject(v: unknown, keys: readonly string[]): Record<string,
 
 type Range = readonly [number, number];
 
-/** 範囲の表どおりの数か（両端を含む） */
-export function outOfRange<K extends string>(a: Record<K, number>, ranges: Record<K, Range>): boolean {
+/** 範囲の表どおりの数か（両端を含む）。表に無い項目（選ぶもの）は見ない */
+export function outOfRange<K extends string>(a: { [P in NoInfer<K>]: unknown }, ranges: Record<K, Range>): boolean {
 	for (const key of Object.keys(ranges) as K[]) {
 		const v = a[key];
 		const [lo, hi] = ranges[key];

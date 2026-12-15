@@ -25,7 +25,7 @@ onmessage = (event: MessageEvent<ImpactInput>) => {
 		const frames = run.takeFrames();
 		if (frames.length === 0) return;
 		const transfer: ArrayBuffer[] = [];
-		for (const f of frames) transfer.push(f.pos.buffer as ArrayBuffer, f.kind.buffer as ArrayBuffer, f.val.buffer as ArrayBuffer);
+		for (const f of frames) transfer.push(f.pos.buffer as ArrayBuffer, f.kind.buffer as ArrayBuffer, f.val.buffer as ArrayBuffer, f.phase.buffer as ArrayBuffer);
 		self.postMessage({ type: 'rec', frames }, { transfer });
 	};
 	const start = Date.now();

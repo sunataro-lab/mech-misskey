@@ -5,13 +5,15 @@
 
 // バードストライクの題材（Mech-Misskey で追加。mech.9）。工房（/mech-sph）で使う。
 // 軸対称（r–z）で解く。鳥は両端が半球の円柱（本当の 3 次元の形）で、液体として扱う。すき間（ゼラチンの泡）は入れない。
-// 当てられる側は、外の縁を押さえた丸い板（円板。弾完全塑性）。鳥は板の真ん中に垂直に当たる。
+// 当てられる側は、外の縁を押さえた丸い板（円板）。強さは弾完全塑性か Johnson–Cook（アルミ 6061-T6 の決まった値。降伏応力の入力は使わない）、
+// 破壊は無しか Johnson–Cook の損傷を選べる。鳥は板の真ん中に垂直に当たる。
 // 比べるもの: 当たった瞬間の圧力（この状態方程式のユゴニオの圧力 P_H = ρ0·Us·v）と、続く定常のよどみの圧力 P_s = ½ρ0v²（Wilbeck 1978）。
 // 条件はファイル（*.mechsph.json、version 1、case bird）にしてノートに添付できる。読むときは大きさ・形・範囲を確かめ、知らない項目があれば読まない
 
 import { createAxiSystem, linearLiquid, linearSolid, vonMises } from '@/utility/sph-axi.js';
 import type { AxiMaterial, AxiParams, AxiSystem } from '@/utility/sph-axi.js';
-import { KIND_CLAMP, KIND_HIT, KIND_TARGET, frameOf, makeAdvance, massFraction, outOfRange, plainObject } from '@/utility/sph-impact-common.js';
+import { AL6061_JC, AL6061_JC_FAIL } from '@/utility/sph-al6061.js';
+import { KIND_CLAMP, KIND_FAILED, KIND_HIT, KIND_TARGET, frameOf, makeAdvance, massFraction, outOfRange, plainObject } from '@/utility/sph-impact-common.js';
 import type { Advance, ImpactFrame, ImpactView } from '@/utility/sph-impact-common.js';
 
 /** 粒子の数の上限（工房だけなので MFM より大きい） */
@@ -56,7 +58,27 @@ export const BIRD_RANGES = {
 	res: [8, 40],
 } as const satisfies Record<string, Range>;
 
-export type BirdInput = { -readonly [K in keyof typeof BIRD_RANGES]: number };
+/** 板の選べるもの。強さと破壊 */
+export const BIRD_PLATE_OPTIONS = {
+	plateStrength: ['epp', 'jc'],
+	plateFailure: ['none', 'jc'],
+} as const;
+
+export type BirdPlateModel = { -readonly [K in keyof typeof BIRD_PLATE_OPTIONS]: (typeof BIRD_PLATE_OPTIONS)[K][number] };
+export type BirdNumbers = { -readonly [K in keyof typeof BIRD_RANGES]: number };
+export type BirdInput = BirdNumbers & BirdPlateModel;
+
+/** plate.model の無いファイル（B4 までの版）が使っていた形 */
+export const BIRD_LEGACY_PLATE: BirdPlateModel = { plateStrength: 'epp', plateFailure: 'none' };
+
+function birdPlateOk(a: Record<string, unknown>): boolean {
+	for (const key of Object.keys(BIRD_PLATE_OPTIONS) as (keyof BirdPlateModel)[]) {
+		const list: readonly string[] = BIRD_PLATE_OPTIONS[key];
+		const v = a[key];
+		if (typeof v !== 'string' || !list.includes(v)) return false;
+	}
+	return true;
+}
 
 /**
  * 既定の値。鳥は Wilbeck（1978）の試験で使われた、すき間 10%・密度 950 kg/m³ のゼラチンの密度だけを借りる（すき間は入れない）。
@@ -66,6 +88,7 @@ export const BIRD_DEFAULTS: BirdInput = {
 	D: 100, L: 200, v: 100, rhoB: 950, cB: 1480,
 	t: 15, span: 400, E: 68_900, nu: 0.33, rhoP: 2700, sy: 276,
 	res: 20,
+	plateStrength: 'epp', plateFailure: 'none',
 };
 
 export type BirdProblem = 'range' | 'shape' | 'thin' | 'span' | 'tooMany' | 'tooLong';
@@ -73,6 +96,7 @@ export type BirdProblem = 'range' | 'shape' | 'thin' | 'span' | 'tooMany' | 'too
 /** 範囲の外・形の矛盾があれば、その理由（数える前の確かめ） */
 export function birdInputProblem(a: BirdInput): 'range' | 'shape' | 'thin' | 'span' | null {
 	if (outOfRange(a, BIRD_RANGES)) return 'range';
+	if (!birdPlateOk(a)) return 'range';
 	if (!Number.isInteger(a.res)) return 'range';
 	if (a.L < a.D || a.L > 4 * a.D) return 'shape';
 	if (a.sy >= a.E) return 'range';
@@ -150,9 +174,14 @@ const M_PLATE = 1;
 const M_CLAMP = 2;
 
 function materialsOf(a: BirdInput): AxiMaterial[] {
+	const opts = {
+		jc: a.plateStrength === 'jc' ? AL6061_JC : null,
+		jcFail: a.plateFailure === 'jc' ? AL6061_JC_FAIL : null,
+	};
 	return [
 		linearLiquid(a.rhoB, a.cB, BODY_BIRD),
-		linearSolid(a.E * 1e6, a.nu, a.rhoP, a.sy * 1e6, BODY_PLATE),
+		linearSolid(a.E * 1e6, a.nu, a.rhoP, a.sy * 1e6, BODY_PLATE, opts),
+		// 押さえは動かないので強さも破壊も使わない
 		linearSolid(a.E * 1e6, a.nu, a.rhoP, a.sy * 1e6, BODY_PLATE, { fixed: true }),
 	];
 }
@@ -220,6 +249,8 @@ export type BirdSnapshot = ImpactFrame & {
 	pAvg: number;
 	defl: number;
 	yielded: number;
+	/** 破壊した板の体積の割合 */
+	failed: number;
 	/** ここまでの時間の記録（写し） */
 	history: BirdHistory;
 };
@@ -294,7 +325,8 @@ export function createBird(a: BirdInput, probe: BirdProbe = {}): BirdRun | null 
 		dx,
 		view: { r1: rPlate + CLAMP_COLS * dx, z0: -tPl - Math.max(tPl, 0.5 * rPlate), z1: L + 2 * dx },
 	};
-	const Y = a.sy * 1e6;
+	// 板の色の基準: 弾完全塑性は降伏応力、Johnson–Cook は A（ひずみ 0・常温の降伏応力）
+	const Y = a.plateStrength === 'jc' ? AL6061_JC.A : a.sy * 1e6;
 	const area = Math.PI * D * D / 4;
 	// 真ん中の圧力: 板の上の面の、半径 rc の内側の粒子が鳥から受けた力 ÷ πrc²（rc は D/4 を粒子の列で丸めた半径）。
 	// 鳥の先は丸いので、当たった面は真ん中から広がり（幾何では半径 √(D·v·t)）、rc の内側の平均は P_H よりずっと小さく出る
@@ -329,7 +361,7 @@ export function createBird(a: BirdInput, probe: BirdProbe = {}): BirdRun | null 
 		if (pc > history.peakPc) { history.peakPc = pc; history.peakT = sys.t; }
 		accPc = 0; accF = 0; accN = 0;
 	};
-	const kindOf = (i: number) => sys.mat[i] === M_BIRD ? KIND_HIT : sys.mat[i] === M_CLAMP ? KIND_CLAMP : KIND_TARGET;
+	const kindOf = (i: number) => sys.mat[i] === M_BIRD ? KIND_HIT : sys.mat[i] === M_CLAMP ? KIND_CLAMP : sys.dmg[i] !== 0 ? KIND_FAILED : KIND_TARGET;
 	const valOf = (i: number) => sys.mat[i] === M_BIRD ? sys.p[i] / plan.pH : vonMises(sys.sxx[i], sys.syy[i], sys.stt[i], sys.sxy[i]) / Y;
 	const frame = () => frameOf(sys, kindOf, valOf);
 	const { advance, takeFrames } = makeAdvance(sys, plan.tEnd, record, frame);
@@ -340,6 +372,7 @@ export function createBird(a: BirdInput, probe: BirdProbe = {}): BirdRun | null 
 		pAvg: plateForce() / area,
 		defl: deflection(),
 		yielded: massFraction(sys, i => sys.mat[i] === M_PLATE, i => sys.ep[i] > 0),
+		failed: massFraction(sys, i => sys.mat[i] === M_PLATE, i => sys.dmg[i] !== 0),
 		history: { ...history, t: history.t.slice(), pc: history.pc.slice(), pAvg: history.pAvg.slice(), defl: history.defl.slice() },
 	});
 	return { info, sys, history, advance, snapshot, takeFrames };
@@ -352,7 +385,7 @@ export type BirdFile = {
 	version: 1;
 	case: 'bird';
 	bird: { D: number; L: number; v: number; rho: number; c: number };
-	plate: { t: number; span: number; E: number; nu: number; rho: number; sy: number };
+	plate: { t: number; span: number; E: number; nu: number; rho: number; sy: number; model: { strength: BirdPlateModel['plateStrength']; failure: BirdPlateModel['plateFailure'] } };
 	res: number;
 };
 
@@ -362,7 +395,7 @@ export function birdToFile(a: BirdInput): BirdFile {
 		version: 1,
 		case: 'bird',
 		bird: { D: a.D, L: a.L, v: a.v, rho: a.rhoB, c: a.cB },
-		plate: { t: a.t, span: a.span, E: a.E, nu: a.nu, rho: a.rhoP, sy: a.sy },
+		plate: { t: a.t, span: a.span, E: a.E, nu: a.nu, rho: a.rhoP, sy: a.sy, model: { strength: a.plateStrength, failure: a.plateFailure } },
 		res: a.res,
 	};
 }
@@ -372,10 +405,19 @@ export function validateBirdFile(v: unknown): BirdInput | null {
 	const o = plainObject(v, ['type', 'version', 'case', 'bird', 'plate', 'res']);
 	if (o == null || o.type !== 'mech-sph' || o.version !== 1 || o.case !== 'bird') return null;
 	const b = plainObject(o.bird, ['D', 'L', 'v', 'rho', 'c']);
-	const p = plainObject(o.plate, ['t', 'span', 'E', 'nu', 'rho', 'sy']);
+	const pKeys = ['t', 'span', 'E', 'nu', 'rho', 'sy'];
+	const p = plainObject(o.plate, pKeys) ?? plainObject(o.plate, [...pKeys, 'model']);
 	if (b == null || p == null) return null;
 	const a = { D: b.D, L: b.L, v: b.v, rhoB: b.rho, cB: b.c, t: p.t, span: p.span, E: p.E, nu: p.nu, rhoP: p.rho, sy: p.sy, res: o.res };
 	for (const val of Object.values(a)) if (typeof val !== 'number') return null;
-	const input = a as BirdInput;
+	// plate.model の無いファイル（B4 までの版）は、そのときの形（弾完全塑性・破壊なし）で読む
+	let model: Record<string, unknown> = BIRD_LEGACY_PLATE;
+	if ('model' in p) {
+		const m = plainObject(p.model, ['strength', 'failure']);
+		if (m == null) return null;
+		model = { plateStrength: m.strength, plateFailure: m.failure };
+		if (!birdPlateOk(model)) return null;
+	}
+	const input = { ...a, plateStrength: model.plateStrength, plateFailure: model.plateFailure } as BirdInput;
 	return planBird(input).ok ? input : null;
 }
