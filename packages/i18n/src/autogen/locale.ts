@@ -16076,7 +16076,7 @@ export interface Locale extends ILocale {
         };
         "_orbitGame": {
             /**
-             * 軌道に乗せる
+             * MECH ORBIT
              */
             "title": string;
             /**

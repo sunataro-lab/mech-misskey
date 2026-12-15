@@ -4294,7 +4294,7 @@ _mech:
     efficiency: "スパン効率"
     note: "プラントルの揚力線理論をフーリエ級数で解いています（後退角とねじりは入れていません）。楕円の分布に近いほど e が 1 に近く、誘導抗力が小さくなります"
   _orbitGame:
-    title: "軌道に乗せる"
+    title: "MECH ORBIT"
     description: "半径 600 km の小さい星から、ロケットを高さ 80 km の円軌道に乗せます"
     altitude: "高さ"
     speed: "速さ"

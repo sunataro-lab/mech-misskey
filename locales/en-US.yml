@@ -4177,7 +4177,7 @@ _mech:
     efficiency: "Span efficiency"
     note: "Prandtl's lifting-line theory solved with a Fourier series (no sweep or twist). The closer to elliptic, the closer e is to 1 and the smaller the induced drag"
   _orbitGame:
-    title: "Make orbit"
+    title: "MECH ORBIT"
     description: "Put a rocket into an 80 km circular orbit around a small planet (radius 600 km)"
     altitude: "Altitude"
     speed: "Speed"
