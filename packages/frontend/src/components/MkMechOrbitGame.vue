@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- 軌道に乗せるゲーム（/mech-orbit。Mech-Misskey で追加）。計算は画面だけで、記録はノートで共有する（ログインしているときだけ） -->
 <template>
-<div class="_gaps">
+<div ref="rootEl" class="_gaps">
 	<div :class="$style.stage">
 		<canvas ref="canvasEl" :class="$style.canvas" role="img" :aria-label="canvasLabel"></canvas>
 		<div :class="$style.hud">
@@ -246,17 +246,27 @@ function share() {
 // window の capture の段で受け、ゲームが使ったキーは伝わりを止める（本家のホットキーは document で受けるので、
 // 止めないと d でダーク モードが切り替わる）
 function onKey(ev: KeyboardEvent, down: boolean) {
-	const t = ev.target as HTMLElement | null;
-	if (t != null && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
 	if (!active.value) return;
-	// 修飾キーつきは押したときだけ見送る（離したときは受けて、傾きを戻す）
-	if (down && (ev.ctrlKey || ev.metaKey || ev.altKey)) return;
 	// 本家のホットキーと同じく大文字と小文字を区別しない（CapsLock のときも本家の d に渡さない）
 	const k = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
-	if (k === 'ArrowLeft' || k === 'a') {
-		turn.value = down ? -1 : (turn.value === -1 ? 0 : turn.value);
-	} else if (k === 'ArrowRight' || k === 'd') {
-		turn.value = down ? 1 : (turn.value === 1 ? 0 : turn.value);
+	const isLeft = k === 'ArrowLeft' || k === 'a';
+	const isRight = k === 'ArrowRight' || k === 'd';
+	// 離したときは、フォーカスがどこにあっても傾きを戻す（伝わりは止めない）
+	if (!down) {
+		if (isLeft && turn.value === -1) turn.value = 0;
+		if (isRight && turn.value === 1) turn.value = 0;
+	}
+	const t = ev.target as HTMLElement | null;
+	if (t != null && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+	// フォーカスがゲームの外（メニュー・ダイアログ・ほかのリンクなど）にあるときは受けない
+	const doc = window.document;
+	if (t != null && t !== doc.body && t !== doc.documentElement && !(rootEl.value?.contains(t) ?? false)) return;
+	// 修飾キーつきは押したときだけ見送る
+	if (down && (ev.ctrlKey || ev.metaKey || ev.altKey)) return;
+	if (isLeft) {
+		if (down) turn.value = -1;
+	} else if (isRight) {
+		if (down) turn.value = 1;
 	} else if (k === ' ') {
 		// ボタンにフォーカスがあるときは、そのボタンの操作に任せる。押し続けても 1 段ずつ
 		if (t != null && t.tagName === 'BUTTON') return;
@@ -279,6 +289,7 @@ watch(active, v => {
 
 //#region 描く
 
+const rootEl = useTemplateRef('rootEl');
 const canvasEl = useTemplateRef('canvasEl');
 
 function draw() {
@@ -530,12 +541,13 @@ onUnmounted(() => {
 	box-shadow: 0 3px 0 #141a46;
 }
 
+/* 白い文字が読めるよう、テーマの色を暗くして使う */
 .good {
-	background: var(--MI_THEME-success);
+	background: color-mix(in srgb, var(--MI_THEME-success), black 35%);
 }
 
 .bad {
-	background: var(--MI_THEME-error);
+	background: color-mix(in srgb, var(--MI_THEME-error), black 25%);
 }
 
 .stars {
