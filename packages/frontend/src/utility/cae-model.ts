@@ -114,12 +114,12 @@ export type CaeHeat = {
 
 /**
  * 用意した材料の代表値（目安）。値の出典:
- * 鋼 SS400 は降伏点を JIS G 3101（厚さ 16 mm 以下で 245 MPa 以上）、ヤング率は鋼で慣例の 206 GPa。
+ * 鋼 SS400 は降伏点を JIS G 3101（厚さ 16 mm 以下で 245 MPa 以上）、ヤング率は道路橋の設計で使う 2.0×10⁵ N/mm²（200 GPa）。
  * アルミニウム合金 A6061-T6 と チタン合金 Ti-6Al-4V（焼なまし）は ASM Aerospace Specification Metals の物性表（MatWeb）。
  * ABS は樹脂の一般的な値の目安（銘柄で大きく違う）。設計に使うときは、使う材料の規格・カタログの値を入れる
  */
 export const CAE_MATERIALS: Record<string, CaeMaterial> = {
-	steel: { name: 'SS400', E: 206000, nu: 0.3, rho: 7850, alpha: 11.7e-6, sy: 245 },
+	steel: { name: 'SS400', E: 200000, nu: 0.3, rho: 7850, alpha: 11.7e-6, sy: 245 },
 	al: { name: 'A6061-T6', E: 68900, nu: 0.33, rho: 2700, alpha: 23.6e-6, sy: 276 },
 	ti: { name: 'Ti-6Al-4V', E: 113800, nu: 0.342, rho: 4430, alpha: 8.6e-6, sy: 880 },
 	abs: { name: 'ABS', E: 2200, nu: 0.35, rho: 1050, alpha: 90e-6, sy: 40 },

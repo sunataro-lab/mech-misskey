@@ -167,6 +167,15 @@ describe('静解析', () => {
 		expect(() => solveStatic(o, buildMesh(o))).toThrow(CaeSolveError);
 	});
 
+	test('ピン 1 つだけの支えは、ヤング率や材料によらず止める（丸めの誤差の符号に頼らない）', () => {
+		for (const E of [200000, 206000, 68900, 2300, 1e6]) {
+			for (const meshSize of [4, 5, 7]) {
+				const m = base({ material: { ...CAE_MATERIALS.steel, E }, supports: [{ target: { kind: 'vertex', i: 0 }, fix: 'xy' }], loads: [{ target: { kind: 'edge', i: 1 }, fx: 0, fy: -1 }], meshSize });
+				expect(() => solveStatic(m, buildMesh(m))).toThrow(CaeSolveError);
+			}
+		}
+	});
+
 	test('穴に掛けた荷重は、合計が指定の力になる', () => {
 		const m = base({
 			outline: [[0, 0], [60, 0], [60, 40], [0, 40]],

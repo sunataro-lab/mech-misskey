@@ -197,14 +197,14 @@ export const CRIT_MAX_DISKS = 8;
 /** 軸の自重を分ける数 */
 const SHAFT_SEGMENTS = 20;
 
-/** `L=1000 d=30 disk=300,5;700,10 E=206000 rho=7850 self=1` */
+/** `L=1000 d=30 disk=300,5;700,10 E=200000 rho=7850 self=1`（E の既定は鋼の 200 GPa） */
 export function parseCritspeed(src: string): CritShaft | null {
 	const a = splitArgs(src);
 	if (a == null || a.rest.length > 0) return null;
 	const v = readNumbers(a.kv, {
 		L: { def: 1000, min: 0, max: 1e5, open: true },
 		d: { def: 30, min: 0, max: 1e4, open: true },
-		E: { def: 206000, min: 0, max: 1e7, open: true },
+		E: { def: 200000, min: 0, max: 1e7, open: true },
 		rho: { def: 7850, min: 0, max: 1e5, open: true },
 		self: { def: 1, min: 0, max: 1 },
 	}, ['disk']);

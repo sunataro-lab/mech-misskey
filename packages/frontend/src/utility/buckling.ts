@@ -61,7 +61,7 @@ export const END_CONDITIONS: Record<string, number> = {
 
 const pos = (v: number | null, max = 1e7): v is number => v != null && v > 0 && v <= max;
 
-/** `L=1000 d=20 E=206 sy=245 end=pinned` など。断面は d= / pipe=外径x厚さ / rect=幅x高さ / A= と I= */
+/** `L=1000 d=20 E=200 sy=245 end=pinned` など（E の既定は鋼の 200 GPa）。断面は d= / pipe=外径x厚さ / rect=幅x高さ / A= と I= */
 export function parseBuckling(src: string): BucklingParams | null {
 	const { kv, rest } = splitKeyValues(src);
 	let end: string | null = null;
@@ -83,7 +83,7 @@ export function parseBuckling(src: string): BucklingParams | null {
 		end = null;
 	}
 	const length = finiteNumber(kv.get('L'));
-	const e = finiteNumber(kv.get('E') ?? '206');
+	const e = finiteNumber(kv.get('E') ?? '200');
 	const sy = finiteNumber(kv.get('sy') ?? '245');
 	if (!pos(length) || !pos(e, 1e4) || !pos(sy, 1e5)) return null;
 

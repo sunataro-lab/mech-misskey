@@ -67,7 +67,9 @@ describe('等方の結果は変わらない（直交異方性を足す前の値�
 		'l-bracket': [1111.7807952054904, 3079.6290038427446],
 		'notch': [1089.7301093625294, 4045.851103776538],
 	};
-	const cases = [['steel', CAE_MATERIALS.steel, 0, 'stress'], ['alT', CAE_MATERIALS.al, 50, 'stress'], ['tiStrainT', CAE_MATERIALS.ti, -30, 'strain']] as const;
+	// 値は鋼の既定のヤング率が 206 GPa だったころに求めたので、鋼はその値で比べる（既定は 200 GPa に変えた）
+	const steel206 = { ...CAE_MATERIALS.steel, E: 206000 };
+	const cases = [['steel', steel206, 0, 'stress'], ['alT', CAE_MATERIALS.al, 50, 'stress'], ['tiStrainT', CAE_MATERIALS.ti, -30, 'strain']] as const;
 	for (const p of CAE_PRESETS) {
 		test(`静解析 ${p}`, () => {
 			const d = presetDefaults(p);
@@ -86,7 +88,7 @@ describe('等方の結果は変わらない（直交異方性を足す前の値�
 		});
 		test(`固有振動 ${p}`, () => {
 			const d = presetDefaults(p);
-			const m = presetModel(p, d.dims, d.load)!;
+			const m = { ...presetModel(p, d.dims, d.load)!, material: steel206 };
 			const modes = solveModes(m, buildMesh(m, { maxNodes: 4000 }), 2);
 			expect(rel(modes[0].freq, modalBefore[p][0])).toBeLessThan(1e-7);
 			expect(rel(modes[1].freq, modalBefore[p][1])).toBeLessThan(1e-7);

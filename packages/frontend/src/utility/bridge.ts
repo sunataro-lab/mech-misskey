@@ -10,7 +10,7 @@
 // 単位は kN・m。材料は鋼（降伏点は部材の厚さ・径の区分で 245 か 235 N/mm²、ヤング率 200 GPa）で、断面の値は寸法から数える
 
 /**
- * 鋼: ヤング率 [kN/m²]（道路橋の設計で使う 2.0×10⁵ N/mm²。このフォークの $[truss]・$[buckling] の既定 206 GPa とは違う）と単位体積重量 [kN/m³]。
+ * 鋼: ヤング率 [kN/m²]（道路橋の設計で使う 2.0×10⁵ N/mm²。$[truss]・$[buckling] などの既定と同じ）と単位体積重量 [kN/m³]。
  * 降伏点は部材ごと（BridgeMaterial.fy）
  */
 export const BRIDGE_STEEL = { E: 200e6, gamma: 77 } as const;
