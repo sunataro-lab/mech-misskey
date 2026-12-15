@@ -123,6 +123,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<div v-if="video.state === 'ready' && video.blob != null" :class="$style.note">{{ bytes(video.blob.size, 1) }}（{{ videoExtension(videoMime).toUpperCase() }}）</div>
 						<div v-if="video.state === 'large' && video.blob != null" :class="$style.error">{{ i18n.tsx._mech._sphLab.videoTooLarge({ size: bytes(video.blob.size, 1), max: bytes(VIDEO_MAX_BYTES) }) }}</div>
 						<div v-if="video.state === 'error'" :class="$style.error">{{ i18n.ts._mech._sphLab.videoFailed }}</div>
+						<div v-if="video.state === 'hidden'" :class="$style.error">{{ i18n.ts._mech._sphLab.videoHidden }}</div>
 						<div :class="$style.note">{{ i18n.ts._mech._sphLab.videoNote }}</div>
 					</template>
 					<div v-else :class="$style.note">{{ i18n.ts._mech._sphLab.videoNone }}</div>
@@ -448,7 +449,7 @@ onUnmounted(() => {
 //#region 動画
 
 const videoMime = pickVideoMime();
-const video = reactive<{ state: 'idle' | 'making' | 'ready' | 'large' | 'error'; done: number; all: number; blob: Blob | null }>({ state: 'idle', done: 0, all: 0, blob: null });
+const video = reactive<{ state: 'idle' | 'making' | 'ready' | 'large' | 'error' | 'hidden'; done: number; all: number; blob: Blob | null }>({ state: 'idle', done: 0, all: 0, blob: null });
 let videoCancelled = false;
 
 const canMakeVideo = computed(() => state.value !== 'running' && state.value !== 'idle' && info.value != null && frameCount.value >= 2);
@@ -490,6 +491,10 @@ async function makeVideo(): Promise<void> {
 		});
 		if (videoCancelled) {
 			video.state = 'idle';
+			return;
+		}
+		if (blob === 'hidden') {
+			video.state = 'hidden';
 			return;
 		}
 		if (blob == null) {

@@ -148,8 +148,9 @@ describe('バードストライクの題材', () => {
 		expect(r).toBe('end');
 		const { pH, pS } = run.info.plan;
 		const h = run.history;
-		expect(h.peakPc / pH).toBeGreaterThan(0.1);
-		expect(h.peakPc / pH).toBeLessThan(1.5);
+		// 鳥の先は丸く、当たった面は真ん中から広がるので、半径 D/4 ほどの内側の平均の山は P_H よりずっと小さい（粗い格子で 0.2 ほど）
+		expect(h.peakPc / pH).toBeGreaterThan(0.12);
+		expect(h.peakPc / pH).toBeLessThan(0.4);
 		// 鳥の長さの 1/4〜1/2 が潰れたころ
 		const tv = a.L / 1000 / a.v;
 		const ks = h.t.map((_, k) => k).filter(k => h.t[k] > 0.25 * tv && h.t[k] < 0.5 * tv);
@@ -162,6 +163,26 @@ describe('バードストライクの題材', () => {
 		const snap = run.snapshot();
 		expect(snap.pos.length).toBe(snap.kind.length * 2);
 		expect(snap.val.length).toBe(snap.kind.length);
+	}, 30_000);
+	test('先の平らな鳥の真ん中では、当たった瞬間の圧力が P_H に近づく（手で出す値と比べる）', () => {
+		// P_H は平らな面が剛い壁に当たったときの値。板（アルミ）の音響インピーダンスは鳥の約 11 倍なので、
+		// 境界の圧力は Z_板 / (Z_板 + Z_鳥) ≈ 0.92 倍になる。粒子法は衝撃を核の幅でならすので、粗い格子ではそれより小さく出る（0.6 ほど）
+		const a = { ...BIRD_DEFAULTS, res: 10, t: 30 };
+		const run = createBird(a, { flatNose: true, centerRing: true, everyStep: true })!;
+		while (run.sys.t < 80e-6) {
+			if (run.advance(50, () => Date.now()) !== 'running') break;
+			run.takeFrames();
+		}
+		const ratio = run.history.peakPc / run.info.plan.pH;
+		expect(ratio).toBeGreaterThan(0.5);
+		expect(ratio).toBeLessThan(1);
+		// 丸い先を D/4 で平均したものより、はっきり大きい
+		const round = createBird(a, { everyStep: true })!;
+		while (round.sys.t < 80e-6) {
+			if (round.advance(50, () => Date.now()) !== 'running') break;
+			round.takeFrames();
+		}
+		expect(ratio).toBeGreaterThan(2 * round.history.peakPc / round.info.plan.pH);
 	}, 30_000);
 });
 

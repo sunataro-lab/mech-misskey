@@ -40,7 +40,7 @@ describe('砂時計の長さの読み取り', () => {
 	});
 
 	test('MFM の引数の候補に sand があり、時刻の読み取りは今までのまま', () => {
-		expect(MFM_PARAMS.countdown).toContain('sand');
+		expect(MFM_PARAMS.countdown).toContain('sand=');
 		expect(parseCountdownTime('2027-01-01T00:00:00+09:00')).toBe(Date.parse('2027-01-01T00:00:00+09:00'));
 		expect(parseCountdownTime('1798729200')).toBe(1798729200 * 1000);
 	});

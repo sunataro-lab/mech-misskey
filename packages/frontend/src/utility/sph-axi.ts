@@ -359,6 +359,8 @@ export function stepAxi(sys: AxiSystem): AxiStep {
 		const mi = materials[sys.mat[i]];
 		const strong = mi.G > 0 && sys.dmg[i] === 0;
 		let div = 0; let lxx = 0; let lxy = 0; let lyx = 0; let lyy = 0;
+		// エネルギーの式に使う、相手の質量で重みを付けた和（同じ体と、別の体）
+		let wSame = 0; let wCross = 0; let mxx = 0; let mxy = 0; let myx = 0; let myy = 0;
 		for (let k = sys.nbStart[i]; k < sys.nbStart[i + 1]; k++) {
 			const j = sys.nbJ[k];
 			const r = sys.nbR[k];
@@ -370,12 +372,21 @@ export function stepAxi(sys: AxiSystem): AxiStep {
 			const vjx = sys.nbM[k] === 1 ? -sys.vx[j] : sys.vx[j];
 			const dvx = sys.vx[i] - vjx;
 			const dvy = sys.vy[i] - sys.vy[j];
-			div += vol * (dvx * gx + dvy * gy);
-			if (strong && materials[sys.mat[j]].body === mi.body) {
+			const vg = dvx * gx + dvy * gy;
+			div += vol * vg;
+			const mj = sys.mass[j];
+			const same = materials[sys.mat[j]].body === mi.body;
+			if (same) wSame += mj * vg;
+			else wCross += mj * vg;
+			if (strong && same) {
 				lxx -= vol * dvx * gx;
 				lxy -= vol * dvx * gy;
 				lyx -= vol * dvy * gx;
 				lyy -= vol * dvy * gy;
+				mxx -= mj * dvx * gx;
+				mxy -= mj * dvx * gy;
+				myx -= mj * dvy * gx;
+				myy -= mj * dvy * gy;
 			}
 		}
 		const ri = rEff(sys, i);
@@ -385,9 +396,13 @@ export function stepAxi(sys: AxiSystem): AxiStep {
 		sys.drho[i] = -sys.rho[i] * divv;
 		sys.lxx[i] = lxx; sys.lxy[i] = lxy; sys.lyx[i] = lyx; sys.lyy[i] = lyy;
 		if (mi.eos.kind === 'mie') {
-			const exy = 0.5 * (lxy + lyx);
-			const work = sys.sxx[i] * lxx + sys.syy[i] * lyy + sys.stt[i] * ett + 2 * sys.sxy[i] * exy;
-			sys.de[i] = (-sys.p[i] * divv + work) / sys.rho[i];
+			// 内部エネルギーの変化は、運動の式と同じ重み（σ_i / (ρ_i η_i) と相手の質量 m_j）で数える。こうすると組の仕事が打ち消し合い、
+			// 運動エネルギー + 内部エネルギーが保たれる。連続の式の 3 次元の発散（相手の体積 m_j / η_j）をそのまま使うと、
+			// η の大きく違う組（大きく膨らんだ破片と壁など）でエネルギーが増える。別の体との組は、運動の式と同じく押す向きの圧力だけ
+			const etaI = TWO_PI * ri * sys.rho[i];
+			const work = (sys.sxx[i] * mxx + sys.syy[i] * myy + sys.sxy[i] * (mxy + myx)) / etaI + sys.stt[i] * ett;
+			const pv = -sys.p[i] * (ett - wSame / etaI) - Math.max(0, sys.p[i]) * (-wCross / etaI);
+			sys.de[i] = (pv + work) / sys.rho[i];
 		}
 	}
 
@@ -498,7 +513,8 @@ export function stepAxi(sys: AxiSystem): AxiStep {
 				ax += mj * (rxx * gx + rxy * gy);
 				ay += mj * (zxy * gx + zyy * gy);
 			} else {
-				// 別の体とは押す向きの圧力と人工粘性だけ（映した粒子は上と同じ分け方）
+				// 別の体とは押す向きの圧力と人工粘性だけ（映した粒子は上と同じ分け方）。固体の側の偏差応力の法線の成分は入れない
+				// （バードストライクの先の平らな鳥で −σzz を入れて比べると、真ん中の圧力の最初の山は 0.61 → 0.60 P_H でほぼ同じだった）
 				const pcJ = Math.max(0, sys.p[j]) / dj;
 				const qr = (mirror ? -(pcJ - pcI) : -(pcI + pcJ)) - pi;
 				const qz = -(pcI + pcJ) - pi;

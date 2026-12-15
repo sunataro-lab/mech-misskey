@@ -79,7 +79,7 @@ export const MFM_PARAMS: Record<typeof MFM_TAGS[number], string[]> = {
 	ruby: [],
 	unixtime: [],
 	naca: [],
-	countdown: ['sand'],
+	countdown: ['sand='],
 	linkage: [],
 	bode: [],
 	step: [],

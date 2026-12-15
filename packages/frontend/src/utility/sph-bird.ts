@@ -103,16 +103,17 @@ export type BirdPlan = {
 	pS: number;
 };
 
-/** 鳥の形（両端が半球の円柱。中心は原点、軸が z）の中にあるか [mm] */
-function inCapsule(r: number, z: number, D: number, L: number): boolean {
+/** 鳥の形（両端が半球の円柱。中心は原点、軸が z）の中にあるか [mm]。flat は両端の平らな円柱（試験だけで使う） */
+function inCapsule(r: number, z: number, D: number, L: number, flat = false): boolean {
 	const R = D / 2;
+	if (flat) return r <= R && Math.abs(z) <= L / 2;
 	const half = L / 2 - R;
 	const zz = Math.max(0, Math.abs(z) - half);
 	return r * r + zz * zz <= R * R;
 }
 
 /** 鳥の粒子の位置 [mm]（r ≥ 0 の半面、中心が原点）。格子の点のうち形の中にあるもの */
-function birdPoints(D: number, L: number, dx: number): { r: number[]; z: number[] } {
+function birdPoints(D: number, L: number, dx: number, flat = false): { r: number[]; z: number[] } {
 	const rs: number[] = []; const zs: number[] = [];
 	const nr = Math.ceil(D / 2 / dx) + 1;
 	const nz = Math.ceil(L / dx) + 1;
@@ -120,7 +121,7 @@ function birdPoints(D: number, L: number, dx: number): { r: number[]; z: number[
 		for (let i = 0; i <= nr; i++) {
 			const r = (i + 0.5) * dx;
 			const z = (j + 0.5) * dx;
-			if (inCapsule(r, z, D, L)) { rs.push(r); zs.push(z); }
+			if (inCapsule(r, z, D, L, flat)) { rs.push(r); zs.push(z); }
 		}
 	}
 	return { r: rs, z: zs };
@@ -156,7 +157,7 @@ function materialsOf(a: BirdInput): AxiMaterial[] {
 	];
 }
 
-export function planBird(a: BirdInput): { ok: true; plan: BirdPlan } | { ok: false; code: BirdProblem } {
+export function planBird(a: BirdInput, flatNose = false): { ok: true; plan: BirdPlan } | { ok: false; code: BirdProblem } {
 	const bad = birdInputProblem(a);
 	if (bad != null) return { ok: false, code: bad };
 	const dx = a.D / a.res;
@@ -166,7 +167,7 @@ export function planBird(a: BirdInput): { ok: true; plan: BirdPlan } | { ok: fal
 	const area = (a.L - a.D) * a.D / 2 + Math.PI * a.D * a.D / 8;
 	const nBirdEst = Math.ceil(area / (dx * dx) * 1.05) + 2 * a.res;
 	if (nBirdEst + rows * (cols + CLAMP_COLS) > BIRD_MAX_PARTICLES * 1.1) return { ok: false, code: 'tooMany' };
-	const nBird = birdPoints(a.D, a.L, dx).r.length;
+	const nBird = birdPoints(a.D, a.L, dx, flatNose).r.length;
 	const nPlate = rows * cols;
 	const nClamp = rows * CLAMP_COLS;
 	if (nBird + nPlate + nClamp > BIRD_MAX_PARTICLES) return { ok: false, code: 'tooMany' };
@@ -232,8 +233,18 @@ export type BirdRun = {
 	takeFrames: () => ImpactFrame[];
 };
 
-export function createBird(a: BirdInput): BirdRun | null {
-	const r = planBird(a);
+/**
+ * 試験のための選び方（画面とファイルには出さない）。P_H は平らな面が当たったときの値なので、
+ * 計算そのものを P_H と比べるときは、先の平らな鳥を、いちばん内側の粒子のリングで、刻みごとに測る
+ */
+export type BirdProbe = {
+	flatNose?: boolean;
+	centerRing?: boolean;
+	everyStep?: boolean;
+};
+
+export function createBird(a: BirdInput, probe: BirdProbe = {}): BirdRun | null {
+	const r = planBird(a, probe.flatNose === true);
 	if (!r.ok) return null;
 	const plan = r.plan;
 	const dxm = plan.dx;
@@ -244,7 +255,7 @@ export function createBird(a: BirdInput): BirdRun | null {
 	const tPl = plan.rows * dx;
 	const rs: number[] = []; const zs: number[] = []; const mat: number[] = []; const vz: number[] = [];
 	// 鳥: 下の端が板の上面の 1.5 間隔だけ上に来るよう置く
-	const bird = birdPoints(a.D, a.L, dxm);
+	const bird = birdPoints(a.D, a.L, dxm, probe.flatNose === true);
 	let minZ = Infinity;
 	for (const z of bird.z) minZ = Math.min(minZ, z);
 	const lift = 1.5 * dxm - minZ;
@@ -285,8 +296,9 @@ export function createBird(a: BirdInput): BirdRun | null {
 	};
 	const Y = a.sy * 1e6;
 	const area = Math.PI * D * D / 4;
-	// 真ん中の圧力: 板の上の面の、半径 rc の内側の粒子が鳥から受けた力 ÷ πrc²（rc は D/4 を粒子の列で丸めた半径）
-	const kc = Math.max(1, Math.round(D / 4 / dx));
+	// 真ん中の圧力: 板の上の面の、半径 rc の内側の粒子が鳥から受けた力 ÷ πrc²（rc は D/4 を粒子の列で丸めた半径）。
+	// 鳥の先は丸いので、当たった面は真ん中から広がり（幾何では半径 √(D·v·t)）、rc の内側の平均は P_H よりずっと小さく出る
+	const kc = probe.centerRing === true ? 1 : Math.max(1, Math.round(D / 4 / dx));
 	const rc = kc * dx;
 	const centerPressure = (): number => {
 		let f = 0;
@@ -300,7 +312,7 @@ export function createBird(a: BirdInput): BirdRun | null {
 	// 板は −z の向きに押されるので、力の符号を変える
 	const plateForce = () => -sys.contactFz[BODY_PLATE];
 	const history: BirdHistory = { t: [], pc: [], pAvg: [], defl: [], peakPc: 0, peakT: 0, maxDefl: 0 };
-	const every = Math.max(1, Math.ceil(plan.steps / BIRD_HISTORY));
+	const every = probe.everyStep === true ? 1 : Math.max(1, Math.ceil(plan.steps / BIRD_HISTORY));
 	let accPc = 0; let accF = 0; let accN = 0;
 	const record = () => {
 		accPc += centerPressure();

@@ -86,6 +86,39 @@ describe('デブリの題材', () => {
 		expect(frames).toBeGreaterThan(100);
 		expect(frames).toBeLessThanOrEqual(241);
 	}, 30_000);
+
+	// 運動エネルギー + 内部エネルギー（軸対称なので粒子はリング。質量はリングの質量）。外に出た粒子が無いあいだは保たれる。
+	// 破断した破片が壁に当たるところも含めて見る（内部エネルギーの式の重みが運動の式と合っていないと、ここで増える）
+	test.each([
+		['遅い衝突（バンパーだけ割れる）', 1000],
+		['既定の速さ（破片が壁に当たる）', 6500],
+	])('エネルギーが保たれる: %s', (_, v) => {
+		const run = createDebris({ ...DEBRIS_DEFAULTS, v, res: 8 })!;
+		const s = run.sys;
+		const total = () => {
+			let sum = 0;
+			for (let i = 0; i < s.n; i++) {
+				if (s.active[i] === 0) return null;
+				sum += 0.5 * s.mass[i] * (s.vx[i] ** 2 + s.vy[i] ** 2) + s.mass[i] * s.e[i];
+			}
+			return sum;
+		};
+		const e0 = total()!;
+		let worst = 0;
+		let checks = 0;
+		let r: string = 'running';
+		while (r === 'running') {
+			r = run.advance(50, () => Date.now());
+			run.takeFrames();
+			const e = total();
+			if (e == null) break;
+			worst = Math.max(worst, Math.abs(e / e0 - 1));
+			checks++;
+		}
+		expect(r).not.toBe('diverged');
+		expect(checks).toBeGreaterThan(5);
+		expect(worst).toBeLessThan(0.03);
+	}, 60_000);
 });
 
 describe('条件のファイル（デブリと振り分け）', () => {

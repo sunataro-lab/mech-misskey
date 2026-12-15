@@ -62,8 +62,11 @@ function sleep(ms: number): Promise<void> {
 	return new Promise(resolve => window.setTimeout(resolve, ms));
 }
 
-/** コマを描き直して録る。止めたとき・録れなかったときは null */
-export async function recordFrames(frames: ImpactFrame[], o: RecordOptions): Promise<Blob | null> {
+/**
+ * コマを描き直して録る。止めたとき・録れなかったときは null、ほかのタブに移ったときは 'hidden'
+ * （裏のタブではブラウザがコマの間隔を延ばし、動画の時刻が実時間で伸びるので、録り直してもらう）
+ */
+export async function recordFrames(frames: ImpactFrame[], o: RecordOptions): Promise<Blob | 'hidden' | null> {
 	const count = videoFrameCount(frames.length);
 	if (count === 0) return null;
 	const fit = sceneSize(o.view, VIDEO_MAX_W, VIDEO_MAX_W);
@@ -109,9 +112,14 @@ export async function recordFrames(frames: ImpactFrame[], o: RecordOptions): Pro
 	recorder.start(1000);
 	const t0 = performance.now();
 	let aborted = false;
+	let hidden = false;
 	for (let k = 0; k < count + HOLD_FRAMES; k++) {
 		if (o.cancelled?.() === true) {
 			aborted = true;
+			break;
+		}
+		if (window.document.visibilityState === 'hidden') {
+			hidden = true;
 			break;
 		}
 		paint(frames[Math.min(k, count - 1)]);
@@ -120,13 +128,16 @@ export async function recordFrames(frames: ImpactFrame[], o: RecordOptions): Pro
 		const wait = t0 + (k + 1) * frameMs - performance.now();
 		await sleep(Math.max(0, wait));
 	}
+	// 長さの情報は、録った実時間から書く（遅れて詰めたコマがあっても中身と合う）
+	const elapsed = performance.now() - t0;
 	recorder.stop();
 	await stopped;
 	track.stop();
 	if (aborted) return null;
+	if (hidden) return 'hidden';
 	const blob = new Blob(chunks, { type: o.mime.split(';')[0] });
 	if (videoExtension(o.mime) !== 'webm') return blob;
-	const ms = (count + HOLD_FRAMES) * frameMs;
+	const ms = Math.max(elapsed, (count + HOLD_FRAMES) * frameMs);
 	const fixed = fixWebmDuration(new Uint8Array(await blob.arrayBuffer()), ms);
 	return fixed != null ? new Blob([fixed.buffer as ArrayBuffer], { type: 'video/webm' }) : blob;
 }
