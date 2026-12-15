@@ -16624,7 +16624,7 @@ export interface Locale extends ILocale {
              */
             "plateFailed": string;
             /**
-             * Johnson–Cook の強さはアルミ合金 6061-T6 の決まった値を使い、上の降伏応力は使いません（ヤング率・ポアソン比・密度は使います）。温度は内部エネルギーから出し、融けたら強さを外します
+             * Johnson–Cook の強さはアルミ合金 6061-T6 の決まった値を使い、上の降伏応力は使いません（ヤング率・ポアソン比・密度は使います）。温度は内部エネルギーから出し、当てはめの融点 792 K（約 0.45 MJ/kg）で強さが 0 になります。膨らんでそこに届いた粒子は、引っ張りも持たなくなります
              */
             "plateJcNote": string;
             /**
@@ -16648,7 +16648,7 @@ export interface Locale extends ILocale {
              */
             "failure": string;
             /**
-             * Tillotson は気化まで扱える形、hybrid は Mie–Grüneisen に、膨らんで熱い所（内部エネルギー 3 MJ/kg を超える所）だけ Tillotson の膨張の式を使う形、理想気体は破断した・融けた粒子が熱いときだけ気体として押す形です。Johnson–Cook の強さはひずみ・ひずみ速度・温度で降伏応力が変わり、Johnson–Cook の破壊は塑性ひずみがたまると破断します（圧力の下限も効きます）。既定は Mie–Grüneisen＋Tillotson、弾完全塑性、圧力の下限です
+             * Tillotson は気化まで扱える形、hybrid は Mie–Grüneisen に、膨らんで熱い所（内部エネルギー 3 MJ/kg を超える所）だけ Tillotson の膨張の式を使う形、理想気体は破断した・融けた粒子が熱いときだけ気体として押す形です。Johnson–Cook の強さはひずみ・ひずみ速度・温度で降伏応力が変わり、Johnson–Cook の破壊は塑性ひずみがたまると破断します（圧力の下限も効きます）。Johnson–Cook の強さは当てはめの融点 792 K（約 0.45 MJ/kg）で 0 になり、膨らんでそこに届いた粒子は引っ張りも持ちません。既定は Mie–Grüneisen＋Tillotson、弾完全塑性、圧力の下限です
              */
             "modelNote": string;
             "eosKinds": {

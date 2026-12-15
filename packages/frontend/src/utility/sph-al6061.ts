@@ -60,7 +60,7 @@ export const AL6061_JC: AxiJohnsonCook = {
 export const AL6061_JC_FAIL: AxiJcFailure = { d1: 0.034, d2: 5.73, d3: -3.17, d4: 0, d5: 0 };
 
 /**
- * 相を進める内部エネルギーの目安 [J/kg]（常温 T0 からの増え）。Johnson–Cook の Tm（当てはめの値で、固相線より低い）とは分けて決める。
+ * 相を進める内部エネルギーの目安 [J/kg]（基準の温度 T0 = 273 K（Cardone & Bisagni の表 3）からの増え）。Johnson–Cook の Tm（当てはめの値で、固相線より低い）とは分けて決める。
  * 融けた: 液相線まで温める cp(T_L − T0) と、融解の潜熱の和。cp 0.896 J/(g·K) と液相線 652 °C は ASM の 6061-T6 の表、
  * 潜熱はアルミの JANAF の表（Al-001）の 933.45 K の固体と液体のエンタルピーの差 28.693 − 17.982 = 10.711 kJ/mol ÷ 26.98 g/mol。
  * 気化し始め: Tillotson の Es。

@@ -550,8 +550,9 @@ export function stepAxi(sys: AxiSystem): AxiStep {
 			sys.dmg[i] = 1;
 			sys.sxx[i] = 0; sys.syy[i] = 0; sys.stt[i] = 0; sys.sxy[i] = 0;
 		}
-		// Johnson–Cook の材料は、融けた（相 1 以上）粒子の強さを外す
-		if (sys.dmg[i] === 0 && m.jc != null && sys.phase[i] >= 1) {
+		// Johnson–Cook の材料は、融けた（相 1 以上）粒子と、膨らんで（ρ ≤ ρ0）Johnson–Cook の Tm に届いた（T* = 1、降伏応力 0）粒子の強さを外し、
+		// 引っ張りも持たせない。Tm は当てはめの値で融けた目安より低いので、その間を「強さ 0 で引っ張りを持つ固体」にしない
+		if (sys.dmg[i] === 0 && m.jc != null && (sys.phase[i] >= 1 || (rho <= m.rho0 && jcTStar(m.jc, sys.e[i]) >= 1))) {
 			sys.dmg[i] = 2;
 			sys.sxx[i] = 0; sys.syy[i] = 0; sys.stt[i] = 0; sys.sxy[i] = 0;
 		}

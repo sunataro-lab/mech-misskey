@@ -119,7 +119,8 @@ function materials(model: DebrisModel): AxiMaterial[] {
 	const opts = {
 		jc: model.strength === 'jc' ? AL6061_JC : null,
 		jcFail: model.failure === 'jc' ? AL6061_JC_FAIL : null,
-		phaseE: AL_PHASE_E,
+		// Mie–Grüneisen は気化を扱わないので、相は「融けた」で止める（絵と数の欄を合わせる）
+		phaseE: model.eos === 'mie' ? [AL_PHASE_E[0], Infinity, Infinity] as const : AL_PHASE_E,
 	};
 	const al = (body: number, fixed = false): AxiMaterial => {
 		const base = { G: AL6061.G, Y: AL6061.Y, pFrac: AL6061.pFrac, body, fixed, canLeave: true, ...opts };

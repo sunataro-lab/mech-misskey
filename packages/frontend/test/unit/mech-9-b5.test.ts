@@ -156,21 +156,26 @@ describe('計算', () => {
 		}
 	});
 
-	test('Johnson–Cook の強さ: 相当応力は (A + B ε_p^n)(1 + C ln ε̇*) を越えない。溶融したら強さを外す', () => {
+	test('Johnson–Cook の強さ: 相当応力は (A + B ε_p^n)(1 + C ln ε̇*) を越えない。溶融したか、膨らんで T* = 1 に届いたら強さを外す', () => {
 		const sys = debrisSteps({ strength: 'jc', v: 6500 }, 400);
 		let melted = 0;
+		let softOnly = 0;
 		for (let i = 0; i < sys.n; i++) {
 			if (sys.dmg[i] === 2) {
 				melted++;
-				expect(sys.phase[i]).toBeGreaterThanOrEqual(1);
+				if (sys.phase[i] < 1) softOnly++;
+				expect(sys.phase[i] >= 1 || jcTStar(AL6061_JC, sys.e[i]) >= 1).toBe(true);
 				expect(vonMises(sys.sxx[i], sys.syy[i], sys.stt[i], sys.sxy[i])).toBe(0);
 			}
 			if (sys.dmg[i] !== 0) continue;
+			// 強さが残る粒子で、膨らんでいるものは T* < 1（強さ 0 で引っ張りを持つ粒子を作らない）
+			if (sys.rho[i] <= rho0) expect(jcTStar(AL6061_JC, sys.e[i])).toBeLessThan(1);
 			const bound = (AL6061_JC.A + AL6061_JC.B * sys.ep[i] ** AL6061_JC.n) * (1 + AL6061_JC.C * Math.log(1e10));
 			// 人工応力の分だけ少し越えうる
 			expect(vonMises(sys.sxx[i], sys.syy[i], sys.stt[i], sys.sxy[i])).toBeLessThan(bound * 1.5);
 		}
 		expect(melted).toBeGreaterThan(0);
+		expect(softOnly).toBeGreaterThan(0);
 		// 弾完全塑性では溶融で強さを外さない
 		const epp = debrisSteps({ strength: 'epp', v: 6500 }, 400);
 		for (let i = 0; i < epp.n; i++) expect(epp.dmg[i]).not.toBe(2);
@@ -209,6 +214,40 @@ describe('計算', () => {
 		const ratio = E / M / ((a.v / 2) ** 2 / 2);
 		expect(ratio).toBeGreaterThan(0);
 		expect(ratio).toBeLessThan(1.5);
+	});
+
+	test('3 km/s: バンパーを抜けた直後に球の 1〜2 割ほどが融けたと出て、内部エネルギーの平均は融けるのに要る量の半分ほど（注記の数）', () => {
+		const a = { ...DEBRIS_DEFAULTS, res: 10, v: 3000 };
+		const run = createDebris(a);
+		if (run == null) throw new Error('plan');
+		const tc = (a.d + a.tb) / 1000 / a.v;
+		while (run.sys.t < 3 * tc) expect(stepAxi(run.sys)).not.toBe('diverged');
+		let M = 0;
+		let E = 0;
+		let Mm = 0;
+		for (let i = 0; i < run.sys.n; i++) {
+			if (run.sys.mat[i] !== 0) continue;
+			M += run.sys.mass[i];
+			E += run.sys.mass[i] * run.sys.e[i];
+			if (run.sys.phase[i] >= 1) Mm += run.sys.mass[i];
+		}
+		// res 10 で 0.145・0.54、res 12 で 0.158・0.55（2026-12-15 に測った値）
+		expect(Mm / M).toBeGreaterThan(0.08);
+		expect(Mm / M).toBeLessThan(0.25);
+		expect(E / M / AL_PHASE_E[0]).toBeGreaterThan(0.35);
+		expect(E / M / AL_PHASE_E[0]).toBeLessThan(0.75);
+	});
+
+	test('Mie–Grüneisen では相は「融けた」で止め、気化を数えない', () => {
+		const run = createDebris({ ...DEBRIS_DEFAULTS, res: 8, v: 15000, eos: 'mie' });
+		if (run == null) throw new Error('plan');
+		let r: string;
+		do r = run.advance(1e9, () => 0); while (r === 'running');
+		expect(r).toBe('end');
+		for (let i = 0; i < run.sys.n; i++) expect(run.sys.phase[i]).toBeLessThanOrEqual(1);
+		expect(run.snapshot().melt).toBeGreaterThan(0);
+		expect(run.snapshot().vapourOnset).toBe(0);
+		expect(run.snapshot().vapour).toBe(0);
 	});
 
 	test('Johnson–Cook の破壊: 損傷がたまり、1 に達した粒子は破断。圧力の下限だけなら損傷は 0', () => {
