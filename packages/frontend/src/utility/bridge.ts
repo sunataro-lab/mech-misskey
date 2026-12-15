@@ -7,10 +7,17 @@
 // 節点はピンの平面トラス（剛性マトリクス法）。道路（床）の部材だけは、両端をピンで支えた単純ばりとして曲げも照査する。
 // 車は道路の上を左から右へ動く荷重で、車軸の荷重は、その車軸が乗っている道路の部材の両端の節点に、水平の距離の比で分ける。
 // 車の位置ごとに静的に解き（揺れ・衝撃は入れない）、部材ごとに安全率をかけた使用率の最大を取る。
-// 単位は kN・m。材料は鋼（降伏点 245 N/mm²、ヤング率 206 GPa）で、断面の値は寸法から数える
+// 単位は kN・m。材料は鋼（降伏点は部材の厚さ・径の区分で 245 か 235 N/mm²、ヤング率 200 GPa）で、断面の値は寸法から数える
 
-/** 鋼: ヤング率 [kN/m²]（このフォークの $[truss]・$[buckling] の既定と同じ 206 GPa）、降伏点 [kN/m²]（SS400、厚さ 16 mm 以下の規格の下限 245 N/mm²）、単位体積重量 [kN/m³] */
-export const BRIDGE_STEEL = { E: 206e6, fy: 245e3, gamma: 77 } as const;
+/**
+ * 鋼: ヤング率 [kN/m²]（道路橋の設計で使う 2.0×10⁵ N/mm²。このフォークの $[truss]・$[buckling] の既定 206 GPa とは違う）と単位体積重量 [kN/m³]。
+ * 降伏点は部材ごと（BridgeMaterial.fy）
+ */
+export const BRIDGE_STEEL = { E: 200e6, gamma: 77 } as const;
+
+/** SS400 の降伏点の規格の下限 [kN/m²]: 厚さ・径 16 mm 以下は 245 N/mm²、16 を超え 40 mm 以下は 235 N/mm² */
+export const BRIDGE_FY_UP_TO_16 = 245e3;
+export const BRIDGE_FY_16_TO_40 = 235e3;
 
 /** 安全率（使用率 = 安全率 × 作用 ÷ 強さ が 1 以下なら合格） */
 export const BRIDGE_SF = 1.5;
@@ -49,6 +56,8 @@ export type BridgeMaterial = {
 	I: number;
 	/** 道路の曲げに使う強い軸の断面係数 [m³]（道路のほかは 0） */
 	Z: number;
+	/** 降伏点 [kN/m²]（厚さ・径の区分で決まる） */
+	fy: number;
 	/** 引っ張りだけを持つ（ケーブル） */
 	tensionOnly: boolean;
 	/** 部材の長さの上限 [m] */
@@ -76,15 +85,15 @@ export function boxSection(h: number, b: number, t: number): { A: number; Iweak:
 const ROAD = boxSection(300, 200, 9);
 const THIN = pipeSection(101.6, 3.2);
 const THICK = pipeSection(165.2, 4.5);
-/** ケーブルの断面積 [m²]（1,200 mm²。強さは鋼管と同じ降伏点で見る） */
+/** ケーブルの断面積 [m²]（1,200 mm²。同じ断面積の丸鋼なら径は約 39 mm なので、降伏点は 16 を超え 40 mm 以下の区分の 235 N/mm²） */
 const CABLE_A = 1200e-6;
 
 /** 部材の種類: 道路（角形の箱 300×200×9）、細い鋼管（101.6×3.2）、太い鋼管（165.2×4.5）、ケーブル（引っ張りだけ。断面積 1,200 mm²） */
 export const BRIDGE_MATERIALS: Record<BridgeMaterialKey, BridgeMaterial> = {
-	road: { A: ROAD.A, I: ROAD.Iweak, Z: ROAD.Zstrong, tensionOnly: false, maxLen: 8, costPerM: 25 },
-	thin: { A: THIN.A, I: THIN.I, Z: 0, tensionOnly: false, maxLen: 6, costPerM: 10 },
-	thick: { A: THICK.A, I: THICK.I, Z: 0, tensionOnly: false, maxLen: 8, costPerM: 20 },
-	cable: { A: CABLE_A, I: 0, Z: 0, tensionOnly: true, maxLen: 16, costPerM: 6 },
+	road: { A: ROAD.A, I: ROAD.Iweak, Z: ROAD.Zstrong, fy: BRIDGE_FY_UP_TO_16, tensionOnly: false, maxLen: 8, costPerM: 25 },
+	thin: { A: THIN.A, I: THIN.I, Z: 0, fy: BRIDGE_FY_UP_TO_16, tensionOnly: false, maxLen: 6, costPerM: 10 },
+	thick: { A: THICK.A, I: THICK.I, Z: 0, fy: BRIDGE_FY_UP_TO_16, tensionOnly: false, maxLen: 8, costPerM: 20 },
+	cable: { A: CABLE_A, I: 0, Z: 0, fy: BRIDGE_FY_16_TO_40, tensionOnly: true, maxLen: 16, costPerM: 6 },
 };
 
 /** 節点 1 つの費用（支点は数えない） */
@@ -251,7 +260,8 @@ export function designCost(p: BridgePuzzle, d: BridgeDesign): number {
 
 /** 圧縮の強さ [kN]: 両端ピン（K = 1）。細長比が λc = π√(2E/σy) より大きければオイラー、小さければジョンソンの放物線（$[buckling] と同じ） */
 export function compressionCapacity(mat: BridgeMaterial, L: number): number {
-	const { E, fy } = BRIDGE_STEEL;
+	const { E } = BRIDGE_STEEL;
+	const fy = mat.fy;
 	if (mat.tensionOnly) return 0;
 	const r = Math.sqrt(mat.I / mat.A);
 	const lam = L / r;
@@ -261,7 +271,7 @@ export function compressionCapacity(mat: BridgeMaterial, L: number): number {
 }
 
 export function tensionCapacity(mat: BridgeMaterial): number {
-	return BRIDGE_STEEL.fy * mat.A;
+	return mat.fy * mat.A;
 }
 
 /**
@@ -627,7 +637,7 @@ export function solveBridge(p: BridgePuzzle, d: BridgeDesign, road: number[]): B
 			let govern: BridgeGovern;
 			const axialUse = n >= 0 ? n / capT[e] : (capC[e] > 0 ? -n / capC[e] : (n < -EPS ? Infinity : 0));
 			if (mats[e].Z > 0) {
-				use = BRIDGE_SF * (axialUse + Mroad[e] / (BRIDGE_STEEL.fy * mats[e].Z));
+				use = BRIDGE_SF * (axialUse + Mroad[e] / (mats[e].fy * mats[e].Z));
 				govern = 'bending';
 			} else {
 				use = BRIDGE_SF * axialUse;

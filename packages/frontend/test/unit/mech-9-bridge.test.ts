@@ -159,13 +159,15 @@ describe('断面と強さ', () => {
 	});
 
 	test('座屈: 長い太い鋼管はオイラー、短い細い鋼管はジョンソンの放物線', () => {
-		const { E, fy } = BRIDGE_STEEL;
+		const { E } = BRIDGE_STEEL;
+		const fy = BRIDGE_MATERIALS.thin.fy;
 		const lc = Math.PI * Math.sqrt(2 * E / fy);
 		const thick = BRIDGE_MATERIALS.thick;
 		const lam = 8 / Math.sqrt(thick.I / thick.A);
 		expect(lam).toBeGreaterThan(lc);
 		expect(compressionCapacity(thick, 8)).toBeCloseTo(Math.PI ** 2 * E / lam ** 2 * thick.A, 6);
-		expect(compressionCapacity(thick, 8)).toBeCloseTo(233, 0);
+		// 手計算: I = π(165.2⁴ − 156.2⁴)/64 = 7.339×10⁶ mm⁴、π²EI/L² = π² × 200 GPa × I / (8 m)² ≈ 226 kN
+		expect(compressionCapacity(thick, 8)).toBeCloseTo(226, 0);
 		const thin = BRIDGE_MATERIALS.thin;
 		const lam2 = 2 / Math.sqrt(thin.I / thin.A);
 		expect(lam2).toBeLessThan(lc);
@@ -176,6 +178,10 @@ describe('断面と強さ', () => {
 		expect(compressionCapacity(thin, Lc * (1 + 1e-9)) / thin.A).toBeCloseTo(fy / 2, 3);
 		expect(compressionCapacity(BRIDGE_MATERIALS.cable, 3)).toBe(0);
 		expect(tensionCapacity(thin)).toBeCloseTo(fy * thin.A, 9);
+		// ケーブルは丸鋼なら径約 39 mm なので 235 N/mm²: 235 × 1,200 = 282 kN
+		expect(tensionCapacity(BRIDGE_MATERIALS.cable)).toBeCloseTo(282, 6);
+		expect(Math.sqrt(4 * BRIDGE_MATERIALS.cable.A / Math.PI) * 1e3).toBeGreaterThan(16);
+		expect(Math.sqrt(4 * BRIDGE_MATERIALS.cable.A / Math.PI) * 1e3).toBeLessThanOrEqual(40);
 	});
 
 	test('単純ばりの曲げモーメントの最大', () => {
@@ -218,7 +224,7 @@ describe('手計算と比べる', () => {
 		const w = BRIDGE_STEEL.gamma * BRIDGE_MATERIALS.road.A;
 		expect(res.members[0].mMax).toBeCloseTo(P * 4 / 4 + w * 16 / 8, 6);
 		expect(res.members[0].govern).toBe('bending');
-		expect(res.members[0].use).toBeCloseTo(BRIDGE_SF * res.members[0].mMax / (BRIDGE_STEEL.fy * BRIDGE_MATERIALS.road.Z), 9);
+		expect(res.members[0].use).toBeCloseTo(BRIDGE_SF * res.members[0].mMax / (BRIDGE_MATERIALS.road.fy * BRIDGE_MATERIALS.road.Z), 9);
 		expect(res.pass).toBe(true);
 	});
 

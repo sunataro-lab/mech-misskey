@@ -17719,6 +17719,376 @@ export interface Locale extends ILocale {
                 "description": string;
             };
         };
+        "_bridgePuzzle": {
+            /**
+             * 橋のパズル
+             */
+            "title": string;
+            /**
+             * 谷の両岸に部材を組んで、車が渡れる橋を作る問題です。費用を目安以内に抑えると ★
+             */
+            "description": string;
+            /**
+             * 車: {name}（車軸 {axles}、合計 {total} kN）
+             */
+            "vehicle": ParameterizedString<"name" | "axles" | "total">;
+            "_vehicle": {
+                /**
+                 * 乗用車
+                 */
+                "car": string;
+                /**
+                 * トラック
+                 */
+                "truck": string;
+                /**
+                 * 重い車（3 軸）
+                 */
+                "heavy": string;
+                /**
+                 * トラック 2 台（8 m 空けて続く）
+                 */
+                "convoy": string;
+            };
+            "_material": {
+                /**
+                 * 道路
+                 */
+                "road": string;
+                /**
+                 * 細い鋼管
+                 */
+                "thin": string;
+                /**
+                 * 太い鋼管
+                 */
+                "thick": string;
+                /**
+                 * ケーブル
+                 */
+                "cable": string;
+            };
+            "_materialDesc": {
+                /**
+                 * 車が通る床です。左の岸から右の岸まで 1 本につなぎます。曲げも持ちます
+                 */
+                "road": string;
+                /**
+                 * 軽くて安い鋼管です。長いと押されて座屈します
+                 */
+                "thin": string;
+                /**
+                 * 押しに強い鋼管です
+                 */
+                "thick": string;
+                /**
+                 * 引っ張りだけを持ちます。押されると効きません
+                 */
+                "cable": string;
+            };
+            /**
+             * {desc}。1 m {cost}、長さ {max} m まで
+             */
+            "materialHint": ParameterizedString<"desc" | "cost" | "max">;
+            /**
+             * 引く
+             */
+            "build": string;
+            /**
+             * 材料を変える
+             */
+            "paint": string;
+            /**
+             * 消す
+             */
+            "erase": string;
+            /**
+             * 元に戻す
+             */
+            "undo": string;
+            /**
+             * 格子の点を 2 つ順に押すと、その間に部材を引きます
+             */
+            "buildHint": string;
+            /**
+             * 次の点を押すと続けて引けます。同じ点をもう一度押すとやめます
+             */
+            "buildNextHint": string;
+            /**
+             * 部材を押すと、選んだ材料に変わります
+             */
+            "paintHint": string;
+            /**
+             * 部材か節点を押すと消します。黄色の支点は消せません
+             */
+            "eraseHint": string;
+            /**
+             * 置ける範囲の外です
+             */
+            "outside": string;
+            /**
+             * 赤い点線の中には置けません
+             */
+            "inZone": string;
+            /**
+             * 赤い点線の中を通る部材は引けません
+             */
+            "memberInZone": string;
+            /**
+             * この材料は {max} m までです
+             */
+            "tooLong": ParameterizedString<"max">;
+            /**
+             * 同じ部材がもうあります
+             */
+            "duplicate": string;
+            /**
+             * 節点は {n} 個までです
+             */
+            "tooManyNodes": ParameterizedString<"n">;
+            /**
+             * 部材は {n} 本までです
+             */
+            "tooManyMembers": ParameterizedString<"n">;
+            /**
+             * 節点 {nodes} / {maxNodes}、部材 {members} / {maxMembers}
+             */
+            "counts": ParameterizedString<"nodes" | "maxNodes" | "members" | "maxMembers">;
+            /**
+             * 費用
+             */
+            "cost": string;
+            /**
+             * 目安
+             */
+            "par": string;
+            /**
+             * 車を走らせる
+             */
+            "run": string;
+            /**
+             * たわみを大きくして見せる
+             */
+            "deform": string;
+            /**
+             * たわみを {k} 倍に
+             */
+            "deformScale": ParameterizedString<"k">;
+            /**
+             * いちばん大きい変位
+             */
+            "maxDisp": string;
+            /**
+             * いちばんきつい部材: {mat}・{govern}・使用率 {use}（{at}）
+             */
+            "worst": ParameterizedString<"mat" | "govern" | "use" | "at">;
+            /**
+             * 車の先頭が {x} m のとき
+             */
+            "vehicleAt": ParameterizedString<"x">;
+            /**
+             * 車が乗っていないとき
+             */
+            "noVehicle": string;
+            "_govern": {
+                /**
+                 * 引っ張り
+                 */
+                "tension": string;
+                /**
+                 * 押し（座屈）
+                 */
+                "compression": string;
+                /**
+                 * 曲げと軸力
+                 */
+                "bending": string;
+                /**
+                 * 力なし
+                 */
+                "none": string;
+            };
+            /**
+             * 持たない部材があります（使用率が 1 を超えた部材を赤で示しています）
+             */
+            "overloaded": string;
+            "_failure": {
+                /**
+                 * 形が立ちません。支えか斜めの部材が足りず、赤い節点が動いてしまいます
+                 */
+                "unstable": string;
+                /**
+                 * ケーブルの張り方が決まりません。ケーブルを減らすか、鋼管に変えてください
+                 */
+                "undetermined": string;
+                /**
+                 * 計算の上限を超えました。部材か節点を減らしてください
+                 */
+                "tooHeavy": string;
+            };
+            "_problem": {
+                /**
+                 * 道路がありません
+                 */
+                "noRoad": string;
+                /**
+                 * 道路が枝分かれしています
+                 */
+                "roadBranch": string;
+                /**
+                 * 道路は左から右へ進むようにつなぎます
+                 */
+                "roadBackward": string;
+                /**
+                 * 道路の坂がきつすぎます（横 5 に対して縦 1 まで）
+                 */
+                "roadSlope": string;
+                /**
+                 * 道路が左の岸から右の岸までつながっていません
+                 */
+                "roadBroken": string;
+                /**
+                 * 長さの上限を超えた部材があります
+                 */
+                "tooLong": string;
+                /**
+                 * 読めない形です。最初に戻してください
+                 */
+                "broken": string;
+            };
+            /**
+             * 渡れました。費用 {par} 以内なら ★
+             */
+            "solvedHint": ParameterizedString<"par">;
+            /**
+             * 目安以内で渡りました
+             */
+            "starred": string;
+            /**
+             * 最初に戻す
+             */
+            "reset": string;
+            /**
+             * 前の問題
+             */
+            "prev": string;
+            /**
+             * 次の問題
+             */
+            "next": string;
+            /**
+             * ノートにする
+             */
+            "share": string;
+            /**
+             * 橋のパズル {n}「{title}」を費用 {cost}（目安 {par}）で渡った{star}
+             */
+            "shareText": ParameterizedString<"n" | "title" | "cost" | "par" | "star">;
+            /**
+             * 節点はピンの平面トラスで、道路だけは単純ばりとして曲げも見ます。車は位置を少しずつ変えて静的に解き、揺れや衝撃は入れません。部材は鋼（SS400）で、押しはジョンソンとオイラーの式で座屈を見ます。安全率 {sf} をかけた使用率が、自重だけのときも車のどの位置でも 1 以下なら合格です。崩れる絵は絵だけで、崩れ方は計算していません。作りかけはこの端末に残ります。この画面の中で計算します
+             */
+            "note": ParameterizedString<"sf">;
+            "first": {
+                /**
+                 * 短い谷
+                 */
+                "title": string;
+                /**
+                 * 道路を 1 本渡せば足ります
+                 */
+                "description": string;
+            };
+            "truss": {
+                /**
+                 * トラスの始まり
+                 */
+                "title": string;
+                /**
+                 * 道路は 8 m までしか渡せません。真ん中をどこかで支えます
+                 */
+                "description": string;
+            };
+            "long": {
+                /**
+                 * 長い谷
+                 */
+                "title": string;
+                /**
+                 * トラックが来ます。道路は曲げにも気をつけます
+                 */
+                "description": string;
+            };
+            "island": {
+                /**
+                 * 中の島
+                 */
+                "title": string;
+                /**
+                 * 真ん中の島に支点があります。両側の川の中には置けません
+                 */
+                "description": string;
+            };
+            "ship": {
+                /**
+                 * 船が通る
+                 */
+                "title": string;
+                /**
+                 * 道路より下には何も置けません。上に組みます
+                 */
+                "description": string;
+            };
+            "low": {
+                /**
+                 * 上に電線
+                 */
+                "title": string;
+                /**
+                 * 道路より上には置けません。下の岸の支点を使います
+                 */
+                "description": string;
+            };
+            "cable": {
+                /**
+                 * 塔から吊る
+                 */
+                "title": string;
+                /**
+                 * 両岸の高い塔からケーブルで吊ります。道路より下には置けません
+                 */
+                "description": string;
+            };
+            "heavy": {
+                /**
+                 * 重い車
+                 */
+                "title": string;
+                /**
+                 * 3 軸の重い車が渡ります
+                 */
+                "description": string;
+            };
+            "convoy": {
+                /**
+                 * 2 台続けて
+                 */
+                "title": string;
+                /**
+                 * トラックが 2 台、8 m 空けて続けて渡ります
+                 */
+                "description": string;
+            };
+            "cheap": {
+                /**
+                 * 安く渡す
+                 */
+                "title": string;
+                /**
+                 * 32 m の谷を、目安の費用で渡します
+                 */
+                "description": string;
+            };
+        };
         "_lab": {
             /**
              * 工房
@@ -17998,6 +18368,10 @@ export interface Locale extends ILocale {
              * 炭素・ガラス・アラミドの層を積んで、荷重で壊れない板を作る問題です。層の数を目安以内に抑えると ★。/games からも遊べます
              */
             "laminatePuzzleDesc": string;
+            /**
+             * 部材を組んで谷に橋を架け、車を渡す問題です。費用を目安以内に抑えると ★。/games からも遊べます
+             */
+            "bridgePuzzleDesc": string;
             /**
              * 見本を直す
              */

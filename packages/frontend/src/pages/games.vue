@@ -46,6 +46,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkMechLaminateLogo :class="$style.gliderLogo" :label="i18n.ts._mech._laminatePuzzle.title"/>
 				</MkA>
 			</div>
+			<!-- Mech-Misskey: 橋を架けるゲーム（ロゴは SVG の部品で） -->
+			<div class="_panel" :class="$style.link">
+				<MkA to="/mech-bridge?puzzle=first" :class="$style.glider" :aria-label="i18n.ts._mech._bridgePuzzle.title">
+					<MkMechBridgeLogo :class="$style.gliderLogo" :label="i18n.ts._mech._bridgePuzzle.title"/>
+				</MkA>
+			</div>
 		</div>
 	</div>
 </PageWithHeader>
@@ -56,6 +62,7 @@ import MkMechGliderLogo from '@/components/MkMechGliderLogo.vue';
 import MkMechGearLogo from '@/components/MkMechGearLogo.vue';
 import MkMechOrbitLogo from '@/components/MkMechOrbitLogo.vue';
 import MkMechLaminateLogo from '@/components/MkMechLaminateLogo.vue';
+import MkMechBridgeLogo from '@/components/MkMechBridgeLogo.vue';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 
