@@ -8,7 +8,7 @@
 // 熱応力（一様な温度変化）、固有振動（部分空間法）、トポロジー最適化（SIMP 法・密度フィルタ・最適性規準法）も扱う。
 // 単位は mm・N・MPa。質量は t（= 1000 kg）にして、振動数が Hz で出るようにする
 
-import { SingularError, SparseSolver, SparseSym, symmetricEigen } from '@/utility/mech-linear.js';
+import { PIVOT_TOL_LOOSE, SingularError, SparseSolver, SparseSym, symmetricEigen } from '@/utility/mech-linear.js';
 import type { CaeMesh } from '@/utility/cae-mesh.js';
 import type { CaeModel } from '@/utility/cae-model.js';
 import { densityOf, orthoLamina } from '@/utility/cae-model.js';
@@ -382,10 +382,44 @@ export function stresses(model: CaeModel, mesh: CaeMesh, u: Float64Array): Omit<
 	return { sx, sy, txy, mises, maxMises, maxMisesNode, strength, maxStrength, maxStrengthNode };
 }
 
+/**
+ * 支えが剛体の 3 つの動き（x・y の平行移動と回転）を止めているかを、形だけで確かめる（丸めの誤差に頼らない）。
+ * 支えは x か y の向きだけなので、止まらないのは「x の支えが無い」「y の支えが無い」か、
+ * 「x の支えがみな同じ高さ y0 にあり、y の支えがみな同じ横の位置 x0 にある」（点 (x0, y0) の周りに回れる）ときだけ
+ */
+export function supportsHoldRigid(mesh: CaeMesh, fixed: Uint8Array): boolean {
+	const nn = mesh.xy.length / 2;
+	let x0 = Infinity; let x1 = -Infinity; let y0 = Infinity; let y1 = -Infinity;
+	for (let n = 0; n < nn; n++) {
+		x0 = Math.min(x0, mesh.xy[n * 2]); x1 = Math.max(x1, mesh.xy[n * 2]);
+		y0 = Math.min(y0, mesh.xy[n * 2 + 1]); y1 = Math.max(y1, mesh.xy[n * 2 + 1]);
+	}
+	const tol = 1e-9 * Math.max(x1 - x0, y1 - y0, 1e-300);
+	let xFixY: number | null = null;
+	let yFixX: number | null = null;
+	let xSpread = false;
+	let ySpread = false;
+	for (let n = 0; n < nn; n++) {
+		if (fixed[n * 2]) {
+			const y = mesh.xy[n * 2 + 1];
+			if (xFixY == null) xFixY = y;
+			else if (Math.abs(y - xFixY) > tol) xSpread = true;
+		}
+		if (fixed[n * 2 + 1]) {
+			const x = mesh.xy[n * 2];
+			if (yFixX == null) yFixX = x;
+			else if (Math.abs(x - yFixX) > tol) ySpread = true;
+		}
+	}
+	if (xFixY == null || yFixX == null) return false;
+	return xSpread || ySpread;
+}
+
 /** 静解析 */
 export function solveStatic(model: CaeModel, mesh: CaeMesh, bc: CaeBc = applyBoundary(model, mesh)): CaeField {
 	if (!bc.fixed.some(v => v === 1)) throw new CaeSolveError('noSupport');
 	if (!bc.force.some(v => v !== 0) && model.dT === 0) throw new CaeSolveError('noLoad');
+	if (!supportsHoldRigid(mesh, bc.fixed)) throw new CaeSolveError('unstable');
 	const asm = assemble(model, mesh, bc);
 	const f = new Float64Array(asm.nFree);
 	for (let i = 0; i < asm.map.length; i++) if (asm.map[i] >= 0) f[asm.map[i]] = bc.force[i] + asm.fth[i];
@@ -444,7 +478,8 @@ export function solveModes(model: CaeModel, mesh: CaeMesh, count = 4, onProgress
 		const mi = mm.get(i, i);
 		if (mi > 0) ratio = Math.min(ratio, asm.k.get(i, i) / mi);
 	}
-	const sigma = bc.fixed.some(v => v === 1) ? 0 : -1e-4 * ratio;
+	// 支えが剛体の動きを止めきれないとき（ピン 1 つだけなど）も、支えが無いときと同じくシフトで解く（剛体のモードは 0 Hz で出る）
+	const sigma = supportsHoldRigid(mesh, bc.fixed) ? 0 : -1e-4 * ratio;
 	let solver: SparseSolver;
 	try {
 		solver = new SparseSolver(asm.k, sigma === 0 ? undefined : { m: mm, s: -sigma });
@@ -552,6 +587,7 @@ export function optimizeTopology(model: CaeModel, mesh: CaeMesh, opts: { volFrac
 	const bc = applyBoundary(model, mesh);
 	if (!bc.fixed.some(v => v === 1)) throw new CaeSolveError('noSupport');
 	if (!bc.force.some(v => v !== 0)) throw new CaeSolveError('noLoad');
+	if (!supportsHoldRigid(mesh, bc.fixed)) throw new CaeSolveError('unstable');
 	// 熱は使わないので、ΔT を 0 にした形で解く
 	const m0: CaeModel = { ...model, dT: 0 };
 	// 要素の中心と面積
@@ -629,7 +665,9 @@ export function optimizeTopology(model: CaeModel, mesh: CaeMesh, opts: { volFrac
 		for (let i = 0; i < f.length; i++) f[i] /= fMax;
 		let xs: Float64Array;
 		try {
-			xs = new SparseSolver(asm.k).solve(f);
+			// 抜けた要素（剛さ 1e-9 倍）だけでつながる所はピボットが小さくなるので、2 回目からは緩い目安で解く。
+			// 支えの足りなさは supportsHoldRigid で、メッシュのつながりは 1 回目（密度がそろった形）で確かめてある
+			xs = new SparseSolver(asm.k, undefined, it === 1 ? {} : { pivotTol: PIVOT_TOL_LOOSE }).solve(f);
 		} catch (err) {
 			if (err instanceof SingularError) throw new CaeSolveError('unstable');
 			throw err;

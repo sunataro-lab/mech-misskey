@@ -17918,6 +17918,10 @@ export interface Locale extends ILocale {
                  */
                 "unstable": string;
                 /**
+                 * 形が立ちません。支えか斜めの部材が足りず、形が動いてしまいます
+                 */
+                "unstableNoNode": string;
+                /**
                  * ケーブルの張り方が決まりません。ケーブルを減らすか、鋼管に変えてください
                  */
                 "undetermined": string;

@@ -38,6 +38,8 @@ export const BRIDGE_LIMITS = {
 	positions: 6000,
 	/** 剛性行列を分解する回数（ケーブルの外し・戻しで増える） */
 	factorizations: 300,
+	/** 解き直す回数の合計（分解を使い回す前進・後退の代入。1 回の「走らせる」あたり） */
+	solves: 30000,
 	/** ケーブルの外し・戻しの繰り返し（1 つの位置あたり、2 × ケーブルの数 + この数まで） */
 	cableExtra: 2,
 	/** 道路の 1 つの部材を、車軸の位置で何等分して調べるか */
@@ -382,9 +384,10 @@ export type BridgeResult = {
 	/** 変位の大きさの最大 [m] とその節点 */
 	maxDisp: number;
 	cost: number;
-	/** 解いた車の位置の数と、分解した回数 */
+	/** 解いた車の位置の数と、分解した回数、解き直した回数の合計 */
 	positions: number;
 	factorizations: number;
+	solves: number;
 	/** 使用率が最大になった位置での節点の変位 [m]（絵に使う） */
 	disp: [number, number][] | null;
 };
@@ -488,6 +491,10 @@ function vehiclePositions(pr: Prepared, v: BridgeVehicle): number[] {
 	return [...set].filter(s => v.axles.some(o => s - o > x0 + EPS && s - o < x1 - EPS)).sort((a, b) => a - b);
 }
 
+/** ケーブルを外す（縮む力がこの割合より大きい）・戻す（伸びて生じる力がこの割合より大きい）目安。力の最大に対する割合 */
+const CABLE_OFF_TOL = 1e-9;
+const CABLE_BACK_TOL = 1e-6;
+
 /**
  * 解く。checkDesign が通った組み方だけを渡す（road はその返り値）。
  * 車なし（自重だけ）と、車の位置ごとに解く。ケーブルは、外したものが伸びていれば 1 本戻し、無ければ縮んだものを 1 本外して、解き直す
@@ -500,7 +507,7 @@ export function solveBridge(p: BridgePuzzle, d: BridgeDesign, road: number[]): B
 	const capC = mats.map((m, e) => compressionCapacity(m, pr.geo[e].L));
 	const members: BridgeMemberResult[] = d.members.map(() => ({ use: 0, govern: 'none', nMax: 0, nMin: 0, mMax: 0, at: null }));
 	const cost = designCost(p, d);
-	const base = { members, cost, maxDisp: 0, positions: 0, factorizations: 0, disp: null, worst: null } as const;
+	const base = { members, cost, maxDisp: 0, positions: 0, factorizations: 0, solves: 0, disp: null, worst: null } as const;
 	const cables = d.members.map((m, e) => (BRIDGE_MATERIALS[m.mat].tensionOnly ? e : -1)).filter(e => e >= 0);
 	// 自重: 部材の重さを両端の節点に半分ずつ（下向き）
 	const fDead = new Float64Array(pr.ndof);
@@ -525,6 +532,7 @@ export function solveBridge(p: BridgePuzzle, d: BridgeDesign, road: number[]): B
 	if (positions.length + 1 > BRIDGE_LIMITS.positions) return { ...base, pass: false, failure: { kind: 'tooHeavy' } };
 	const cache = new Map<string, Cholesky>();
 	let factorizations = 0;
+	let solves = 0;
 	const factor = (active: Uint8Array): Cholesky | { dof: number } | 'tooHeavy' => {
 		const key = cables.map(e => active[e]).join('');
 		const hit = cache.get(key);
@@ -543,8 +551,8 @@ export function solveBridge(p: BridgePuzzle, d: BridgeDesign, road: number[]): B
 	// 先にすべての部材で組んだ形が立つか確かめる
 	if (pr.ndof > 0) {
 		const ch = factor(active);
-		if (ch === 'tooHeavy') return { ...base, pass: false, failure: { kind: 'tooHeavy' }, factorizations };
-		if (!(ch instanceof Cholesky)) return { ...base, pass: false, failure: { kind: 'unstable', node: nodeOfDof(pr, ch.dof), at: null }, factorizations };
+		if (ch === 'tooHeavy') return { ...base, pass: false, failure: { kind: 'tooHeavy' }, factorizations, solves };
+		if (!(ch instanceof Cholesky)) return { ...base, pass: false, failure: { kind: 'unstable', node: nodeOfDof(pr, ch.dof), at: null }, factorizations, solves };
 	}
 	const N = new Float64Array(nm);
 	let maxDisp = 0;
@@ -576,6 +584,7 @@ export function solveBridge(p: BridgePuzzle, d: BridgeDesign, road: number[]): B
 				const ch = factor(active);
 				if (ch === 'tooHeavy') return 'tooHeavy';
 				if (!(ch instanceof Cholesky)) return { kind: 'unstable', node: nodeOfDof(pr, ch.dof), at: s };
+				if (++solves > BRIDGE_LIMITS.solves) return 'tooHeavy';
 				u = ch.solve(f);
 			}
 			axialForces(pr, u, N, active);
@@ -583,21 +592,31 @@ export function solveBridge(p: BridgePuzzle, d: BridgeDesign, road: number[]): B
 				done = true;
 				break;
 			}
-			// 先に、外したケーブルのうち伸びているもの（張るはず）を 1 本戻す。荷重が動いて X の筋かいの張る側が入れ替わる時に、両方を外さないため
+			// 力の目安（いま効いている部材の軸力の最大）。外すしきい値と戻すしきい値は同じ力の基準で、間を大きく空ける
+			// （ほぼ 0 の力のケーブルで、外す・戻すが入れ替わり続けないように）
+			let nAbs = 0;
+			for (let e = 0; e < nm; e++) if (active[e] === 1) nAbs = Math.max(nAbs, Math.abs(N[e]));
+			const nRef = Math.max(nAbs, 1);
+			// 先に、外したケーブルのうち伸びているもの（張るはず）を 1 本戻す。荷重が動いて X の筋かいの張る側が入れ替わる時に、両方を外さないため。
+			// 外したケーブルの N は伸び [m] なので、効いていたときの力 EA/L × 伸び に直して比べる
 			let back = -1;
+			let backN = 0;
 			for (const e of cables) {
-				if (active[e] === 0 && N[e] > 1e-12 * pr.geo[e].L && (back < 0 || N[e] / pr.geo[e].L > N[back] / pr.geo[back].L)) back = e;
+				if (active[e] !== 0) continue;
+				const nWould = BRIDGE_STEEL.E * BRIDGE_MATERIALS[d.members[e].mat].A / pr.geo[e].L * N[e];
+				if (nWould > CABLE_BACK_TOL * nRef && nWould > backN) {
+					back = e;
+					backN = nWould;
+				}
 			}
 			if (back >= 0) {
 				active[back] = 1;
 				continue;
 			}
 			// 縮んでいるケーブルを、いちばん強く押されているものから 1 本外す
-			let nAbs = 0;
-			for (let e = 0; e < nm; e++) if (active[e] === 1) nAbs = Math.max(nAbs, Math.abs(N[e]));
 			let worst = -1;
 			for (const e of cables) {
-				if (active[e] === 1 && N[e] < -1e-9 * Math.max(nAbs, 1) && (worst < 0 || N[e] < N[worst])) worst = e;
+				if (active[e] === 1 && N[e] < -CABLE_OFF_TOL * nRef && (worst < 0 || N[e] < N[worst])) worst = e;
 			}
 			if (worst >= 0) {
 				active[worst] = 0;
@@ -664,15 +683,15 @@ export function solveBridge(p: BridgePuzzle, d: BridgeDesign, road: number[]): B
 	const cases: (number | null)[] = [null, ...positions];
 	for (const s of cases) {
 		const r = loadCase(s);
-		if (r === 'tooHeavy') return { ...base, pass: false, failure: { kind: 'tooHeavy' }, positions: cases.length, factorizations };
-		if (r != null) return { ...base, pass: false, failure: r, maxDisp, positions: cases.length, factorizations, disp: worstDisp, worst: null };
+		if (r === 'tooHeavy') return { ...base, pass: false, failure: { kind: 'tooHeavy' }, positions: cases.length, factorizations, solves };
+		if (r != null) return { ...base, pass: false, failure: r, maxDisp, positions: cases.length, factorizations, solves, disp: worstDisp, worst: null };
 	}
 	let worst: number | null = null;
 	members.forEach((m, e) => {
 		if (worst == null || m.use > members[worst].use) worst = e;
 	});
 	const pass = members.every(m => m.use <= 1);
-	return { members, cost, maxDisp, positions: cases.length, factorizations, disp: worstDisp, worst, pass, failure: null };
+	return { members, cost, maxDisp, positions: cases.length, factorizations, solves, disp: worstDisp, worst, pass, failure: null };
 }
 
 /** 組み方を確かめてから解く。確かめが通らなければ problems を返す */

@@ -470,4 +470,57 @@ describe('重い入力', () => {
 			limits.factorizations = keep;
 		}
 	});
+
+	// ケーブルの多い X の筋かいの形（上の 2 つと同じ）
+	function cableTruss(): { p: BridgePuzzle; d: BridgeDesign } {
+		const p: BridgePuzzle = {
+			key: 'w', anchors: [[0, 0], [36, 0]], area: { x0: 0, x1: 36, y0: -6, y1: 6 }, zones: [], vehicle: BRIDGE_VEHICLES.convoy, par: 0,
+		};
+		const segs: Seg[] = [];
+		for (let i = 0; i < 9; i++) {
+			const x = 4 * i;
+			segs.push(
+				[x, 0, x + 2, 0, 'road'], [x + 2, 0, x + 4, 0, 'road'], [x, 3, x + 4, 3, 'thick'],
+				[x, 0, x + 4, 3, 'cable'], [x, 3, x + 4, 0, 'cable'], [x + 2, 0, x, 3, 'cable'], [x + 2, 0, x + 4, 3, 'cable'],
+			);
+		}
+		for (let i = 0; i <= 9; i++) segs.push([4 * i, 0, 4 * i, 3, 'thick']);
+		return { p, d: build(p, segs) };
+	}
+
+	test('解き直しの回数の合計にも上限があり、超えたら解くのをやめる', () => {
+		const { p, d } = cableTruss();
+		const r0 = runBridge(p, d);
+		expect(r0.ok && r0.result.failure).toBeNull();
+		if (r0.ok) {
+			expect(r0.result.solves).toBeGreaterThan(r0.result.positions);
+			expect(r0.result.solves).toBeLessThanOrEqual(BRIDGE_LIMITS.solves);
+		}
+		const limits = BRIDGE_LIMITS as { solves: number };
+		const keep = limits.solves;
+		limits.solves = 50;
+		try {
+			const r = runBridge(p, d);
+			expect(r.ok && r.result.failure).toEqual({ kind: 'tooHeavy' });
+			expect(r.ok && r.result.pass).toBe(false);
+		} finally {
+			limits.solves = keep;
+		}
+	});
+
+	test('ケーブルの外し・戻しが回数のうちに決まらなければ、「張り方が決まらない」で止める', () => {
+		const { p, d } = cableTruss();
+		const nCable = d.members.filter(m => m.mat === 'cable').length;
+		const limits = BRIDGE_LIMITS as { cableExtra: number };
+		const keep = limits.cableExtra;
+		// 1 つの位置で外し・戻しを 1 回もできないようにする
+		limits.cableExtra = -2 * nCable;
+		try {
+			const r = runBridge(p, d);
+			expect(r.ok && r.result.failure).toEqual({ kind: 'undetermined', at: null });
+			expect(r.ok && r.result.pass).toBe(false);
+		} finally {
+			limits.cableExtra = keep;
+		}
+	});
 });

@@ -25,10 +25,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<svg
 			ref="svgEl"
 			:class="$style.svg"
+			:style="svgSize"
 			:viewBox="viewBox"
 			role="img"
 			:aria-label="sceneLabel"
 			@pointerdown="onPointerDown"
+			@pointerup="onPointerUp"
+			@pointercancel="tap = null"
 			@pointermove="onPointerMove"
 			@pointerleave="hover = null"
 		>
@@ -401,8 +404,20 @@ function snap(p: Pt): Pt {
 	return [Math.round(p[0]), Math.round(p[1])];
 }
 
+/** 押し始め（離したときに、ほとんど動いていなければ置く。ページを動かそうとして触れただけでは置かない） */
+let tap: { id: number; x: number; y: number } | null = null;
+/** これより動いたら、置く操作ではなくページを動かす操作とみなす [px] */
+const TAP_SLOP = 8;
+
 function onPointerDown(ev: PointerEvent) {
 	if (ev.button !== 0) return;
+	tap = { id: ev.pointerId, x: ev.clientX, y: ev.clientY };
+}
+
+function onPointerUp(ev: PointerEvent) {
+	const t = tap;
+	tap = null;
+	if (t == null || t.id !== ev.pointerId || Math.hypot(ev.clientX - t.x, ev.clientY - t.y) > TAP_SLOP) return;
 	const raw = toWorld(ev);
 	if (raw == null) return;
 	if (mode.value === 'build') tapBuild(snap(raw));
@@ -411,6 +426,7 @@ function onPointerDown(ev: PointerEvent) {
 }
 
 function onPointerMove(ev: PointerEvent) {
+	if (tap != null && tap.id === ev.pointerId && Math.hypot(ev.clientX - tap.x, ev.clientY - tap.y) > TAP_SLOP) tap = null;
 	if (ev.pointerType !== 'mouse' || pending.value == null) {
 		hover.value = null;
 		return;
@@ -558,6 +574,12 @@ const viewX0 = computed(() => puzzle.value.area.x0 - 4);
 const viewX1 = computed(() => puzzle.value.area.x1 + 4);
 const viewY1 = computed(() => puzzle.value.area.y1 + 2);
 const viewBox = computed(() => `${viewX0.value * S} ${-viewY1.value * S} ${(viewX1.value - viewX0.value) * S} ${(viewY1.value - groundBottom.value) * S}`);
+/** 格子 1 m あたりの画面の大きさの下限 [px]。狭い画面では、図を横に動かして見る（指で格子の点を狙えるように） */
+const MIN_PX_PER_M = 24;
+const svgSize = computed(() => ({
+	minWidth: `${(viewX1.value - viewX0.value) * MIN_PX_PER_M}px`,
+	maxHeight: `${Math.max(480, (viewY1.value - groundBottom.value) * MIN_PX_PER_M)}px`,
+}));
 
 function toX(x: number): number {
 	return x * S;
@@ -783,7 +805,7 @@ const failureText = computed(() => {
 	const t = i18n.ts._mech._bridgePuzzle._failure;
 	if (f == null) return '';
 	switch (f.kind) {
-		case 'unstable': return t.unstable;
+		case 'unstable': return f.node != null ? t.unstable : t.unstableNoNode;
 		case 'undetermined': return t.undetermined;
 		default: return t.tooHeavy;
 	}
@@ -859,7 +881,8 @@ function share() {
 
 .stage {
 	border-radius: 20px;
-	overflow: hidden;
+	overflow-x: auto;
+	overflow-y: hidden;
 	background: linear-gradient(#1d2433, #2b3550);
 	border: solid 4px #2b3550;
 }

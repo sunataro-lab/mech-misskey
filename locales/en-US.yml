@@ -4664,6 +4664,7 @@ _mech:
     overloaded: "Some members can't hold (members with utilization over 1 are shown in red)"
     _failure:
       unstable: "The structure can't stand. It lacks supports or diagonals, so the red joint moves"
+      unstableNoNode: "The structure can't stand. It lacks supports or diagonals, so it moves"
       undetermined: "The cable tensions can't be settled. Use fewer cables or change them to steel pipes"
       tooHeavy: "The calculation hit its limit. Use fewer members or joints"
     _problem:
