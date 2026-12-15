@@ -15286,6 +15286,10 @@ export interface Locale extends ILocale {
              */
             "orthoNote": string;
             /**
+             * 直交異方性の材料を選んでいる間は、上の材料の値は使いません（直交異方性を「なし」に戻すと使います）
+             */
+            "orthoIsoNote": string;
+            /**
              * 保存と共有
              */
             "file": string;
@@ -15346,7 +15350,7 @@ export interface Locale extends ILocale {
              */
             "reset": string;
             /**
-             * このつまみの値では計算できません。つまみを戻してください
+             * このスライダーの値では計算できません。スライダーを戻してください
              */
             "knobOut": string;
         };
@@ -16544,7 +16548,7 @@ export interface Locale extends ILocale {
         };
         "_sphLab": {
             /**
-             * 粒子法の工房（衝突）
+             * 粒子法（衝突）
              */
             "title": string;
             /**
@@ -16564,11 +16568,11 @@ export interface Locale extends ILocale {
              */
             "introDebris": string;
             /**
-             * 鳥と板の粒子（軸を真ん中にして左右に鏡写しで描く）。鳥は圧力（P_H に対して）、板は相当応力（降伏応力に対して）で色を付ける。灰色は押さえ
+             * 鳥と板の粒子（軸を真ん中にして左右対称に描く）。鳥は圧力（P_H に対して）、板は相当応力（降伏応力に対して）で色を付ける。灰色は押さえ
              */
             "scene": string;
             /**
-             * 球・バンパー・壁の粒子（軸を真ん中にして左右に鏡写しで描く）。球とバンパーの破片は速さ（v に対して）、壁は相当応力（降伏応力に対して）で色を付ける。茶色は破断か溶融、灰色は押さえ。相で塗るときは、固体・溶融・気化し始め・気化で色を分ける
+             * 球・バンパー・壁の粒子（軸を真ん中にして左右対称に描く）。球とバンパーの破片は速さ（v に対して）、壁は相当応力（降伏応力に対して）で色を付ける。茶色は破断か溶融、灰色は押さえ。相で塗るときは、固体・溶融・気化し始め・気化で色を分ける
              */
             "sceneDebris": string;
             /**
@@ -16636,7 +16640,7 @@ export interface Locale extends ILocale {
              */
             "jcFailNote": string;
             /**
-             * 材料の形
+             * 材料モデル
              */
             "model": string;
             /**
@@ -16930,7 +16934,7 @@ export interface Locale extends ILocale {
              */
             "throughNone": string;
             /**
-             * 軸対称（鳥は円柱、板は円板）の粗い模型です。鳥は泡の無い液体（引っ張りは 0 で切る）、板は弾完全塑性（von Mises）か Johnson–Cook（下で選ぶ）、鳥と板のあいだは滑ってくっつきません。真ん中の圧力は板の側で、鳥の直径の 1/4 の半径の内側が受けた力から出します。P_H は平らな面が剛い壁に当たったときの目安です。鳥の先は丸いので、当たった面は真ん中から少しずつ広がり、この平均は P_H よりずっと小さく出ます（既定で 0.2〜0.3 倍）。先の平らな鳥の真ん中だけを測っても P_H の 0.6〜0.7 倍ほどで、粒子を細かくしても 0.68 倍ほどで止まります（理由は確かめていません）。続く真ん中の圧力は、よどみの圧力 P_s と比べます。設計の判断には使わないでください
+             * 軸対称（鳥は円柱、板は円板）の粗い模型です。鳥は泡の無い液体（引張は 0 で切る）、板は弾完全塑性（von Mises）か Johnson–Cook（下で選ぶ）、鳥と板のあいだは滑ってくっつきません。真ん中の圧力は板の側で、鳥の直径の 1/4 の半径の内側が受けた力から出します。P_H は平らな面が剛い壁に当たったときの目安です。鳥の先は丸いので、当たった面は真ん中から少しずつ広がり、この平均は P_H よりずっと小さく出ます（既定で 0.2〜0.3 倍）。先の平らな鳥の真ん中だけを測っても P_H の 0.6〜0.7 倍ほどで、粒子を細かくしても 0.68 倍ほどで止まります（理由は確かめていません）。続く真ん中の圧力は、よどみの圧力 P_s と比べます。設計の判断には使わないでください
              */
             "note": string;
             /**
@@ -16978,7 +16982,7 @@ export interface Locale extends ILocale {
              */
             "videoShareText": string;
             /**
-             * 条件をファイル（*.mechsph.json）にして保存・共有できます。共有はノートに添付し、見た人は工房で開いて自分で計算します
+             * 条件をファイル（*.mechsph.json）にして保存・共有できます。共有はノートに添付し、見た人は Mech Lab. で開いて自分で計算します
              */
             "fileNote": string;
             /**
@@ -16996,7 +17000,7 @@ export interface Locale extends ILocale {
              */
             "view": string;
             /**
-             * 工房で開く
+             * Mech Lab. で開く
              */
             "openLab": string;
             /**
@@ -17012,7 +17016,7 @@ export interface Locale extends ILocale {
              */
             "summaryDebris": ParameterizedString<"d" | "v" | "tb" | "S" | "tw">;
             /**
-             * ここでは計算しません。工房で開いて「計算する」を押すと計算します
+             * ここでは計算しません。Mech Lab. で開いて「計算する」を押すと計算します
              */
             "hint": string;
         };
@@ -17110,11 +17114,11 @@ export interface Locale extends ILocale {
              */
             "band": string;
             /**
-             * 押し込む液のほうがさらさら。境界の小さなゆらぎが指のように育つ
+             * 押し込む液のほうが粘度が低い。境界の小さなゆらぎが指のように育つ
              */
             "unstable": string;
             /**
-             * 押し込む液のほうがねばい。境界は平らに保たれる
+             * 押し込む液のほうが粘度が高い。境界は平らに保たれる
              */
             "stableViscous": string;
             /**
@@ -17523,7 +17527,7 @@ export interface Locale extends ILocale {
              */
             "goal": ParameterizedString<"mat" | "loads">;
             /**
-             * 対称に積みます（外側から中央まで半分を積むと、残りは鏡に写ります。点線が中央）
+             * 対称に積みます（外側から中央まで半分を積むと、残りは中央で折り返した並びになります。点線が中央）
              */
             "symmetricRule": string;
             /**
@@ -17547,7 +17551,7 @@ export interface Locale extends ILocale {
              */
             "removeLast": string;
             /**
-             * 半分で {n} 枚まで積めます。図は全体で、薄い色は鏡に写した層です。右の数は層ごとの倍率です
+             * 半分で {n} 枚まで積めます。図は全体で、薄い色は中央で折り返した側の層です。右の数は層ごとの倍率です
              */
             "halfHint": ParameterizedString<"n">;
             /**
@@ -17624,7 +17628,7 @@ export interface Locale extends ILocale {
             "note": string;
             "pull": {
                 /**
-                 * 引っ張る
+                 * 引張
                  */
                 "title": string;
                 /**
@@ -17648,17 +17652,17 @@ export interface Locale extends ILocale {
                  */
                 "title": string;
                 /**
-                 * せん断の力 Nxy だけがかかります。繊維をどの向きに置くと効くでしょう
+                 * せん断の力 Nxy だけがかかります。繊維をどの向きに置くと効くかを考えます
                  */
                 "description": string;
             };
             "push": {
                 /**
-                 * 押しつぶす
+                 * 圧縮
                  */
                 "title": string;
                 /**
-                 * x の向きに押します。炭素繊維は、引っ張りより押しつぶしに弱い材料です
+                 * x の向きに圧縮します。炭素繊維は、引張より圧縮に弱い材料です
                  */
                 "description": string;
             };
@@ -17674,11 +17678,11 @@ export interface Locale extends ILocale {
             };
             "torque": {
                 /**
-                 * 引っ張りとねじり
+                 * 引張とねじり
                  */
                 "title": string;
                 /**
-                 * 引っ張りとせん断が一緒にかかります。+45° と −45° はそろえます
+                 * 引張とせん断が一緒にかかります。+45° と −45° はそろえます
                  */
                 "description": string;
             };
@@ -17688,7 +17692,7 @@ export interface Locale extends ILocale {
                  */
                 "title": string;
                 /**
-                 * アラミド繊維で、引っ張りに曲げが加わります。アラミドは押しつぶしにとても弱い材料です
+                 * アラミド繊維で、引張に曲げが加わります。アラミドは圧縮にとても弱い材料です
                  */
                 "description": string;
             };
@@ -17708,7 +17712,7 @@ export interface Locale extends ILocale {
                  */
                 "title": string;
                 /**
-                 * ガラス繊維で、x と y の引っ張りとせん断がかかります。+45° と −45° はそろえます
+                 * ガラス繊維で、x と y の引張とせん断がかかります。+45° と −45° はそろえます
                  */
                 "description": string;
             };
@@ -17718,7 +17722,7 @@ export interface Locale extends ILocale {
                  */
                 "title": string;
                 /**
-                 * 引っ張り・横の力・せん断・曲げが全部かかります
+                 * 引張・横の力・せん断・曲げが全部かかります
                  */
                 "description": string;
             };
@@ -17736,6 +17740,10 @@ export interface Locale extends ILocale {
              * 車: {name}（車軸 {axles}、合計 {total} kN）
              */
             "vehicle": ParameterizedString<"name" | "axles" | "total">;
+            /**
+             * 図は右に続いています。横にスクロールすると右の岸が見えます
+             */
+            "scrollRight": string;
             "_vehicle": {
                 /**
                  * 乗用車
@@ -17778,15 +17786,15 @@ export interface Locale extends ILocale {
                  */
                 "road": string;
                 /**
-                 * 軽くて安い鋼管です。長いと押されて座屈します
+                 * 軽くて安い鋼管です。長いと圧縮で座屈します
                  */
                 "thin": string;
                 /**
-                 * 押しに強い鋼管です
+                 * 圧縮に強い鋼管です
                  */
                 "thick": string;
                 /**
-                 * 引っ張りだけを持ちます。押されると効きません
+                 * 引張だけを持ちます。圧縮では効きません
                  */
                 "cable": string;
             };
@@ -17896,11 +17904,11 @@ export interface Locale extends ILocale {
             "noVehicle": string;
             "_govern": {
                 /**
-                 * 引っ張り
+                 * 引張
                  */
                 "tension": string;
                 /**
-                 * 押し（座屈）
+                 * 圧縮（座屈）
                  */
                 "compression": string;
                 /**
@@ -18143,7 +18151,7 @@ export interface Locale extends ILocale {
              */
             "mfmTitle": string;
             /**
-             * ノートにそのまま書けます。押すと見本と組み立て器が開き、数を変えて試せます
+             * ノートにそのまま書けます。押すとサンプルとビルダーが開き、数を変えて試せます
              */
             "mfmDesc": string;
             "mfm": {
@@ -18361,7 +18369,7 @@ export interface Locale extends ILocale {
              */
             "filter": string;
             /**
-             * 見本を写す
+             * サンプルをコピー
              */
             "copy": string;
             /**
@@ -18373,7 +18381,7 @@ export interface Locale extends ILocale {
              */
             "orbitPuzzleDesc": string;
             /**
-             * 炭素・ガラス・アラミドの層を積んで、荷重で壊れない板を作る問題です。層の数を目安以内に抑えると ★。/games からも遊べます
+             * 炭素・ガラス・アラミドの層を積んで、荷重で壊れない板を作る問題です。層の数を目安以内に抑えると ★
              */
             "laminatePuzzleDesc": string;
             /**
@@ -18381,7 +18389,7 @@ export interface Locale extends ILocale {
              */
             "bridgePuzzleDesc": string;
             /**
-             * 見本を直す
+             * サンプルを編集
              */
             "builderEdit": string;
             /**
@@ -18393,7 +18401,7 @@ export interface Locale extends ILocale {
              */
             "builderNote": string;
             /**
-             * 見本に戻す
+             * リセット
              */
             "builderReset": string;
             "field": {

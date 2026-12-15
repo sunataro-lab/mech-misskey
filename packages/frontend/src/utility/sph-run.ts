@@ -66,7 +66,7 @@ export function useSphRun(el: Readonly<Ref<Element | null | undefined>>, req: Sp
 	}
 
 	function onVisibility() {
-		if (document.visibilityState === 'hidden') finish('hidden');
+		if (window.document.visibilityState === 'hidden') finish('hidden');
 	}
 
 	watch(el, (e) => {
@@ -78,12 +78,12 @@ export function useSphRun(el: Readonly<Ref<Element | null | undefined>>, req: Sp
 		});
 		observer.observe(e);
 	}, { immediate: true });
-	document.addEventListener('visibilitychange', onVisibility);
+	window.document.addEventListener('visibilitychange', onVisibility);
 
 	onUnmounted(() => {
 		observer?.disconnect();
 		observer = null;
-		document.removeEventListener('visibilitychange', onVisibility);
+		window.document.removeEventListener('visibilitychange', onVisibility);
 		finish('cancelled');
 	});
 

@@ -132,6 +132,7 @@ function materials(model: DebrisModel): AxiMaterial[] {
 	};
 	return [al(0), al(1), al(1, true), al(2), al(2, true)];
 }
+
 const M_PROJ = 0;
 const M_BUMPER = 1;
 const M_BCLAMP = 2;

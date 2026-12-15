@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</div>
 
-	<div :class="$style.stage">
+	<div ref="stageEl" :class="$style.stage" @scroll.passive="updateMoreRight">
 		<svg
 			ref="svgEl"
 			:class="$style.svg"
@@ -76,6 +76,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</g>
 		</svg>
 	</div>
+	<!-- 狭い画面で図が横に続くとき、右の岸が隠れていることを知らせる（右の端まで送ったら消す） -->
+	<div v-if="moreRight" :class="$style.note"><i class="ti ti-arrow-right"></i> {{ i18n.ts._mech._bridgePuzzle.scrollRight }}</div>
 
 	<div class="_panel _gaps_m" :class="$style.panel">
 		<div :class="$style.buttons">
@@ -124,7 +126,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import MkButton from '@/components/MkButton.vue';
 import {
 	BRIDGE_LIMITS, BRIDGE_MATERIAL_KEYS, BRIDGE_MATERIALS, BRIDGE_SF,
@@ -159,6 +161,27 @@ const MATERIAL_STYLE: Record<BridgeMaterialKey, { color: string; width: number }
 
 const router = useRouter();
 const svgEl = useTemplateRef<SVGSVGElement>('svgEl');
+const stageEl = useTemplateRef<HTMLDivElement>('stageEl');
+/** 図が横に続いていて、右にまだ隠れた所があるか */
+const moreRight = ref(false);
+
+function updateMoreRight() {
+	const el = stageEl.value;
+	moreRight.value = el != null && el.scrollWidth - el.clientWidth - el.scrollLeft > 8;
+}
+
+let stageObserver: ResizeObserver | null = null;
+onMounted(() => {
+	updateMoreRight();
+	if (typeof window.ResizeObserver === 'function' && stageEl.value != null) {
+		stageObserver = new window.ResizeObserver(updateMoreRight);
+		stageObserver.observe(stageEl.value);
+	}
+});
+onUnmounted(() => {
+	stageObserver?.disconnect();
+	stageObserver = null;
+});
 
 const puzzle = computed(() => BRIDGE_PUZZLES[props.index]);
 
@@ -190,6 +213,7 @@ function loadDraft() {
 	result.value = null;
 	problems.value = [];
 }
+
 watch(() => props.index, loadDraft, { immediate: true });
 
 /** 形を変える。変えたら前の結果は捨てる（押すまで解き直さない） */
@@ -518,7 +542,7 @@ function loop(now: number) {
 		rafId = null;
 		return;
 	}
-	if (!document.hidden) {
+	if (!window.document.hidden) {
 		const dt = lastNow == null ? 0 : Math.min(0.05, (now - lastNow) / 1000);
 		animT.value = Math.min(totalSeconds(), animT.value + dt);
 	}
@@ -569,6 +593,9 @@ function fallOf(n: number, fall: number, y: number): number {
 
 //#region 図
 
+// 問題が変わると図の幅も変わるので、隠れた所があるかを測り直す
+watch(() => puzzle.value, () => { void nextTick(updateMoreRight); });
+
 const groundBottom = computed(() => puzzle.value.area.y0 - 1);
 const viewX0 = computed(() => puzzle.value.area.x0 - 4);
 const viewX1 = computed(() => puzzle.value.area.x1 + 4);
@@ -584,6 +611,7 @@ const svgSize = computed(() => ({
 function toX(x: number): number {
 	return x * S;
 }
+
 function toY(y: number): number {
 	return -y * S;
 }

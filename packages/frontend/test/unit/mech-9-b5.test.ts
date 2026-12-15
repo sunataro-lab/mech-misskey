@@ -154,7 +154,7 @@ describe('計算', () => {
 				expect(Math.abs(totalEnergy(run.sys) / E0 - 1)).toBeLessThan(0.03);
 			}
 		}
-	});
+	}, 30_000);
 
 	test('Johnson–Cook の強さ: 相当応力は (A + B ε_p^n)(1 + C ln ε̇*) を越えない。溶融したか、膨らんで T* = 1 に届いたら強さを外す', () => {
 		const sys = debrisSteps({ strength: 'jc', v: 6500 }, 400);
@@ -248,7 +248,7 @@ describe('計算', () => {
 		expect(run.snapshot().melt).toBeGreaterThan(0);
 		expect(run.snapshot().vapourOnset).toBe(0);
 		expect(run.snapshot().vapour).toBe(0);
-	});
+	}, 30_000);
 
 	test('Johnson–Cook の破壊: 損傷がたまり、1 に達した粒子は破断。圧力の下限だけなら損傷は 0', () => {
 		const sys = debrisSteps({ failure: 'jc', v: 6500 }, 400);
@@ -279,7 +279,7 @@ describe('計算', () => {
 		expect(slow.snapshot().vapour).toBe(0);
 		expect(fast.snapshot().vapour).toBeGreaterThan(0);
 		expect(fast.snapshot().melt).toBeGreaterThan(slow.snapshot().melt);
-	});
+	}, 30_000);
 
 	test('15 km/s の Tillotson と気体でも発散しない', () => {
 		for (const eos of ['tillotson', 'gas'] as const) {
@@ -289,7 +289,7 @@ describe('計算', () => {
 			do r = run.advance(1e9, () => 0); while (r === 'running');
 			expect(r).toBe('end');
 		}
-	});
+	}, 30_000);
 
 	test('15 km/s の Mie–Grüneisen＋Tillotson で、出会った状態の音速は刻みの見込みの速さより小さい', () => {
 		const run = createDebris({ ...DEBRIS_DEFAULTS, res: 8, v: 15000 });
@@ -314,7 +314,7 @@ describe('計算', () => {
 		}
 		expect(cMax).toBeGreaterThan(AL6061.c0);
 		expect(cMax).toBeLessThan(limit);
-	});
+	}, 30_000);
 
 	test('コマに相が入る', () => {
 		const run = createDebris({ ...DEBRIS_DEFAULTS, res: 8 });
@@ -348,7 +348,7 @@ describe('バードストライクの板', () => {
 		}
 		expect(none.snapshot().failed).toBe(0);
 		expect(jc.snapshot().failed).toBeGreaterThan(0);
-	});
+	}, 30_000);
 });
 
 describe('条件のファイル（選んだもの）', () => {

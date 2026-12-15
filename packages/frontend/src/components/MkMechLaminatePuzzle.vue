@@ -100,6 +100,7 @@ const plies = ref<number[]>([]);
 function resetInputs() {
 	plies.value = [];
 }
+
 watch(() => props.index, resetInputs, { immediate: true });
 
 const full = computed(() => plies.value.length >= limit.value);

@@ -288,6 +288,26 @@ describe('ケーブル', () => {
 		expect(BRIDGE_COLLAPSE_DISP).toBe(1);
 	});
 
+	test('力が 0 のケーブル（2 つの支点の間）は使用率 0 で、丸めの誤差で崩れたことにしない', () => {
+		// 2026.12.0-mech.2 の全体の審査で足した（再審査の軽微）。両端が動かないケーブルは伸びも縮みもせず、力は 0
+		const p = puzzle({ anchors: [[0, 0], [8, 0], [0, 4], [8, 4]] });
+		const king: Seg[] = [[0, 0, 4, 0, 'road'], [4, 0, 8, 0, 'road'], [4, 0, 4, -3, 'thin'], [0, 0, 4, -3, 'thin'], [4, -3, 8, 0, 'thin']];
+		const base = solve(p, king);
+		const res = solve(p, [...king, [0, 4, 8, 4, 'cable']]);
+		expect(res.failure).toBeNull();
+		expect(res.pass).toBe(true);
+		const c = res.members[5];
+		expect(Math.abs(c.nMax)).toBeLessThan(1e-9);
+		expect(Math.abs(c.nMin)).toBeLessThan(1e-9);
+		expect(Number.isFinite(c.use)).toBe(true);
+		expect(c.use).toBeLessThan(1e-9);
+		// ほかの部材の力は、ケーブルの無いときと同じ（自重の分だけ。ケーブルは支点にしかつながらない）
+		for (let e = 0; e < king.length; e++) {
+			expect(res.members[e].nMax).toBeCloseTo(base.members[e].nMax, 6);
+			expect(res.members[e].nMin).toBeCloseTo(base.members[e].nMin, 6);
+		}
+	});
+
 	test('鋼管だけでも支えの無い節点は崩れる', () => {
 		const res = solve(puzzle(), [[0, 0, 4, 0, 'road'], [4, 0, 8, 0, 'road']]);
 		expect(res.failure).toEqual({ kind: 'unstable', node: 2, at: null });

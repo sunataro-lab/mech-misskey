@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-// 歯車のパズル（/mech-sandbox?puzzle=N。/games にカードを置く。Mech-Misskey で追加）の課題と、解けたかの判定。
+// 歯車のパズル（/mech-sandbox?puzzle=N。Mech Lab. の一覧から開く。Mech-Misskey で追加）の課題と、解けたかの判定。
 // 課題ごとに、モーターの軸と出力の軸は動かせない。使える部品の種類と数が決まっている。
 
 import type { SandboxDoc, SandboxSolution } from '@/utility/gear-sandbox.js';

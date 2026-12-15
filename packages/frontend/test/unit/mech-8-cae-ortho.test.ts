@@ -11,7 +11,8 @@ import { CAE_MATERIALS, orthoPreset, validateCaeModel, withOrtho } from '@/utili
 import type { CaeModel, CaeOrtho } from '@/utility/cae-model.js';
 import { buildMesh } from '@/utility/cae-mesh.js';
 import { CAE_PRESETS, presetDefaults, presetModel } from '@/utility/cae-presets.js';
-import { solveModes, solveStatic } from '@/utility/cae-fem.js';
+import { optimizeTopology, solveModes, solveStatic } from '@/utility/cae-fem.js';
+import { solveHeat } from '@/utility/cae-heat.js';
 import { LAMINA_PRESETS, loadFactor } from '@/utility/composite.js';
 
 function base(extra: Partial<CaeModel>): CaeModel {
@@ -259,5 +260,49 @@ describe('ファイル（version 2）', () => {
 		const b = solveModes(withOrtho(m, isoAsOrtho(E, nu, alpha, 20, rho)), mesh, 2);
 		expect(rel(b[0].freq, a[0].freq)).toBeLessThan(1e-7);
 		expect(rel(b[1].freq, a[1].freq)).toBeLessThan(1e-7);
+	});
+});
+
+// 2026.12.0-mech.2 の全体の審査で足した。直交異方性の材料のまま、熱伝導（熱容量に直交異方性の密度を使う）と
+// トポロジー最適化を流す
+describe('直交異方性と熱伝導・トポロジー最適化', () => {
+	// 左の辺を 100 °C にし、ほかは断熱の棒（長さ 100 mm）。30 s だけ温める
+	function heated(ortho: CaeOrtho | null): CaeModel {
+		const m = base({
+			outline: [[0, 0], [100, 0], [100, 10], [0, 10]],
+			meshSize: 2.5,
+			heat: { k: 5, c: 1000, T0: 20, time: 30, bcs: [{ target: { kind: 'edge', i: 3 }, kind: 'temp', T: 100 }] },
+		});
+		return withOrtho(m, ortho);
+	}
+	const meanT = (m: CaeModel): number => {
+		const r = solveHeat(m, buildMesh(m));
+		return r.T.reduce((a, b) => a + b, 0) / r.T.length;
+	};
+
+	test('熱容量は直交異方性の密度を使う: 密度を 4 倍にすると温まり方が遅くなる', () => {
+		const cf = orthoPreset('cfrp', 0);
+		const light = meanT(heated(cf));
+		const heavy = meanT(heated({ ...cf, rho: cf.rho * 4 }));
+		expect(light).toBeGreaterThan(20);
+		expect(light).toBeLessThan(100);
+		expect(heavy).toBeLessThan(light - 1);
+		// 等方の材料（鋼、密度 7850）の値は使わない: CFRP（密度 約 1600）の棒は鋼の棒より早く温まる
+		expect(meanT(heated(null))).toBeLessThan(light - 1);
+	});
+
+	test('トポロジー最適化は直交異方性の材料でも体積を目標に合わせ、コンプライアンスが下がる', () => {
+		const m = withOrtho(base({
+			outline: [[0, 0], [60, 0], [60, 20], [0, 20]],
+			supports: [{ target: { kind: 'edge', i: 3 }, fix: 'xy' }],
+			loads: [{ target: { kind: 'vertex', i: 1 }, fx: 0, fy: -100 }],
+			meshSize: 2.5,
+		}), orthoPreset('cfrp', 30));
+		const steps: number[] = [];
+		const last = optimizeTopology(m, buildMesh(m), { volFrac: 0.4, iterations: 12, onStep: s => steps.push(s.compliance) });
+		expect(last.volume).toBeGreaterThan(0.38);
+		expect(last.volume).toBeLessThan(0.42);
+		expect(Number.isFinite(steps[steps.length - 1])).toBe(true);
+		expect(steps[steps.length - 1]).toBeLessThan(steps[0]);
 	});
 });

@@ -44,7 +44,7 @@ let visible = false;
 let observer: IntersectionObserver | null = null;
 
 function canAnimate(): boolean {
-	return props.animate && !reduceMotion && visible && document.visibilityState === 'visible';
+	return props.animate && !reduceMotion && visible && window.document.visibilityState === 'visible';
 }
 
 function flowing(now: number): boolean {
@@ -159,7 +159,7 @@ onMounted(() => {
 		});
 		observer.observe(canvasEl.value);
 	}
-	document.addEventListener('visibilitychange', onVisibility);
+	window.document.addEventListener('visibilitychange', onVisibility);
 });
 
 onUnmounted(() => {
@@ -167,7 +167,7 @@ onUnmounted(() => {
 	raf = null;
 	observer?.disconnect();
 	observer = null;
-	document.removeEventListener('visibilitychange', onVisibility);
+	window.document.removeEventListener('visibilitychange', onVisibility);
 });
 </script>
 

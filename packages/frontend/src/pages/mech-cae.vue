@@ -111,6 +111,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<button class="_button" :class="[$style.chip, matOpen || model.material.name.endsWith(CAE_MATERIAL_EDITED) ? $style.active : null]" type="button" @click="toggleMatEdit"><i class="ti ti-pencil"></i> {{ i18n.ts._mech._caeEditor.materialCustom }}</button>
 					</div>
 					<div :class="$style.note">{{ model.material.name }}: E = {{ fmt(model.material.E) }} MPa, ν = {{ fmt(model.material.nu) }}, ρ = {{ fmt(model.material.rho) }} kg/m³, α = {{ fmt(model.material.alpha) }} /K, σy = {{ fmt(model.material.sy) }} MPa</div>
+					<div v-if="model.ortho != null" :class="$style.note">{{ i18n.ts._mech._caeEditor.orthoIsoNote }}</div>
 					<template v-if="matOpen">
 						<div :class="$style.row">
 							<MkInput v-for="f in MAT_FIELDS" :key="f.key" :modelValue="matDraft[f.key]" type="number" :step="f.step" small :class="$style.num" @update:modelValue="v => setMatField(f.key, v)">

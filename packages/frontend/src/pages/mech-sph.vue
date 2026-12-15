@@ -214,14 +214,16 @@ const props = defineProps<{
 	open?: string;
 }>();
 
-type BirdKey = keyof BirdInput;
+// 数の欄に出すキー（材料モデルの選択など、文字の値のキーは MkSelect で別に出す）
+type NumberKeys<T> = { [K in keyof T]-?: T[K] extends number ? K : never }[keyof T];
+type BirdKey = NumberKeys<BirdInput>;
 const BIRD_FIELDS: { key: BirdKey; unit: string }[] = [
 	{ key: 'D', unit: 'mm' }, { key: 'L', unit: 'mm' }, { key: 'v', unit: 'm/s' }, { key: 'rhoB', unit: 'kg/m³' }, { key: 'cB', unit: 'm/s' },
 ];
 const PLATE_FIELDS: { key: BirdKey; unit: string }[] = [
 	{ key: 't', unit: 'mm' }, { key: 'span', unit: 'mm' }, { key: 'E', unit: 'MPa' }, { key: 'nu', unit: '' }, { key: 'rhoP', unit: 'kg/m³' }, { key: 'sy', unit: 'MPa' },
 ];
-type DebrisKey = keyof DebrisInput;
+type DebrisKey = NumberKeys<DebrisInput>;
 const DEBRIS_FIELDS: { key: DebrisKey; unit: string }[] = [
 	{ key: 'd', unit: 'mm' }, { key: 'v', unit: 'm/s' }, { key: 'tb', unit: 'mm' }, { key: 'S', unit: 'mm' }, { key: 'tw', unit: 'mm' },
 ];
