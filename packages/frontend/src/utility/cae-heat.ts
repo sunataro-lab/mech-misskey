@@ -6,7 +6,9 @@
 // 2 次元の CAE の熱伝導（Mech-Misskey で追加。mech.6）。
 // 応力と同じ 6 節点の三角形で、板の面内の熱伝導（定常・非定常）を解く。板の面の向きの熱の出入りは無いものとする。
 // 長さは mm のまま、熱伝導率は W/(m·K)、熱流束は W/m²、熱伝達率は W/(m²·K)、密度は kg/m³、比熱は J/(kg·K) で受け取り、ここで換算する。
-// 非定常は後退オイラー法（刻みを決めて 1 回だけ分解し、何度も解く）
+// 非定常は後退オイラー法（刻みを決めて 1 回だけ分解し、何度も解く）。
+// 熱容量は HRZ（行列の対角の比で要素の熱容量を節点に配る）で対角にする。2 次の三角形の一貫した行列のままだと、
+// 温度を急に与えた直後に、初めの温度を下回る・境界の温度を超える揺れが出るため（2026-12-15 の見直し）
 
 import { SingularError, SparseSolver, SparseSym } from '@/utility/mech-linear.js';
 import { CaeSolveError, GAUSS3, GAUSS6, shape } from '@/utility/cae-fem.js';
@@ -111,13 +113,17 @@ function assembleHeat(model: CaeModel, heat: CaeHeat, mesh: CaeMesh): HeatSystem
 				for (let b = 0; b < 6; b++) k.add(nodes[a], nodes[b], s * (g.dx[a] * g.dx[b] + g.dy[a] * g.dy[b]));
 			}
 		}
+		// HRZ: 一貫した行列の対角 Σ N_a² と、要素の熱容量 Σ 1 を同じ積分で求め、対角の比で配る（どの節点も正になる）
+		const diag = [0, 0, 0, 0, 0, 0];
+		let total = 0;
 		for (const [xi, eta, w] of GAUSS6) {
 			const g = gradients(mesh.xy, nodes, xi, eta);
 			const s = w * g.det * rc;
-			for (let a = 0; a < 6; a++) {
-				for (let b = 0; b < 6; b++) c.add(nodes[a], nodes[b], s * g.n[a] * g.n[b]);
-			}
+			total += s;
+			for (let a = 0; a < 6; a++) diag[a] += s * g.n[a] * g.n[a];
 		}
+		const sumDiag = diag.reduce((x, y) => x + y, 0);
+		for (let a = 0; a < 6; a++) c.add(nodes[a], nodes[a], diag[a] * total / sumDiag);
 	}
 	const fixedT = new Float64Array(nn).fill(NaN);
 	const fixedBy = new Int32Array(nn).fill(-1);
@@ -146,7 +152,11 @@ function assembleHeat(model: CaeModel, heat: CaeHeat, mesh: CaeMesh): HeatSystem
 	return { k, c, f, fixedT, fixedBy };
 }
 
-/** 節点の熱流束（要素の節点で求めて平均）。q = −k ∇T、W/(m·K) × K/mm × 1000 = W/m² */
+/**
+ * 節点の熱流束（要素の節点で求めて平均）。q = −k ∇T、W/(m·K) × K/mm × 1000 = W/m²。
+ * 温度がほぼ一様なとき（断熱の板に 1 か所だけ温度を決めたときなど）、丸めの誤差の勾配が「熱流束」として色の段いっぱいに塗られるので、
+ * 丸めの誤差で出うる大きさ（k × 1e-9 × |T| ÷ 要素の大きさ）より小さいものは 0 にする
+ */
 function fluxes(heat: CaeHeat, mesh: CaeMesh, T: Float64Array): { qx: Float64Array; qy: Float64Array; qmag: Float64Array; maxFlux: number } {
 	const nn = mesh.xy.length / 2;
 	const ne = mesh.tri.length / 6;
@@ -166,11 +176,15 @@ function fluxes(heat: CaeHeat, mesh: CaeMesh, T: Float64Array): { qx: Float64Arr
 			cnt[nodes[a]] += 1;
 		}
 	}
+	let tAbs = 1;
+	for (const v of T) tAbs = Math.max(tAbs, Math.abs(v));
+	const noise = kf * 1e-9 * tAbs / Math.max(mesh.size, 1e-9);
 	const qmag = new Float64Array(nn);
 	let maxFlux = 0;
 	for (let n = 0; n < nn; n++) {
 		if (cnt[n] > 0) { qx[n] /= cnt[n]; qy[n] /= cnt[n]; }
 		qmag[n] = Math.hypot(qx[n], qy[n]);
+		if (qmag[n] < noise) { qx[n] = 0; qy[n] = 0; qmag[n] = 0; }
 		maxFlux = Math.max(maxFlux, qmag[n]);
 	}
 	return { qx, qy, qmag, maxFlux };
@@ -241,9 +255,11 @@ export function solveHeat(model: CaeModel, mesh: CaeMesh, onProgress?: (p: numbe
 			const dt = heat.time! / HEAT_STEPS;
 			const cr = reduce(sys.c);
 			const solver = new SparseSolver(kr, { m: cr, s: 1 / dt });
-			// 初めは T0。温度を決めた節点は、はじめからその温度にする
+			// 0 s の絵は初めの状態（全体が T0、熱流束は 0）。温度を決めた節点を 0 s から決めた温度で描くと、
+			// その縁の 1 層の要素だけに大きな段差の「熱流束」が出る（2026-12-15 に穴の縁で見えた）
+			frames = [{ t: 0, T: new Float64Array(nn).fill(heat.T0), q: new Float64Array(nn) }];
+			// 計算は、温度を決めた節点を 1 刻み目から決めた温度にして進める
 			for (let i = 0; i < nn; i++) if (map[i] >= 0) T[i] = heat.T0;
-			frames = [{ t: 0, T: T.slice(), q: fluxes(heat, mesh, T).qmag }];
 			const every = HEAT_STEPS / HEAT_FRAMES;
 			for (let step = 1; step <= HEAT_STEPS; step++) {
 				// (K + C/dt) T₁ = C/dt T₀ + f

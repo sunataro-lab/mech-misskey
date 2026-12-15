@@ -14,6 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:yTicks="Y_TICKS"
 			:series="view.series"
 			:markers="view.marker"
+			:bands="TRANSITION_BAND"
 			xLabel="Re"
 			yLabel="f"
 			:ariaLabel="i18n.ts._mech._pipe.curve"
@@ -53,6 +54,8 @@ const X_TICKS = decadeTicks(3, 8);
 const Y_TICKS = [0.01, 0.02, 0.03, 0.05, 0.1].map(v => ({ v: Math.log10(v), label: String(v) }));
 /** 背景に描く相対粗さ */
 const ROUGHNESS = [0, 1e-5, 1e-4, 1e-3, 5e-3, 0.01, 0.05];
+// 層流（64/Re、Re < 2300）と乱流（Colebrook、Re > 4000）のあいだの遷移域。どちらの式も当てはまらないので線を引かず、帯で示す
+const TRANSITION_BAND = [{ from: Math.log10(2300), to: Math.log10(4000), label: i18n.ts._mech._pipe.transition }];
 
 const seen = ref(false);
 const params = parsePipe(props.source);

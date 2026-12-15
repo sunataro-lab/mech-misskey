@@ -67,6 +67,14 @@ describe('定常の熱伝導', () => {
 		expect(r.minT).toBeCloseTo(20 + q / h, 4);
 	});
 
+	test('断熱の棒に 1 か所だけ温度を決めると、全体がその温度で熱流束は 0（丸めの誤差を熱流束にしない。2026-12-15）', () => {
+		const m = bar(steady([{ target: { kind: 'edge', i: 3 }, kind: 'temp', T: 100 }]));
+		const r = solveHeat(m, buildMesh(m));
+		for (const t of r.T) expect(t).toBeCloseTo(100, 9);
+		expect(r.maxFlux).toBe(0);
+		for (const q of r.qmag) expect(q).toBe(0);
+	});
+
 	test('温度も熱伝達も無ければ解けない・条件が無ければ解けない', () => {
 		const onlyFlux = bar(steady([{ target: { kind: 'edge', i: 3 }, kind: 'flux', q: 1000 }]));
 		expect(() => solveHeat(onlyFlux, buildMesh(onlyFlux))).toThrow(CaeSolveError);
@@ -85,6 +93,10 @@ describe('非定常の熱伝導', () => {
 		const r = solveHeat(m, buildMesh(m));
 		expect(r.frames).not.toBeNull();
 		expect(r.frames!.length).toBe(HEAT_FRAMES + 1);
+		// 0 s の絵は初めの状態: 温度を決めた辺も T0 で、熱流束は 0（2026-12-15。前は縁の 1 層に段差の熱流束が出た）
+		expect(r.frames![0].t).toBe(0);
+		for (const t of r.frames![0].T) expect(t).toBe(20);
+		for (const q of r.frames![0].q) expect(q).toBe(0);
 		for (const f of r.frames!) {
 			for (const t of f.T) {
 				expect(t).toBeGreaterThanOrEqual(20 - 1e-6);

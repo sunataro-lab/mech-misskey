@@ -85,19 +85,29 @@ const values = computed((): Float64Array | null => {
 	return null;
 });
 
+/**
+ * 色の段の範囲。幅が値の大きさに比べて丸めの誤差ほどしかなければ（温度が一様なときなど）、[c, c] を返して 1 色で塗る。
+ * 前は幅が 1e-12 より小さいときだけ広げていたので、100 °C ほどの一様な温度の丸めの誤差が、色の段いっぱいの模様になった（2026-12-15）
+ */
+function flatten(lo: number, hi: number, floor: number): [number, number] {
+	const tol = 1e-9 * Math.max(floor, Math.abs(lo), Math.abs(hi));
+	return hi - lo <= tol ? [(lo + hi) / 2, (lo + hi) / 2] : [lo, hi];
+}
+
 const range = computed((): [number, number] | null => {
 	const v = values.value;
 	if (v == null) return null;
 	if (props.scalar?.range != null) {
 		const [a, b] = props.scalar.range;
-		return b - a < 1e-12 ? [a, a + 1] : [a, b];
+		return flatten(a, b, 1);
 	}
 	let lo = Infinity;
 	let hi = -Infinity;
 	for (const x of v) { lo = Math.min(lo, x); hi = Math.max(hi, x); }
 	if (props.scalar == null && (props.show === 'mises' || props.show === 'disp' || props.show == null)) lo = 0;
-	if (hi - lo < 1e-12) hi = lo + 1;
-	return [lo, hi];
+	// 熱の量（温度・熱流束）は 0 の近くでも丸めの誤差が 1e-9 ほど出るので下限 1 を置く。応力・変位はとても小さい荷重でも濃淡を出すよう、相対だけで見る
+	if (props.scalar == null && hi - lo < 1e-12) hi = lo + 1;
+	return flatten(lo, hi, props.scalar != null ? 1 : 0);
 });
 
 const legend = computed(() => {
@@ -205,7 +215,8 @@ function draw() {
 					const d = Math.max(0, Math.min(1, props.density[el]));
 					ctx.fillStyle = `rgba(${Math.round(30 + 200 * (1 - d))},${Math.round(30 + 200 * (1 - d))},${Math.round(40 + 200 * (1 - d))},${0.15 + 0.85 * d})`;
 				} else if (v != null && r != null) {
-					const t = ((v[nodes[a]] + v[nodes[b]] + v[nodes[c]]) / 3 - r[0]) / (r[1] - r[0]);
+					// 幅が 0（一様）なら、0（熱流束が無い）はいちばん低い色、ほかは真ん中の色
+					const t = r[1] > r[0] ? ((v[nodes[a]] + v[nodes[b]] + v[nodes[c]]) / 3 - r[0]) / (r[1] - r[0]) : r[0] === 0 ? 0 : 0.5;
 					ctx.fillStyle = colorOf(t);
 				} else {
 					ctx.fillStyle = 'rgba(128,128,128,0.18)';
@@ -268,6 +279,16 @@ function draw() {
 			ctx.beginPath(); ctx.arc(cx, cy, 4, 0, 2 * Math.PI); ctx.stroke();
 		}
 	};
+	// 選んでいる所: 条件の線（熱流束・熱伝達・荷重は accent の色）と見分けられるよう、warn の色の太い半透明の帯で、条件より先に描く
+	if (props.highlight != null) {
+		ctx.strokeStyle = cssVar('--MI_THEME-warn', '#ec4');
+		ctx.lineWidth = 10;
+		ctx.lineCap = 'round';
+		ctx.globalAlpha = 0.45;
+		targetPath(props.highlight);
+		ctx.globalAlpha = 1;
+		ctx.lineCap = 'butt';
+	}
 	ctx.lineWidth = 3;
 	ctx.strokeStyle = fg;
 	const heatBcs = props.heatBc ? props.model.heat?.bcs ?? [] : null;
@@ -312,13 +333,6 @@ function draw() {
 		ctx.lineTo(tx - ux * 8 + uy * 4, ty - uy * 8 - ux * 4);
 		ctx.closePath();
 		ctx.fill();
-	}
-	if (props.highlight != null) {
-		ctx.strokeStyle = accent;
-		ctx.lineWidth = 5;
-		ctx.globalAlpha = 0.6;
-		targetPath(props.highlight);
-		ctx.globalAlpha = 1;
 	}
 	// 最大の点
 	if (props.field != null && mesh != null && props.mode == null && props.density == null) {

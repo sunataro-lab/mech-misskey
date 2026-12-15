@@ -77,8 +77,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<template #prefix><i class="ti ti-search"></i></template>
 				</MkInput>
 				<div v-for="g in groups" :key="g.field" :class="$style.group">
-					<div :class="$style.groupTitle">{{ i18n.ts._mech._lab.field[g.field] }}<span :class="$style.groupCount">{{ g.entries.length }}</span></div>
-					<div v-for="m in g.entries" :key="m.name" :class="$style.mfm">
+					<button class="_button" :class="$style.groupTitle" :aria-expanded="isOpen(g.field)" @click="toggleField(g.field)">
+						<i :class="[$style.groupChevron, isOpen(g.field) ? 'ti ti-chevron-down' : 'ti ti-chevron-right']"></i>
+						{{ i18n.ts._mech._lab.field[g.field] }}<span :class="$style.groupCount">{{ g.entries.length }}</span>
+					</button>
+					<div v-for="m in isOpen(g.field) ? g.entries : []" :key="m.name" :class="$style.mfm">
 						<div :class="$style.mfmRow">
 							<button class="_button" :class="$style.mfmHead" :aria-expanded="expanded === m.name" @click="expanded = expanded === m.name ? null : m.name">
 								<span :class="$style.mfmName">{{ mfmName(m.name) }}</span>
@@ -111,7 +114,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import MkInput from '@/components/MkInput.vue';
 import MkMechMfmBuilder from '@/components/MkMechMfmBuilder.vue';
 import { GEAR_PUZZLES } from '@/utility/gear-puzzles.js';
@@ -132,6 +135,24 @@ const MATH_EXAMPLES = [
 
 const expanded = ref<string | null>(null);
 const query = ref('');
+/**
+ * 開いている分野（はじめは全部閉じる。2026-12-15 のユーザーの決定）。絞り込みの言葉があるときは、当たった分野を開いて見せ、
+ * そのあいだに閉じたものだけを closedInSearch に覚える（言葉が変わったら全部開き直す）
+ */
+const openFields = ref<Set<string>>(new Set());
+const closedInSearch = ref<Set<string>>(new Set());
+watch(query, () => { closedInSearch.value = new Set(); });
+
+function isOpen(field: string): boolean {
+	return query.value.trim() !== '' ? !closedInSearch.value.has(field) : openFields.value.has(field);
+}
+
+function toggleField(field: string): void {
+	const searching = query.value.trim() !== '';
+	const set = new Set(searching ? closedInSearch.value : openFields.value);
+	if (set.has(field)) set.delete(field); else set.add(field);
+	if (searching) closedInSearch.value = set; else openFields.value = set;
+}
 
 /** 分野ごとにまとめた見本（絞り込みの言葉に当たるものだけ。空の分野は出さない） */
 const groups = computed(() => {
@@ -294,10 +315,19 @@ definePage(() => ({
 }
 
 .groupTitle {
+	display: flex;
+	align-items: center;
+	gap: 0.4em;
+	width: 100%;
+	text-align: left;
 	font-weight: bold;
 	font-size: 0.95em;
-	padding-bottom: 2px;
+	padding: 4px 0 2px;
 	border-bottom: solid 2px var(--MI_THEME-accentedBg);
+}
+
+.groupChevron {
+	opacity: 0.7;
 }
 
 .groupCount {

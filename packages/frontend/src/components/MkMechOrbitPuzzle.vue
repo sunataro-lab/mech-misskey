@@ -130,7 +130,12 @@ watch([() => result.value.solved, star], ([solved, starred]) => {
 });
 
 type PuzzleText = { title: string; description: string };
-const text = computed<PuzzleText>(() => (i18n.ts._mech._orbitPuzzle as unknown as Record<string, PuzzleText | undefined>)[puzzle.value.key] ?? { title: puzzle.value.key, description: '' });
+// 本体を { } で囲んで return で返す。組み立てのときに i18n.ts.… が文字列の塊（{"title":…}）に置き換わるので、
+// 矢印関数の本体にじかに置くと ()=>{"title":…} になり、ブロックと読まれて構文の誤りになる（2026-12-15 に mk-dev で起きた）
+const text = computed<PuzzleText>(() => {
+	const all = i18n.ts._mech._orbitPuzzle as unknown as Record<string, PuzzleText | undefined>;
+	return all[puzzle.value.key] ?? { title: puzzle.value.key, description: '' };
+});
 const bodyName = computed(() => puzzle.value.body === 'small' ? i18n.ts._mech._orbitPuzzle.small : i18n.ts._mech._orbit[puzzle.value.body]);
 const goalText = computed(() => i18n.tsx._mech._orbitPuzzle.goal({
 	body: bodyName.value,

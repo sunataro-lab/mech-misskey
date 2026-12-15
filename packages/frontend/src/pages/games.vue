@@ -29,15 +29,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkMechGearLogo :class="$style.gliderLogo" :label="i18n.ts._mech._gearPuzzle.title"/>
 				</MkA>
 			</div>
-			<!-- Mech-Misskey: 軌道に乗せるゲームと、ホーマン遷移のパズル（ロゴは SVG の部品で） -->
+			<!-- Mech-Misskey: 軌道に乗せるゲーム（ロゴは SVG の部品で）。パズルは Mech Lab. から開く（2026-12-15 のユーザーの決定で Games からは外した） -->
 			<div class="_panel" :class="$style.link">
 				<MkA to="/mech-orbit" :class="$style.glider" :aria-label="i18n.ts._mech._orbitGame.title">
 					<MkMechOrbitLogo :class="$style.gliderLogo" :label="i18n.ts._mech._orbitGame.title"/>
-				</MkA>
-			</div>
-			<div class="_panel" :class="$style.link">
-				<MkA to="/mech-orbit?puzzle=first" :class="$style.glider" :aria-label="i18n.ts._mech._orbitPuzzle.title">
-					<MkMechOrbitLogo :class="$style.gliderLogo" :label="i18n.ts._mech._orbitPuzzle.title"/>
 				</MkA>
 			</div>
 		</div>

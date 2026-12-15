@@ -3869,6 +3869,7 @@ _mech:
     bcHeat: "Heat in through {target} ({kind}): {value} W"
     heatTime: "t = {t} s"
     heatTimeLabel: "Time to show"
+    heatSteadyHint: "This is the steady state. Solve with a duration (time= in notes) above 0 to watch it change over time"
     steady: "steady state"
     geometry:
       ok: "The shape is fine"
@@ -4274,7 +4275,7 @@ _mech:
       title: "The long way is cheaper"
       description: "To a 127,182 km circle with up to three burns. Going farther out first and coming back…"
   _lab:
-    title: "Workshop"
+    title: "Mech Lab."
     description: "A playground for machines and the entry to the drawing and calculation MFM functions"
     sandboxDesc: "Arrange gears, belts, racks and planetary sets and see speeds and torques"
     gliderDesc: "Choose an airfoil and angle of attack and throw a glider"
@@ -4329,9 +4330,9 @@ _mech:
     filter: "Filter by name"
     copy: "Copy the example"
     noMatch: "No MFM matches"
-    orbitPuzzleDesc: "Move to target orbits with Hohmann transfers and more. Keep the Δv within par for ★. Also playable from /games"
+    orbitPuzzleDesc: "Move to target orbits with Hohmann transfers and more. Keep the Δv within par for ★"
     builderEdit: "Edit the example"
-    builderEditHint: "Up to {max} characters are used"
+    builderEditHint: "You can use up to {max} characters"
     builderNote: "Write as a note"
     builderReset: "Back to the example"
     field:

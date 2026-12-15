@@ -46,6 +46,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</template>
 		<label :class="$style.check"><input v-model="showMesh" type="checkbox"/> {{ i18n.ts._mech._cae.showMesh }}</label>
 	</div>
+	<div v-if="heatResult != null && heatResult.frames == null" :class="$style.info"><span><i class="ti ti-info-circle"></i> {{ i18n.ts._mech._cae.heatSteadyHint }}</span></div>
 	<div v-if="heatResult?.frames != null" :class="$style.time">
 		<input v-model.number="frameIndex" type="range" min="0" :max="heatResult.frames.length - 1" step="1" :aria-label="i18n.ts._mech._cae.heatTimeLabel" @input="stopHeatPlay"/>
 		<span>{{ i18n.tsx._mech._cae.heatTime({ t: fmt(heatResult.frames[frameIndex]?.t ?? 0, 3) }) }}</span>

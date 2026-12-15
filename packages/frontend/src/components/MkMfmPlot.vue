@@ -11,6 +11,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<rect :x="L" :y="T" :width="W - L - R" :height="H - T - B"/>
 		</clipPath>
 	</defs>
+	<!-- x の範囲の帯（ムーディ線図の遷移域など。2026-12-15 に足した）。目盛りの線より下に薄く -->
+	<template v-for="(b, i) in bands ?? []" :key="`b${i}`">
+		<rect :class="$style.band" :x="Math.max(L, px(b.from))" :y="T" :width="Math.max(0, Math.min(W - R, px(b.to)) - Math.max(L, px(b.from)))" :height="H - T - B"/>
+		<text v-if="b.label" :class="$style.bandLabel" :x="(Math.max(L, px(b.from)) + Math.min(W - R, px(b.to))) / 2" :y="H - B - 3" text-anchor="middle">{{ b.label }}</text>
+	</template>
 	<!-- 目盛りの線 -->
 	<line v-for="t in xTicks" :key="`x${t.v}`" :class="$style.grid" :x1="px(t.v)" :x2="px(t.v)" :y1="T" :y2="H - B"/>
 	<line v-for="t in yTicks" :key="`y${t.v}`" :class="$style.grid" :x1="L" :x2="W - R" :y1="py(t.v)" :y2="py(t.v)"/>
@@ -47,6 +52,8 @@ const props = defineProps<{
 	yTicks: Tick[];
 	series: { points: [number, number][]; muted?: boolean }[];
 	hlines?: number[];
+	/** x の範囲に薄い帯を敷く（from < to。label は帯の下の端に小さく） */
+	bands?: { from: number; to: number; label?: string }[];
 	markers?: [number, number][];
 	xLabel?: string;
 	yLabel?: string;
@@ -103,6 +110,17 @@ function pathOf(points: [number, number][]): string {
 .grid {
 	stroke: var(--MI_THEME-divider);
 	stroke-width: 0.5;
+}
+
+.band {
+	fill: var(--MI_THEME-fg);
+	opacity: 0.08;
+}
+
+.bandLabel {
+	fill: var(--MI_THEME-fg);
+	opacity: 0.6;
+	font-size: 6px;
 }
 
 .frame {

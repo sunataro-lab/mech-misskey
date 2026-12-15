@@ -3986,6 +3986,7 @@ _mech:
     bcHeat: "{target}（{kind}）から入る熱: {value} W"
     heatTime: "時刻 {t} s"
     heatTimeLabel: "見る時刻"
+    heatSteadyHint: "定常の温度です。時間（ノートでは time=）を 0 より大きくして解くと、時間を追って見られます"
     steady: "定常"
     geometry:
       ok: "形に問題はありません"
@@ -4391,7 +4392,7 @@ _mech:
       title: "遠回りのほうが安い"
       description: "127,182 km の円へ。3 回まで噴けます。一度もっと遠くへ上がってから戻ると…"
   _lab:
-    title: "工房"
+    title: "Mech Lab."
     description: "機械の遊び場と、ノートで使える製図・計算の MFM の入口です"
     sandboxDesc: "歯車・ベルト・ラック・遊星歯車を並べて、回転数とトルクを見ます"
     gliderDesc: "翼型と迎角を選んで、グライダーを投げます"
@@ -4446,9 +4447,9 @@ _mech:
     filter: "名前で絞り込む"
     copy: "見本を写す"
     noMatch: "当てはまる MFM はありません"
-    orbitPuzzleDesc: "ホーマン遷移などで、目標の軌道に移る問題です。Δv を目安以内に抑えると ★。/games からも遊べます"
+    orbitPuzzleDesc: "ホーマン遷移などで、目標の軌道に移る問題です。Δv を目安以内に抑えると ★"
     builderEdit: "見本を直す"
-    builderEditHint: "{max} 字まで使います"
+    builderEditHint: "{max} 字まで使えます"
     builderNote: "ノートにする"
     builderReset: "見本に戻す"
     field:

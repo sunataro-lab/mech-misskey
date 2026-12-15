@@ -14904,6 +14904,10 @@ export interface Locale extends ILocale {
              */
             "heatTimeLabel": string;
             /**
+             * 定常の温度です。時間（ノートでは time=）を 0 より大きくして解くと、時間を追って見られます
+             */
+            "heatSteadyHint": string;
+            /**
              * 定常
              */
             "steady": string;
@@ -16441,7 +16445,7 @@ export interface Locale extends ILocale {
         };
         "_lab": {
             /**
-             * 工房
+             * Mech Lab.
              */
             "title": string;
             /**
@@ -16659,7 +16663,7 @@ export interface Locale extends ILocale {
              */
             "noMatch": string;
             /**
-             * ホーマン遷移などで、目標の軌道に移る問題です。Δv を目安以内に抑えると ★。/games からも遊べます
+             * ホーマン遷移などで、目標の軌道に移る問題です。Δv を目安以内に抑えると ★
              */
             "orbitPuzzleDesc": string;
             /**
@@ -16667,7 +16671,7 @@ export interface Locale extends ILocale {
              */
             "builderEdit": string;
             /**
-             * {max} 字まで使います
+             * {max} 字まで使えます
              */
             "builderEditHint": ParameterizedString<"max">;
             /**

@@ -113,7 +113,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div :class="$style.note">{{ model.material.name }}: E = {{ fmt(model.material.E) }} MPa, ν = {{ fmt(model.material.nu) }}, ρ = {{ fmt(model.material.rho) }} kg/m³, α = {{ fmt(model.material.alpha) }} /K, σy = {{ fmt(model.material.sy) }} MPa</div>
 					<template v-if="matOpen">
 						<div :class="$style.row">
-							<MkInput v-for="f in MAT_FIELDS" :key="f.key" :modelValue="matDraft[f.key]" type="number" small :class="$style.num" @update:modelValue="v => setMatField(f.key, v)">
+							<MkInput v-for="f in MAT_FIELDS" :key="f.key" :modelValue="matDraft[f.key]" type="number" :step="f.step" small :class="$style.num" @update:modelValue="v => setMatField(f.key, v)">
 								<template #label>{{ i18n.ts._mech._caeEditor.materialKeys[f.key] }}</template>
 								<template v-if="f.unit !== ''" #suffix>{{ f.unit }}</template>
 							</MkInput>
@@ -390,12 +390,12 @@ function setMaterial(mat: CaeMaterial): void {
 
 //#region 材料の定数を自分で入れる（mech.6）
 
-/** 入れる欄。単位の倍率は CAE_MATERIAL_INPUT_SCALE */
-const MAT_FIELDS: { key: CaeMaterialKey; unit: string }[] = [
+/** 入れる欄。単位の倍率は CAE_MATERIAL_INPUT_SCALE。step は上下のボタンの刻み（ν は 0.01、α は 0.1。無いものはブラウザの 1）。MkInput は badInput だけを見るので、刻みに合わない値も入れられる */
+const MAT_FIELDS: { key: CaeMaterialKey; unit: string; step?: number }[] = [
 	{ key: 'E', unit: 'MPa' },
-	{ key: 'nu', unit: '' },
+	{ key: 'nu', unit: '', step: 0.01 },
 	{ key: 'rho', unit: 'kg/m³' },
-	{ key: 'alpha', unit: '10⁻⁶/K' },
+	{ key: 'alpha', unit: '10⁻⁶/K', step: 0.1 },
 	{ key: 'sy', unit: 'MPa' },
 ];
 const matOpen = ref(false);
