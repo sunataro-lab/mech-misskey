@@ -4281,7 +4281,7 @@ _mech:
     gliderDesc: "Choose an airfoil and angle of attack and throw a glider"
     orbitDesc: "Launch a rocket from a small planet and put it into orbit"
     caeDesc: "Draw a plate, beam or bracket and solve stresses, vibration modes and topology optimization in your browser"
-    puzzleDesc: "Turn the output shaft at the target speed with the given parts. Use par or fewer parts for a ★. Also on /games"
+    puzzleDesc: "Turn the output shaft at the target speed with the given parts. Use par or fewer parts for a ★"
     done: "Solved"
     starred: "Solved within par"
     mfmTitle: "Drawing and calculation MFM"

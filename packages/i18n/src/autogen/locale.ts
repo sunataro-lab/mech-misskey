@@ -16469,7 +16469,7 @@ export interface Locale extends ILocale {
              */
             "caeDesc": string;
             /**
-             * 決まった部品で、出力の軸をねらいの回転数で回す問題です。部品の数を目安以内に抑えると ★。/games からも遊べます
+             * 決まった部品で、出力の軸をねらいの回転数で回す問題です。部品の数を目安以内に抑えると ★
              */
             "puzzleDesc": string;
             /**
