@@ -232,7 +232,7 @@ describe('計算', () => {
 			if (run.sys.phase[i] >= 1) Mm += run.sys.mass[i];
 		}
 		// res 10 で 0.145・0.54、res 12 で 0.158・0.55（2026-12-15 に測った値）
-		expect(Mm / M).toBeGreaterThan(0.08);
+		expect(Mm / M).toBeGreaterThan(0.1);
 		expect(Mm / M).toBeLessThan(0.25);
 		expect(E / M / AL_PHASE_E[0]).toBeGreaterThan(0.35);
 		expect(E / M / AL_PHASE_E[0]).toBeLessThan(0.75);
