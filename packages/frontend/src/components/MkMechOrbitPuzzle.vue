@@ -105,6 +105,7 @@ function resetInputs() {
 	dvs.value = Array.from({ length: puzzle.value.burns }, () => 0);
 	wait.value = 0;
 }
+
 watch(() => props.index, resetInputs, { immediate: true });
 
 const result = computed(() => flyPuzzle(puzzle.value, dvs.value.map(v => v ?? 0), wait.value ?? 0));

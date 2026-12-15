@@ -57,6 +57,9 @@ export type CaeHeatBc =
 	/** 熱伝達（熱伝達率 h [W/(m²·K)] と、まわりの温度 Tinf [°C]） */
 	| { target: CaeTarget; kind: 'conv'; h: number; Tinf: number };
 
+/** 置き場所（target）を除いた熱の条件。種類ごとに外す（共用体にそのまま Omit をかけると、種類ごとの項目が消える） */
+export type CaeHeatBcSpec = CaeHeatBc extends infer B ? B extends CaeHeatBc ? Omit<B, 'target'> : never : never;
+
 /** 2 次元の熱伝導の条件（mech.6）。板の面の向きの出入りは無いものとする */
 export type CaeHeat = {
 	/** 熱伝導率 [W/(m·K)] */

@@ -66,6 +66,7 @@ function turbulentCurve(rel: number): [number, number][] {
 
 // 背景の線は 1 度だけ作る（見えてから）
 let background: { points: [number, number][]; muted: boolean }[] | null = null;
+
 function backgroundSeries() {
 	if (background == null) {
 		const laminar = linspace(3, Math.log10(2300), 10).map(lr => [lr, Math.log10(64 / 10 ** lr)] as [number, number]);

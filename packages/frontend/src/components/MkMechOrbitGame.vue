@@ -164,7 +164,7 @@ function loop(now: number) {
 		draw();
 		return;
 	}
-	if (!paused.value && !document.hidden) {
+	if (!paused.value && !window.document.hidden) {
 		// 戻ってきた直後などの長い間は飛ばす（1 コマ 0.05 s まで）
 		const realDt = lastNow == null ? 0 : Math.min(0.05, (now - lastNow) / 1000);
 		if (realDt > 0) {
@@ -258,6 +258,7 @@ function onKey(ev: KeyboardEvent, down: boolean) {
 		ev.preventDefault();
 	}
 }
+
 const onKeyDown = (ev: KeyboardEvent) => onKey(ev, true);
 const onKeyUp = (ev: KeyboardEvent) => onKey(ev, false);
 

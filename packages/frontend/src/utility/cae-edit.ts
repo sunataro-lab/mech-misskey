@@ -6,7 +6,7 @@
 // 2 次元 CAE の編集ページの操作（頂点・穴の足し引きと、支え・荷重・熱の条件の付け外し）。番号のずれを直す（Mech-Misskey で追加。mech.5。熱は mech.6）
 
 import { CAE_LIMITS, distToSegment, heatDefaults } from '@/utility/cae-model.js';
-import type { CaeHeat, CaeHeatBc, CaeModel, CaeTarget } from '@/utility/cae-model.js';
+import type { CaeHeat, CaeHeatBc, CaeHeatBcSpec, CaeModel, CaeTarget } from '@/utility/cae-model.js';
 
 function clone(m: CaeModel): CaeModel {
 	return JSON.parse(JSON.stringify(m)) as CaeModel;
@@ -140,7 +140,7 @@ export function heatOf(model: CaeModel): CaeHeat {
 }
 
 /** 熱の条件を付ける・替える（null なら外す。頂点には温度だけ） */
-export function setHeatBc(model: CaeModel, target: CaeTarget, bc: Omit<CaeHeatBc, 'target'> | null): CaeModel {
+export function setHeatBc(model: CaeModel, target: CaeTarget, bc: CaeHeatBcSpec | null): CaeModel {
 	const m = clone(model);
 	const heat = heatOf(m);
 	heat.bcs = heat.bcs.filter(b => !sameTarget(b.target, target));

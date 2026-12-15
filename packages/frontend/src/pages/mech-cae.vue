@@ -223,7 +223,7 @@ import MkInput from '@/components/MkInput.vue';
 import MkSelect from '@/components/MkSelect.vue';
 import MkCaePanel from '@/components/MkCaePanel.vue';
 import { CAE_FILE_SUFFIX, CAE_HANDOFF_KEY, CAE_LIMITS, CAE_MATERIAL_EDITED, CAE_MATERIAL_INPUT_SCALE, CAE_MATERIAL_RANGE, CAE_MATERIALS, checkGeometry, draftToMaterial, heatDefaults, materialProblem, materialToDraft, validateCaeModel } from '@/utility/cae-model.js';
-import type { CaeHeat, CaeHeatBc, CaeMaterial, CaeMaterialKey, CaeModel, CaeTarget } from '@/utility/cae-model.js';
+import type { CaeHeat, CaeHeatBc, CaeHeatBcSpec, CaeMaterial, CaeMaterialKey, CaeModel, CaeTarget } from '@/utility/cae-model.js';
 import { CAE_PRESETS, parseCaeMfm, presetDefaults, presetSource } from '@/utility/cae-presets.js';
 import type { CaeAnalysis, CaePreset } from '@/utility/cae-presets.js';
 import { addHole, heatBcOf, heatOf, insertVertex, loadOf, nearestTarget, removeHole, removeVertex, setHeatBc, setLoad, setSupport, supportOf } from '@/utility/cae-edit.js';
@@ -365,7 +365,7 @@ function setHeatPart(key: keyof typeof HEAT_RANGES, v: unknown): void {
 	const cur = t == null ? null : heatBcOf(model.value, t);
 	if (t == null || cur == null || n == null || n < HEAT_RANGES[key][0] || n > HEAT_RANGES[key][1] || !(key in cur)) return;
 	const { target: _target, ...rest } = cur;
-	change(m => setHeatBc(m, t, { ...rest, [key]: n } as Omit<CaeHeatBc, 'target'>));
+	change(m => setHeatBc(m, t, { ...rest, [key]: n } as CaeHeatBcSpec));
 }
 
 function setHeatProp(key: 'k' | 'c' | 'T0', v: unknown, lo: number, hi: number): void {
