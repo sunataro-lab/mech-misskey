@@ -6,7 +6,7 @@
 // Mech-Misskey で足したデブリの超高速衝突（ホイップルシールド。mech.9）の試験
 
 import { describe, expect, test } from 'vitest';
-import { eosPressure, mieSolid } from '@/utility/sph-axi.js';
+import { createAxiSystem, eosPressure, mieSolid, stepAxi } from '@/utility/sph-axi.js';
 import {
 	AL6061, DEBRIS_DEFAULTS, DEBRIS_MAX_PARTICLES, DEBRIS_MAX_WORK, createDebris, debrisInputProblem, debrisToFile, planDebris, symmetricImpactPressure,
 } from '@/utility/sph-debris.js';
@@ -119,6 +119,39 @@ describe('デブリの題材', () => {
 		expect(checks).toBeGreaterThan(5);
 		expect(worst).toBeLessThan(0.03);
 	}, 60_000);
+});
+
+describe('軸のそばのエネルギー', () => {
+	// 軸に接するアルミの塊を軸へ向けて潰す。映した粒子の組が入るので、その組の仕事が打ち消し合うかを見る。
+	// 時間の進め方の誤差（刻みに比例）は残るので、刻みを半分にした 2 つの計算から刻み 0 の値を見積もる（Richardson）
+	function energyRatio(dtScale: number): number {
+		const dx = 1e-3;
+		const r: number[] = [], z: number[] = [], mat: number[] = [], vr: number[] = [], vz: number[] = [];
+		for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) {
+			r.push((i + 0.5) * dx); z.push((j + 0.5) * dx); mat.push(0); vr.push(-100 * (i + 0.5) / 8); vz.push(0);
+		}
+		const m = mieSolid({ ...AL6061, body: 0 });
+		const sys = createAxiSystem({
+			dx, h: 1.5 * dx, dt: dtScale * 0.3 * dx / m.cWave, materials: [m], alpha: 1, beta: 1, artEps: 0, artN: 4,
+			bounds: { r1: 1, z0: -1, z1: 1 }, vLimit: 1e4, bodies: 1,
+		}, { r, z, mat, vr, vz });
+		const total = () => {
+			let s = 0;
+			for (let i = 0; i < sys.n; i++) s += sys.mass[i] * (0.5 * (sys.vx[i] ** 2 + sys.vy[i] ** 2) + sys.e[i]);
+			return s;
+		};
+		const e0 = total();
+		const steps = Math.round(400 / dtScale);
+		for (let k = 0; k < steps; k++) expect(stepAxi(sys)).toBe('ok');
+		return total() / e0;
+	}
+
+	test('刻み 0 に見積もると、運動エネルギー + 内部エネルギーが保たれる', () => {
+		const a = energyRatio(1);
+		const b = energyRatio(0.5);
+		expect(b).toBeGreaterThan(a);
+		expect(Math.abs(2 * b - a - 1)).toBeLessThan(0.005);
+	}, 30_000);
 });
 
 describe('条件のファイル（デブリと振り分け）', () => {
