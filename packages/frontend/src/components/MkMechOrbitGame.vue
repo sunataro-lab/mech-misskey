@@ -79,7 +79,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import type { GameState } from '@/utility/orbit-game.js';
 import MkButton from '@/components/MkButton.vue';
 import MkRange from '@/components/MkRange.vue';
@@ -249,12 +249,15 @@ function onKey(ev: KeyboardEvent, down: boolean) {
 	const t = ev.target as HTMLElement | null;
 	if (t != null && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
 	if (!active.value) return;
-	if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
-	if (ev.key === 'ArrowLeft' || ev.key === 'a') {
+	// 修飾キーつきは押したときだけ見送る（離したときは受けて、傾きを戻す）
+	if (down && (ev.ctrlKey || ev.metaKey || ev.altKey)) return;
+	// 本家のホットキーと同じく大文字と小文字を区別しない（CapsLock のときも本家の d に渡さない）
+	const k = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
+	if (k === 'ArrowLeft' || k === 'a') {
 		turn.value = down ? -1 : (turn.value === -1 ? 0 : turn.value);
-	} else if (ev.key === 'ArrowRight' || ev.key === 'd') {
+	} else if (k === 'ArrowRight' || k === 'd') {
 		turn.value = down ? 1 : (turn.value === 1 ? 0 : turn.value);
-	} else if (ev.key === ' ') {
+	} else if (k === ' ') {
 		// ボタンにフォーカスがあるときは、そのボタンの操作に任せる。押し続けても 1 段ずつ
 		if (t != null && t.tagName === 'BUTTON') return;
 		if (down && !ev.repeat) doSeparate();
@@ -423,20 +426,54 @@ function mix(a: string, b: string, t: number): string {
 
 watch(view, () => draw());
 
+const onBlur = () => { turn.value = 0; };
+
+// キーの受け手は、ページが見えている間だけ付ける（ページは KeepAlive で残るので、外れたときだけでなく隠れたときにも外す）
+let keysAttached = false;
+
+function attachKeys() {
+	if (keysAttached) return;
+	window.addEventListener('keydown', onKeyDown, { capture: true });
+	window.addEventListener('keyup', onKeyUp, { capture: true });
+	window.addEventListener('blur', onBlur);
+	keysAttached = true;
+}
+
+function detachKeys() {
+	if (!keysAttached) return;
+	window.removeEventListener('keydown', onKeyDown, { capture: true });
+	window.removeEventListener('keyup', onKeyUp, { capture: true });
+	window.removeEventListener('blur', onBlur);
+	keysAttached = false;
+}
+
 let resizeObserver: ResizeObserver | null = null;
 onMounted(() => {
 	draw();
-	window.addEventListener('keydown', onKeyDown, { capture: true });
-	window.addEventListener('keyup', onKeyUp, { capture: true });
+	attachKeys();
 	if (canvasEl.value != null) {
 		resizeObserver = new ResizeObserver(() => draw());
 		resizeObserver.observe(canvasEl.value);
 	}
 });
 
+// ほかのページに移ったら、飛行中なら一時停止にし、コマ送りも止める（戻ったら再開のボタンで続ける）
+onDeactivated(() => {
+	detachKeys();
+	turn.value = 0;
+	if (started.value && !ended.value && !finished.value) paused.value = true;
+	if (rafId != null) window.cancelAnimationFrame(rafId);
+	rafId = null;
+});
+
+onActivated(() => {
+	attachKeys();
+	if (started.value && !ended.value && !finished.value) start();
+	else draw();
+});
+
 onUnmounted(() => {
-	window.removeEventListener('keydown', onKeyDown, { capture: true });
-	window.removeEventListener('keyup', onKeyUp, { capture: true });
+	detachKeys();
 	resizeObserver?.disconnect();
 	if (rafId != null) window.cancelAnimationFrame(rafId);
 	rafId = null;
