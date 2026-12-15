@@ -243,20 +243,26 @@ function share() {
 	os.post({ initialText: `${text}\n#MechOrbit`, instant: true });
 }
 
+// window の capture の段で受け、ゲームが使ったキーは伝わりを止める（本家のホットキーは document で受けるので、
+// 止めないと d でダーク モードが切り替わる）
 function onKey(ev: KeyboardEvent, down: boolean) {
 	const t = ev.target as HTMLElement | null;
 	if (t != null && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
 	if (!active.value) return;
+	if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
 	if (ev.key === 'ArrowLeft' || ev.key === 'a') {
 		turn.value = down ? -1 : (turn.value === -1 ? 0 : turn.value);
-		ev.preventDefault();
 	} else if (ev.key === 'ArrowRight' || ev.key === 'd') {
 		turn.value = down ? 1 : (turn.value === 1 ? 0 : turn.value);
-		ev.preventDefault();
-	} else if (down && ev.key === ' ') {
-		doSeparate();
-		ev.preventDefault();
+	} else if (ev.key === ' ') {
+		// ボタンにフォーカスがあるときは、そのボタンの操作に任せる。押し続けても 1 段ずつ
+		if (t != null && t.tagName === 'BUTTON') return;
+		if (down && !ev.repeat) doSeparate();
+	} else {
+		return;
 	}
+	ev.preventDefault();
+	ev.stopPropagation();
 }
 
 const onKeyDown = (ev: KeyboardEvent) => onKey(ev, true);
@@ -420,8 +426,8 @@ watch(view, () => draw());
 let resizeObserver: ResizeObserver | null = null;
 onMounted(() => {
 	draw();
-	window.addEventListener('keydown', onKeyDown);
-	window.addEventListener('keyup', onKeyUp);
+	window.addEventListener('keydown', onKeyDown, { capture: true });
+	window.addEventListener('keyup', onKeyUp, { capture: true });
 	if (canvasEl.value != null) {
 		resizeObserver = new ResizeObserver(() => draw());
 		resizeObserver.observe(canvasEl.value);
@@ -429,8 +435,8 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
-	window.removeEventListener('keydown', onKeyDown);
-	window.removeEventListener('keyup', onKeyUp);
+	window.removeEventListener('keydown', onKeyDown, { capture: true });
+	window.removeEventListener('keyup', onKeyUp, { capture: true });
 	resizeObserver?.disconnect();
 	if (rafId != null) window.cancelAnimationFrame(rafId);
 	rafId = null;
@@ -488,11 +494,11 @@ onUnmounted(() => {
 }
 
 .good {
-	background: #2f9a6a;
+	background: var(--MI_THEME-success);
 }
 
 .bad {
-	background: #d0456a;
+	background: var(--MI_THEME-error);
 }
 
 .stars {

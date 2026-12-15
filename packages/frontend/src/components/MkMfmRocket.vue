@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <MkMfmMechCard v-model:seen="seen" :source="source" name="rocket" :pendingHeight="input != null ? 220 : undefined" :error="seen ? view.error : null" :title="seen ? view.title : ''">
 	<template v-if="input != null && view.r != null">
-		<span :class="$style.bars" role="img" :aria-label="i18n.ts._mech._rocket.bars">
+		<span :class="$style.bars" role="group" :aria-label="i18n.ts._mech._rocket.bars">
 			<span v-for="(dv, i) in view.r.stages" :key="i" :class="$style.row">
 				<span :class="$style.label">{{ i18n.tsx._mech._rocket.stage({ n: i + 1 }) }}</span>
 				<span :class="$style.track"><span :class="$style.bar" :style="{ width: `${100 * dv / view.max}%` }"></span></span>
@@ -68,6 +68,12 @@ const view = computed(() => {
 	grid-template-columns: 4em 1fr 6.5em;
 	gap: 6px;
 	align-items: center;
+}
+
+.label {
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 
 .track {
