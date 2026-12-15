@@ -30,7 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<i class="ti ti-player-stop"></i> {{ i18n.ts._mech._cae.cancel }}
 		</button>
 		<template v-if="result?.ok && result.analysis === 'static'">
-			<button v-for="q in QUANTITIES" :key="q" class="_button" :class="[$style.button, show === q ? $style.active : null]" type="button" @click="show = q">{{ i18n.ts._mech._cae.quantity[q] }}</button>
+			<button v-for="q in quantities" :key="q" class="_button" :class="[$style.button, show === q ? $style.active : null]" type="button" @click="show = q">{{ i18n.ts._mech._cae.quantity[q] }}</button>
 		</template>
 		<template v-if="result?.ok && result.analysis === 'modal'">
 			<button v-for="(m, i) in result.modes" :key="i" class="_button" :class="[$style.button, modeIndex === i ? $style.active : null]" type="button" @click="modeIndex = i; playing = false">f{{ i + 1 }}</button>
@@ -57,7 +57,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div v-if="result?.ok" :class="$style.info">
 		<span>{{ i18n.tsx._mech._cae.meshInfo({ nodes: result.mesh.xy.length / 2, elements: result.mesh.tri.length / 6, size: fmt(result.mesh.size, 3) }) }}</span>
 		<template v-if="result.analysis === 'static'">
-			<span>{{ i18n.ts._mech._cae.maxMises }}: <b>{{ fmt(result.field.maxMises) }} MPa</b>（{{ i18n.ts._mech._cae.safety }} {{ fmt(model.material.sy / result.field.maxMises, 3) }}、σy = {{ fmt(model.material.sy) }} MPa）</span>
+			<span v-if="model.ortho != null && result.field.maxStrength != null">{{ i18n.ts._mech._cae.maxStrength }}: <b>{{ fmt(result.field.maxStrength, 3) }}</b>（{{ i18n.ts._mech._cae.strengthFactor }} {{ result.field.maxStrength > 0 ? fmt(1 / result.field.maxStrength, 3) : '∞' }}）</span>
+			<span v-else>{{ i18n.ts._mech._cae.maxMises }}: <b>{{ fmt(result.field.maxMises) }} MPa</b>（{{ i18n.ts._mech._cae.safety }} {{ fmt(model.material.sy / result.field.maxMises, 3) }}、σy = {{ fmt(model.material.sy) }} MPa）</span>
 			<span>{{ i18n.ts._mech._cae.maxDisp }}: {{ fmt(result.field.maxDisp) }} mm</span>
 			<span>{{ i18n.ts._mech._cae.reaction }}: Rx = {{ fmt(result.field.reaction[0]) }}, Ry = {{ fmt(result.field.reaction[1]) }} N</span>
 		</template>
@@ -106,15 +107,21 @@ const emit = defineEmits<{
 	(ev: 'pick', p: { x: number; y: number }): void;
 }>();
 
-const QUANTITIES: CaeQuantity[] = ['mises', 'sx', 'sy', 'txy', 'disp'];
+// 直交異方性の材料（mech.8）では、ミーゼスの代わりに Tsai-Wu の強度比を出す
+const quantities = computed((): CaeQuantity[] => (props.model.ortho != null ? ['strength', 'sx', 'sy', 'txy', 'disp'] : ['mises', 'sx', 'sy', 'txy', 'disp']));
 
-function defaultShow(a: CaeAnalysis, want?: CaeQuantity): CaeQuantity {
+function defaultShow(a: CaeAnalysis, ortho: boolean, want?: CaeQuantity): CaeQuantity {
 	const isHeat = a === 'heat';
-	if (want != null && (HEAT_QUANTITIES as readonly string[]).includes(want) === isHeat) return want;
-	return isHeat ? 'temp' : 'mises';
+	if (want != null && (HEAT_QUANTITIES as readonly string[]).includes(want) === isHeat) {
+		if (want === 'mises' && ortho) return 'strength';
+		if (want === 'strength' && !ortho) return 'mises';
+		return want;
+	}
+	if (isHeat) return 'temp';
+	return ortho ? 'strength' : 'mises';
 }
 
-const show = ref<CaeQuantity>(defaultShow(props.analysis, props.initialShow));
+const show = ref<CaeQuantity>(defaultShow(props.analysis, props.model.ortho != null, props.initialShow));
 const showMesh = ref(false);
 const running = ref(false);
 const progress = ref(0);
@@ -190,8 +197,8 @@ function clear(): void {
 // 形や条件が変わったら、古い結果は捨てる
 watch(() => [props.model, props.analysis, props.volFrac], clear, { deep: true });
 // 解析の種類が替わったら、その種類で出せる量にする
-watch(() => props.analysis, (a) => {
-	show.value = defaultShow(a, show.value);
+watch(() => [props.analysis, props.model.ortho != null] as const, ([a, ortho]) => {
+	show.value = defaultShow(a, ortho, show.value);
 });
 
 async function run(): Promise<void> {

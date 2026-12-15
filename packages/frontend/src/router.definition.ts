@@ -609,11 +609,35 @@ export const ROUTE_DEF = [{
 	},
 	loginRequired: false,
 }, {
+	// Mech-Misskey: 積層の設計パズル（?puzzle=…。計算は画面だけ。共有はノートで、ログインしているときだけ）
+	path: '/mech-laminate',
+	component: page(() => import('@/pages/mech-laminate.vue')),
+	query: {
+		puzzle: 'puzzle',
+	},
+	loginRequired: false,
+}, {
+	// Mech-Misskey: 橋を架けるゲーム（?puzzle=…。計算は画面だけ。作りかけは端末に残す。共有はノートで、ログインしているときだけ）
+	path: '/mech-bridge',
+	component: page(() => import('@/pages/mech-bridge.vue')),
+	query: {
+		puzzle: 'puzzle',
+	},
+	loginRequired: false,
+}, {
 	// Mech-Misskey: 2 次元の CAE の編集ページ（?mfm=… は MFM の $[cae] から、?open=handoff は添付の帯から。計算は画面の Web Worker で。共有はノートで、ログインしているときだけ）
 	path: '/mech-cae',
 	component: page(() => import('@/pages/mech-cae.vue')),
 	query: {
 		mfm: 'mfm',
+		open: 'open',
+	},
+	loginRequired: false,
+}, {
+	// Mech-Misskey: 粒子法の工房（バードストライク。?open=handoff は添付の帯から。計算は押してから画面の Web Worker で。共有はノートで、ログインしているときだけ）
+	path: '/mech-sph',
+	component: page(() => import('@/pages/mech-sph.vue')),
+	query: {
 		open: 'open',
 	},
 	loginRequired: false,

@@ -38,7 +38,7 @@ import { fmt } from '@/utility/mech-expr.js';
 import { i18n } from '@/i18n.js';
 
 const props = defineProps<{
-	/** 関数の中身の原文（L=1000 d=20 E=206 sy=245 end=pinned） */
+	/** 関数の中身の原文（L=1000 d=20 E=200 sy=245 end=pinned） */
 	source: string;
 }>();
 

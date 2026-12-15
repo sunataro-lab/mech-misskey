@@ -132,28 +132,35 @@ export function reverseCuthillMcKee(adjacency: number[][]): number[] {
 	return order.reverse();
 }
 
+/** BandCholesky の特異の目安（ピボット ÷ もとの対角）。既定 */
+export const PIVOT_TOL = 1e-10;
+/** 弱い所（トポロジー最適化の抜けた要素など）が混じる行列に使う、緩い目安 */
+export const PIVOT_TOL_LOOSE = 1e-13;
+
 /**
  * 対称な正定値の帯行列のコレスキー分解。行列は「下の帯」だけを持つ（band[i][k] = A[i][i - bw + k]、k = bw が対角）。
  * 並べ替えたあとの番号で持つ
  */
 export class BandCholesky {
 	private l: Float64Array;
-	constructor(public n: number, public bw: number, values: (i: number, j: number) => number) {
+	constructor(public n: number, public bw: number, values: (i: number, j: number) => number, pivotTol = PIVOT_TOL) {
 		const w = bw + 1;
 		const l = new Float64Array(n * w);
 		for (let i = 0; i < n; i++) {
 			const j0 = Math.max(0, i - bw);
 			for (let j = j0; j <= i; j++) l[i * w + (j - i + bw)] = values(i, j);
 		}
-		// 分解（帯の中だけ）
+		// 分解（帯の中だけ）。ピボットがもとの対角の pivotTol 倍以下なら特異とする。
+		// 0 と比べるだけだと、剛体の動きが残る行列（支えが足りない構造）の丸めの誤差が正に出たときに解けてしまう
 		for (let i = 0; i < n; i++) {
 			const j0 = Math.max(0, i - bw);
+			const d = l[i * w + bw];
 			for (let j = j0; j <= i; j++) {
 				let s = l[i * w + (j - i + bw)];
 				const k0 = Math.max(j0, j - bw);
 				for (let k = k0; k < j; k++) s -= l[i * w + (k - i + bw)] * l[j * w + (k - j + bw)];
 				if (i === j) {
-					if (!(s > 0)) throw new SingularError();
+					if (!(d > 0) || !(s > pivotTol * d)) throw new SingularError();
 					l[i * w + bw] = Math.sqrt(s);
 				} else {
 					l[i * w + (j - i + bw)] = s / l[j * w + bw];
@@ -189,7 +196,7 @@ export class SparseSolver {
 	private chol: BandCholesky;
 	private perm: number[];
 	private inv: Int32Array;
-	constructor(a: SparseSym, shift?: { m: SparseSym; s: number }) {
+	constructor(a: SparseSym, shift?: { m: SparseSym; s: number }, opts: { pivotTol?: number } = {}) {
 		const n = a.n;
 		const adjacency = a.rows.map((row, i) => [...row.keys()].filter(j => j !== i));
 		this.perm = reverseCuthillMcKee(adjacency);
@@ -202,7 +209,7 @@ export class SparseSolver {
 		this.chol = new BandCholesky(n, bw, (i, j) => {
 			const v = a.get(perm[i], perm[j]);
 			return shift == null ? v : v + shift.s * shift.m.get(perm[i], perm[j]);
-		});
+		}, opts.pivotTol);
 	}
 
 	get bandwidth(): number {

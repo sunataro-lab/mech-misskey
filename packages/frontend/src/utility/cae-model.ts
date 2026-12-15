@@ -4,7 +4,11 @@
  */
 
 // 2 次元の CAE（平面の応力解析）の形のデータ（Mech-Misskey で追加。mech.5）。
-// 単位は mm・N・MPa・t（質量）・s。ノートに添付する JSON のファイル（*.mechcae.json）もこの形
+// 単位は mm・N・MPa・t（質量）・s。ノートに添付する JSON のファイル（*.mechcae.json）もこの形。
+// 直交異方性の材料（mech.8）を使うモデルだけ version 2 で書く（前の版の読み手は version 2 を開けない）
+
+import { LAMINA_PRESETS, laminaProblem } from '@/utility/composite.js';
+import type { Lamina, LaminaKey } from '@/utility/composite.js';
 
 export type Vec2 = [number, number];
 
@@ -26,9 +30,21 @@ export type CaeMaterial = {
 	sy: number;
 };
 
+/**
+ * 直交異方性の材料（mech.8。繊維の向きがそろった一方向材の板）。値は composite.ts の層と同じ並びと単位（MPa、1/K）。
+ * angle は繊維の向き（x 軸から反時計回り、度）。平面応力だけ。密度 rho [kg/m³] は質量（固有振動・熱容量）に使う。
+ * 熱伝導は等方のまま（熱伝導率と比熱は heat の値）
+ */
+export type CaeOrtho = Omit<Lamina, 't'> & {
+	name: string;
+	rho: number;
+	angle: number;
+};
+
 export type CaeModel = {
 	type: 'mech-cae';
-	version: 1;
+	/** 直交異方性の材料があれば 2、無ければ 1 */
+	version: 1 | 2;
 	/** 外形の多角形（反時計回りにそろえる） [mm] */
 	outline: Vec2[];
 	/** 円の穴 [mm] */
@@ -46,7 +62,33 @@ export type CaeModel = {
 	meshSize: number | null;
 	/** 熱伝導の条件（mech.6。無ければ熱の解析はできない） */
 	heat?: CaeHeat;
+	/** 直交異方性の材料（mech.8）。あれば弾性と熱膨張はこちらを使う */
+	ortho?: CaeOrtho;
 };
+
+/** 直交異方性の材料の例（composite.ts の 3 つ。向きは 0°） */
+export function orthoPreset(key: LaminaKey, angle = 0): CaeOrtho {
+	const p = LAMINA_PRESETS[key];
+	return { name: p.name, rho: p.rho, E1: p.E1, E2: p.E2, G12: p.G12, nu12: p.nu12, a1: p.a1, a2: p.a2, Xt: p.Xt, Xc: p.Xc, Yt: p.Yt, Yc: p.Yc, S: p.S, angle };
+}
+
+/** 直交異方性の材料を層の形にする（厚さは使わないので 1） */
+export function orthoLamina(o: CaeOrtho): Lamina {
+	return { E1: o.E1, E2: o.E2, G12: o.G12, nu12: o.nu12, a1: o.a1, a2: o.a2, Xt: o.Xt, Xc: o.Xc, Yt: o.Yt, Yc: o.Yc, S: o.S, t: 1 };
+}
+
+/** 質量に使う密度 [kg/m³]（直交異方性の材料があればその値） */
+export function densityOf(m: CaeModel): number {
+	return m.ortho?.rho ?? m.material.rho;
+}
+
+/** 直交異方性の材料を付ける・外す。版の数も合わせる（付けたら平面応力にする） */
+export function withOrtho(m: CaeModel, ortho: CaeOrtho | null): CaeModel {
+	const rest: CaeModel = { ...m };
+	delete rest.ortho;
+	if (ortho == null) return { ...rest, version: 1 };
+	return { ...rest, version: 2, plane: 'stress', ortho };
+}
 
 /** 熱の境界の条件（mech.6）。書いていない辺・穴は断熱 */
 export type CaeHeatBc =
@@ -75,12 +117,12 @@ export type CaeHeat = {
 
 /**
  * 用意した材料の代表値（目安）。値の出典:
- * 鋼 SS400 は降伏点を JIS G 3101（厚さ 16 mm 以下で 245 MPa 以上）、ヤング率は鋼で慣例の 206 GPa。
+ * 鋼 SS400 は降伏点を JIS G 3101（厚さ 16 mm 以下で 245 MPa 以上）、ヤング率は道路橋の設計で使う 2.0×10⁵ N/mm²（200 GPa）。
  * アルミニウム合金 A6061-T6 と チタン合金 Ti-6Al-4V（焼なまし）は ASM Aerospace Specification Metals の物性表（MatWeb）。
  * ABS は樹脂の一般的な値の目安（銘柄で大きく違う）。設計に使うときは、使う材料の規格・カタログの値を入れる
  */
 export const CAE_MATERIALS: Record<string, CaeMaterial> = {
-	steel: { name: 'SS400', E: 206000, nu: 0.3, rho: 7850, alpha: 11.7e-6, sy: 245 },
+	steel: { name: 'SS400', E: 200000, nu: 0.3, rho: 7850, alpha: 11.7e-6, sy: 245 },
 	al: { name: 'A6061-T6', E: 68900, nu: 0.33, rho: 2700, alpha: 23.6e-6, sy: 276 },
 	ti: { name: 'Ti-6Al-4V', E: 113800, nu: 0.342, rho: 4430, alpha: 8.6e-6, sy: 880 },
 	abs: { name: 'ABS', E: 2200, nu: 0.35, rho: 1050, alpha: 90e-6, sy: 40 },
@@ -327,11 +369,29 @@ function readHeat(v: unknown): CaeHeat | null {
 	return { k, c, T0, bcs, time };
 }
 
+/** 直交異方性の材料を確かめる（mech.8）。範囲と、剛性が正定値か（composite.ts の laminaProblem）。だめなら null */
+function readOrtho(v: unknown): CaeOrtho | null {
+	if (typeof v !== 'object' || v == null) return null;
+	const o = v as Record<string, unknown>;
+	const keys = ['E1', 'E2', 'G12', 'nu12', 'a1', 'a2', 'Xt', 'Xc', 'Yt', 'Yc', 'S'] as const;
+	const out = { name: typeof o.name === 'string' ? Array.from(o.name).slice(0, 40).join('') : '' } as CaeOrtho;
+	for (const k of keys) {
+		if (typeof o[k] !== 'number' || !Number.isFinite(o[k])) return null;
+		out[k] = o[k] as number;
+	}
+	const angle = num(o.angle, -90, 90);
+	const rho = num(o.rho, ...CAE_MATERIAL_RANGE.rho);
+	if (angle == null || rho == null) return null;
+	out.angle = angle;
+	out.rho = rho;
+	return laminaProblem(orthoLamina(out)) == null ? out : null;
+}
+
 /** 読み込んだ JSON を確かめて形にする。だめなら null（知らない項目は捨てる） */
 export function validateCaeModel(v: unknown): CaeModel | null {
 	if (typeof v !== 'object' || v == null) return null;
 	const o = v as Record<string, unknown>;
-	if (o.type !== 'mech-cae' || o.version !== 1) return null;
+	if (o.type !== 'mech-cae' || (o.version !== 1 && o.version !== 2)) return null;
 	const L = CAE_LIMITS;
 	if (!Array.isArray(o.outline) || o.outline.length < 3 || o.outline.length > L.outlineVertices) return null;
 	const outline: Vec2[] = [];
@@ -392,9 +452,13 @@ export function validateCaeModel(v: unknown): CaeModel | null {
 	if (o.meshSize != null && meshSize == null) return null;
 	const heat = o.heat == null ? undefined : readHeat(o.heat);
 	if (heat === null) return null;
+	// version 1 は直交異方性の材料を持たない。version 2 は必ず持ち、平面応力
+	if (o.version === 1 && o.ortho != null) return null;
+	const ortho = o.version === 2 ? readOrtho(o.ortho) : undefined;
+	if (ortho === null || (ortho != null && o.plane !== 'stress')) return null;
 	const model: CaeModel = {
 		type: 'mech-cae',
-		version: 1,
+		version: ortho != null ? 2 : 1,
 		outline,
 		holes,
 		supports,
@@ -405,6 +469,7 @@ export function validateCaeModel(v: unknown): CaeModel | null {
 		dT,
 		meshSize,
 		...(heat != null ? { heat } : {}),
+		...(ortho != null ? { ortho } : {}),
 	};
 	return checkGeometry(model) === 'ok' ? normalizeOrientation(model) : null;
 }

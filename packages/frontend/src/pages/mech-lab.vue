@@ -28,6 +28,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<div :class="$style.cardDesc">{{ i18n.ts._mech._lab.caeDesc }}</div>
 					</div>
 				</MkA>
+				<MkA to="/mech-sph" class="_panel" :class="$style.card">
+					<div :class="$style.cardIcon"><i class="ti ti-feather"></i></div>
+					<div>
+						<div :class="$style.cardTitle">{{ i18n.ts._mech._sphLab.title }}</div>
+						<div :class="$style.cardDesc">{{ i18n.ts._mech._lab.sphDesc }}</div>
+					</div>
+				</MkA>
 				<MkA to="/mech-glider" class="_panel" :class="$style.card">
 					<div :class="$style.cardIcon"><i class="ti ti-plane-tilt"></i></div>
 					<div>
@@ -66,6 +73,32 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<span>{{ orbitPuzzleTitle(p.key) }}</span>
 						<span v-if="orbitStarKeys.includes(p.key)" :class="$style.starDone" :title="i18n.ts._mech._lab.starred">★</span>
 						<i v-else-if="orbitSolvedKeys.includes(p.key)" class="ti ti-circle-check" :class="$style.done" :aria-label="i18n.ts._mech._lab.done"></i>
+					</MkA>
+				</div>
+			</div>
+
+			<div class="_panel" :class="$style.panel">
+				<div :class="$style.subtitle"><i class="ti ti-stack-2"></i> {{ i18n.ts._mech._laminatePuzzle.title }}</div>
+				<div :class="$style.note">{{ i18n.ts._mech._lab.laminatePuzzleDesc }}</div>
+				<div :class="$style.puzzles">
+					<MkA v-for="(p, i) in LAMINATE_PUZZLES" :key="p.key" :to="`/mech-laminate?puzzle=${p.key}`" :class="$style.puzzle">
+						<span :class="$style.puzzleNo">{{ i + 1 }}</span>
+						<span>{{ laminatePuzzleTitle(p.key) }}</span>
+						<span v-if="laminateStarKeys.includes(p.key)" :class="$style.starDone" :title="i18n.ts._mech._lab.starred">★</span>
+						<i v-else-if="laminateSolvedKeys.includes(p.key)" class="ti ti-circle-check" :class="$style.done" :aria-label="i18n.ts._mech._lab.done"></i>
+					</MkA>
+				</div>
+			</div>
+
+			<div class="_panel" :class="$style.panel">
+				<div :class="$style.subtitle"><i class="ti ti-building-bridge"></i> {{ i18n.ts._mech._bridgePuzzle.title }}</div>
+				<div :class="$style.note">{{ i18n.ts._mech._lab.bridgePuzzleDesc }}</div>
+				<div :class="$style.puzzles">
+					<MkA v-for="(p, i) in BRIDGE_PUZZLES" :key="p.key" :to="`/mech-bridge?puzzle=${p.key}`" :class="$style.puzzle">
+						<span :class="$style.puzzleNo">{{ i + 1 }}</span>
+						<span>{{ bridgePuzzleTitle(p.key) }}</span>
+						<span v-if="bridgeStarKeys.includes(p.key)" :class="$style.starDone" :title="i18n.ts._mech._lab.starred">★</span>
+						<i v-else-if="bridgeSolvedKeys.includes(p.key)" class="ti ti-circle-check" :class="$style.done" :aria-label="i18n.ts._mech._lab.done"></i>
 					</MkA>
 				</div>
 			</div>
@@ -119,6 +152,8 @@ import MkInput from '@/components/MkInput.vue';
 import MkMechMfmBuilder from '@/components/MkMechMfmBuilder.vue';
 import { GEAR_PUZZLES } from '@/utility/gear-puzzles.js';
 import { ORBIT_PUZZLES } from '@/utility/orbit-puzzles.js';
+import { LAMINATE_PUZZLES } from '@/utility/laminate-puzzles.js';
+import { BRIDGE_PUZZLES } from '@/utility/bridge-puzzles.js';
 import { MFM_CATALOG, MFM_FIELDS, filterCatalog } from '@/utility/mech-mfm-catalog.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import { miLocalStorage } from '@/local-storage.js';
@@ -160,7 +195,7 @@ const groups = computed(() => {
 	return MFM_FIELDS.map(field => ({ field, entries: hits.filter(e => e.field === field) })).filter(g => g.entries.length > 0);
 });
 
-function loadKeys(key: 'miux:mechGearPuzzle' | 'miux:mechGearPuzzleStar' | 'miux:mechOrbitPuzzle' | 'miux:mechOrbitPuzzleStar'): string[] {
+function loadKeys(key: 'miux:mechGearPuzzle' | 'miux:mechGearPuzzleStar' | 'miux:mechOrbitPuzzle' | 'miux:mechOrbitPuzzleStar' | 'miux:mechLaminatePuzzle' | 'miux:mechLaminatePuzzleStar' | 'miux:mechBridgePuzzle' | 'miux:mechBridgePuzzleStar'): string[] {
 	try {
 		const v = JSON.parse(miLocalStorage.getItem(key) ?? '[]');
 		return Array.isArray(v) ? v.filter((k): k is string => typeof k === 'string') : [];
@@ -173,6 +208,10 @@ const solvedKeys = ref(loadKeys('miux:mechGearPuzzle'));
 const starKeys = ref(loadKeys('miux:mechGearPuzzleStar'));
 const orbitSolvedKeys = ref(loadKeys('miux:mechOrbitPuzzle'));
 const orbitStarKeys = ref(loadKeys('miux:mechOrbitPuzzleStar'));
+const laminateSolvedKeys = ref(loadKeys('miux:mechLaminatePuzzle'));
+const laminateStarKeys = ref(loadKeys('miux:mechLaminatePuzzleStar'));
+const bridgeSolvedKeys = ref(loadKeys('miux:mechBridgePuzzle'));
+const bridgeStarKeys = ref(loadKeys('miux:mechBridgePuzzleStar'));
 
 function puzzleTitle(key: string): string {
 	return (i18n.ts._mech._gearPuzzle as unknown as Record<string, { title: string } | undefined>)[key]?.title ?? key;
@@ -180,6 +219,14 @@ function puzzleTitle(key: string): string {
 
 function orbitPuzzleTitle(key: string): string {
 	return (i18n.ts._mech._orbitPuzzle as unknown as Record<string, { title: string } | undefined>)[key]?.title ?? key;
+}
+
+function laminatePuzzleTitle(key: string): string {
+	return (i18n.ts._mech._laminatePuzzle as unknown as Record<string, { title: string } | undefined>)[key]?.title ?? key;
+}
+
+function bridgePuzzleTitle(key: string): string {
+	return (i18n.ts._mech._bridgePuzzle as unknown as Record<string, { title: string } | undefined>)[key]?.title ?? key;
 }
 
 function mfmName(name: string): string {

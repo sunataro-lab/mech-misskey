@@ -72,6 +72,7 @@ const values = computed((): Float64Array | null => {
 	if (f == null) return null;
 	switch (props.show ?? 'mises') {
 		case 'mises': return f.mises;
+		case 'strength': return f.strength ?? null;
 		case 'sx': return f.sx;
 		case 'sy': return f.sy;
 		case 'txy': return f.txy;
@@ -104,7 +105,7 @@ const range = computed((): [number, number] | null => {
 	let lo = Infinity;
 	let hi = -Infinity;
 	for (const x of v) { lo = Math.min(lo, x); hi = Math.max(hi, x); }
-	if (props.scalar == null && (props.show === 'mises' || props.show === 'disp' || props.show == null)) lo = 0;
+	if (props.scalar == null && (props.show === 'mises' || props.show === 'disp' || props.show === 'strength' || props.show == null)) lo = 0;
 	// 熱の量（温度・熱流束）は 0 の近くでも丸めの誤差が 1e-9 ほど出るので下限 1 を置く。応力・変位はとても小さい荷重でも濃淡を出すよう、相対だけで見る
 	if (props.scalar == null && hi - lo < 1e-12) hi = lo + 1;
 	return flatten(lo, hi, props.scalar != null ? 1 : 0);
@@ -116,7 +117,7 @@ const legend = computed(() => {
 	return { min: fmt(r[0], 3), max: fmt(r[1], 3), unit: unit.value };
 });
 
-const unit = computed(() => props.scalar?.unit ?? (props.show === 'disp' ? 'mm' : 'MPa'));
+const unit = computed(() => props.scalar?.unit ?? (props.show === 'disp' ? 'mm' : props.show === 'strength' ? '' : 'MPa'));
 
 /** 形の大きさ（変形の倍率の自動の値に使う） */
 const extent = computed(() => {

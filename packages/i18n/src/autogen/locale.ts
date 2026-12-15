@@ -14862,6 +14862,10 @@ export interface Locale extends ILocale {
                  * 熱流束
                  */
                 "flux": string;
+                /**
+                 * Tsai-Wu
+                 */
+                "strength": string;
             };
             /**
              * 節点 {nodes}・要素 {elements}（2 次の三角形、大きさ {size} mm）
@@ -14875,6 +14879,14 @@ export interface Locale extends ILocale {
              * 降伏までの安全率
              */
             "safety": string;
+            /**
+             * Tsai-Wu の強度比の最大（1/R。1 以上で壊れる）
+             */
+            "maxStrength": string;
+            /**
+             * 壊れるまでの倍率 R（荷重と温度差を一緒に倍にしたとき）
+             */
+            "strengthFactor": string;
             /**
              * 最大の変位
              */
@@ -15257,6 +15269,22 @@ export interface Locale extends ILocale {
              * 今の材料の値から始まります。値を変えた材料は名前に * が付きます。ν は 0〜0.49 です（0.5 以上は平面ひずみの式が成り立たないため。負の ν は扱いません）。熱伝導率と比熱は、熱伝導の解析の欄で入れます。ノートでは mat=al E=70000 nu=0.33 のように書けます
              */
             "materialNote": string;
+            /**
+             * 直交異方性
+             */
+            "ortho": string;
+            /**
+             * なし（等方）
+             */
+            "orthoNone": string;
+            /**
+             * 繊維の向き
+             */
+            "orthoAngle": string;
+            /**
+             * 繊維の向きは x 軸から反時計回りの角度（−90〜90°）です。弾性・熱膨張・密度はこの材料の値を使い、平面応力だけで解きます。熱伝導は等方のままで、熱伝導率と比熱は熱伝導の解析の欄の値です。強度は Tsai-Wu の式（F12 = −½√(F11·F22)）で比べ、色は強度比の逆数 1/R です。値は複合材料の MFM と同じ例の値（目安）です。この材料を使ったモデルは version 2 のファイルになり、前の版の Mech-Misskey では開けません
+             */
+            "orthoNote": string;
             /**
              * 保存と共有
              */
@@ -16074,6 +16102,1044 @@ export interface Locale extends ILocale {
              */
             "note": string;
         };
+        "_mixrule": {
+            /**
+             * 繊維と樹脂の書き方が読めません（例: Vf=0.6 fiber=cf matrix=ep。fiber は cf・gf・af、Vf は 0〜0.8、値の上書きは Ef1= Ef2= Gf12= nuf12= Em= num= xi2= xi12=）
+             */
+            "invalid": string;
+            /**
+             * {fiber}/{matrix}・Vf {vf} の一方向材
+             */
+            "title": ParameterizedString<"fiber" | "matrix" | "vf">;
+            /**
+             * 横の弾性率 E2（濃い線: Halpin-Tsai、薄い線: 逆数の複合則）
+             */
+            "e2": string;
+            /**
+             * 繊維の体積含有率
+             */
+            "vf": string;
+            /**
+             * 繊維
+             */
+            "fiber": string;
+            /**
+             * 樹脂
+             */
+            "matrix": string;
+            /**
+             * E1 と ν12 は複合則、E2 と G12 は Halpin-Tsai の式（既定は ξ = 2 と 1）です。繊維は向きで値が違うものとして、横の値（Ef2・Gf12）を使います。繊維の値は製品によって大きく違うので、目安です
+             */
+            "note": string;
+        };
+        "_laminate": {
+            /**
+             * 積層の書き方が読めません（例: (0/±45/90)s mat=cfrp Nx=100。積層はかっこで書き、s で対称、後ろの数で繰り返し、_2 で同じ層を 2 枚。64 層まで。mat は cfrp・gfrp・afrp。荷重は Nx= Ny= Nxy= [N/mm]、Mx= My= Mxy= [N·mm/mm]、dT= [K]）
+             */
+            "invalid": string;
+            /**
+             * {layup}（{n} 層・厚さ {h} mm）
+             */
+            "title": ParameterizedString<"layup" | "n" | "h">;
+            /**
+             * 層の繊維の向きの応力 σ1
+             */
+            "s1": string;
+            /**
+             * 層の横の応力 σ2（濃い線）とせん断応力 τ12（薄い線）
+             */
+            "s2": string;
+            /**
+             * 温度差
+             */
+            "dT": string;
+            /**
+             * 等価弾性率
+             */
+            "moduli": string;
+            /**
+             * 層
+             */
+            "material": string;
+            /**
+             * 対称の積層です（B = 0）。面内の荷重では曲がりません
+             */
+            "sym": string;
+            /**
+             * 非対称の積層です（B が 0 でない）。面内の荷重や温度差でも曲がり・反りが出ます
+             */
+            "unsym": string;
+            /**
+             * D16・D26 が 0 でないので、曲げるとねじれも出ます（曲げとねじれの連成）
+             */
+            "twist": string;
+            /**
+             * 古典積層理論（平面応力、層どうしは完全に接着）で、z は中央面から測ります。応力は各層の下面と上面の値で、材料の向き（1 が繊維の向き）に直しています
+             */
+            "note": string;
+        };
+        "_plyfail": {
+            /**
+             * 積層の書き方が読めません（例: (0/90)s mat=cfrp crit=tsaiwu Nx=100 Ny=50。crit は maxstress・tsaihill・tsaiwu、f12 は −1 より大きく 1 より小さい）
+             */
+            "invalid": string;
+            /**
+             * {layup} の最初の層の破壊
+             */
+            "title": ParameterizedString<"layup">;
+            /**
+             * Nx-Ny の最初の層の破壊の包絡線（Nxy と温度差は書いた値で止めています）
+             */
+            "envelope": string;
+            /**
+             * 荷重を {r} 倍にすると、{angle}° の層（下から {ply} 枚目の{face}）が最初に壊れます
+             */
+            "first": ParameterizedString<"r" | "angle" | "ply" | "face">;
+            /**
+             * 下面
+             */
+            "bottom": string;
+            /**
+             * 上面
+             */
+            "top": string;
+            /**
+             * 壊れるまでの倍率は、Nx= などの荷重を入れると出ます
+             */
+            "noLoad": string;
+            /**
+             * 書いた温度差だけで、すでにどれかの層が壊れています
+             */
+            "already": string;
+            /**
+             * 破壊基準
+             */
+            "criterion": string;
+            /**
+             * 最大応力
+             */
+            "maxstress": string;
+            /**
+             * 最初に壊れる層までを見ています（壊れたあとの剛性の低下は入れていません）。温度差は倍にしません。Tsai-Wu の F12 は f12·√(F11·F22) として、既定は f12 = −0.5 です
+             */
+            "note": string;
+        };
+        "_epolar": {
+            /**
+             * 積層の書き方が読めません（例: (0/±45)s mat=cfrp。一方向材は 0 と書きます）
+             */
+            "invalid": string;
+            /**
+             * {layup} の向きごとの弾性率
+             */
+            "title": ParameterizedString<"layup">;
+            /**
+             * 向きごとの等価弾性率 Ex（濃い線）とせん断弾性率 Gxy（薄い線）
+             */
+            "polar": string;
+            /**
+             * 向き φ
+             */
+            "phi": string;
+            /**
+             * Ex の範囲
+             */
+            "range": string;
+            /**
+             * 積層を φ だけ回したときの、面内の等価弾性率です（曲がりは拘束しません）。円の目盛りの 2 つ目の値が GPa です。準等方の積層では Ex が円になります
+             */
+            "note": string;
+        };
+        "_sandwich": {
+            /**
+             * サンドイッチパネルの書き方が読めません（例: L=1000 b=100 tf=1 tc=20 Ef=70000 Gc=50 P=1000。長さは mm、弾性率は MPa、密度は kg/m³、荷重は N。support は simple・cantilever）
+             */
+            "invalid": string;
+            /**
+             * サンドイッチパネル（{support}）
+             */
+            "title": ParameterizedString<"support">;
+            /**
+             * 単純支持・中央に荷重
+             */
+            "simple": string;
+            /**
+             * 片持ち・先端に荷重
+             */
+            "cantilever": string;
+            /**
+             * 心材の厚さとたわみ（濃い線: 合計、薄い線: 曲げの分）
+             */
+            "plot": string;
+            /**
+             * 心材の厚さ
+             */
+            "tc": string;
+            /**
+             * 曲げ
+             */
+            "bend": string;
+            /**
+             * せん断
+             */
+            "shear": string;
+            /**
+             * 面材の応力
+             */
+            "face": string;
+            /**
+             * 心材のせん断応力
+             */
+            "core": string;
+            /**
+             * 同じ曲げ剛性の一枚板と比べた重さ
+             */
+            "mass": string;
+            /**
+             * 一枚板の厚さ
+             */
+            "solid": string;
+            /**
+             * 面材は曲げを、心材はせん断だけを受けるとして、曲げとせん断のたわみを足しています。心材の曲げの剛性と、面材のしわ・局部の座屈は見ていません
+             */
+            "note": string;
+        };
+        "_sif": {
+            /**
+             * 応力拡大係数の書き方が読めません（例: center a=10 W=100 sigma=100 KIc=30。形は center・edge・surface。a・W・t・c は mm、sigma は MPa、KIc は MPa√m。中央き裂は 2a/W ≤ 0.7、端のき裂は a/W ≤ 0.6、表面き裂は a/c が 0.05〜1・a/t ≤ 0.8・2c/W ≤ 0.5）
+             */
+            "invalid": string;
+            /**
+             * 応力拡大係数（{shape}）
+             */
+            "title": ParameterizedString<"shape">;
+            /**
+             * 中央き裂
+             */
+            "center": string;
+            /**
+             * 端のき裂
+             */
+            "edge": string;
+            /**
+             * 半楕円の表面き裂
+             */
+            "surface": string;
+            /**
+             * き裂の長さと K（横線: 破壊靭性）
+             */
+            "plot": string;
+            /**
+             * き裂の長さ a
+             */
+            "a": string;
+            /**
+             * 最深点
+             */
+            "deep": string;
+            /**
+             * 表面の点
+             */
+            "surf": string;
+            /**
+             * 破壊靭性との比
+             */
+            "ratio": string;
+            /**
+             * 限界のき裂の長さ
+             */
+            "critical": string;
+            /**
+             * 式の範囲の中では破壊靭性に届きません
+             */
+            "noCritical": string;
+            /**
+             * 線形破壊力学のモード I の K です。中央き裂の a は半長（全長は 2a）。有限の幅は Feddersen の式・Tada らの便覧の式・Newman–Raju の式で補正しています。き裂の先の塑性域の補正はしていません
+             */
+            "note": string;
+        };
+        "_crackgrowth": {
+            /**
+             * き裂の進展の書き方が読めません（例: C=1e-11 m=3 shape=center a0=1 W=100 ds=100 KIc=30。C は da/dN を m/cycle、ΔK を MPa√m としたときの値。a0・W は mm、ds は MPa。shape は center・edge）
+             */
+            "invalid": string;
+            /**
+             * き裂の進展（Paris 則、{shape}）
+             */
+            "title": ParameterizedString<"shape">;
+            /**
+             * 回数とき裂の長さ
+             */
+            "plot": string;
+            /**
+             * 応力の範囲 Δσ
+             */
+            "ds": string;
+            /**
+             * 回数
+             */
+            "life": string;
+            /**
+             * 限界の長さ {a} mm まで
+             */
+            "toCritical": ParameterizedString<"a">;
+            /**
+             * 式の範囲の終わり {a} mm まで（限界には届きません）
+             */
+            "toRange": ParameterizedString<"a">;
+            /**
+             * 初めのき裂で、すでに破壊靭性に届いています
+             */
+            "already": string;
+            /**
+             * da/dN = C·ΔK^m を数値で積分しています。R = 0（最大の応力 = Δσ）とし、ΔK のしきい値・R 比・荷重の順番の影響は入れていません
+             */
+            "note": string;
+        };
+        "_goodman": {
+            /**
+             * 疲労の線図の書き方が読めません（例: Su=400 Se=200 Sy=300 sm=100 sa=80。応力は MPa。sn= は Sf,b（振幅 = Sf·(2N)^b）か N,S;N,S… の点で、N= の回数の疲労強度を Se にします。Se ≤ Su、Sy ≤ Su）
+             */
+            "invalid": string;
+            /**
+             * 疲労の線図（修正グッドマン）
+             */
+            "title": string;
+            /**
+             * 平均応力と応力の振幅（濃い線: 修正グッドマン、薄い線: ガーバー・ゾーダーバーグ・降伏）
+             */
+            "plot": string;
+            /**
+             * S-N 曲線（横は回数の対数）
+             */
+            "snPlot": string;
+            /**
+             * 応力の振幅 σa
+             */
+            "sa": string;
+            /**
+             * 疲労の安全率（修正グッドマン）
+             */
+            "nFatigue": string;
+            /**
+             * 疲労の安全率（平均応力が圧縮なので σa = Se/n）
+             */
+            "nFatigueComp": string;
+            /**
+             * ガーバー
+             */
+            "nGerber": string;
+            /**
+             * ゾーダーバーグ
+             */
+            "nSoderberg": string;
+            /**
+             * 降伏の安全率
+             */
+            "nYield": string;
+            /**
+             * Se は S-N 曲線の {n} 回の値
+             */
+            "seFrom": ParameterizedString<"n">;
+            /**
+             * 安全率は、平均応力と振幅の比を保ったまま荷重を大きくしたときの倍率です。平均応力が圧縮のときは修正グッドマンを延ばさず、振幅だけで見ます
+             */
+            "note": string;
+        };
+        "_miner": {
+            /**
+             * マイナー則の書き方が読めません（例: blocks=200,1e4;150,1e5;100,5e5 sn=900,-0.1。blocks は「応力の振幅 MPa,回数」の組を 12 段まで。sn は Sf,b（振幅 = Sf·(2N)^b）か N,S;N,S… の点）
+             */
+            "invalid": string;
+            /**
+             * 累積損傷（マイナー則）
+             */
+            "title": string;
+            /**
+             * 振幅 MPa
+             */
+            "sa": string;
+            /**
+             * 回数 n
+             */
+            "n": string;
+            /**
+             * 壊れるまで N
+             */
+            "N": string;
+            /**
+             * 損傷の合計 D
+             */
+            "total": string;
+            /**
+             * 同じ並びを繰り返せる回数
+             */
+            "repeats": string;
+            /**
+             * 使った S-N 曲線
+             */
+            "sn": string;
+            /**
+             * sn= を書かなかったので既定の値
+             */
+            "snDefault": string;
+            /**
+             * D ≥ 1 なので、この並びの途中で壊れる見込みです
+             */
+            "failed": string;
+            /**
+             * 損傷は線形に足しています。荷重の順番の影響と耐久限度は入れていません
+             */
+            "note": string;
+        };
+        "_sph": {
+            /**
+             * 流す
+             */
+            "run": string;
+            /**
+             * もう一度流す
+             */
+            "rerun": string;
+            /**
+             * 止める
+             */
+            "stop": string;
+            /**
+             * 終わりました
+             */
+            "ended": string;
+            /**
+             * 計算が発散したので止めました（値が大きくなりすぎました）。引数を変えてください
+             */
+            "diverged": string;
+            /**
+             * 30 秒たったので、途中で止めました
+             */
+            "timeout": string;
+            /**
+             * 画面の外に出たので止めました。押すと初めから流します
+             */
+            "hidden": string;
+            /**
+             * ほかの粒子法の計算を始めたので止めました
+             */
+            "replaced": string;
+            /**
+             * 止めました
+             */
+            "cancelled": string;
+            /**
+             * 計算できませんでした
+             */
+            "failed": string;
+            /**
+             * 粒子が多すぎます（壁を含めて 2,000 個まで）。寸法を小さくするか、すき間を広くしてください
+             */
+            "tooMany": string;
+            /**
+             * 計算が長すぎます（粒子の数 × 刻みの数の上限を超えます）。速さか寸法を小さくしてください
+             */
+            "tooLong": string;
+        };
+        "_sphLab": {
+            /**
+             * 粒子法の工房（衝突）
+             */
+            "title": string;
+            /**
+             * バードストライク
+             */
+            "caseBird": string;
+            /**
+             * デブリの超高速衝突
+             */
+            "caseDebris": string;
+            /**
+             * 円柱の液体の塊（鳥のかわり）を、まわりを押さえた円板に垂直に当てます。条件を決めて「計算する」を押すと、この画面の中で軸対称の粒子法（SPH）で計算します
+             */
+            "intro": string;
+            /**
+             * アルミの球を、薄いバンパーと間をあけた壁（ホイップルシールド）に垂直に当てます。条件を決めて「計算する」を押すと、この画面の中で軸対称の粒子法（SPH）で計算します
+             */
+            "introDebris": string;
+            /**
+             * 鳥と板の粒子（軸を真ん中にして左右に鏡写しで描く）。鳥は圧力（P_H に対して）、板は相当応力（降伏応力に対して）で色を付ける。灰色は押さえ
+             */
+            "scene": string;
+            /**
+             * 球・バンパー・壁の粒子（軸を真ん中にして左右に鏡写しで描く）。球とバンパーの破片は速さ（v に対して）、壁は相当応力（降伏応力に対して）で色を付ける。茶色は破断か溶融、灰色は押さえ。相で塗るときは、固体・溶融・気化し始め・気化で色を分ける
+             */
+            "sceneDebris": string;
+            /**
+             * 鳥の圧力 0 〜 P_H
+             */
+            "birdColor": string;
+            /**
+             * 板の相当応力 0 〜 降伏応力
+             */
+            "plateColor": string;
+            /**
+             * 球とバンパーの破片の速さ 0 〜 v
+             */
+            "debrisColor": string;
+            /**
+             * 壁の相当応力 0 〜 降伏応力
+             */
+            "wallColor": string;
+            /**
+             * 破断・溶融
+             */
+            "failedColor": string;
+            /**
+             * 真ん中の圧力と時間（太い線: 板の真ん中が受けた圧力、細い線: 板が受けた力 ÷ 鳥の断面積。どちらも P_s に対して。横線は P_s と P_H（平らな面が剛い壁に当たったときの目安））
+             */
+            "plot": string;
+            /**
+             * 壁の真ん中のたわみと時間
+             */
+            "plotDebris": string;
+            /**
+             * 鳥（液体の円柱）
+             */
+            "bird": string;
+            /**
+             * 板（まわりを押さえた円板）
+             */
+            "plate": string;
+            /**
+             * 既定の値はアルミ合金 6061-T6 の表の値（E 68.9 GPa、ν 0.33、2700 kg/m³、降伏応力 276 MPa）。鳥の密度 950 kg/m³ はゼラチンの試験の値（すき間は入れない）、音速 1480 m/s は水の目安です
+             */
+            "plateNote": string;
+            /**
+             * 球とシールド
+             */
+            "debris": string;
+            /**
+             * 球・バンパー・壁はどれもアルミ合金 6061-T6（状態方程式・強さ・破壊は下で選ぶ。どれでも圧力 −1.2 GPa で破断）。バンパーの半径は球の直径の 3 倍、壁はそれより広くとり、どちらもまわりを押さえます
+             */
+            "debrisNote": string;
+            /**
+             * 粒子
+             */
+            "particles": string;
+            /**
+             * うち破壊
+             */
+            "plateFailed": string;
+            /**
+             * Johnson–Cook の強さはアルミ合金 6061-T6 の決まった値を使い、上の降伏応力は使いません（ヤング率・ポアソン比・密度は使います）。温度は内部エネルギーから出し、当てはめの融点 792 K（約 0.45 MJ/kg）で強さが 0 になります。膨らんでそこに届いた粒子は、引っ張りも持たなくなります
+             */
+            "plateJcNote": string;
+            /**
+             * Johnson–Cook の破壊の値（6061-T651 の軸力とねじりの試験に合わせたもの）は、出典の報告自身が検証に通らなかったとしています。せん断や引っ張りでは壊れるまでのひずみが大きく（せん断で約 5.8、引っ張りで約 2.0）、壊れにくく出ます
+             */
+            "jcFailNote": string;
+            /**
+             * 材料の形
+             */
+            "model": string;
+            /**
+             * 状態方程式
+             */
+            "eos": string;
+            /**
+             * 強さ
+             */
+            "strength": string;
+            /**
+             * 破壊
+             */
+            "failure": string;
+            /**
+             * Tillotson は気化まで扱える形、hybrid は Mie–Grüneisen に、膨らんで熱い所（内部エネルギー 3 MJ/kg を超える所）だけ Tillotson の膨張の式を使う形、理想気体は破断した・融けた粒子が熱いときだけ気体として押す形です。Johnson–Cook の強さはひずみ・ひずみ速度・温度で降伏応力が変わり、Johnson–Cook の破壊は塑性ひずみがたまると破断します（圧力の下限も効きます）。Johnson–Cook の強さは当てはめの融点 792 K（約 0.45 MJ/kg）で 0 になり、膨らんでそこに届いた粒子は引っ張りも持ちません。既定は Mie–Grüneisen＋Tillotson、弾完全塑性、圧力の下限です
+             */
+            "modelNote": string;
+            "eosKinds": {
+                /**
+                 * Mie–Grüneisen（気化なし）
+                 */
+                "mie": string;
+                /**
+                 * Mie–Grüneisen＋Tillotson
+                 */
+                "hybrid": string;
+                /**
+                 * Tillotson
+                 */
+                "tillotson": string;
+                /**
+                 * Mie–Grüneisen＋理想気体
+                 */
+                "gas": string;
+            };
+            "strengthKinds": {
+                /**
+                 * 弾完全塑性
+                 */
+                "epp": string;
+                /**
+                 * Johnson–Cook
+                 */
+                "jc": string;
+            };
+            "failureKinds": {
+                /**
+                 * なし
+                 */
+                "none": string;
+                /**
+                 * 圧力の下限（−1.2 GPa）
+                 */
+                "spall": string;
+                /**
+                 * 圧力の下限＋Johnson–Cook の損傷
+                 */
+                "jc": string;
+            };
+            "plateFailureKinds": {
+                /**
+                 * なし
+                 */
+                "none": string;
+                /**
+                 * Johnson–Cook の損傷
+                 */
+                "jc": string;
+            };
+            /**
+             * 相で色を付ける
+             */
+            "colorByPhase": string;
+            "phases": {
+                /**
+                 * 固体
+                 */
+                "solid": string;
+                /**
+                 * 融けた
+                 */
+                "melt": string;
+                /**
+                 * 気化し始め
+                 */
+                "vapourOnset": string;
+                /**
+                 * 気化
+                 */
+                "vapour": string;
+            };
+            /**
+             * 球の相（質量の割合）
+             */
+            "projPhase": string;
+            /**
+             * Mie–Grüneisen では気化は数えません
+             */
+            "mieNoVapour": string;
+            "fields": {
+                /**
+                 * 鳥の直径 D
+                 */
+                "D": string;
+                /**
+                 * 鳥の長さ L
+                 */
+                "L": string;
+                /**
+                 * 当たる速さ v
+                 */
+                "v": string;
+                /**
+                 * 鳥の密度
+                 */
+                "rhoB": string;
+                /**
+                 * 鳥の音速
+                 */
+                "cB": string;
+                /**
+                 * 板の厚さ
+                 */
+                "t": string;
+                /**
+                 * 押さえの内側の直径
+                 */
+                "span": string;
+                /**
+                 * ヤング率
+                 */
+                "E": string;
+                /**
+                 * ポアソン比
+                 */
+                "nu": string;
+                /**
+                 * 板の密度
+                 */
+                "rhoP": string;
+                /**
+                 * 降伏応力
+                 */
+                "sy": string;
+                /**
+                 * 直径あたりの粒子の数
+                 */
+                "res": string;
+            };
+            "debrisFields": {
+                /**
+                 * 球の直径 d
+                 */
+                "d": string;
+                /**
+                 * 当たる速さ v
+                 */
+                "v": string;
+                /**
+                 * バンパーの厚さ
+                 */
+                "tb": string;
+                /**
+                 * バンパーと壁の間隔
+                 */
+                "S": string;
+                /**
+                 * 壁の厚さ
+                 */
+                "tw": string;
+                /**
+                 * 直径あたりの粒子の数
+                 */
+                "res": string;
+            };
+            /**
+             * 既定に戻す
+             */
+            "defaults": string;
+            /**
+             * 粒子 {n} 個、刻み {steps} 回、粒子の間隔 {dx} mm
+             */
+            "planLine": ParameterizedString<"n" | "steps" | "dx">;
+            /**
+             * 鳥の質量 {m} kg
+             */
+            "birdMass": ParameterizedString<"m">;
+            /**
+             * 球の質量 {m} g、運動エネルギー {e} kJ
+             */
+            "debrisMass": ParameterizedString<"m" | "e">;
+            /**
+             * 当たった瞬間の圧力の目安 {p} GPa（同じ材料どうしの平らな衝突）
+             */
+            "debrisImpact": ParameterizedString<"p">;
+            "problems": {
+                /**
+                 * 範囲の外の値があります（D 20〜500 mm、L は D〜4D、v 10〜400 m/s、板の厚さ 1〜200 mm、粒子の数 8〜40 の整数など。降伏応力はヤング率より小さく）
+                 */
+                "range": string;
+                /**
+                 * 鳥の長さ L は直径 D から 4D までにしてください
+                 */
+                "shape": string;
+                /**
+                 * 板が粒子に比べて薄すぎます（厚さの向きに 3 粒子以上要ります）。板を厚くするか、粒子の数を増やしてください
+                 */
+                "thin": string;
+                /**
+                 * 押さえの内側の直径は鳥の直径の 1.2 倍以上にしてください
+                 */
+                "span": string;
+                /**
+                 * 粒子が多すぎます（押さえを含めて 4,000 個まで）。粒子の数を減らすか、寸法を小さくしてください
+                 */
+                "tooMany": string;
+                /**
+                 * 計算が長すぎます（粒子の数 × 刻みの数の上限を超えます）。速さを上げるか、粒子の数を減らしてください
+                 */
+                "tooLong": string;
+            };
+            "debrisProblems": {
+                /**
+                 * 範囲の外の値があります（球 1〜20 mm、速さ 1,000〜15,000 m/s、バンパー 0.2〜10 mm、間隔 5〜200 mm、壁 0.5〜20 mm、粒子の数 6〜24 の整数）
+                 */
+                "range": string;
+                /**
+                 * バンパーか壁が粒子に比べて薄すぎます（バンパーは厚さの向きに 2 粒子、壁は 3 粒子以上要ります）。厚くするか、粒子の数を増やしてください
+                 */
+                "thin": string;
+                /**
+                 * 粒子が多すぎます（押さえを含めて 6,000 個まで）。粒子の数を減らすか、間隔を狭くしてください
+                 */
+                "tooMany": string;
+                /**
+                 * 計算が長すぎます（粒子の数 × 刻みの数の上限を超えます）。粒子の数を減らすか、間隔を狭くしてください
+                 */
+                "tooLong": string;
+            };
+            /**
+             * 計算する
+             */
+            "run": string;
+            /**
+             * 止める
+             */
+            "stop": string;
+            /**
+             * 3 分たったので、途中で止めました
+             */
+            "timeout": string;
+            /**
+             * 真ん中の圧力の最大
+             */
+            "peak": string;
+            /**
+             * 潰れていく途中の真ん中の圧力の平均
+             */
+            "steady": string;
+            /**
+             * 同じ時間の、板が受けた力 ÷ 鳥の断面積の平均
+             */
+            "force": string;
+            /**
+             * 板の真ん中のたわみの最大
+             */
+            "defl": string;
+            /**
+             * 降伏した板（体積の割合）
+             */
+            "yielded": string;
+            /**
+             * 壁の真ん中のたわみの最大
+             */
+            "wallDefl": string;
+            /**
+             * 降伏か破断した壁（体積の割合）
+             */
+            "wallYield": string;
+            /**
+             * うち破断
+             */
+            "wallFailed": string;
+            /**
+             * 壁の下の面より下に抜けた破片
+             */
+            "through": string;
+            /**
+             * 壁の下に抜けた破片はありません
+             */
+            "throughNone": string;
+            /**
+             * 軸対称（鳥は円柱、板は円板）の粗い模型です。鳥は泡の無い液体（引っ張りは 0 で切る）、板は弾完全塑性（von Mises）か Johnson–Cook（下で選ぶ）、鳥と板のあいだは滑ってくっつきません。真ん中の圧力は板の側で、鳥の直径の 1/4 の半径の内側が受けた力から出します。P_H は平らな面が剛い壁に当たったときの目安です。鳥の先は丸いので、当たった面は真ん中から少しずつ広がり、この平均は P_H よりずっと小さく出ます（既定で 0.2〜0.3 倍）。先の平らな鳥の真ん中だけを測っても P_H の 0.6〜0.7 倍ほどで、粒子を細かくしても 0.68 倍ほどで止まります（理由は確かめていません）。続く真ん中の圧力は、よどみの圧力 P_s と比べます。設計の判断には使わないでください
+             */
+            "note": string;
+            /**
+             * 軸対称（球が真上から当たる）の粗い模型です。相は内部エネルギーの目安だけで数えます（融けた: 液相線まで温める熱と融解の潜熱の和、約 0.98 MJ/kg。気化し始め: 3 MJ/kg。気化: 約 12.2 MJ/kg）。圧力による境の変化は入れず、相は戻しません。粒子法の人工粘性の熱が当たった面の近くにたまるので、融けたと気化は多めに出ます（3 km/s でも、バンパーを抜けた直後に球の 1〜2 割が融けたと出ます。このとき球の内部エネルギーの平均は、融けるのに要る量の半分ほどです）。破断した・融けた粒子は引っ張りを持たず、膨らむ向きの圧力は気化の式に入ったときだけ持ちます。破片の雲の広がり方や、壁が抜けるかの境目は、粒子の細かさで大きく変わります。シールドの設計の判断には使わないでください
+             */
+            "noteDebris": string;
+            /**
+             * 動画
+             */
+            "video": string;
+            /**
+             * 動画にする
+             */
+            "videoMake": string;
+            /**
+             * コマを描いています（{done} / {all}）
+             */
+            "videoMaking": ParameterizedString<"done" | "all">;
+            /**
+             * 計算が終わってから、記録したコマを決まった速さで描き直して動画にします（横 720 px まで、20 秒まで）。大きすぎる動画は保存も共有もしません。作っているあいだにほかのタブに移ると止めます
+             */
+            "videoNote": string;
+            /**
+             * このブラウザは動画の書き出しに対応していません
+             */
+            "videoNone": string;
+            /**
+             * 動画にできませんでした
+             */
+            "videoFailed": string;
+            /**
+             * ほかのタブに移ったので、動画を作るのを止めました。このタブを開いたまま、もう一度作ってください
+             */
+            "videoHidden": string;
+            /**
+             * 動画が大きすぎます（{size}、上限 {max}）。保存も共有もできません。粒子の数を減らすと小さくなります
+             */
+            "videoTooLarge": ParameterizedString<"size" | "max">;
+            /**
+             * ノートに添える
+             */
+            "videoShare": string;
+            /**
+             * 粒子法の衝突の動画
+             */
+            "videoShareText": string;
+            /**
+             * 条件をファイル（*.mechsph.json）にして保存・共有できます。共有はノートに添付し、見た人は工房で開いて自分で計算します
+             */
+            "fileNote": string;
+            /**
+             * 粒子法のバードストライクの条件
+             */
+            "shareText": string;
+            /**
+             * 粒子法のデブリの超高速衝突の条件
+             */
+            "shareTextDebris": string;
+        };
+        "_sphFile": {
+            /**
+             * 中身を見る
+             */
+            "view": string;
+            /**
+             * 工房で開く
+             */
+            "openLab": string;
+            /**
+             * 粒子法の条件として読めませんでした
+             */
+            "loadFailed": string;
+            /**
+             * 鳥 D = {D} mm・L = {L} mm・v = {v} m/s、板 {t} mm・押さえのあいだ {span} mm
+             */
+            "summary": ParameterizedString<"D" | "L" | "v" | "t" | "span">;
+            /**
+             * 球 {d} mm・{v} m/s、バンパー {tb} mm、間隔 {S} mm、壁 {tw} mm
+             */
+            "summaryDebris": ParameterizedString<"d" | "v" | "tb" | "S" | "tw">;
+            /**
+             * ここでは計算しません。工房で開いて「計算する」を押すと計算します
+             */
+            "hint": string;
+        };
+        "_orifice": {
+            /**
+             * 小孔からの流出の書き方が読めません（例: h=100 d=10 W=60。h は初めの水深 mm（5〜5000）、d はすき間の幅 mm、W は水槽の幅 mm（d の 2 倍以上）。g=（m/s²）、Cd=（解析の線の流量係数、0.1〜1）、nu=（動粘度 mm²/s）も書ける）
+             */
+            "invalid": string;
+            /**
+             * 水槽の底のすき間からの流出（h = {h} mm、d = {d} mm、W = {W} mm）
+             */
+            "title": ParameterizedString<"h" | "d" | "W">;
+            /**
+             * 水槽と噴流の粒子。速さで色を付ける
+             */
+            "scene": string;
+            /**
+             * 水位と時間（細い線: 解析解、太い線: 粒子法）
+             */
+            "plot": string;
+            /**
+             * 水位
+             */
+            "level": string;
+            /**
+             * すき間の少し下の噴流の速さ
+             */
+            "jet": string;
+            /**
+             * 粒子法の水位から読んだ流量係数
+             */
+            "cd": string;
+            /**
+             * 解析の線は Cd = {cd}
+             */
+            "cdLine": ParameterizedString<"cd">;
+            /**
+             * 粒子の間隔に合わせて、W = {W} mm、h = {h} mm に丸めました
+             */
+            "rounded": ParameterizedString<"W" | "h">;
+            /**
+             * 2 次元（奥行きに一様なすき間）。水位は水槽に残った粒子の量から出します。すき間の幅に粒子は 4 つだけなので縮流は粗く、流量係数は解析の値より大きめに出ます
+             */
+            "note": string;
+        };
+        "_poiseuille": {
+            /**
+             * 平行平板のあいだの流れの書き方が読めません（例: H=1 nu=1 dpdx=-10。H は板の間隔 mm、nu は動粘度 mm²/s、dpdx は圧力の勾配 Pa/m（負で +x へ流れる。0 は不可）、rho= は密度 kg/m³（既定 1000））
+             */
+            "invalid": string;
+            /**
+             * 平行平板のあいだの流れ（H = {H} mm、ν = {nu} mm²/s）
+             */
+            "title": ParameterizedString<"H" | "nu">;
+            /**
+             * 板のあいだの粒子。速さで色を付ける（周期の向きに 4 枚並べて描く）
+             */
+            "scene": string;
+            /**
+             * 速さの分布（細い線: 定常、太い線: 今の時刻の解析解、点: 粒子法の列ごとの平均）
+             */
+            "plot": string;
+            /**
+             * 中央の速さ（定常の解析解）
+             */
+            "umax": string;
+            /**
+             * 解析解との最大の差（中央の速さに対して）
+             */
+            "error": string;
+            /**
+             * x の向きは周期で、圧力の勾配の代わりに同じ大きさの体積力で押します（Morris ほか 1997 と同じ形）。粒子は板のあいだに 24 列。静止から動き出して、定常の 98% ほどまで育つところまで計算します
+             */
+            "note": string;
+        };
+        "_hele": {
+            /**
+             * 粘性フィンガリングの書き方が読めません（例: ratio=10。ratio はもとの液の粘度 ÷ 押し込む液の粘度で、0.05〜20）
+             */
+            "invalid": string;
+            /**
+             * Hele-Shaw のセルの粘性フィンガリング（粘度の比 M = {M}）
+             */
+            "title": ParameterizedString<"M">;
+            /**
+             * せまい 2 枚の板のあいだを上から見た粒子。押し込む液ともとの液で色を分ける（周期の向きに並べて描く）
+             */
+            "scene": string;
+            /**
+             * 混ざった帯の幅 ℓ（押し込む液の先 − もとの液が残る後ろ）の時間の変化
+             */
+            "plot": string;
+            /**
+             * 混ざった帯の幅
+             */
+            "band": string;
+            /**
+             * 押し込む液のほうがさらさら。境界の小さなゆらぎが指のように育つ
+             */
+            "unstable": string;
+            /**
+             * 押し込む液のほうがねばい。境界は平らに保たれる
+             */
+            "stableViscous": string;
+            /**
+             * 粘度が同じ。境界はほとんど動かない
+             */
+            "neutral": string;
+            /**
+             * 板の間隔で平均した流れの式に、粘度に比例する抵抗を足した粒子法の模型です。表面張力は入れていません。指の形・数は格子と初めのゆらぎで変わるので、様子を見るためのもので、実験の値とは比べられません。長さと時間は、周期の長さと初めの速さを 1 にした無次元です
+             */
+            "note": string;
+            /**
+             * もとの液
+             */
+            "displaced": string;
+            /**
+             * 押し込む液
+             */
+            "injected": string;
+        };
+        "_hourglass": {
+            /**
+             * 砂時計（上に残る砂 {percent}%）
+             */
+            "label": ParameterizedString<"percent">;
+        };
         "_orbitGame": {
             /**
              * MECH ORBIT
@@ -16443,6 +17509,594 @@ export interface Locale extends ILocale {
                 "description": string;
             };
         };
+        "_laminatePuzzle": {
+            /**
+             * 積層のパズル
+             */
+            "title": string;
+            /**
+             * 0°・±45°・90° の層を積んで、荷重で壊れない板を作る問題です。層の数を目安以内に抑えると ★
+             */
+            "description": string;
+            /**
+             * {mat}: {loads}
+             */
+            "goal": ParameterizedString<"mat" | "loads">;
+            /**
+             * 対称に積みます（外側から中央まで半分を積むと、残りは鏡に写ります。点線が中央）
+             */
+            "symmetricRule": string;
+            /**
+             * 並べ方は自由です（下から上へ積みます）
+             */
+            "freeRule": string;
+            /**
+             * +45° と −45° は同じ数にします
+             */
+            "balancedRule": string;
+            /**
+             * {a} の層を足す
+             */
+            "add": ParameterizedString<"a">;
+            /**
+             * +45° と −45° を 1 枚ずつ足す
+             */
+            "addPair": string;
+            /**
+             * 最後に足した層を消す
+             */
+            "removeLast": string;
+            /**
+             * 半分で {n} 枚まで積めます。図は全体で、薄い色は鏡に写した層です。右の数は層ごとの倍率です
+             */
+            "halfHint": ParameterizedString<"n">;
+            /**
+             * {n} 枚まで積めます。図は下が先に積んだ層です。右の数は層ごとの倍率です
+             */
+            "stackHint": ParameterizedString<"n">;
+            /**
+             * 積層
+             */
+            "layup": string;
+            /**
+             * 層の数
+             */
+            "plies": string;
+            /**
+             * 目安
+             */
+            "par": string;
+            /**
+             * 最初の層が壊れるまでの倍率
+             */
+            "factor": string;
+            /**
+             * 最初に壊れる層: 下から {n} 枚目（{a}）
+             */
+            "weakest": ParameterizedString<"n" | "a">;
+            /**
+             * ボタンで層を積みます
+             */
+            "empty": string;
+            /**
+             * +45° と −45° の数がそろっていません
+             */
+            "unbalanced": string;
+            /**
+             * この荷重で壊れます（倍率が 1 未満）
+             */
+            "weak": string;
+            /**
+             * 層が多すぎるか、読めません
+             */
+            "inputError": string;
+            /**
+             * 解けました。{par} 枚以内なら ★
+             */
+            "solvedHint": ParameterizedString<"par">;
+            /**
+             * 目安以内で解きました
+             */
+            "starred": string;
+            /**
+             * 最初に戻す
+             */
+            "reset": string;
+            /**
+             * 前の問題
+             */
+            "prev": string;
+            /**
+             * 次の問題
+             */
+            "next": string;
+            /**
+             * ノートにする
+             */
+            "share": string;
+            /**
+             * 積層のパズル {n}「{title}」を {layup}（{plies} 枚）で解いた{star}
+             */
+            "shareText": ParameterizedString<"n" | "title" | "layup" | "plies" | "star">;
+            /**
+             * 古典積層理論で層の応力を出し、Tsai-Wu の基準（F12* = −1/2）で、層ごとに上面と下面の倍率を見ます。硬化のときの温度差は入れません。材料の値は $[laminate] の例と同じです。この画面の中で計算します
+             */
+            "note": string;
+            "pull": {
+                /**
+                 * 引っ張る
+                 */
+                "title": string;
+                /**
+                 * x の向きに引っ張ります。繊維の向きをそろえると強い板になります
+                 */
+                "description": string;
+            };
+            "cross": {
+                /**
+                 * 横にも少し
+                 */
+                "title": string;
+                /**
+                 * x に引っ張り、y にも少し。並べ方は自由ですが、上下でそろっていないと板が反ります
+                 */
+                "description": string;
+            };
+            "shear": {
+                /**
+                 * せん断
+                 */
+                "title": string;
+                /**
+                 * せん断の力 Nxy だけがかかります。繊維をどの向きに置くと効くでしょう
+                 */
+                "description": string;
+            };
+            "push": {
+                /**
+                 * 押しつぶす
+                 */
+                "title": string;
+                /**
+                 * x の向きに押します。炭素繊維は、引っ張りより押しつぶしに弱い材料です
+                 */
+                "description": string;
+            };
+            "vessel": {
+                /**
+                 * 圧力の容器
+                 */
+                "title": string;
+                /**
+                 * 筒の形の圧力容器の壁です。周の向き（y）に、軸の向き（x）の 2 倍の力がかかります
+                 */
+                "description": string;
+            };
+            "torque": {
+                /**
+                 * 引っ張りとねじり
+                 */
+                "title": string;
+                /**
+                 * 引っ張りとせん断が一緒にかかります。+45° と −45° はそろえます
+                 */
+                "description": string;
+            };
+            "kevlar": {
+                /**
+                 * アラミドの曲げ
+                 */
+                "title": string;
+                /**
+                 * アラミド繊維で、引っ張りに曲げが加わります。アラミドは押しつぶしにとても弱い材料です
+                 */
+                "description": string;
+            };
+            "bend": {
+                /**
+                 * 曲げ
+                 */
+                "title": string;
+                /**
+                 * 曲げのモーメント Mx だけがかかります。どの層を外側に置くかが効きます
+                 */
+                "description": string;
+            };
+            "glass": {
+                /**
+                 * ガラス繊維の板
+                 */
+                "title": string;
+                /**
+                 * ガラス繊維で、x と y の引っ張りとせん断がかかります。+45° と −45° はそろえます
+                 */
+                "description": string;
+            };
+            "wing": {
+                /**
+                 * 翼の外板
+                 */
+                "title": string;
+                /**
+                 * 引っ張り・横の力・せん断・曲げが全部かかります
+                 */
+                "description": string;
+            };
+        };
+        "_bridgePuzzle": {
+            /**
+             * 橋のパズル
+             */
+            "title": string;
+            /**
+             * 谷の両岸に部材を組んで、車が渡れる橋を作る問題です。費用を目安以内に抑えると ★
+             */
+            "description": string;
+            /**
+             * 車: {name}（車軸 {axles}、合計 {total} kN）
+             */
+            "vehicle": ParameterizedString<"name" | "axles" | "total">;
+            "_vehicle": {
+                /**
+                 * 乗用車
+                 */
+                "car": string;
+                /**
+                 * トラック
+                 */
+                "truck": string;
+                /**
+                 * 重い車（3 軸）
+                 */
+                "heavy": string;
+                /**
+                 * トラック 2 台（8 m 空けて続く）
+                 */
+                "convoy": string;
+            };
+            "_material": {
+                /**
+                 * 道路
+                 */
+                "road": string;
+                /**
+                 * 細い鋼管
+                 */
+                "thin": string;
+                /**
+                 * 太い鋼管
+                 */
+                "thick": string;
+                /**
+                 * ケーブル
+                 */
+                "cable": string;
+            };
+            "_materialDesc": {
+                /**
+                 * 車が通る床です。左の岸から右の岸まで 1 本につなぎます。曲げも持ちます
+                 */
+                "road": string;
+                /**
+                 * 軽くて安い鋼管です。長いと押されて座屈します
+                 */
+                "thin": string;
+                /**
+                 * 押しに強い鋼管です
+                 */
+                "thick": string;
+                /**
+                 * 引っ張りだけを持ちます。押されると効きません
+                 */
+                "cable": string;
+            };
+            /**
+             * {desc}。1 m {cost}、長さ {max} m まで
+             */
+            "materialHint": ParameterizedString<"desc" | "cost" | "max">;
+            /**
+             * 引く
+             */
+            "build": string;
+            /**
+             * 材料を変える
+             */
+            "paint": string;
+            /**
+             * 消す
+             */
+            "erase": string;
+            /**
+             * 元に戻す
+             */
+            "undo": string;
+            /**
+             * 格子の点を 2 つ順に押すと、その間に部材を引きます
+             */
+            "buildHint": string;
+            /**
+             * 次の点を押すと続けて引けます。同じ点をもう一度押すとやめます
+             */
+            "buildNextHint": string;
+            /**
+             * 部材を押すと、選んだ材料に変わります
+             */
+            "paintHint": string;
+            /**
+             * 部材か節点を押すと消します。黄色の支点は消せません
+             */
+            "eraseHint": string;
+            /**
+             * 置ける範囲の外です
+             */
+            "outside": string;
+            /**
+             * 赤い点線の中には置けません
+             */
+            "inZone": string;
+            /**
+             * 赤い点線の中を通る部材は引けません
+             */
+            "memberInZone": string;
+            /**
+             * この材料は {max} m までです
+             */
+            "tooLong": ParameterizedString<"max">;
+            /**
+             * 同じ部材がもうあります
+             */
+            "duplicate": string;
+            /**
+             * 節点は {n} 個までです
+             */
+            "tooManyNodes": ParameterizedString<"n">;
+            /**
+             * 部材は {n} 本までです
+             */
+            "tooManyMembers": ParameterizedString<"n">;
+            /**
+             * 節点 {nodes} / {maxNodes}、部材 {members} / {maxMembers}
+             */
+            "counts": ParameterizedString<"nodes" | "maxNodes" | "members" | "maxMembers">;
+            /**
+             * 費用
+             */
+            "cost": string;
+            /**
+             * 目安
+             */
+            "par": string;
+            /**
+             * 車を走らせる
+             */
+            "run": string;
+            /**
+             * たわみを大きくして見せる
+             */
+            "deform": string;
+            /**
+             * たわみを {k} 倍に
+             */
+            "deformScale": ParameterizedString<"k">;
+            /**
+             * いちばん大きい変位
+             */
+            "maxDisp": string;
+            /**
+             * いちばんきつい部材: {mat}・{govern}・使用率 {use}（{at}）
+             */
+            "worst": ParameterizedString<"mat" | "govern" | "use" | "at">;
+            /**
+             * 車の先頭が {x} m のとき
+             */
+            "vehicleAt": ParameterizedString<"x">;
+            /**
+             * 車が乗っていないとき
+             */
+            "noVehicle": string;
+            "_govern": {
+                /**
+                 * 引っ張り
+                 */
+                "tension": string;
+                /**
+                 * 押し（座屈）
+                 */
+                "compression": string;
+                /**
+                 * 曲げと軸力
+                 */
+                "bending": string;
+                /**
+                 * 力なし
+                 */
+                "none": string;
+            };
+            /**
+             * 持たない部材があります（使用率が 1 を超えた部材を赤で示しています）
+             */
+            "overloaded": string;
+            "_failure": {
+                /**
+                 * 形が立ちません。支えか斜めの部材が足りず、赤い節点が動いてしまいます
+                 */
+                "unstable": string;
+                /**
+                 * 形が立ちません。支えか斜めの部材が足りず、形が動いてしまいます
+                 */
+                "unstableNoNode": string;
+                /**
+                 * ケーブルの張り方が決まりません。ケーブルを減らすか、鋼管に変えてください
+                 */
+                "undetermined": string;
+                /**
+                 * 計算の上限を超えました。部材か節点を減らしてください
+                 */
+                "tooHeavy": string;
+            };
+            "_problem": {
+                /**
+                 * 道路がありません
+                 */
+                "noRoad": string;
+                /**
+                 * 道路が枝分かれしています
+                 */
+                "roadBranch": string;
+                /**
+                 * 道路は左から右へ進むようにつなぎます
+                 */
+                "roadBackward": string;
+                /**
+                 * 道路の坂がきつすぎます（横 5 に対して縦 1 まで）
+                 */
+                "roadSlope": string;
+                /**
+                 * 道路が左の岸から右の岸までつながっていません
+                 */
+                "roadBroken": string;
+                /**
+                 * 長さの上限を超えた部材があります
+                 */
+                "tooLong": string;
+                /**
+                 * 読めない形です。最初に戻してください
+                 */
+                "broken": string;
+            };
+            /**
+             * 渡れました。費用 {par} 以内なら ★
+             */
+            "solvedHint": ParameterizedString<"par">;
+            /**
+             * 目安以内で渡りました
+             */
+            "starred": string;
+            /**
+             * 最初に戻す
+             */
+            "reset": string;
+            /**
+             * 前の問題
+             */
+            "prev": string;
+            /**
+             * 次の問題
+             */
+            "next": string;
+            /**
+             * ノートにする
+             */
+            "share": string;
+            /**
+             * 橋のパズル {n}「{title}」を費用 {cost}（目安 {par}）で渡った{star}
+             */
+            "shareText": ParameterizedString<"n" | "title" | "cost" | "par" | "star">;
+            /**
+             * 節点はピンの平面トラスで、道路だけは単純ばりとして曲げも見ます。車は位置を少しずつ変えて静的に解き、揺れや衝撃は入れません。部材は鋼（SS400）で、押しはジョンソンとオイラーの式で座屈を見ます。安全率 {sf} をかけた使用率が、自重だけのときも車のどの位置でも 1 以下なら合格です。崩れる絵は絵だけで、崩れ方は計算していません。作りかけはこの端末に残ります。この画面の中で計算します
+             */
+            "note": ParameterizedString<"sf">;
+            "first": {
+                /**
+                 * 短い谷
+                 */
+                "title": string;
+                /**
+                 * 道路を 1 本渡せば足ります
+                 */
+                "description": string;
+            };
+            "truss": {
+                /**
+                 * トラスの始まり
+                 */
+                "title": string;
+                /**
+                 * 道路は 8 m までしか渡せません。真ん中をどこかで支えます
+                 */
+                "description": string;
+            };
+            "long": {
+                /**
+                 * 長い谷
+                 */
+                "title": string;
+                /**
+                 * トラックが来ます。道路は曲げにも気をつけます
+                 */
+                "description": string;
+            };
+            "island": {
+                /**
+                 * 中の島
+                 */
+                "title": string;
+                /**
+                 * 真ん中の島に支点があります。両側の川の中には置けません
+                 */
+                "description": string;
+            };
+            "ship": {
+                /**
+                 * 船が通る
+                 */
+                "title": string;
+                /**
+                 * 道路より下には何も置けません。上に組みます
+                 */
+                "description": string;
+            };
+            "low": {
+                /**
+                 * 上に電線
+                 */
+                "title": string;
+                /**
+                 * 道路より上には置けません。下の岸の支点を使います
+                 */
+                "description": string;
+            };
+            "cable": {
+                /**
+                 * 塔から吊る
+                 */
+                "title": string;
+                /**
+                 * 両岸の高い塔からケーブルで吊ります。道路より下には置けません
+                 */
+                "description": string;
+            };
+            "heavy": {
+                /**
+                 * 重い車
+                 */
+                "title": string;
+                /**
+                 * 3 軸の重い車が渡ります
+                 */
+                "description": string;
+            };
+            "convoy": {
+                /**
+                 * 2 台続けて
+                 */
+                "title": string;
+                /**
+                 * トラックが 2 台、8 m 空けて続けて渡ります
+                 */
+                "description": string;
+            };
+            "cheap": {
+                /**
+                 * 安く渡す
+                 */
+                "title": string;
+                /**
+                 * 32 m の谷を、目安の費用で渡します
+                 */
+                "description": string;
+            };
+        };
         "_lab": {
             /**
              * Mech Lab.
@@ -16468,6 +18122,10 @@ export interface Locale extends ILocale {
              * 穴あき板・片持ちはり・L 字などの形を描いて、応力・固有振動・トポロジー最適化を画面の中で解きます
              */
             "caeDesc": string;
+            /**
+             * 液体の円柱を板に当てるバードストライクと、球をホイップルシールドに当てるデブリの超高速衝突を、軸対称の粒子法で計算して動画にもできます
+             */
+            "sphDesc": string;
             /**
              * 決まった部品で、出力の軸をねらいの回転数で回す問題です。部品の数を目安以内に抑えると ★
              */
@@ -16649,6 +18307,54 @@ export interface Locale extends ILocale {
                  * 翼の平面形と誘導抗力
                  */
                 "wing": string;
+                /**
+                 * 複合則と Halpin-Tsai の式
+                 */
+                "mixrule": string;
+                /**
+                 * 積層板の剛性と層の応力
+                 */
+                "laminate": string;
+                /**
+                 * 積層板の最初の層の破壊
+                 */
+                "plyfail": string;
+                /**
+                 * 積層板の向きごとの弾性率
+                 */
+                "epolar": string;
+                /**
+                 * サンドイッチパネル
+                 */
+                "sandwich": string;
+                /**
+                 * 応力拡大係数
+                 */
+                "sif": string;
+                /**
+                 * き裂の進展（Paris 則）
+                 */
+                "crackgrowth": string;
+                /**
+                 * 疲労の線図（修正グッドマン）
+                 */
+                "goodman": string;
+                /**
+                 * 累積損傷（マイナー則）
+                 */
+                "miner": string;
+                /**
+                 * 小孔からの流出（粒子法）
+                 */
+                "orifice": string;
+                /**
+                 * 平行平板のあいだの流れ（粒子法）
+                 */
+                "poiseuille": string;
+                /**
+                 * 粘性フィンガリング（粒子法）
+                 */
+                "hele": string;
             };
             /**
              * 名前で絞り込む
@@ -16666,6 +18372,14 @@ export interface Locale extends ILocale {
              * ホーマン遷移などで、目標の軌道に移る問題です。Δv を目安以内に抑えると ★
              */
             "orbitPuzzleDesc": string;
+            /**
+             * 炭素・ガラス・アラミドの層を積んで、荷重で壊れない板を作る問題です。層の数を目安以内に抑えると ★。/games からも遊べます
+             */
+            "laminatePuzzleDesc": string;
+            /**
+             * 部材を組んで谷に橋を架け、車を渡す問題です。費用を目安以内に抑えると ★。/games からも遊べます
+             */
+            "bridgePuzzleDesc": string;
             /**
              * 見本を直す
              */
@@ -16692,6 +18406,14 @@ export interface Locale extends ILocale {
                  */
                 "structure": string;
                 /**
+                 * 複合材料
+                 */
+                "composite": string;
+                /**
+                 * 破壊力学・疲労
+                 */
+                "fracture": string;
+                /**
                  * 機械力学・振動
                  */
                 "dynamics": string;
@@ -16707,6 +18429,10 @@ export interface Locale extends ILocale {
                  * 流体力学
                  */
                 "fluid": string;
+                /**
+                 * 粒子法（SPH）
+                 */
+                "sph": string;
                 /**
                  * 機構学
                  */

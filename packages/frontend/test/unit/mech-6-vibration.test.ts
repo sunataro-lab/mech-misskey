@@ -99,7 +99,7 @@ describe('危険速度', () => {
 		const s = parseCritspeed('L=1000 d=30 disk=500,10 self=0')!;
 		const r = solveCritspeed(s);
 		const I = Math.PI * 30 ** 4 / 64;
-		const k = 48 * 206000 * I / 1000 ** 3; // N/mm
+		const k = 48 * 200000 * I / 1000 ** 3; // N/mm（E の既定 200 GPa）
 		const wn = Math.sqrt(k * 1000 / 10); // rad/s
 		const rpm = wn * 60 / (2 * Math.PI);
 		expect(r.exact).toBeCloseTo(rpm, 0);

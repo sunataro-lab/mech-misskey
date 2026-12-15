@@ -23,11 +23,11 @@ export type TrussModel = {
 	supports: { node: number; fix: 'xy' | 'x' | 'y' }[];
 	/** 荷重 [kN] */
 	loads: { node: number; fx: number; fy: number }[];
-	/** 軸剛性 EA [kN]（既定は鋼 E = 206 GPa、A = 1000 mm²） */
+	/** 軸剛性 EA [kN]（既定は鋼 E = 200 GPa（道路橋の設計で使う 2.0×10⁵ N/mm²）、A = 1000 mm²） */
 	ea: number;
 };
 
-export const DEFAULT_EA = 206000;
+export const DEFAULT_EA = 200000;
 
 function preset(kind: 'warren' | 'pratt' | 'howe', panels: number, span: number, h: number, p: number): TrussModel {
 	const nodes: [number, number][] = [];

@@ -1,0 +1,797 @@
+<!--
+SPDX-FileCopyrightText: syuilo and misskey-project
+SPDX-License-Identifier: AGPL-3.0-only
+-->
+
+<!-- 粒子法の工房（バードストライクとデブリの衝突。Mech-Misskey で追加。mech.9）。計算は「計算する」を押してから画面の Web Worker だけで行い、サーバーには送らない（共有はノートに *.mechsph.json か、書き出した動画を添えて） -->
+<template>
+<PageWithHeader>
+	<div class="_spacer" style="--MI_SPACER-w: 1100px;">
+		<div :class="$style.layout">
+			<div class="_panel" :class="[$style.panel, $style.main]">
+				<div :class="$style.row">
+					<MkButton small :primary="kase === 'bird'" :disabled="state === 'running'" @click="setCase('bird')"><i class="ti ti-feather"></i> {{ i18n.ts._mech._sphLab.caseBird }}</MkButton>
+					<MkButton small :primary="kase === 'debris'" :disabled="state === 'running'" @click="setCase('debris')"><i class="ti ti-meteor"></i> {{ i18n.ts._mech._sphLab.caseDebris }}</MkButton>
+				</div>
+				<div :class="$style.note">{{ kase === 'bird' ? i18n.ts._mech._sphLab.intro : i18n.ts._mech._sphLab.introDebris }}</div>
+				<div ref="boxEl" :class="$style.box">
+					<canvas ref="canvasEl" :class="$style.canvas" role="img" :aria-label="kase === 'bird' ? i18n.ts._mech._sphLab.scene : i18n.ts._mech._sphLab.sceneDebris"></canvas>
+				</div>
+				<div :class="$style.legend">
+					<span :class="[$style.swatch, $style.hitBar]"></span>
+					<span>{{ kase === 'bird' ? i18n.ts._mech._sphLab.birdColor : i18n.ts._mech._sphLab.debrisColor }}</span>
+					<span :class="[$style.swatch, $style.plateBar]"></span>
+					<span>{{ kase === 'bird' ? i18n.ts._mech._sphLab.plateColor : i18n.ts._mech._sphLab.wallColor }}</span>
+					<template v-if="colorBy === 'phase'">
+						<template v-for="(c, k) in PHASE_COLORS" :key="k">
+							<span :class="$style.dot" :style="{ background: c }"></span>
+							<span>{{ i18n.ts._mech._sphLab.phases[PHASE_KEYS[k]] }}</span>
+						</template>
+					</template>
+					<template v-else-if="kase === 'debris' || birdDraft.plateFailure !== 'none' || birdDraft.plateStrength === 'jc'">
+						<span :class="[$style.dot, $style.failedDot]"></span>
+						<span>{{ i18n.ts._mech._sphLab.failedColor }}</span>
+					</template>
+				</div>
+				<MkSwitch v-model="phaseColor">{{ i18n.ts._mech._sphLab.colorByPhase }}</MkSwitch>
+				<MkMfmPlot v-if="plot != null" v-bind="plot.axes" :series="plot.series" :hlines="plot.hlines" :xLabel="plot.xLabel" :yLabel="plot.yLabel" :ariaLabel="plot.label"/>
+				<div :class="$style.info">
+					<span v-if="snapshot != null">t = {{ fmt(snapshot.t * 1e6, 4) }} µs</span>
+					<template v-if="birdResult != null">
+						<span>{{ i18n.ts._mech._sphLab.peak }}: <b>{{ fmt(birdResult.peak / 1e6, 3) }} MPa</b>（P_H の {{ fmt(birdResult.peak / birdResult.pH, 2) }} 倍、t = {{ fmt(birdResult.peakT * 1e6, 3) }} µs）</span>
+						<span v-if="birdResult.steady != null">{{ i18n.ts._mech._sphLab.steady }}: <b>{{ fmt(birdResult.steady / 1e6, 3) }} MPa</b>（P_s の {{ fmt(birdResult.steady / birdResult.pS, 2) }} 倍）</span>
+						<span v-if="birdResult.force != null">{{ i18n.ts._mech._sphLab.force }}: <b>{{ fmt(birdResult.force / 1e6, 3) }} MPa</b>（P_s の {{ fmt(birdResult.force / birdResult.pS, 2) }} 倍）</span>
+						<span>{{ i18n.ts._mech._sphLab.defl }}: <b>{{ fmt(birdResult.defl * 1000, 3) }} mm</b></span>
+						<span>{{ i18n.ts._mech._sphLab.yielded }}: <b>{{ fmt(birdResult.yielded * 100, 3) }} %</b><template v-if="birdResult.failed > 0">（{{ i18n.ts._mech._sphLab.plateFailed }} {{ fmt(birdResult.failed * 100, 3) }} %）</template></span>
+					</template>
+					<template v-if="debrisResult != null">
+						<span>{{ i18n.ts._mech._sphLab.wallDefl }}: <b>{{ fmt(debrisResult.defl * 1000, 3) }} mm</b></span>
+						<span>{{ i18n.ts._mech._sphLab.wallYield }}: <b>{{ fmt(debrisResult.yielded * 100, 3) }} %</b>（{{ i18n.ts._mech._sphLab.wallFailed }} {{ fmt(debrisResult.failed * 100, 3) }} %）</span>
+						<span v-if="debrisResult.through > 0">{{ i18n.ts._mech._sphLab.through }}: <b>{{ fmt(debrisResult.through * 1e6, 3) }} mg</b></span>
+						<span v-else>{{ i18n.ts._mech._sphLab.throughNone }}</span>
+						<span>{{ i18n.ts._mech._sphLab.projPhase }}: {{ i18n.ts._mech._sphLab.phases.melt }} <b>{{ fmt(debrisResult.melt * 100, 3) }} %</b><template v-if="ranEos !== 'mie'">、{{ i18n.ts._mech._sphLab.phases.vapourOnset }} <b>{{ fmt(debrisResult.vapourOnset * 100, 3) }} %</b>、{{ i18n.ts._mech._sphLab.phases.vapour }} <b>{{ fmt(debrisResult.vapour * 100, 3) }} %</b></template><template v-else>（{{ i18n.ts._mech._sphLab.mieNoVapour }}）</template></span>
+					</template>
+					<span v-if="stateText != null" :class="state === 'diverged' || state === 'failed' ? $style.ng : undefined">{{ stateText }}</span>
+				</div>
+				<div :class="$style.row">
+					<MkButton v-if="state !== 'running'" primary :disabled="!planned.ok" @click="start"><i class="ti ti-player-play"></i> {{ i18n.ts._mech._sphLab.run }}</MkButton>
+					<MkButton v-else danger @click="stop"><i class="ti ti-player-stop"></i> {{ i18n.ts._mech._sphLab.stop }}</MkButton>
+				</div>
+				<div :class="$style.note">{{ kase === 'bird' ? i18n.ts._mech._sphLab.note : i18n.ts._mech._sphLab.noteDebris }}</div>
+			</div>
+
+			<div :class="$style.side">
+				<template v-if="kase === 'bird'">
+					<!-- 鳥 -->
+					<div class="_panel" :class="$style.panel">
+						<div :class="$style.subtitle"><i class="ti ti-feather"></i> {{ i18n.ts._mech._sphLab.bird }}</div>
+						<div :class="$style.row">
+							<MkInput v-for="f in BIRD_FIELDS" :key="f.key" v-model="birdDraft[f.key]" type="number" small :class="$style.num" :disabled="state === 'running'">
+								<template #label>{{ i18n.ts._mech._sphLab.fields[f.key] }}</template>
+								<template v-if="f.unit !== ''" #suffix>{{ f.unit }}</template>
+							</MkInput>
+						</div>
+					</div>
+					<!-- 板 -->
+					<div class="_panel" :class="$style.panel">
+						<div :class="$style.subtitle"><i class="ti ti-circle"></i> {{ i18n.ts._mech._sphLab.plate }}</div>
+						<div :class="$style.row">
+							<MkInput v-for="f in PLATE_FIELDS" :key="f.key" v-model="birdDraft[f.key]" type="number" small :class="$style.num" :disabled="state === 'running'">
+								<template #label>{{ i18n.ts._mech._sphLab.fields[f.key] }}</template>
+								<template v-if="f.unit !== ''" #suffix>{{ f.unit }}</template>
+							</MkInput>
+						</div>
+						<div :class="$style.row">
+							<MkSelect v-model="birdDraft.plateStrength" :items="PLATE_STRENGTH_ITEMS" small :disabled="state === 'running'">
+								<template #label>{{ i18n.ts._mech._sphLab.strength }}</template>
+							</MkSelect>
+							<MkSelect v-model="birdDraft.plateFailure" :items="PLATE_FAILURE_ITEMS" small :disabled="state === 'running'">
+								<template #label>{{ i18n.ts._mech._sphLab.failure }}</template>
+							</MkSelect>
+						</div>
+						<div :class="$style.note">{{ i18n.ts._mech._sphLab.plateNote }}</div>
+						<div v-if="birdDraft.plateStrength === 'jc'" :class="$style.note">{{ i18n.ts._mech._sphLab.plateJcNote }}</div>
+						<div v-if="birdDraft.plateFailure === 'jc'" :class="$style.note">{{ i18n.ts._mech._sphLab.jcFailNote }}</div>
+					</div>
+				</template>
+				<template v-else>
+					<!-- 球とシールド -->
+					<div class="_panel" :class="$style.panel">
+						<div :class="$style.subtitle"><i class="ti ti-meteor"></i> {{ i18n.ts._mech._sphLab.debris }}</div>
+						<div :class="$style.row">
+							<MkInput v-for="f in DEBRIS_FIELDS" :key="f.key" v-model="debrisDraft[f.key]" type="number" small :class="$style.num" :disabled="state === 'running'">
+								<template #label>{{ i18n.ts._mech._sphLab.debrisFields[f.key] }}</template>
+								<template v-if="f.unit !== ''" #suffix>{{ f.unit }}</template>
+							</MkInput>
+						</div>
+						<div :class="$style.note">{{ i18n.ts._mech._sphLab.debrisNote }}</div>
+					</div>
+					<!-- 材料の形 -->
+					<div class="_panel" :class="$style.panel">
+						<div :class="$style.subtitle"><i class="ti ti-flask"></i> {{ i18n.ts._mech._sphLab.model }}</div>
+						<MkSelect v-model="debrisDraft.eos" :items="EOS_ITEMS" small :disabled="state === 'running'">
+							<template #label>{{ i18n.ts._mech._sphLab.eos }}</template>
+						</MkSelect>
+						<MkSelect v-model="debrisDraft.strength" :items="STRENGTH_ITEMS" small :disabled="state === 'running'">
+							<template #label>{{ i18n.ts._mech._sphLab.strength }}</template>
+						</MkSelect>
+						<MkSelect v-model="debrisDraft.failure" :items="FAILURE_ITEMS" small :disabled="state === 'running'">
+							<template #label>{{ i18n.ts._mech._sphLab.failure }}</template>
+						</MkSelect>
+						<div :class="$style.note">{{ i18n.ts._mech._sphLab.modelNote }}</div>
+						<div v-if="debrisDraft.failure === 'jc'" :class="$style.note">{{ i18n.ts._mech._sphLab.jcFailNote }}</div>
+					</div>
+				</template>
+				<!-- 粒子と見込み -->
+				<div class="_panel" :class="$style.panel">
+					<div :class="$style.subtitle"><i class="ti ti-grain"></i> {{ i18n.ts._mech._sphLab.particles }}</div>
+					<div :class="$style.row">
+						<MkInput v-if="kase === 'bird'" v-model="birdDraft.res" type="number" small :class="$style.num" :disabled="state === 'running'">
+							<template #label>{{ i18n.ts._mech._sphLab.fields.res }}</template>
+						</MkInput>
+						<MkInput v-else v-model="debrisDraft.res" type="number" small :class="$style.num" :disabled="state === 'running'">
+							<template #label>{{ i18n.ts._mech._sphLab.debrisFields.res }}</template>
+						</MkInput>
+						<MkButton small :disabled="state === 'running'" @click="resetDefaults"><i class="ti ti-restore"></i> {{ i18n.ts._mech._sphLab.defaults }}</MkButton>
+					</div>
+					<div v-if="planLines != null" :class="$style.note">
+						<template v-for="(l, k) in planLines" :key="k">{{ l }}<br></template>
+					</div>
+					<div v-else :class="$style.error">{{ problemText }}</div>
+				</div>
+
+				<!-- 動画 -->
+				<div class="_panel" :class="$style.panel">
+					<div :class="$style.subtitle"><i class="ti ti-movie"></i> {{ i18n.ts._mech._sphLab.video }}</div>
+					<template v-if="videoMime != null">
+						<div :class="$style.row">
+							<MkButton v-if="video.state !== 'making'" small :disabled="!canMakeVideo" @click="makeVideo"><i class="ti ti-video"></i> {{ i18n.ts._mech._sphLab.videoMake }}</MkButton>
+							<MkButton v-else small danger @click="cancelVideo"><i class="ti ti-x"></i> {{ i18n.ts._mech._sphLab.stop }}</MkButton>
+							<template v-if="video.state === 'ready'">
+								<MkButton small @click="saveVideo"><i class="ti ti-download"></i> {{ i18n.ts._mech._caeEditor.save }}</MkButton>
+								<MkButton v-if="$i != null" small primary :disabled="sharing" @click="shareVideo"><i class="ti ti-share"></i> {{ i18n.ts._mech._sphLab.videoShare }}</MkButton>
+							</template>
+						</div>
+						<div v-if="video.state === 'making'" :class="$style.note">{{ i18n.tsx._mech._sphLab.videoMaking({ done: video.done, all: video.all }) }}</div>
+						<div v-if="video.state === 'ready' && video.blob != null" :class="$style.note">{{ bytes(video.blob.size, 1) }}（{{ videoExtension(videoMime).toUpperCase() }}）</div>
+						<div v-if="video.state === 'large' && video.blob != null" :class="$style.error">{{ i18n.tsx._mech._sphLab.videoTooLarge({ size: bytes(video.blob.size, 1), max: bytes(VIDEO_MAX_BYTES) }) }}</div>
+						<div v-if="video.state === 'error'" :class="$style.error">{{ i18n.ts._mech._sphLab.videoFailed }}</div>
+						<div v-if="video.state === 'hidden'" :class="$style.error">{{ i18n.ts._mech._sphLab.videoHidden }}</div>
+						<div :class="$style.note">{{ i18n.ts._mech._sphLab.videoNote }}</div>
+					</template>
+					<div v-else :class="$style.note">{{ i18n.ts._mech._sphLab.videoNone }}</div>
+				</div>
+
+				<!-- 保存と共有 -->
+				<div class="_panel" :class="$style.panel">
+					<div :class="$style.subtitle"><i class="ti ti-device-floppy"></i> {{ i18n.ts._mech._caeEditor.file }}</div>
+					<div :class="$style.row">
+						<MkButton small :disabled="!planned.ok" @click="saveFile"><i class="ti ti-download"></i> {{ i18n.ts._mech._caeEditor.save }}</MkButton>
+						<MkButton small :disabled="state === 'running'" @click="openFile"><i class="ti ti-upload"></i> {{ i18n.ts._mech._caeEditor.open }}</MkButton>
+						<MkButton v-if="$i != null" small :disabled="state === 'running'" @click="loadDrive"><i class="ti ti-cloud"></i> {{ i18n.ts._mech._caeEditor.openDrive }}</MkButton>
+						<MkButton v-if="$i != null" small primary :disabled="sharing || !planned.ok" @click="share"><i class="ti ti-share"></i> {{ i18n.ts._mech._caeEditor.share }}</MkButton>
+					</div>
+					<input ref="fileEl" type="file" :accept="`${SPH_FILE_SUFFIX},application/json`" style="display: none;" @change="onFileChosen"/>
+					<div :class="$style.note">{{ i18n.ts._mech._sphLab.fileNote }}</div>
+				</div>
+			</div>
+		</div>
+	</div>
+</PageWithHeader>
+</template>
+
+<script lang="ts" setup>
+import { computed, onMounted, onUnmounted, reactive, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import MkButton from '@/components/MkButton.vue';
+import MkInput from '@/components/MkInput.vue';
+import MkMfmPlot from '@/components/MkMfmPlot.vue';
+import MkSelect from '@/components/MkSelect.vue';
+import MkSwitch from '@/components/MkSwitch.vue';
+import { BIRD_DEFAULTS, BIRD_PLATE_OPTIONS, planBird } from '@/utility/sph-bird.js';
+import type { BirdInput } from '@/utility/sph-bird.js';
+import { DEBRIS_DEFAULTS, DEBRIS_MODEL_OPTIONS, planDebris } from '@/utility/sph-debris.js';
+import type { DebrisInput } from '@/utility/sph-debris.js';
+import { impactToFile, validateSphFile } from '@/utility/sph-impact.js';
+import type { ImpactInfo, ImpactInput, ImpactSnapshot } from '@/utility/sph-impact.js';
+import type { ImpactFrame } from '@/utility/sph-impact-common.js';
+import { PHASE_COLORS, drawFrame, sceneSize } from '@/utility/sph-draw.js';
+import { VIDEO_MAX_BYTES, pickVideoMime, recordFrames, videoExtension } from '@/utility/sph-video.js';
+import { SPH_FILE_BYTES, SPH_FILE_SUFFIX, SPH_HANDOFF_KEY } from '@/utility/sph-file.js';
+import { startImpact } from '@/utility/sph-client.js';
+import type { SphEnd, SphJob } from '@/utility/sph-client.js';
+import { axesOf } from '@/utility/mech-plot.js';
+import { fmt } from '@/utility/mech-expr.js';
+import { fetchWithLimit } from '@/utility/stl.js';
+import { chooseDriveFile, uploadFile } from '@/utility/drive.js';
+import bytes from '@/filters/bytes.js';
+import { definePage } from '@/page.js';
+import { i18n } from '@/i18n.js';
+import { $i } from '@/i.js';
+import * as os from '@/os.js';
+
+const props = defineProps<{
+	/** handoff なら、添付の帯が sessionStorage に置いた条件を読む（読むだけで、計算は押してから） */
+	open?: string;
+}>();
+
+type BirdKey = keyof BirdInput;
+const BIRD_FIELDS: { key: BirdKey; unit: string }[] = [
+	{ key: 'D', unit: 'mm' }, { key: 'L', unit: 'mm' }, { key: 'v', unit: 'm/s' }, { key: 'rhoB', unit: 'kg/m³' }, { key: 'cB', unit: 'm/s' },
+];
+const PLATE_FIELDS: { key: BirdKey; unit: string }[] = [
+	{ key: 't', unit: 'mm' }, { key: 'span', unit: 'mm' }, { key: 'E', unit: 'MPa' }, { key: 'nu', unit: '' }, { key: 'rhoP', unit: 'kg/m³' }, { key: 'sy', unit: 'MPa' },
+];
+type DebrisKey = keyof DebrisInput;
+const DEBRIS_FIELDS: { key: DebrisKey; unit: string }[] = [
+	{ key: 'd', unit: 'mm' }, { key: 'v', unit: 'm/s' }, { key: 'tb', unit: 'mm' }, { key: 'S', unit: 'mm' }, { key: 'tw', unit: 'mm' },
+];
+
+function initial(): ImpactInput | null {
+	if (props.open !== 'handoff') return null;
+	try {
+		const raw = window.sessionStorage.getItem(SPH_HANDOFF_KEY);
+		window.sessionStorage.removeItem(SPH_HANDOFF_KEY);
+		return raw != null && raw.length <= SPH_FILE_BYTES ? validateSphFile(JSON.parse(raw)) : null;
+	} catch {
+		// 読めなければ既定の条件
+		return null;
+	}
+}
+
+const first = initial();
+const kase = ref<'bird' | 'debris'>(first?.case ?? 'bird');
+const birdDraft = ref<BirdInput>(first?.case === 'bird' ? first.bird : { ...BIRD_DEFAULTS });
+const debrisDraft = ref<DebrisInput>(first?.case === 'debris' ? first.debris : { ...DEBRIS_DEFAULTS });
+
+/** 数の欄は数に直し、選ぶもの（文字）はそのまま渡す（知らない値は計算の側の確かめで止まる） */
+function numbers<T extends Record<string, number | string>>(draft: T, defaults: T): T {
+	const a = {} as Record<string, number | string>;
+	for (const k of Object.keys(defaults)) a[k] = typeof defaults[k] === 'number' ? Number(draft[k]) : draft[k];
+	return a as T;
+}
+
+const EOS_ITEMS = DEBRIS_MODEL_OPTIONS.eos.map(v => ({ value: v, label: i18n.ts._mech._sphLab.eosKinds[v] }));
+const STRENGTH_ITEMS = DEBRIS_MODEL_OPTIONS.strength.map(v => ({ value: v, label: i18n.ts._mech._sphLab.strengthKinds[v] }));
+const FAILURE_ITEMS = DEBRIS_MODEL_OPTIONS.failure.map(v => ({ value: v, label: i18n.ts._mech._sphLab.failureKinds[v] }));
+const PLATE_STRENGTH_ITEMS = BIRD_PLATE_OPTIONS.plateStrength.map(v => ({ value: v, label: i18n.ts._mech._sphLab.strengthKinds[v] }));
+const PLATE_FAILURE_ITEMS = BIRD_PLATE_OPTIONS.plateFailure.map(v => ({ value: v, label: i18n.ts._mech._sphLab.plateFailureKinds[v] }));
+
+const PHASE_KEYS = ['solid', 'melt', 'vapourOnset', 'vapour'] as const;
+
+/** 相で色を付けるか（描くときだけの切り替え。計算と保存には入らない） */
+const phaseColor = ref(false);
+const colorBy = computed((): 'value' | 'phase' => phaseColor.value ? 'phase' : 'value');
+
+const input = computed((): ImpactInput => kase.value === 'bird'
+	? { case: 'bird', bird: numbers(birdDraft.value, BIRD_DEFAULTS) }
+	: { case: 'debris', debris: numbers(debrisDraft.value, DEBRIS_DEFAULTS) });
+
+const planned = computed(() => {
+	const i = input.value;
+	return i.case === 'bird' ? { kase: 'bird' as const, ...planBird(i.bird) } : { kase: 'debris' as const, ...planDebris(i.debris) };
+});
+
+const planLines = computed((): string[] | null => {
+	const p = planned.value;
+	if (!p.ok) return null;
+	if (p.kase === 'bird') {
+		const b = p.plan;
+		return [
+			i18n.tsx._mech._sphLab.planLine({ n: b.nBird + b.nPlate + b.nClamp, steps: b.steps, dx: fmt(b.dx, 3) }),
+			i18n.tsx._mech._sphLab.birdMass({ m: fmt(b.mass, 3) }),
+			`P_H = ρ₀·Us·v = ${fmt(b.pH / 1e6, 3)} MPa（Us = ${fmt(b.us, 4)} m/s）、P_s = ½ρ₀v² = ${fmt(b.pS / 1e6, 3)} MPa`,
+		];
+	}
+	const d = p.plan;
+	return [
+		i18n.tsx._mech._sphLab.planLine({ n: d.nProj + d.nBumper + d.nWall + d.nClamp, steps: d.steps, dx: fmt(d.dx, 3) }),
+		i18n.tsx._mech._sphLab.debrisMass({ m: fmt(d.mass * 1000, 3), e: fmt(d.energy / 1000, 3) }),
+		i18n.tsx._mech._sphLab.debrisImpact({ p: fmt(d.pImpact / 1e9, 3) }),
+	];
+});
+
+const problemText = computed((): string => {
+	const p = planned.value;
+	if (p.ok) return '';
+	return p.kase === 'bird' ? i18n.ts._mech._sphLab.problems[p.code] : i18n.ts._mech._sphLab.debrisProblems[p.code];
+});
+
+function setCase(c: 'bird' | 'debris'): void {
+	if (state.value === 'running' || kase.value === c) return;
+	kase.value = c;
+	clearResult();
+}
+
+function resetDefaults(): void {
+	if (kase.value === 'bird') birdDraft.value = { ...BIRD_DEFAULTS };
+	else debrisDraft.value = { ...DEBRIS_DEFAULTS };
+}
+
+//#region 計算
+
+type State = 'idle' | 'running' | SphEnd;
+const state = ref<State>('idle');
+const info = shallowRef<ImpactInfo | null>(null);
+/** 最後に流したデブリの状態方程式（気化の割合を出すかに使う） */
+const ranEos = ref<DebrisInput['eos'] | null>(null);
+const snapshot = shallowRef<ImpactSnapshot | null>(null);
+/** 動画のためのコマ（画面の外の計算が送ってくる。reactive にしない） */
+let frames: ImpactFrame[] = [];
+const frameCount = ref(0);
+let job: SphJob | null = null;
+
+function clearResult(): void {
+	info.value = null;
+	snapshot.value = null;
+	frames = [];
+	frameCount.value = 0;
+	state.value = 'idle';
+	resetVideo();
+}
+
+function start(): void {
+	if (!planned.value.ok || state.value === 'running') return;
+	stop();
+	clearResult();
+	state.value = 'running';
+	const ran = input.value;
+	ranEos.value = ran.case === 'debris' ? ran.debris.eos : null;
+	const j = startImpact(ran, {
+		onInfo: (i, s) => {
+			info.value = i;
+			snapshot.value = s;
+		},
+		onFrame: s => {
+			snapshot.value = s;
+		},
+		onRec: f => {
+			frames.push(...f);
+			frameCount.value = frames.length;
+		},
+	});
+	job = j;
+	j.promise.then(end => {
+		if (job !== j) return;
+		job = null;
+		state.value = end;
+	});
+}
+
+function stop(): void {
+	job?.cancel();
+}
+
+const stateText = computed((): string | null => {
+	switch (state.value) {
+		case 'idle':
+		case 'running':
+			return null;
+		case 'end': return i18n.ts._mech._sph.ended;
+		case 'diverged': return i18n.ts._mech._sph.diverged;
+		case 'timeout': return i18n.ts._mech._sphLab.timeout;
+		case 'replaced': return i18n.ts._mech._sph.replaced;
+		case 'cancelled': return i18n.ts._mech._sph.cancelled;
+		case 'invalid':
+		case 'failed':
+			return i18n.ts._mech._sph.failed;
+	}
+	return null;
+});
+
+const birdResult = computed(() => {
+	const s = snapshot.value;
+	const i = info.value;
+	if (s == null || i == null || s.case !== 'bird' || i.case !== 'bird') return null;
+	const h = s.history;
+	if (h.t.length === 0) return null;
+	// 鳥の長さの 1/4〜1/2 が潰れたころの平均（よどみの圧力と比べる）
+	const tv = i.plan.tEnd / 1.25;
+	let sum = 0; let sumF = 0; let n = 0;
+	for (let k = 0; k < h.t.length; k++) {
+		if (h.t[k] > 0.25 * tv && h.t[k] < 0.5 * tv) { sum += h.pc[k]; sumF += h.pAvg[k]; n++; }
+	}
+	const done = h.t[h.t.length - 1] >= 0.5 * tv;
+	return {
+		peak: h.peakPc, peakT: h.peakT, defl: h.maxDefl, yielded: s.yielded, failed: s.failed,
+		steady: done && n > 0 ? sum / n : null,
+		force: done && n > 0 ? sumF / n : null,
+		pH: i.plan.pH, pS: i.plan.pS,
+	};
+});
+
+const debrisResult = computed(() => {
+	const s = snapshot.value;
+	if (s == null || s.case !== 'debris') return null;
+	return { defl: s.history.maxDefl, yielded: s.wallYield, failed: s.wallFailed, through: s.through, melt: s.melt, vapourOnset: s.vapourOnset, vapour: s.vapour };
+});
+
+const plot = computed(() => {
+	const s = snapshot.value;
+	const i = info.value;
+	if (s == null || i == null) return null;
+	if (s.case === 'bird' && i.case === 'bird') {
+		const tv = i.plan.tEnd / 1.25;
+		const pS = i.plan.pS;
+		const h = s.history;
+		const pc: [number, number][] = h.t.map((t, k) => [t / tv, h.pc[k] / pS]);
+		const pa: [number, number][] = h.t.map((t, k) => [t / tv, h.pAvg[k] / pS]);
+		const ratio = i.plan.pH / pS;
+		const axes = axesOf([pc, pa, [[0, 0], [0, ratio]]], { xRange: [0, 1.25] });
+		return { axes, series: [{ points: pa, muted: true }, { points: pc }], hlines: [1, ratio], xLabel: 't·v/L', yLabel: 'p / Ps', label: i18n.ts._mech._sphLab.plot };
+	}
+	if (s.case === 'debris' && i.case === 'debris') {
+		const h = s.history;
+		const d: [number, number][] = h.t.map((t, k) => [t * 1e6, h.defl[k] * 1000]);
+		const axes = axesOf([d], { xRange: [0, i.plan.tEnd * 1e6], zero: true });
+		return { axes, series: [{ points: d }], hlines: [], xLabel: 't [µs]', yLabel: 'w [mm]', label: i18n.ts._mech._sphLab.plotDebris };
+	}
+	return null;
+});
+
+onUnmounted(() => {
+	// ページを離れたら止める
+	stop();
+	cancelVideo();
+});
+
+//#endregion
+
+//#region 描く
+
+const boxEl = useTemplateRef('boxEl');
+const canvasEl = useTemplateRef('canvasEl');
+let raf: number | null = null;
+let resizeObserver: ResizeObserver | null = null;
+
+function draw(): void {
+	raf = null;
+	const canvas = canvasEl.value;
+	const box = boxEl.value;
+	const i = info.value;
+	if (canvas == null || box == null) return;
+	const ctx = canvas.getContext('2d');
+	if (ctx == null) return;
+	// まだ計算していなければ描かない
+	if (i == null) {
+		canvas.style.width = '100%';
+		canvas.style.height = '0px';
+		return;
+	}
+	const size = sceneSize(i.view, box.clientWidth, 420);
+	const dpr = Math.min(3, window.devicePixelRatio || 1);
+	if (canvas.width !== Math.round(size.w * dpr) || canvas.height !== Math.round(size.h * dpr)) {
+		canvas.width = Math.round(size.w * dpr);
+		canvas.height = Math.round(size.h * dpr);
+	}
+	canvas.style.width = `${size.w}px`;
+	canvas.style.height = `${size.h}px`;
+	ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+	const s = snapshot.value;
+	if (s == null) {
+		ctx.clearRect(0, 0, size.w, size.h);
+		return;
+	}
+	const muted = getComputedStyle(canvas).getPropertyValue('--MI_THEME-divider').trim() || '#888';
+	drawFrame(ctx, i.view, i.dx, s, size, { background: null, clampColor: muted, colorBy: colorBy.value });
+}
+
+function schedule(): void {
+	if (raf == null) raf = window.requestAnimationFrame(draw);
+}
+
+watch([info, snapshot, colorBy], schedule);
+
+onMounted(() => {
+	schedule();
+	if (typeof ResizeObserver !== 'undefined' && boxEl.value != null) {
+		resizeObserver = new ResizeObserver(schedule);
+		resizeObserver.observe(boxEl.value);
+	}
+});
+
+onUnmounted(() => {
+	if (raf != null) window.cancelAnimationFrame(raf);
+	raf = null;
+	resizeObserver?.disconnect();
+	resizeObserver = null;
+});
+
+//#endregion
+
+//#region 動画
+
+const videoMime = pickVideoMime();
+const video = reactive<{ state: 'idle' | 'making' | 'ready' | 'large' | 'error' | 'hidden'; done: number; all: number; blob: Blob | null }>({ state: 'idle', done: 0, all: 0, blob: null });
+let videoCancelled = false;
+
+const canMakeVideo = computed(() => state.value !== 'running' && state.value !== 'idle' && info.value != null && frameCount.value >= 2);
+
+function resetVideo(): void {
+	cancelVideo();
+	video.state = 'idle';
+	video.blob = null;
+	video.done = 0;
+	video.all = 0;
+}
+
+function cancelVideo(): void {
+	videoCancelled = true;
+}
+
+function caseName(): string {
+	return info.value?.case === 'debris' ? 'debris' : 'birdstrike';
+}
+
+async function makeVideo(): Promise<void> {
+	const i = info.value;
+	if (videoMime == null || i == null || !canMakeVideo.value || video.state === 'making') return;
+	videoCancelled = false;
+	video.state = 'making';
+	video.blob = null;
+	const title = i.case === 'bird' ? i18n.ts._mech._sphLab.caseBird : i18n.ts._mech._sphLab.caseDebris;
+	try {
+		const blob = await recordFrames(frames, {
+			mime: videoMime,
+			view: i.view,
+			dx: i.dx,
+			label: t => `${title}  t = ${fmt(t * 1e6, 4)} µs`,
+			colorBy: colorBy.value,
+			onProgress: (done, all) => {
+				video.done = done;
+				video.all = all;
+			},
+			cancelled: () => videoCancelled,
+		});
+		if (videoCancelled) {
+			video.state = 'idle';
+			return;
+		}
+		if (blob === 'hidden') {
+			video.state = 'hidden';
+			return;
+		}
+		if (blob == null) {
+			video.state = 'error';
+			return;
+		}
+		video.blob = blob;
+		// 大きすぎるものは上げない
+		video.state = blob.size > VIDEO_MAX_BYTES ? 'large' : 'ready';
+	} catch (err) {
+		console.warn('[mech-sph video]', err);
+		video.state = 'error';
+	}
+}
+
+function download(blob: Blob, name: string): void {
+	const url = URL.createObjectURL(blob);
+	const a = window.document.createElement('a');
+	a.href = url;
+	a.download = name;
+	a.click();
+	window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function saveVideo(): void {
+	if (video.blob == null || videoMime == null || video.state !== 'ready') return;
+	download(video.blob, `${caseName()}.${videoExtension(videoMime)}`);
+}
+
+async function shareVideo(): Promise<void> {
+	if (video.blob == null || videoMime == null || video.state !== 'ready' || video.blob.size > VIDEO_MAX_BYTES) return;
+	sharing.value = true;
+	try {
+		const file = await uploadFile(video.blob, { name: `${caseName()}.${videoExtension(videoMime)}` }).filePromise;
+		os.post({ initialText: `${i18n.ts._mech._sphLab.videoShareText}\n#MechSPH`, initialFiles: [file], instant: true });
+	} catch {
+		// 取りやめたとき・上げられなかったとき（アップロードの側で知らせる）
+	} finally {
+		sharing.value = false;
+	}
+}
+
+//#endregion
+
+//#region 保存と共有
+
+function fileName(): string {
+	return `${input.value.case === 'debris' ? 'debris' : 'birdstrike'}${SPH_FILE_SUFFIX}`;
+}
+
+function saveFile(): void {
+	if (!planned.value.ok) return;
+	download(new Blob([JSON.stringify(impactToFile(input.value), null, '\t')], { type: 'application/json' }), fileName());
+}
+
+const fileEl = useTemplateRef('fileEl');
+
+function openFile(): void {
+	fileEl.value?.click();
+}
+
+async function onFileChosen(ev: Event): Promise<void> {
+	const el = ev.target as HTMLInputElement;
+	const file = el.files?.[0];
+	el.value = '';
+	if (file == null) return;
+	if (file.size > SPH_FILE_BYTES) {
+		os.alert({ type: 'error', text: i18n.ts._mech._sphFile.loadFailed });
+		return;
+	}
+	loadText(await file.text());
+}
+
+async function loadDrive(): Promise<void> {
+	const files = await chooseDriveFile({ multiple: false });
+	const f = files.at(0);
+	if (f == null) return;
+	if (f.size > SPH_FILE_BYTES) {
+		os.alert({ type: 'error', text: i18n.ts._mech._sphFile.loadFailed });
+		return;
+	}
+	try {
+		const buf = await fetchWithLimit(f.url, SPH_FILE_BYTES);
+		loadText(new TextDecoder().decode(buf));
+	} catch {
+		os.alert({ type: 'error', text: i18n.ts._mech._sphFile.loadFailed });
+	}
+}
+
+function loadText(text: string): void {
+	let next: ImpactInput | null = null;
+	try {
+		next = validateSphFile(JSON.parse(text));
+	} catch {
+		next = null;
+	}
+	if (next == null) {
+		os.alert({ type: 'error', text: i18n.ts._mech._sphFile.loadFailed });
+		return;
+	}
+	// 読むだけで、計算は押してから
+	if (next.case === 'bird') birdDraft.value = next.bird;
+	else debrisDraft.value = next.debris;
+	if (kase.value !== next.case) {
+		kase.value = next.case;
+		clearResult();
+	}
+}
+
+const sharing = ref(false);
+
+async function share(): Promise<void> {
+	if (!planned.value.ok) return;
+	sharing.value = true;
+	try {
+		const blob = new Blob([JSON.stringify(impactToFile(input.value))], { type: 'application/json' });
+		const file = await uploadFile(blob, { name: fileName() }).filePromise;
+		const text = input.value.case === 'bird' ? i18n.ts._mech._sphLab.shareText : i18n.ts._mech._sphLab.shareTextDebris;
+		os.post({ initialText: `${text}\n#MechSPH`, initialFiles: [file], instant: true });
+	} catch {
+		// 取りやめたとき・上げられなかったとき（アップロードの側で知らせる）
+	} finally {
+		sharing.value = false;
+	}
+}
+
+//#endregion
+
+definePage(() => ({
+	title: i18n.ts._mech._sphLab.title,
+	icon: 'ti ti-feather',
+}));
+</script>
+
+<style lang="scss" module>
+.layout {
+	display: grid;
+	grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+	gap: 12px;
+	align-items: start;
+
+	@media (max-width: 860px) {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+.side {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.panel {
+	padding: 12px 14px;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.main {
+	position: sticky;
+	top: calc(var(--MI-stickyTop, 0px) + 8px);
+
+	@media (max-width: 860px) {
+		position: static;
+	}
+}
+
+.subtitle {
+	font-weight: bold;
+}
+
+.row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+
+.num {
+	width: 9em;
+}
+
+.box {
+	display: flex;
+	justify-content: center;
+	width: 100%;
+}
+
+.canvas {
+	display: block;
+	max-width: 100%;
+}
+
+.legend {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	font-size: 80%;
+	opacity: 0.85;
+}
+
+.swatch {
+	display: inline-block;
+	width: 48px;
+	height: 8px;
+	border-radius: 2px;
+}
+
+.hitBar {
+	background: linear-gradient(to right, hsl(195, 80%, 60%), hsl(280, 80%, 45%));
+}
+
+.dot {
+	display: inline-block;
+	width: 8px;
+	height: 8px;
+	border-radius: 2px;
+}
+
+.failedDot {
+	background: hsl(30, 25%, 55%);
+}
+
+.plateBar {
+	background: linear-gradient(to right, hsl(120, 75%, 45%), hsl(60, 75%, 45%), hsl(0, 75%, 45%));
+}
+
+.info {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	font-size: 90%;
+}
+
+.note {
+	font-size: 85%;
+	opacity: 0.8;
+}
+
+.error,
+.ng {
+	color: var(--MI_THEME-error);
+	font-size: 85%;
+}
+</style>

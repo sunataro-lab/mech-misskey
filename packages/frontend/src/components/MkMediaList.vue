@@ -6,9 +6,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div :class="$style.root">
 	<template v-for="media in medias.nonPreviewable" :key="media.id">
-		<!-- Mech-Misskey: STL は 3D で見られる帯、CAE のモデル（*.mechcae.json）は解ける帯にする -->
+		<!-- Mech-Misskey: STL は 3D で見られる帯、CAE のモデル（*.mechcae.json）は解ける帯、粒子法の条件（*.mechsph.json）は工房で開く帯にする -->
 		<XModel v-if="isStlFile(media)" :media="media"/>
 		<XCae v-else-if="isCaeFile(media)" :media="media"/>
+		<XSph v-else-if="isSphFile(media)" :media="media"/>
 		<XBanner v-else :media="media"/>
 	</template>
 	<div v-if="count > 0" :class="$style.container">
@@ -58,7 +59,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, markRaw, onMounted, onUnmounted, useTemplateRef } from 'vue';
+import { computed, defineAsyncComponent, markRaw, onMounted, onUnmounted, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
 import type { Content } from '@/components/MkLightbox.item.vue';
 import type { MediaComponentExposes } from '@/types/media-component.js';
@@ -74,6 +75,10 @@ import { isPreviewable, getType } from '@/utility/lightbox.js';
 import { genId } from '@/utility/id.js';
 import { isStlFile } from '@/utility/stl.js';
 import { isCaeFile } from '@/utility/cae-model.js';
+import { isSphFile } from '@/utility/sph-file.js';
+
+// 粒子法の条件の帯は、計算の部品を引くので添付があるときだけ読み込む
+const XSph = defineAsyncComponent(() => import('@/components/MkMediaSph.vue'));
 
 const props = defineProps<{
 	mediaList: Misskey.entities.DriveFile[];

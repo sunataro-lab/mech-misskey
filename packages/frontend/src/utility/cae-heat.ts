@@ -14,6 +14,7 @@ import { SingularError, SparseSolver, SparseSym } from '@/utility/mech-linear.js
 import { CaeSolveError, GAUSS3, GAUSS6, shape } from '@/utility/cae-fem.js';
 import type { CaeMesh } from '@/utility/cae-mesh.js';
 import type { CaeHeat, CaeModel, CaeTarget } from '@/utility/cae-model.js';
+import { densityOf } from '@/utility/cae-model.js';
 
 /** 非定常の刻みの数と、残す絵の数 */
 export const HEAT_STEPS = 40;
@@ -99,7 +100,7 @@ function assembleHeat(model: CaeModel, heat: CaeHeat, mesh: CaeMesh): HeatSystem
 	const t = model.thickness;
 	// W/(m·K) → W/(mm·K)、kg/m³ × J/(kg·K) → J/(mm³·K)
 	const kk = heat.k * 1e-3 * t;
-	const rc = model.material.rho * 1e-9 * heat.c * t;
+	const rc = densityOf(model) * 1e-9 * heat.c * t;
 	const k = new SparseSym(nn);
 	const c = new SparseSym(nn);
 	const f = new Float64Array(nn);
