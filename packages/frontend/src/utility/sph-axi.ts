@@ -402,7 +402,8 @@ export function stepAxi(sys: AxiSystem): AxiStep {
 			// 内部エネルギーの変化は、運動の式と同じ重み（σ_i / (ρ_i η_i) と相手の質量 m_j）で数える。こうすると組の仕事が打ち消し合い、
 			// 運動エネルギー + 内部エネルギーが保たれる。連続の式の 3 次元の発散（相手の体積 m_j / η_j）をそのまま使うと、
 			// η の大きく違う組（大きく膨らんだ破片と壁など）でエネルギーが増える。別の体との組は、運動の式と同じく押す向きの圧力だけ
-			// 映した粒子の組の r の速さの差は v_j − v_i（自分の像では 0）。残るのは時間の進め方の誤差で、刻みに比例して少し減る
+			// 映した粒子の組の r の速さの差は v_j − v_i（自分の像では 0）。全体の和は保つが、軸のそば（r < 2h）の粒子ごとの加熱は σ:D と少しずれる。
+			// 残るのは時間の進め方の誤差で、刻みに比例して少し減る
 			const etaI = TWO_PI * ri * sys.rho[i];
 			const work = (sys.sxx[i] * mxx + sys.syy[i] * myy + sys.sxy[i] * (mxy + myx)) / etaI + sys.stt[i] * ett;
 			const pv = -sys.p[i] * (ett - wSame / etaI) - Math.max(0, sys.p[i]) * (-wCross / etaI);
