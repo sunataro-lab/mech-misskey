@@ -627,6 +627,12 @@ export function solveBridge(p: BridgePuzzle, d: BridgeDesign, road: number[]): B
 		}
 		if (!done) return { kind: 'undetermined', at: s };
 		for (const e of cables) if (active[e] === 0) N[e] = 0;
+		// 効いたまま残したケーブルの、外す目安より小さい縮み（丸めの誤差）は 0 にそろえる（使用率を ∞ にしないため）
+		if (cables.length > 0) {
+			let nAbs = 0;
+			for (let e = 0; e < nm; e++) if (active[e] === 1) nAbs = Math.max(nAbs, Math.abs(N[e]));
+			for (const e of cables) if (active[e] === 1 && N[e] < 0 && N[e] >= -CABLE_OFF_TOL * Math.max(nAbs, 1)) N[e] = 0;
+		}
 		// 外したケーブルだけで支えていた所に荷重がかかると、変位がとても大きくなる。それを崩れたとみなす
 		let far = -1;
 		let farD = 0;

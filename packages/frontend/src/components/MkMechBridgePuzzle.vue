@@ -890,7 +890,6 @@ function share() {
 .svg {
 	display: block;
 	width: 100%;
-	max-height: 480px;
 	touch-action: manipulation;
 	user-select: none;
 	cursor: crosshair;

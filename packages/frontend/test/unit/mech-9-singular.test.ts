@@ -50,6 +50,8 @@ describe('支えが剛体の動きを止めているか（形だけで決める�
 		['ローラー（y）2 つだけ', [{ target: { kind: 'vertex', i: 0 }, fix: 'y' }, { target: { kind: 'vertex', i: 1 }, fix: 'y' }], false],
 		['辺を固定', [{ target: { kind: 'edge', i: 3 }, fix: 'xy' }], true],
 		['下の辺をローラー（y）、左下をピン', [{ target: { kind: 'edge', i: 0 }, fix: 'y' }, { target: { kind: 'vertex', i: 0 }, fix: 'xy' }], true],
+		['水平な下の辺を x だけで支える', [{ target: { kind: 'edge', i: 0 }, fix: 'x' }], false],
+		['水平な下の辺を x、左下を y', [{ target: { kind: 'edge', i: 0 }, fix: 'x' }, { target: { kind: 'vertex', i: 0 }, fix: 'y' }], false],
 	];
 	for (const [name, supports, ok] of cases) {
 		test(name, () => {
@@ -59,6 +61,15 @@ describe('支えが剛体の動きを止めているか（形だけで決める�
 			expect(unstable(() => solveStatic(m, mesh))).toBe(!ok);
 		});
 	}
+
+	test('穴の周りの支え: xy なら止まり、x だけなら止まらない', () => {
+		for (const [fix, ok] of [['xy', true], ['x', false]] as const) {
+			const m = base({ outline: [[0, 0], [60, 0], [60, 40], [0, 40]], holes: [{ x: 20, y: 20, r: 6 }], supports: [{ target: { kind: 'hole', i: 0 }, fix }], loads: [{ target: { kind: 'edge', i: 1 }, fx: 0, fy: -1 }], meshSize: 3 });
+			const mesh = buildMesh(m);
+			expect(supportsHoldRigid(mesh, applyBoundary(m, mesh).fixed)).toBe(ok);
+			expect(unstable(() => solveStatic(m, mesh))).toBe(!ok);
+		}
+	});
 
 	test('細かいメッシュ（3,500 節点を超える）でも、ピン 1 つは止める', () => {
 		const m = base({ outline: [[0, 0], [100, 0], [100, 40], [0, 40]], supports: [{ target: { kind: 'vertex', i: 0 }, fix: 'xy' }], loads: [{ target: { kind: 'edge', i: 1 }, fx: 0, fy: -1 }], meshSize: 2.2 });
