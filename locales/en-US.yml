@@ -4319,7 +4319,8 @@ _mech:
     debrisNote: "The sphere, bumper and wall are all aluminium alloy 6061-T6 (choose the equation of state, strength and failure below; all of them fracture at a pressure of −1.2 GPa). The bumper radius is 3 times the sphere diameter, the wall is wider, and both are clamped around the edge"
     particles: "Particles"
     plateFailed: "of which failed"
-    plateJcNote: "Johnson–Cook uses fixed values for aluminium alloy 6061-T6 and ignores the yield stress above (Young's modulus, Poisson's ratio and density are still used). Temperature comes from the internal energy, and melting removes strength"
+    plateJcNote: "Johnson–Cook strength uses fixed values for aluminium alloy 6061-T6 and ignores the yield stress above (Young's modulus, Poisson's ratio and density are still used). Temperature comes from the internal energy, and melted particles lose their strength"
+    jcFailNote: "The Johnson–Cook failure values (fitted to axial–torsion tests on 6061-T651) did not pass validation according to the report they come from. Under shear and tension the failure strain is large (about 5.8 in shear and 2.0 in tension), so failure comes out too late"
     model: "Material model"
     eos: "Equation of state"
     strength: "Strength"
@@ -4337,6 +4338,9 @@ _mech:
       none: "None"
       spall: "Pressure limit (−1.2 GPa)"
       jc: "Pressure limit + Johnson–Cook damage"
+    plateFailureKinds:
+      none: "None"
+      jc: "Johnson–Cook damage"
     colorByPhase: "Colour by phase"
     phases:
       solid: "Solid"
@@ -4344,6 +4348,7 @@ _mech:
       vapourOnset: "Starting to vaporise"
       vapour: "Vaporised"
     projPhase: "Sphere phase (mass fraction)"
+    mieNoVapour: "Mie–Grüneisen does not count vaporisation"
     fields:
       D: "Bird diameter D"
       L: "Bird length L"
@@ -4395,7 +4400,7 @@ _mech:
     through: "Fragments below the back face of the wall"
     throughNone: "No fragments got below the wall"
     note: "A coarse axisymmetric model (the bird is a cylinder, the plate a disc). The bird is a liquid without voids (tension is cut off at 0), the plate is elastic–perfectly plastic (von Mises) or Johnson–Cook (chosen below), and the contact slides without sticking. The centre pressure is the force on the plate within a radius of a quarter of the bird diameter. P_H is the guide value for a flat face hitting a rigid wall. The bird's nose is round, so the contact spreads out from the centre and this average comes out well below P_H (0.2–0.3 times by default). Even measuring only the centre of a flat-nosed bird gives about 0.6–0.7 times P_H, and finer particles stop at about 0.68 times (the reason has not been checked). Compare the following centre pressure with the stagnation pressure P_s. Do not use it for design decisions"
-    noteDebris: "A coarse axisymmetric model (the sphere hits straight on). Phases (melting, vaporisation) are counted from the internal energy only, without latent heats or phase-boundary pressures. SPH artificial viscosity heats the material near the impact surface, so melting and vaporisation come out too high (even at 3 km/s, 20–30% of the sphere shows as melted just after passing the bumper; the impact pressure there is about 30 GPa, far below the roughly 120 GPa at which aluminium starts to melt inside a shock). Fractured or melted particles carry no tension, and carry pressure when expanded only once they enter the vapour form. How the debris cloud spreads and whether the wall is perforated change a lot with the particle size. Do not use it for shield design decisions"
+    noteDebris: "A coarse axisymmetric model (the sphere hits straight on). Phases are counted from the internal energy only (melted: heat to the liquidus plus the latent heat of fusion, about 0.98 MJ/kg; vaporisation onset: 3 MJ/kg; vaporised: about 12.2 MJ/kg). Pressure shifts of the phase boundaries are not included, and phases never go back. SPH artificial viscosity heats the material near the impact surface, so melting and vaporisation come out too high (even at 3 km/s, 10–20% of the sphere shows as melted just after passing the bumper, while the mean internal energy of the sphere is only about half of what melting needs). Fractured or melted particles carry no tension, and carry pressure when expanded only once they enter the vapour form. How the debris cloud spreads and whether the wall is perforated change a lot with the particle size. Do not use it for shield design decisions"
     video: "Video"
     videoMake: "Make a video"
     videoMaking: "Drawing frames ({done} / {all})"

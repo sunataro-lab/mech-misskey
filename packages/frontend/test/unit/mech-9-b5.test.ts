@@ -6,9 +6,9 @@
 // Mech-Misskey で足した、デブリの衝突の状態方程式・強さ・破壊・相の選択と、バードストライクの板の強さ・破壊の選択（mech.9）の試験
 
 import { describe, expect, test } from 'vitest';
-import { eosPressure, loosePressure, mieSolid, stepAxi, tillotsonPressure, tillotsonSolid, vonMises } from '@/utility/sph-axi.js';
+import { eosPressure, jcFailureStrain, jcTStar, jcYield, loosePressure, mieSolid, stepAxi, tillotsonPressure, tillotsonSolid, vonMises } from '@/utility/sph-axi.js';
 import type { AxiSystem } from '@/utility/sph-axi.js';
-import { AL6061, AL6061_JC, AL_IDEAL_GAS, AL_PHASE_E, AL_TILLOTSON } from '@/utility/sph-al6061.js';
+import { AL6061, AL6061_JC, AL6061_JC_FAIL, AL_IDEAL_GAS, AL_PHASE_E, AL_TILLOTSON } from '@/utility/sph-al6061.js';
 import { DEBRIS_DEFAULTS, DEBRIS_LEGACY_MODEL, DEBRIS_MODEL_OPTIONS, createDebris, debrisInputProblem, debrisToFile } from '@/utility/sph-debris.js';
 import type { DebrisInput } from '@/utility/sph-debris.js';
 import { BIRD_DEFAULTS, birdToFile, createBird } from '@/utility/sph-bird.js';
@@ -81,10 +81,43 @@ describe('Tillotson の状態方程式', () => {
 });
 
 describe('材料の値', () => {
-	test('相の目安は 溶融 < 気化し始め < 気化、溶融は cp(Tm − T0)', () => {
-		expect(AL_PHASE_E[0]).toBeCloseTo(AL6061_JC.cp * (AL6061_JC.Tm - AL6061_JC.T0), 6);
+	test('相の目安は 融けた < 気化し始め < 気化。融けたは液相線までの熱と潜熱（手で数えた値）', () => {
+		// 896 × (925.15 − 273) + 10711 / 0.02698 ≈ 584.3 + 397.0 kJ/kg
+		expect(AL_PHASE_E[0] / 1e3).toBeCloseTo(981.3, 0);
+		// Johnson–Cook の Tm（792 K）からの cp(Tm − T0) ≈ 454 kJ/kg より大きい
+		expect(AL_PHASE_E[0]).toBeGreaterThan(AL6061_JC.cp * (AL6061_JC.Tm - AL6061_JC.T0));
 		expect(AL_PHASE_E[0]).toBeLessThan(AL_PHASE_E[1]);
 		expect(AL_PHASE_E[1]).toBeLessThan(AL_PHASE_E[2]);
+		expect(AL_PHASE_E[2] / 1e6).toBeCloseTo(12.23, 2);
+	});
+
+	test('Johnson–Cook の強さ（手で数えた値）', () => {
+		const jc = AL6061_JC;
+		// 準静的・常温: A + B ε_p^n
+		expect(jcYield(jc, 0, 1, 0) / 1e6).toBeCloseTo(324.1, 6);
+		// 0.1^0.42 = 0.38019 → 324.1 + 113.8 × 0.38019 = 367.37
+		expect(jcYield(jc, 0.1, 1, 0) / 1e6).toBeCloseTo(367.37, 1);
+		// ε̇* = 1e4: × (1 + 0.002 × ln 1e4) = × 1.018421
+		expect(jcYield(jc, 0, 1e4, 0) / 1e6).toBeCloseTo(324.1 * 1.018421, 2);
+		// T* = 0.5: × (1 − 0.5^1.34) = × 0.60498
+		expect(jcYield(jc, 0, 1, 0.5) / 1e6).toBeCloseTo(324.1 * 0.60498, 1);
+		// 融点で 0
+		expect(jcYield(jc, 0.5, 1e6, 1)).toBe(0);
+		// T* は内部エネルギー cp(Tm − T0) で 1、負と超えた分は切る
+		expect(jcTStar(jc, 0.5 * jc.cp * (jc.Tm - jc.T0))).toBeCloseTo(0.5, 12);
+		expect(jcTStar(jc, -1e5)).toBe(0);
+		expect(jcTStar(jc, 1e7)).toBe(1);
+	});
+
+	test('Johnson–Cook の破壊のひずみ（手で数えた値）。せん断と引張りでは大きい', () => {
+		const f = AL6061_JC_FAIL;
+		expect(jcFailureStrain(f, 0, 1, 0)).toBeCloseTo(5.764, 3);
+		// 0.034 + 5.73 e^{−3.17/3}
+		expect(jcFailureStrain(f, 1 / 3, 1, 0)).toBeCloseTo(2.026, 2);
+		// 0.034 + 5.73 e^{−3.17}
+		expect(jcFailureStrain(f, 1, 1, 0)).toBeCloseTo(0.2747, 3);
+		// d4・d5 は 0 なので、ひずみ速度と温度では変わらない
+		expect(jcFailureStrain(f, 1, 1e6, 1)).toBe(jcFailureStrain(f, 1, 1, 0));
 	});
 
 	test('選べるものの既定と、知らない値は断る', () => {
@@ -143,6 +176,41 @@ describe('計算', () => {
 		for (let i = 0; i < epp.n; i++) expect(epp.dmg[i]).not.toBe(2);
 	});
 
+	test('Johnson–Cook の破壊: 損傷は減らず、破断は戻らない', () => {
+		const run = createDebris({ ...DEBRIS_DEFAULTS, res: 8, v: 6500, strength: 'jc', failure: 'jc' });
+		if (run == null) throw new Error('plan');
+		let prevD = Float64Array.from(run.sys.D);
+		let prevDmg = Uint8Array.from(run.sys.dmg);
+		for (let k = 0; k < 400; k++) {
+			stepAxi(run.sys);
+			if (k % 10 !== 9) continue;
+			for (let i = 0; i < run.sys.n; i++) {
+				expect(run.sys.D[i]).toBeGreaterThanOrEqual(prevD[i]);
+				if (prevDmg[i] !== 0) expect(run.sys.dmg[i]).not.toBe(0);
+			}
+			prevD = Float64Array.from(run.sys.D);
+			prevDmg = Uint8Array.from(run.sys.dmg);
+		}
+	});
+
+	test('バンパーを抜けた直後の球の内部エネルギーの平均は、衝撃の式の (v/2)²/2 の 1.5 倍を越えない（人工粘性の熱の関門）', () => {
+		const a = { ...DEBRIS_DEFAULTS, res: 10, v: 6500 };
+		const run = createDebris(a);
+		if (run == null) throw new Error('plan');
+		const tc = (a.d + a.tb) / 1000 / a.v;
+		while (run.sys.t < 3 * tc) expect(stepAxi(run.sys)).not.toBe('diverged');
+		let M = 0;
+		let E = 0;
+		for (let i = 0; i < run.sys.n; i++) {
+			if (run.sys.mat[i] !== 0) continue;
+			M += run.sys.mass[i];
+			E += run.sys.mass[i] * run.sys.e[i];
+		}
+		const ratio = E / M / ((a.v / 2) ** 2 / 2);
+		expect(ratio).toBeGreaterThan(0);
+		expect(ratio).toBeLessThan(1.5);
+	});
+
 	test('Johnson–Cook の破壊: 損傷がたまり、1 に達した粒子は破断。圧力の下限だけなら損傷は 0', () => {
 		const sys = debrisSteps({ failure: 'jc', v: 6500 }, 400);
 		let dMax = 0;
@@ -172,6 +240,16 @@ describe('計算', () => {
 		expect(slow.snapshot().vapour).toBe(0);
 		expect(fast.snapshot().vapour).toBeGreaterThan(0);
 		expect(fast.snapshot().melt).toBeGreaterThan(slow.snapshot().melt);
+	});
+
+	test('15 km/s の Tillotson と気体でも発散しない', () => {
+		for (const eos of ['tillotson', 'gas'] as const) {
+			const run = createDebris({ ...DEBRIS_DEFAULTS, res: 8, v: 15000, eos });
+			if (run == null) throw new Error('plan');
+			let r: string;
+			do r = run.advance(1e9, () => 0); while (r === 'running');
+			expect(r).toBe('end');
+		}
 	});
 
 	test('15 km/s の Mie–Grüneisen＋Tillotson で、出会った状態の音速は刻みの見込みの速さより小さい', () => {

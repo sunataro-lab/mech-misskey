@@ -15,7 +15,8 @@
 // 強さは降伏応力一定か Johnson–Cook（温度は内部エネルギーから T = T0 + e/cp）。破壊は圧力の下限と、選べば Johnson–Cook の損傷の和。
 // 相（固体・溶融・気化し始め・気化）は内部エネルギーの目安で決め、ρ ≤ ρ0 のときだけ進めて戻さない。Johnson–Cook の材料は溶融で強さを外す。
 // 引張りの不安定には Monaghan（2000）の人工応力、衝撃には Monaghan の人工粘性。
-// 破断は簡単な形: 圧力が破断の圧力（負）を下回ったら、その粒子は以後せん断も引っ張りも持たず、膨らむ向きでは圧力も持たない。
+// 破断は簡単な形: 圧力が破断の圧力（負）を下回るか Johnson–Cook の損傷が 1 に達したら、その粒子は以後せん断も引っ張りも持たず、
+// 膨らむ向きでは、気化の式（Tillotson の膨張・理想気体）に入ったときだけ圧力を持つ。
 // 別の体（鳥と板、弾と板など）のあいだは押す向きの圧力と人工粘性だけ（滑る・くっつかない）。
 // 単位は SI（m・s・kg・Pa・J）。x 配列が r、y 配列が z
 
@@ -49,6 +50,21 @@ export type AxiJohnsonCook = { A: number; B: number; n: number; C: number; m: nu
 /** Johnson–Cook の破壊のひずみ ε_f = [d1 + d2 exp(d3 σ*)][1 + d4 ln ε̇*][1 + d5 T*]、σ* = −p/σ_eq */
 export type AxiJcFailure = { d1: number; d2: number; d3: number; d4: number; d5: number };
 
+/** 内部エネルギー e [J/kg] からの T* = (T − T0)/(Tm − T0)（T = T0 + e/cp）を 0〜1 に */
+export function jcTStar(jc: AxiJohnsonCook, e: number): number {
+	return Math.min(1, Math.max(0, e / (jc.cp * (jc.Tm - jc.T0))));
+}
+
+/** Johnson–Cook の降伏応力 σ_y = (A + B ε_p^n)(1 + C ln ε̇*)(1 − T*^m)。ε̇* は 1 以上、T* は 0〜1 を渡す */
+export function jcYield(jc: AxiJohnsonCook, ep: number, rateStar: number, tStar: number): number {
+	return (jc.A + jc.B * Math.pow(ep, jc.n)) * (1 + jc.C * Math.log(rateStar)) * (1 - Math.pow(tStar, jc.m));
+}
+
+/** Johnson–Cook の破壊のひずみ。triax は σ* = −p/σ_eq */
+export function jcFailureStrain(jf: AxiJcFailure, triax: number, rateStar: number, tStar: number): number {
+	return (jf.d1 + jf.d2 * Math.exp(jf.d3 * triax)) * (1 + jf.d4 * Math.log(rateStar)) * (1 + jf.d5 * tStar);
+}
+
 export type AxiMaterial = {
 	/** 基準の密度 [kg/m³] */
 	rho0: number;
@@ -81,7 +97,7 @@ export type AxiMaterial = {
 
 export type AxiStrengthOptions = { jc?: AxiJohnsonCook | null; jcFail?: AxiJcFailure | null; phaseE?: readonly [number, number, number] | null };
 
-/** Johnson–Cook の材料で相の目安が無いときは、溶融だけ e = cp(Tm − T0) で数える */
+/** Johnson–Cook の材料で相の目安が無いときは、溶融だけ e = cp(Tm − T0)（Johnson–Cook の Tm。潜熱なし）で数える */
 function phaseOf(o: AxiStrengthOptions): readonly [number, number, number] | null {
 	if (o.phaseE != null) return o.phaseE;
 	if (o.jc != null) return [o.jc.cp * (o.jc.Tm - o.jc.T0), Infinity, Infinity];
@@ -534,7 +550,7 @@ export function stepAxi(sys: AxiSystem): AxiStep {
 			sys.dmg[i] = 1;
 			sys.sxx[i] = 0; sys.syy[i] = 0; sys.stt[i] = 0; sys.sxy[i] = 0;
 		}
-		// Johnson–Cook の材料は、溶融（相 1 以上）で強さを外す
+		// Johnson–Cook の材料は、融けた（相 1 以上）粒子の強さを外す
 		if (sys.dmg[i] === 0 && m.jc != null && sys.phase[i] >= 1) {
 			sys.dmg[i] = 2;
 			sys.sxx[i] = 0; sys.syy[i] = 0; sys.stt[i] = 0; sys.sxy[i] = 0;
@@ -565,8 +581,8 @@ export function stepAxi(sys: AxiSystem): AxiStep {
 				const dxx = exx - tr3; const dyy = eyy - tr3; const dtt = ett - tr3;
 				const rate = Math.sqrt(2 / 3 * (dxx * dxx + dyy * dyy + dtt * dtt + 2 * exy * exy));
 				rateStar = Math.max(rate / jc.rate0, 1);
-				tStar = Math.min(1, Math.max(0, sys.e[i] / (jc.cp * (jc.Tm - jc.T0))));
-				Y = (jc.A + jc.B * Math.pow(sys.ep[i], jc.n)) * (1 + jc.C * Math.log(rateStar)) * (1 - Math.pow(tStar, jc.m));
+				tStar = jcTStar(jc, sys.e[i]);
+				Y = jcYield(jc, sys.ep[i], rateStar, tStar);
 			}
 			let broken = false;
 			if (eq > Y) {
@@ -579,7 +595,7 @@ export function stepAxi(sys: AxiSystem): AxiStep {
 					// 三軸度 σ* = −p/σ_eq（戻したあとの σ_eq = σ_y）。強い圧縮（σ* < −1/3）では損傷を進めない
 					const triax = -sys.p[i] / Y;
 					if (triax >= -1 / 3) {
-						const epsF = (jf.d1 + jf.d2 * Math.exp(jf.d3 * triax)) * (1 + jf.d4 * Math.log(rateStar)) * (1 + jf.d5 * tStar);
+						const epsF = jcFailureStrain(jf, triax, rateStar, tStar);
 						if (epsF > 0) sys.D[i] += dep / epsF;
 						if (sys.D[i] >= 1) {
 							sys.dmg[i] = 1;

@@ -49,7 +49,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<span>{{ i18n.ts._mech._sphLab.wallYield }}: <b>{{ fmt(debrisResult.yielded * 100, 3) }} %</b>（{{ i18n.ts._mech._sphLab.wallFailed }} {{ fmt(debrisResult.failed * 100, 3) }} %）</span>
 						<span v-if="debrisResult.through > 0">{{ i18n.ts._mech._sphLab.through }}: <b>{{ fmt(debrisResult.through * 1e6, 3) }} mg</b></span>
 						<span v-else>{{ i18n.ts._mech._sphLab.throughNone }}</span>
-						<span>{{ i18n.ts._mech._sphLab.projPhase }}: {{ i18n.ts._mech._sphLab.phases.melt }} <b>{{ fmt(debrisResult.melt * 100, 3) }} %</b>、{{ i18n.ts._mech._sphLab.phases.vapourOnset }} <b>{{ fmt(debrisResult.vapourOnset * 100, 3) }} %</b>、{{ i18n.ts._mech._sphLab.phases.vapour }} <b>{{ fmt(debrisResult.vapour * 100, 3) }} %</b></span>
+						<span>{{ i18n.ts._mech._sphLab.projPhase }}: {{ i18n.ts._mech._sphLab.phases.melt }} <b>{{ fmt(debrisResult.melt * 100, 3) }} %</b><template v-if="ranEos !== 'mie'">、{{ i18n.ts._mech._sphLab.phases.vapourOnset }} <b>{{ fmt(debrisResult.vapourOnset * 100, 3) }} %</b>、{{ i18n.ts._mech._sphLab.phases.vapour }} <b>{{ fmt(debrisResult.vapour * 100, 3) }} %</b></template><template v-else>（{{ i18n.ts._mech._sphLab.mieNoVapour }}）</template></span>
 					</template>
 					<span v-if="stateText != null" :class="state === 'diverged' || state === 'failed' ? $style.ng : undefined">{{ stateText }}</span>
 				</div>
@@ -90,7 +90,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 							</MkSelect>
 						</div>
 						<div :class="$style.note">{{ i18n.ts._mech._sphLab.plateNote }}</div>
-						<div v-if="birdDraft.plateStrength === 'jc' || birdDraft.plateFailure === 'jc'" :class="$style.note">{{ i18n.ts._mech._sphLab.plateJcNote }}</div>
+						<div v-if="birdDraft.plateStrength === 'jc'" :class="$style.note">{{ i18n.ts._mech._sphLab.plateJcNote }}</div>
+						<div v-if="birdDraft.plateFailure === 'jc'" :class="$style.note">{{ i18n.ts._mech._sphLab.jcFailNote }}</div>
 					</div>
 				</template>
 				<template v-else>
@@ -118,6 +119,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<template #label>{{ i18n.ts._mech._sphLab.failure }}</template>
 						</MkSelect>
 						<div :class="$style.note">{{ i18n.ts._mech._sphLab.modelNote }}</div>
+						<div v-if="debrisDraft.failure === 'jc'" :class="$style.note">{{ i18n.ts._mech._sphLab.jcFailNote }}</div>
 					</div>
 				</template>
 				<!-- 粒子と見込み -->
@@ -252,7 +254,7 @@ const EOS_ITEMS = DEBRIS_MODEL_OPTIONS.eos.map(v => ({ value: v, label: i18n.ts.
 const STRENGTH_ITEMS = DEBRIS_MODEL_OPTIONS.strength.map(v => ({ value: v, label: i18n.ts._mech._sphLab.strengthKinds[v] }));
 const FAILURE_ITEMS = DEBRIS_MODEL_OPTIONS.failure.map(v => ({ value: v, label: i18n.ts._mech._sphLab.failureKinds[v] }));
 const PLATE_STRENGTH_ITEMS = BIRD_PLATE_OPTIONS.plateStrength.map(v => ({ value: v, label: i18n.ts._mech._sphLab.strengthKinds[v] }));
-const PLATE_FAILURE_ITEMS = BIRD_PLATE_OPTIONS.plateFailure.map(v => ({ value: v, label: i18n.ts._mech._sphLab.failureKinds[v] }));
+const PLATE_FAILURE_ITEMS = BIRD_PLATE_OPTIONS.plateFailure.map(v => ({ value: v, label: i18n.ts._mech._sphLab.plateFailureKinds[v] }));
 
 const PHASE_KEYS = ['solid', 'melt', 'vapourOnset', 'vapour'] as const;
 
@@ -310,6 +312,8 @@ function resetDefaults(): void {
 type State = 'idle' | 'running' | SphEnd;
 const state = ref<State>('idle');
 const info = shallowRef<ImpactInfo | null>(null);
+/** 最後に流したデブリの状態方程式（気化の割合を出すかに使う） */
+const ranEos = ref<DebrisInput['eos'] | null>(null);
 const snapshot = shallowRef<ImpactSnapshot | null>(null);
 /** 動画のためのコマ（画面の外の計算が送ってくる。reactive にしない） */
 let frames: ImpactFrame[] = [];
@@ -330,7 +334,9 @@ function start(): void {
 	stop();
 	clearResult();
 	state.value = 'running';
-	const j = startImpact(input.value, {
+	const ran = input.value;
+	ranEos.value = ran.case === 'debris' ? ran.debris.eos : null;
+	const j = startImpact(ran, {
 		onInfo: (i, s) => {
 			info.value = i;
 			snapshot.value = s;
