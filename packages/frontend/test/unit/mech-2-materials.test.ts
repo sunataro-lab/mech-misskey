@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-// mech.2: デブリの球の材料（アルミ 2017・ポリカーボネート・アルミナ）と、Steinberg–Guinan・JH-2 の式の試験
+// mech.2: デブリの球の材料（アルミ 2024・ポリカーボネート・アルミナ）と、Steinberg–Guinan・JH-2 の式の試験
 
 import { describe, expect, test } from 'vitest';
 import { carriesDeviatoric, eosPressure, jh2FractureStrain, jh2Solid, jh2Yield, sgMeltT, sgShearFactor, sgYield, stepAxi, vonMises } from '@/utility/sph-axi.js';
@@ -58,7 +58,7 @@ describe('Steinberg–Guinan（6061-T6 の値）', () => {
 			expect(run.sys.params.materials[1].sg).not.toBeNull();
 			expect(sphereIgnores({ ...DEBRIS_DEFAULTS, strength: 'steinberg', proj }).strength).toBe(true);
 		}
-		expect(sphereIgnores({ ...DEBRIS_DEFAULTS, strength: 'steinberg', proj: 'a2017' }).strength).toBe(false);
+		expect(sphereIgnores({ ...DEBRIS_DEFAULTS, strength: 'steinberg', proj: 'a2024' }).strength).toBe(false);
 	});
 
 	test('Steinberg–Guinan で流すと、降伏する粒子が出て、相当応力はそのときの降伏応力 Y(ε_p)·G/G0 を越えない', () => {
@@ -163,6 +163,27 @@ describe('JH-2（アルミナ）', () => {
 });
 
 describe('ポリカーボネート', () => {
+	test('Hugoniot の 2 つの枝: μ ≈ 0.6828（V/V0 0.594）まで低い枝、0.8895（0.529）までは 20 GPa で一定、その上は高い枝', () => {
+		const run = createDebris({ ...DEBRIS_DEFAULTS, res: 8, proj: 'pc' })!;
+		const m = run.sys.params.materials[0];
+		if (m.eos.kind !== 'mie' || m.eos.high == null) throw new Error('high');
+		// 値は手元の Python で計算（2026-12-16）
+		expect(m.eos.high.muA).toBeCloseTo(0.682838, 5);
+		expect(m.eos.high.muB).toBeCloseTo(0.889520, 5);
+		const p = (mu: number) => eosPressure(m, POLYCARBONATE.rho0 * (1 + mu), 0) / 1e9;
+		// 低い枝 ρ0c0²μ(1 + μ)/(1 − (s − 1)μ)²: μ 0.5 で 9.5256 GPa。高い枝: μ 1.0 で 27.2795 GPa
+		expect(p(0.5)).toBeCloseTo(9.5256, 3);
+		expect(p(0.75)).toBeCloseTo(20, 9);
+		expect(p(1.0)).toBeCloseTo(27.2795, 3);
+		// 両端で途切れない
+		expect(p(m.eos.high.muA - 1e-9)).toBeCloseTo(20, 4);
+		expect(p(m.eos.high.muB + 1e-9)).toBeCloseTo(20, 4);
+		// 衝撃の速さ: 平らな区間（up 2605〜2806 m/s）では Us = Pt/(ρ0·up)
+		expect(shockSpeed(POLYCARBONATE, 2000)).toBeCloseTo(2330 + 1.57 * 2000, 6);
+		expect(shockSpeed(POLYCARBONATE, 2700)).toBeCloseTo(20e9 / (1196 * 2700), 6);
+		expect(shockSpeed(POLYCARBONATE, 4000)).toBeCloseTo(2060 + 1.39 * 4000, 6);
+	});
+
 	test('状態方程式は、選んだものによらず Mie–Grüneisen（Grüneisen の係数 0、気化なし）', () => {
 		for (const eos of ['mie', 'hybrid', 'tillotson', 'gas'] as const) {
 			const run = createDebris({ ...DEBRIS_DEFAULTS, res: 8, proj: 'pc', eos })!;
@@ -188,7 +209,7 @@ describe('ポリカーボネート', () => {
 
 describe('ファイル', () => {
 	test('新しい球の材料と Steinberg–Guinan は、ファイルに書いて読み直せる。外した鉄（armco）は読まない', () => {
-		for (const proj of ['a2017', 'pc', 'alumina'] as const) {
+		for (const proj of ['a2024', 'pc', 'alumina'] as const) {
 			const a: DebrisInput = { ...DEBRIS_DEFAULTS, res: 8, proj, strength: 'steinberg' };
 			expect(validateDebrisFile(JSON.parse(JSON.stringify(debrisToFile(a))))).toEqual(a);
 		}

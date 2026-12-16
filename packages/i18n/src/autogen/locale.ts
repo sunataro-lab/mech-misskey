@@ -16651,9 +16651,9 @@ export interface Locale extends ILocale {
                  */
                 "al6061": string;
                 /**
-                 * アルミ合金 2017-T4（A2017）
+                 * アルミ合金 2024-T351（A2024）
                  */
-                "a2017": string;
+                "a2024": string;
                 /**
                  * 鋼 4340（Rc 30）
                  */
@@ -16673,11 +16673,11 @@ export interface Locale extends ILocale {
                  */
                 "steel4340": string;
                 /**
-                 * A2017 の値が載った出典が見つからないので、近い合金の値で代えています。構成則（Johnson–Cook）は 2024-T351 の Johnson & Cook（1983）の値と密度 2770 kg/m³、状態方程式・破壊則・破断の圧力・相の目安・Steinberg–Guinan は 6061-T6 の値です
+                 * 構成則（Johnson–Cook）は Johnson & Cook（1983）の 2024-T351 の値で、密度は 2770 kg/m³ です。状態方程式・破壊則・破断の圧力・相の目安・Steinberg–Guinan は、2024 の確かめた値が無いので 6061-T6 の値で代えています
                  */
-                "a2017": string;
+                "a2024": string;
                 /**
-                 * 状態方程式は Carter & Marsh（1995）の衝撃の Hugoniot（20 GPa の変わり目は入れていません）。Grüneisen の係数は確かめた値が無いので 0 とし、状態方程式の選択によらず、圧力は圧縮だけで決まります（気化は扱いません）。構成則は Dwivedi ら（2012）の Johnson–Cook の値で、Steinberg–Guinan を選んでも Johnson–Cook です（融点 562 K は当てはめの値）。破壊則の値は無く、圧力 −0.14 GPa で破断します。相は数えません
+                 * 状態方程式は Carter & Marsh（1995）の衝撃の Hugoniot です。20 GPa の変わり目は、低い圧力の枝で 20 GPa に届いてから、体積が約 11 % 減るあいだ圧力を 20 GPa で一定とし、そのあとは高い圧力の枝（C0 2.06 km/s、S 1.39）に乗せています。Grüneisen の係数は確かめた値が無いので 0 とし、状態方程式の選択によらず、圧力は圧縮だけで決まります（気化は扱いません）。構成則は Dwivedi ら（2012）の Johnson–Cook の値で、Steinberg–Guinan を選んでも Johnson–Cook です（融点 562 K は当てはめの値）。破壊則の値は無く、圧力 −0.14 GPa で破断します。相は数えません
                  */
                 "pc": string;
                 /**

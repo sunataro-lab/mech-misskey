@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-// デブリの衝突の題材で、球に選べる材料の形と、アルミ 2017・ポリカーボネート・アルミナの値（SI。Mech-Misskey で追加。mech.2、2026-12-16 のユーザーの要望）。
+// デブリの衝突の題材で、球に選べる材料の形と、アルミ 2024・ポリカーボネート・アルミナの値（SI。Mech-Misskey で追加。mech.2、2026-12-16 のユーザーの要望）。
 // 値の出典は項目ごとに書く。確かめられなかったものは推測で埋めず、近い材料の値で代えたものは、その旨を書く
 
 import type { AxiJH2, AxiJcFailure, AxiJohnsonCook, AxiSteinberg, TillotsonParams } from '@/utility/sph-axi.js';
@@ -14,6 +14,8 @@ export type SphereSolid = {
 	/** 衝撃の Hugoniot Us = c0 + s·up（当たった瞬間の圧力の見積もりにも使う） */
 	c0: number;
 	s: number;
+	/** Hugoniot の 2 つ目の枝（圧力 pt で替わる。sph-axi.ts の AxiMieHigh）。無ければ 1 本 */
+	high?: { c0: number; s: number; pt: number };
 	gamma0: number;
 	/** Mie–Grüneisen の体積の 1 次の補正（出典の無いものは 0） */
 	a: number;
@@ -37,34 +39,36 @@ export type SphereSolid = {
 };
 
 /**
- * アルミ合金 2017-T4（JIS の A2017）。値の載った出典が見つからないので、近い合金の値で代える（2026-12-16 のユーザーの決定）。
+ * アルミ合金 2024-T351（JIS の A2024）。2026-12-16 に A2017 から替えた（A2017 の値が載った出典が見つからず、ユーザーの決定）。
  * 構成則: 2024-T351 の Johnson & Cook（1983）の表 1（ρ 2770、cp 875、Tm 775 K、A 265 MPa、B 426 MPa、n 0.34、C 0.015、m 1.00）。原本の写しで確かめた。
  * 基準の温度は表に無いので 293 K。弾完全塑性の降伏応力は A。
- * 状態方程式・せん断弾性係数・破断の圧力・破壊則・Tillotson・相の目安: 6061-T6 の値（sph-al6061.ts）。密度だけ 2024-T351 の 2770。
- * Steinberg–Guinan: 6061-T6 の値（比熱は上の 875）
+ * 状態方程式・せん断弾性係数・破断の圧力・破壊則・Tillotson・相の目安: 2024 の確かめた値が無いので 6061-T6 の値（sph-al6061.ts）で代える。密度だけ 2024-T351 の 2770。
+ * Steinberg–Guinan: Steinberg, Cochran & Guinan（1980）の表 I に 2024 の行が無いので 6061-T6 の値で代える（比熱は上の 875）
  */
-const A2017_JC: AxiJohnsonCook = { A: 265e6, B: 426e6, n: 0.34, C: 0.015, m: 1.00, Tm: 775, T0: 293, cp: 875, rate0: 1 };
-export const A2017: SphereSolid = {
+const A2024_JC: AxiJohnsonCook = { A: 265e6, B: 426e6, n: 0.34, C: 0.015, m: 1.00, Tm: 775, T0: 293, cp: 875, rate0: 1 };
+export const A2024: SphereSolid = {
 	rho0: 2770,
 	c0: AL6061.c0,
 	s: AL6061.s,
 	gamma0: AL6061.gamma0,
 	a: AL6061.a,
 	G: AL6061.G,
-	Y: A2017_JC.A,
+	Y: A2024_JC.A,
 	pFrac: AL6061.pFrac,
-	jc: A2017_JC,
+	jc: A2024_JC,
 	jcFail: AL6061_JC_FAIL,
 	tillotson: AL_TILLOTSON,
 	phaseE: AL_PHASE_E,
-	sg: { ...AL6061_SG, cp: A2017_JC.cp },
+	sg: { ...AL6061_SG, cp: A2024_JC.cp },
 	jh2: null,
 };
 
 /**
  * ポリカーボネート。
- * 状態方程式: Carter & Marsh（LA-13006-MS、1995）の表 I の Polycarbonate の行の、低い圧力の当てはめ（ρ0 1.196 g/cm³、C0 2.33 km/s、S 1.57、up 0.4〜2.6 km/s）。
- * 20.0 GPa の変わり目（その上は C0 2.06、S 1.39）は入れない。Grüneisen の係数は確かめた値が無いので 0（圧力は圧縮だけで決まる Hugoniot の式。2026-12-16 のユーザーの決定）。
+ * 状態方程式: Carter & Marsh（LA-13006-MS、1995）の表 I の Polycarbonate の行（ρ0 1.196 g/cm³）。低い枝 C0 2.33 km/s、S 1.57（up 0.4〜2.6 km/s）、
+ * 高い枝 C0 2.06 km/s、S 1.39（up 3.6〜5.2 km/s）。変わり目 Pt 20.0 GPa では、低い枝で Pt に届く体積（V/V0 ≈ 0.594。表の (V/V0)t は .593）から、
+ * 高い枝で Pt に届く体積（≈ 0.529。差は表の ΔV/V 11.4 % とほぼ合う）までを、圧力 Pt で一定とする（2026-12-16 のユーザーの決定）。
+ * Grüneisen の係数は確かめた値が無いので 0（圧力は圧縮だけで決まる Hugoniot の式。2026-12-16 のユーザーの決定）。
  * 構成則: Dwivedi, Bradley & Casem（ARL-TR-5899、DTIC ADA566369、2012）の表 2（A 80 MPa、B 75 MPa、n 2、C 0.052001、m 0.548、Tm 562 K、cp 1.3 kJ/(kg·K)）と、
  * 本文の基準の温度 295 K・基準のひずみ速度 1 s⁻¹。Tm は融点ではなく当てはめの値（本文）。せん断弾性係数 0.93 GPa は表 1。
  * 破断の圧力: −0.14 GPa（Ravindran ら、arXiv:2210.12568 の板の衝突の試験。同じ論文が引く Majewski ら 1986 は 0.16 GPa）。
@@ -74,6 +78,7 @@ export const POLYCARBONATE: SphereSolid = {
 	rho0: 1196,
 	c0: 2330,
 	s: 1.57,
+	high: { c0: 2060, s: 1.39, pt: 20e9 },
 	gamma0: 0,
 	a: 0,
 	G: 0.93e9,

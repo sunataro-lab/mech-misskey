@@ -186,12 +186,12 @@ describe('mech.2: 球の材料とバンパー無し', () => {
 	test('衝撃の圧力を、二分法で別に解いた値と比べる（6.5 km/s、当てられる側はアルミ）', () => {
 		// 線形の Hugoniot の圧力をそろえる粒子の速さを二分法で解いた値（2026-12-16、手元の Python で計算）
 		// 鋼 4340: u ≈ 4267 m/s、p ≈ 130.34 GPa。アルミどうし: u = 3250 m/s、p ≈ 86.78 GPa。
-		// A2017: p ≈ 87.84 GPa。ポリカーボネート: u ≈ 2134 m/s、p ≈ 47.96 GPa。
+		// A2024: p ≈ 87.84 GPa。ポリカーボネート（2 つの枝、変わり目 20 GPa の平らな区間）: アルミの u ≈ 2017 m/s、球の up ≈ 4483 m/s、p ≈ 44.45 GPa。
 		// アルミナ（p = K1μ の Hugoniot、Us = (up + √(up² + 4K1/ρ0))/2）: アルミの u ≈ 3342 m/s、p ≈ 90.38 GPa
 		expect(impactPressure(sphereSolid('steel4340'), sphereSolid('al6061'), 6500) / 1e9).toBeCloseTo(130.34, 1);
 		expect(impactPressure(sphereSolid('al6061'), sphereSolid('al6061'), 6500) / 1e9).toBeCloseTo(86.78, 1);
-		expect(impactPressure(sphereSolid('a2017'), sphereSolid('al6061'), 6500) / 1e9).toBeCloseTo(87.84, 1);
-		expect(impactPressure(sphereSolid('pc'), sphereSolid('al6061'), 6500) / 1e9).toBeCloseTo(47.96, 1);
+		expect(impactPressure(sphereSolid('a2024'), sphereSolid('al6061'), 6500) / 1e9).toBeCloseTo(87.84, 1);
+		expect(impactPressure(sphereSolid('pc'), sphereSolid('al6061'), 6500) / 1e9).toBeCloseTo(44.45, 1);
 		expect(impactPressure(sphereSolid('alumina'), sphereSolid('al6061'), 6500) / 1e9).toBeCloseTo(90.38, 1);
 	});
 

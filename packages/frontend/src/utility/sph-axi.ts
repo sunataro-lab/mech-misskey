@@ -36,12 +36,32 @@ export type AxiVapour =
 	/** 理想気体 P = (γ − 1)ρe（e > Es のとき） */
 	| { kind: 'ideal'; gamma: number; Es: number };
 
+/**
+ * Hugoniot の 2 つ目の枝（相の変わり目）。低い枝で圧力が pt に届く μ（muA）から、高い枝で pt に届く μ（muB）までは、圧力を pt で一定にする
+ * （変わり目で体積が減るあいだは押し返す力が増えない）。muB から上は高い枝。Grüneisen の係数 0 の材料（ポリカーボネート）だけで使う
+ */
+export type AxiMieHigh = { c0: number; s: number; pt: number; muA: number; muB: number };
+
+/** 線形の Hugoniot（Us = c0 + s·up）で圧力 p に届く μ = ρ/ρ0 − 1（ρ0(c0 + s·up)up = p を up について解き、μ = up/(Us − up)） */
+export function hugoniotMu(rho0: number, c0: number, s: number, p: number): number {
+	const up = s > 0 ? (-c0 + Math.sqrt(c0 * c0 + 4 * s * p / rho0)) / (2 * s) : p / (rho0 * c0);
+	return up / (c0 + (s - 1) * up);
+}
+
+/** 2 つ目の枝の値（c0・s・pt）から、平らな区間の端 muA・muB を足す */
+export function mieHigh(rho0: number, low: { c0: number; s: number }, high: { c0: number; s: number; pt: number }): AxiMieHigh {
+	return { ...high, muA: hugoniotMu(rho0, low.c0, low.s, high.pt), muB: hugoniotMu(rho0, high.c0, high.s, high.pt) };
+}
+
 export type AxiEos =
 	| { kind: 'linear'; c: number }
 	/** JH-2 の多項式。圧縮（μ > 0）は K1μ + K2μ² + K3μ³、膨張は K1μ。内部エネルギーは使わない。膨らみ（bulking）は入れない */
 	| { kind: 'poly'; K1: number; K2: number; K3: number }
-	/** Mie–Grüneisen（衝撃波の速さが粒子の速さの 1 次の式）。c0 は音速、s は傾き、gamma0 と a はエネルギーの係数。vapour が無ければ気化の圧力は無い */
-	| { kind: 'mie'; c0: number; s: number; gamma0: number; a: number; vapour?: AxiVapour }
+	/**
+	 * Mie–Grüneisen（衝撃波の速さが粒子の速さの 1 次の式）。c0 は音速、s は傾き、gamma0 と a はエネルギーの係数。vapour が無ければ気化の圧力は無い。
+	 * high があれば、圧縮の基準の曲線を、圧力 pt の変わり目で 2 つ目の Hugoniot（c0・s）に替える（AxiMieHigh）
+	 */
+	| { kind: 'mie'; c0: number; s: number; gamma0: number; a: number; vapour?: AxiVapour; high?: AxiMieHigh }
 	| { kind: 'tillotson'; t: TillotsonParams };
 
 /**
@@ -185,10 +205,10 @@ export function linearLiquid(rho0: number, c: number, body: number): AxiMaterial
 }
 
 /** Mie–Grüneisen の固体 */
-export function mieSolid(o: { rho0: number; c0: number; s: number; gamma0: number; a: number; G: number; Y: number; pFrac: number; body: number; fixed?: boolean; canLeave?: boolean; vapour?: AxiVapour } & AxiStrengthOptions): AxiMaterial {
-	const eos: AxiEos = o.vapour != null
-		? { kind: 'mie', c0: o.c0, s: o.s, gamma0: o.gamma0, a: o.a, vapour: o.vapour }
-		: { kind: 'mie', c0: o.c0, s: o.s, gamma0: o.gamma0, a: o.a };
+export function mieSolid(o: { rho0: number; c0: number; s: number; gamma0: number; a: number; G: number; Y: number; pFrac: number; body: number; fixed?: boolean; canLeave?: boolean; vapour?: AxiVapour; high?: { c0: number; s: number; pt: number } | null } & AxiStrengthOptions): AxiMaterial {
+	const eos: Extract<AxiEos, { kind: 'mie' }> = { kind: 'mie', c0: o.c0, s: o.s, gamma0: o.gamma0, a: o.a };
+	if (o.vapour != null) eos.vapour = o.vapour;
+	if (o.high != null) eos.high = mieHigh(o.rho0, o, o.high);
 	return {
 		rho0: o.rho0,
 		eos,
@@ -280,6 +300,14 @@ export function eosPressure(m: AxiMaterial, rho: number, e: number): number {
 	const E = m.rho0 * e;
 	const k = m.rho0 * eos.c0 * eos.c0;
 	if (mu <= 0) return k * mu + (eos.gamma0 + eos.a * mu) * E;
+	const hi = eos.high;
+	if (hi != null && mu > hi.muA) {
+		// 変わり目: muA〜muB は pt で一定、その上は高い枝（Grüneisen の係数 0 の材料だけで使うので、エネルギーの項は下と同じ形で足す）
+		if (mu < hi.muB) return hi.pt + (eos.gamma0 + eos.a * mu) * E;
+		const kh = m.rho0 * hi.c0 * hi.c0;
+		const dh = Math.max(0.05, 1 - (hi.s - 1) * mu);
+		return kh * mu * (1 + (1 - eos.gamma0 / 2) * mu - eos.a / 2 * mu * mu) / (dh * dh) + (eos.gamma0 + eos.a * mu) * E;
+	}
 	// 分母が 0 に近づく（とても強い圧縮）ところは止めておく（そこまで行く前に刻みの確かめで止まる）
 	const den = Math.max(0.05, 1 - (eos.s - 1) * mu);
 	return k * mu * (1 + (1 - eos.gamma0 / 2) * mu - eos.a / 2 * mu * mu) / (den * den) + (eos.gamma0 + eos.a * mu) * E;

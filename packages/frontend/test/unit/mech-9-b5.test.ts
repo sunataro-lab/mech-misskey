@@ -157,7 +157,7 @@ describe('計算', () => {
 	}, 30_000);
 
 	test('mech.2: アルミ以外の球、バンパー無しでも、どの状態方程式・強さでも発散せずエネルギーが保たれる', () => {
-		for (const proj of ['a2017', 'steel4340', 'pc', 'alumina'] as const) {
+		for (const proj of ['a2024', 'steel4340', 'pc', 'alumina'] as const) {
 			for (const eos of DEBRIS_MODEL_OPTIONS.eos) {
 				for (const strength of ['jc', 'steinberg'] as const) {
 					for (const tb of [1.5, 0]) {

@@ -5,7 +5,7 @@
 
 // スペースデブリの超高速衝突（ホイップルシールド。Mech-Misskey で追加。mech.9）。工房（/mech-sph）で使う。
 // 軸対称（r–z）で解く。アルミの球が薄いバンパー（円板）に垂直に当たり、砕けた破片の雲が間隔 S の後ろの壁（円板）に当たる。
-// バンパーと壁はアルミ 6061-T6。球の材料（アルミ 6061-T6・アルミ 2017・鋼 4340・ポリカーボネート・アルミナ）と、状態方程式・強さ・破壊は選べる（model）。
+// バンパーと壁はアルミ 6061-T6。球の材料（アルミ 6061-T6・アルミ 2024・鋼 4340・ポリカーボネート・アルミナ）と、状態方程式・強さ・破壊は選べる（model）。
 // 状態方程式: Mie–Grüneisen だけ／膨らんで熱い所に Tillotson の膨張の式（hybrid）／Tillotson だけ／ばらばらの粒子に理想気体（gas）。
 // 強さ: 弾完全塑性（epp）か Johnson–Cook（jc。溶融で強さを外す）か Steinberg–Guinan（steinberg。値のある材料だけ。無いものは Johnson–Cook）。
 // 破壊: 圧力の下限（spall）か、それに Johnson–Cook の損傷を足す（jc）。
@@ -18,7 +18,7 @@ import { createAxiSystem, jh2Solid, mieSolid, tillotsonSolid } from '@/utility/s
 import type { AxiMaterial, AxiParams, AxiSystem } from '@/utility/sph-axi.js';
 import { AL6061, AL6061_JC, AL6061_JC_FAIL, AL6061_SG, AL_PHASE_E, AL_TILLOTSON } from '@/utility/sph-al6061.js';
 import { STEEL4340 } from '@/utility/sph-steel.js';
-import { A2017, ALUMINA, POLYCARBONATE } from '@/utility/sph-sphere.js';
+import { A2024, ALUMINA, POLYCARBONATE } from '@/utility/sph-sphere.js';
 import type { SphereSolid } from '@/utility/sph-sphere.js';
 import { KIND_CLAMP, KIND_FAILED, KIND_HIT, KIND_TARGET, frameOf, makeAdvance, massFraction, outOfRange, plainObject } from '@/utility/sph-impact-common.js';
 import type { Advance, ImpactFrame, ImpactView } from '@/utility/sph-impact-common.js';
@@ -61,7 +61,7 @@ export const DEBRIS_MODEL_OPTIONS = {
 	strength: ['epp', 'jc', 'steinberg'],
 	failure: ['spall', 'jc'],
 	/** 球の材料（mech.2。バンパーと壁はアルミのまま。ファイルでは projectile.material に書く） */
-	proj: ['al6061', 'a2017', 'steel4340', 'pc', 'alumina'],
+	proj: ['al6061', 'a2024', 'steel4340', 'pc', 'alumina'],
 } as const;
 
 export type DebrisModel = { -readonly [K in keyof typeof DEBRIS_MODEL_OPTIONS]: (typeof DEBRIS_MODEL_OPTIONS)[K][number] };
@@ -79,7 +79,7 @@ const AL_SPHERE: SphereSolid = {
 	rho0: AL6061.rho0, c0: AL6061.c0, s: AL6061.s, gamma0: AL6061.gamma0, a: AL6061.a, G: AL6061.G, Y: AL6061.Y, pFrac: AL6061.pFrac,
 	jc: AL6061_JC, jcFail: AL6061_JC_FAIL, tillotson: AL_TILLOTSON, phaseE: AL_PHASE_E, sg: AL6061_SG, jh2: null,
 };
-const SPHERES: Record<DebrisModel['proj'], SphereSolid> = { al6061: AL_SPHERE, a2017: A2017, steel4340: STEEL4340, pc: POLYCARBONATE, alumina: ALUMINA };
+const SPHERES: Record<DebrisModel['proj'], SphereSolid> = { al6061: AL_SPHERE, a2024: A2024, steel4340: STEEL4340, pc: POLYCARBONATE, alumina: ALUMINA };
 export function sphereSolid(proj: DebrisModel['proj']): SphereSolid {
 	return SPHERES[proj];
 }
@@ -172,7 +172,7 @@ function materials(model: DebrisModel): AxiMaterial[] {
 			phaseE: mt.phaseE == null ? NO_PHASE : model.eos === 'mie' || t == null ? [mt.phaseE[0], Infinity, Infinity] as const : mt.phaseE,
 		};
 		const base = { G: mt.G, Y: mt.Y, pFrac: mt.pFrac, ...where, ...opts };
-		const mie = { ...base, rho0: mt.rho0, c0: mt.c0, s: mt.s, gamma0: mt.gamma0, a: mt.a };
+		const mie = { ...base, rho0: mt.rho0, c0: mt.c0, s: mt.s, gamma0: mt.gamma0, a: mt.a, high: mt.high };
 		// Tillotson の値が無い材料（ポリカーボネート）は、選んだものによらず Mie–Grüneisen だけ
 		if (t == null) return mieSolid(mie);
 		if (model.eos === 'tillotson') return tillotsonSolid({ ...base, rho0: mt.rho0, t, cRef: mt.c0 });
@@ -188,9 +188,19 @@ function materials(model: DebrisModel): AxiMaterial[] {
  * 粒子の速さ up のときの衝撃の速さ Us。ふつうは線形の Hugoniot（Us = c0 + s·up）。
  * JH-2 の材料（アルミナ）は状態方程式が p = K1μ + K2μ² + K3μ³ なので、Rayleigh の線 p = ρ0·Us·up と
  * 質量の保存 μ = up/(Us − up) から、P(μ)·μ = ρ0·up²·(1 + μ) を満たす μ を二分法で解き、Us = up(1 + μ)/μ とする
- * （K2・K3 が 0 なら Us = (up + √(up² + 4K1/ρ0))/2 に一致する）
+ * （K2・K3 が 0 なら Us = (up + √(up² + 4K1/ρ0))/2 に一致する）。
+ * 2 つの枝を持つ材料（ポリカーボネート）は、変わり目の圧力 pt の平らな区間を挟んでつなぐ（状態方程式の AxiMieHigh と同じ曲線）
  */
 export function shockSpeed(m: SphereSolid, up: number): number {
+	const h = m.high;
+	if (h != null) {
+		// 2 つの枝（ポリカーボネート）: 低い枝で pt に届く速さ uA、高い枝で届く速さ uB のあいだは、圧力 pt の平らな区間で Us = pt/(ρ0·up)
+		const uA = (-m.c0 + Math.sqrt(m.c0 * m.c0 + 4 * m.s * h.pt / m.rho0)) / (2 * m.s);
+		const uB = (-h.c0 + Math.sqrt(h.c0 * h.c0 + 4 * h.s * h.pt / m.rho0)) / (2 * h.s);
+		if (up <= uA) return m.c0 + m.s * up;
+		if (up < uB) return h.pt / (m.rho0 * up);
+		return h.c0 + h.s * up;
+	}
 	const j = m.jh2;
 	if (j == null) return m.c0 + m.s * up;
 	if (up <= 0) return Math.sqrt(j.K1 / m.rho0);
@@ -212,7 +222,7 @@ export function shockSpeed(m: SphereSolid, up: number): number {
  * 2 つの Hugoniot の圧力と粒子の速さを合わせる（インピーダンスの整合）。同じ材料なら up = v/2
  */
 export function impactPressure(p: SphereSolid, t: SphereSolid, v: number): number {
-	if (p.jh2 != null || t.jh2 != null) {
+	if (p.jh2 != null || t.jh2 != null || p.high != null || t.high != null) {
 		// 線形でない Hugoniot があるときは、当てられる側の粒子の速さ u を二分法で解く: ρt·Us_t(u)·u = ρp·Us_p(v − u)·(v − u)
 		let lo = 0;
 		let hi = v;
