@@ -49,6 +49,8 @@ let raf: number | null = null;
 let lastFrame: number | null = null;
 let visible = false;
 let observer: IntersectionObserver | null = null;
+/** 見えているかを調べられない環境では、いつも描く */
+let observed = false;
 
 function canAnimate(): boolean {
 	return props.animate && !reduceMotion && visible && window.document.visibilityState === 'visible';
@@ -137,7 +139,8 @@ function frame(ts: number) {
 	if (!canAnimate()) {
 		grains = [];
 		lastFrame = null;
-		draw(now);
+		// 画面の外では描き直さない（見えるようになったときに描く）
+		if (visible || !observed) draw(now);
 		return;
 	}
 	if (lastFrame == null || ts - lastFrame >= MIN_FRAME_MS) {
@@ -170,6 +173,7 @@ onMounted(() => {
 			kick();
 		});
 		observer.observe(canvasEl.value);
+		observed = true;
 	}
 	window.document.addEventListener('visibilitychange', onVisibility);
 });

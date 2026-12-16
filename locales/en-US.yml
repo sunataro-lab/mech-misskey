@@ -4445,7 +4445,7 @@ _mech:
     cd: "Discharge coefficient read from the SPH water level"
     cdLine: "the analytic line uses Cd = {cd}"
     rounded: "Rounded to the particle spacing: W = {W} mm, h = {h} mm"
-    note: "Two-dimensional (a slot uniform in depth). The water level is taken from the amount of particles left in the tank. There are only 4 particles across the slot, so the contraction is coarse and the discharge coefficient comes out larger than the analytic value"
+    note: "Two-dimensional (a slot uniform in depth). The water level is taken from the amount of particles left in the tank. There are only 4 particles across the slot, so the contraction is coarse and the discharge coefficient comes out larger than the analytic value. The run stops when the level falls to half the initial depth (below that the particles get too coarse and the compared formula no longer holds)"
   _poiseuille:
     invalid: "Could not read the flow between parallel plates (e.g. H=1 nu=1 dpdx=-10. H is the gap in mm, nu is the kinematic viscosity in mm²/s, dpdx is the pressure gradient in Pa/m (negative flows toward +x, 0 is not allowed), rho= is the density in kg/m³ (default 1000))"
     title: "Flow between parallel plates (H = {H} mm, ν = {nu} mm²/s)"
@@ -4743,7 +4743,7 @@ _mech:
     sandboxDesc: "Arrange gears, belts, racks and planetary sets and see speeds and torques"
     gliderDesc: "Choose an airfoil and angle of attack and throw a glider"
     orbitDesc: "Launch a rocket from a small planet and put it into orbit"
-    puzzleHubTitle: "Mech Puzzle"
+    puzzleHubTitle: "MECH PUZZLE"
     puzzleHubDesc: "Gear, orbit, laminate and bridge puzzles in one place. Solve within par for ★"
     caeDesc: "Draw a plate, beam or bracket and solve stresses, vibration modes and topology optimization in your browser"
     sphDesc: "Run a bird strike (a liquid cylinder against a plate) and a hypervelocity debris impact (a sphere against a Whipple shield) with axisymmetric particle-method simulations, and export them as video"

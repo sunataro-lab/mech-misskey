@@ -254,16 +254,20 @@ const kase = ref<'bird' | 'debris'>(first?.case ?? 'bird');
 const birdDraft = ref<BirdInput>(first?.case === 'bird' ? first.bird : { ...BIRD_DEFAULTS });
 const debrisDraft = ref<DebrisInput>(first?.case === 'debris' ? first.debris : { ...DEBRIS_DEFAULTS });
 
-/** バンパーを置くか（厚さが 0 でなければ置く）。外すと厚さを 0 にし、戻すと前の厚さ（無ければ既定）にする */
-const withBumper = computed(() => Number(debrisDraft.value.tb) !== 0);
-let lastBumper = DEBRIS_DEFAULTS.tb;
+/**
+ * バンパーを置くか。厚さの欄とは別に持つ（欄に 0 と打った途中で欄が消えないように）。
+ * 計算とファイルには、置かないときだけ厚さ 0 を渡す。ファイルを読んだときと既定に戻したときは、厚さから決め直す
+ */
+const withBumper = ref(Number(debrisDraft.value.tb) !== 0);
 
 function setBumper(on: boolean): void {
-	if (on) debrisDraft.value.tb = lastBumper;
-	else {
-		if (withBumper.value) lastBumper = debrisDraft.value.tb;
-		debrisDraft.value.tb = 0;
-	}
+	withBumper.value = on;
+	if (on && !(Number(debrisDraft.value.tb) > 0)) debrisDraft.value.tb = DEBRIS_DEFAULTS.tb;
+}
+
+function loadDebris(d: DebrisInput): void {
+	debrisDraft.value = d;
+	withBumper.value = Number(d.tb) !== 0;
 }
 
 const debrisFields = computed(() => withBumper.value ? DEBRIS_FIELDS : DEBRIS_FIELDS.filter(f => f.key !== 'tb' && f.key !== 'S'));
@@ -293,7 +297,7 @@ watch(kase, k => {
 
 const input = computed((): ImpactInput => kase.value === 'bird'
 	? { case: 'bird', bird: numbers(birdDraft.value, BIRD_DEFAULTS) }
-	: { case: 'debris', debris: numbers(debrisDraft.value, DEBRIS_DEFAULTS) });
+	: { case: 'debris', debris: { ...numbers(debrisDraft.value, DEBRIS_DEFAULTS), ...(withBumper.value ? {} : { tb: 0 }) } });
 
 const planned = computed(() => {
 	const i = input.value;
@@ -333,7 +337,7 @@ function setCase(c: 'bird' | 'debris'): void {
 
 function resetDefaults(): void {
 	if (kase.value === 'bird') birdDraft.value = { ...BIRD_DEFAULTS };
-	else debrisDraft.value = { ...DEBRIS_DEFAULTS };
+	else loadDebris({ ...DEBRIS_DEFAULTS });
 }
 
 //#region 計算
@@ -681,7 +685,7 @@ function loadText(text: string): void {
 	}
 	// 読むだけで、計算は押してから
 	if (next.case === 'bird') birdDraft.value = next.bird;
-	else debrisDraft.value = next.debris;
+	else loadDebris(next.debris);
 	if (kase.value !== next.case) {
 		kase.value = next.case;
 		clearResult();

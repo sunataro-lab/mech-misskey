@@ -183,6 +183,14 @@ describe('条件のファイル（デブリと振り分け）', () => {
 });
 
 describe('mech.2: 球の材料とバンパー無し', () => {
+	test('衝撃の圧力を、二分法で別に解いた値と比べる（6.5 km/s、当てられる側はアルミ）', () => {
+		// 線形の Hugoniot の圧力をそろえる粒子の速さを二分法で解いた値（2026-12-16、手元の Python で計算）
+		// 鋼 4340: u ≈ 4267 m/s、p ≈ 130.34 GPa。Armco 鉄: p ≈ 130.69 GPa。アルミどうし: u = 3250 m/s、p ≈ 86.78 GPa
+		expect(impactPressure(sphereMetal('steel4340'), sphereMetal('al6061'), 6500) / 1e9).toBeCloseTo(130.34, 1);
+		expect(impactPressure(sphereMetal('armco'), sphereMetal('al6061'), 6500) / 1e9).toBeCloseTo(130.69, 1);
+		expect(impactPressure(sphereMetal('al6061'), sphereMetal('al6061'), 6500) / 1e9).toBeCloseTo(86.78, 1);
+	});
+
 	test('同じ材料なら衝撃の圧力は対称の式と同じ、鋼の球はアルミより高い', () => {
 		const v = 6500;
 		expect(impactPressure(sphereMetal('al6061'), sphereMetal('al6061'), v)).toBeCloseTo(symmetricImpactPressure(v), -3);

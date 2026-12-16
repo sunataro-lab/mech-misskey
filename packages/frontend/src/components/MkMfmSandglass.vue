@@ -26,8 +26,7 @@ MFM の $[sandglass 10m]: 砂時計のタイマー（Mech-Misskey で追加。me
 </template>
 
 <script lang="ts" setup>
-import { computed, inject, ref } from 'vue';
-import { useInterval } from '@@/js/use-interval.js';
+import { computed, inject, onUnmounted, ref, watch } from 'vue';
 import MkMfmHourglass from '@/components/MkMfmHourglass.vue';
 import MkButton from '@/components/MkButton.vue';
 import { formatSandglass } from '@/utility/hourglass.js';
@@ -90,12 +89,21 @@ const left = computed((): number => {
 
 const label = computed(() => formatSandglass(left.value));
 
-// 0.25 秒ごと（残りの秒の切り替わりを遅らせないため）。タブが見えていないときは止まる
-useInterval(() => {
-	now.value = Date.now();
-}, 250, {
-	immediate: true,
-	afterMounted: true,
+// 動いているあいだだけ 0.25 秒ごとに時刻を進める（残りの秒の切り替わりを遅らせないため）。
+// 始める前・一時停止中・終わったあと・投稿の時刻が分からないときは進めない（止まった絵を描き直さない）
+let timer: number | null = null;
+watch(status, (s) => {
+	if (s === 'running') {
+		if (timer == null) timer = window.setInterval(() => { now.value = Date.now(); }, 250);
+	} else if (timer != null) {
+		window.clearInterval(timer);
+		timer = null;
+	}
+}, { immediate: true });
+
+onUnmounted(() => {
+	if (timer != null) window.clearInterval(timer);
+	timer = null;
 });
 
 function start() {

@@ -17100,7 +17100,7 @@ export interface Locale extends ILocale {
              */
             "rounded": ParameterizedString<"W" | "h">;
             /**
-             * 2 次元（奥行きに一様なすき間）。水位は水槽に残った粒子の量から出します。すき間の幅に粒子は 4 つだけなので縮流は粗く、流量係数は解析の値より大きめに出ます
+             * 2 次元（奥行きに一様なすき間）。水位は水槽に残った粒子の量から出します。すき間の幅に粒子は 4 つだけなので縮流は粗く、流量係数は解析の値より大きめに出ます。水位が初めの水深の半分になったら止めます（それより下は粒子が粗くなり、比べている式も合わなくなるため）
              */
             "note": string;
         };
@@ -18203,7 +18203,7 @@ export interface Locale extends ILocale {
              */
             "orbitDesc": string;
             /**
-             * Mech Puzzle
+             * MECH PUZZLE
              */
             "puzzleHubTitle": string;
             /**

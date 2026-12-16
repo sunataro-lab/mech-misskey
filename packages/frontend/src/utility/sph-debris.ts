@@ -166,7 +166,8 @@ export function impactPressure(p: SphereMetal, t: SphereMetal, v: number): numbe
 	const A = t.rho0 * t.s - p.rho0 * p.s;
 	const B = t.rho0 * t.c0 + p.rho0 * p.c0 + 2 * p.rho0 * p.s * v;
 	const C = -p.rho0 * (p.c0 * v + p.s * v * v);
-	const u = Math.abs(A) < 1e-9 ? -C / B : (-B + Math.sqrt(B * B - 4 * A * C)) / (2 * A);
+	// 正の根 (−B + √D)/(2A) を、A が 0 に近くても桁落ちしない形 −2C/(B + √D) で求める（A = 0 なら −C/B に一致）
+	const u = -2 * C / (B + Math.sqrt(B * B - 4 * A * C));
 	return t.rho0 * (t.c0 + t.s * u) * u;
 }
 
