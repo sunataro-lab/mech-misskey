@@ -22,6 +22,7 @@ export type MfmCatalogEntry = {
 
 export const MFM_CATALOG: readonly MfmCatalogEntry[] = [
 	{ name: 'countdown', field: 'common', example: '$[countdown 2027-01-01T00:00:00+09:00]' },
+	{ name: 'sandglass', field: 'common', example: '$[sandglass 3m]' },
 	{ name: 'beam', field: 'structure', example: '$[beam simple L=6 w=2 P=10@3]' },
 	{ name: 'mohr', field: 'structure', example: '$[mohr sx=80 sy=-20 txy=30]' },
 	{ name: 'truss', field: 'structure', example: '$[truss warren panels=4 span=12 h=3 P=10]' },

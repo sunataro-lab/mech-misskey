@@ -9,7 +9,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<canvas ref="canvasEl" :class="$style.canvas" role="img" :aria-label="ariaLabel" @pointerdown="pick"></canvas>
 	<div v-if="legend != null" :class="$style.legend">
 		<span :class="$style.legendLabel">{{ legend.min }}</span>
-		<span :class="$style.bar"></span>
+		<!-- mech.2: 色の帯に途中の目盛りを付ける（2026-12-16 のユーザーの要望） -->
+		<span :class="$style.barWrap">
+			<span :class="$style.bar"></span>
+			<span v-for="t in legend.ticks" :key="t.at" :class="$style.tick" :style="{ left: `${t.at * 100}%` }">{{ t.label }}</span>
+		</span>
 		<span :class="$style.legendLabel">{{ legend.max }} {{ legend.unit }}</span>
 	</div>
 	<div v-if="picked != null" :class="$style.picked">{{ picked }}</div>
@@ -23,6 +27,7 @@ import type { CaeField, CaeMode } from '@/utility/cae-fem.js';
 import type { CaeModel } from '@/utility/cae-model.js';
 import type { CaeQuantity } from '@/utility/cae-presets.js';
 import { fmt } from '@/utility/mech-expr.js';
+import { niceLength, rangeTicks } from '@/utility/scale-bar.js';
 
 const props = defineProps<{
 	model: CaeModel;
@@ -114,7 +119,9 @@ const range = computed((): [number, number] | null => {
 const legend = computed(() => {
 	const r = range.value;
 	if (r == null) return null;
-	return { min: fmt(r[0], 3), max: fmt(r[1], 3), unit: unit.value };
+	// 端に近すぎる目盛りは、両端の数と重なるので出さない
+	const ticks = rangeTicks(r[0], r[1]).map(v => ({ at: (v - r[0]) / (r[1] - r[0]), label: fmt(v, 3) })).filter(t => t.at > 0.08 && t.at < 0.92);
+	return { min: fmt(r[0], 3), max: fmt(r[1], 3), unit: unit.value, ticks };
 });
 
 const unit = computed(() => props.scalar?.unit ?? (props.show === 'disp' ? 'mm' : props.show === 'strength' ? '' : 'MPa'));
@@ -345,6 +352,25 @@ function draw() {
 		ctx.lineWidth = 1.5;
 		ctx.beginPath(); ctx.arc(mx, my, 5, 0, 2 * Math.PI); ctx.stroke();
 	}
+	// 長さの物差し（左下。絵の横幅の 1/4 まで。mech.2、2026-12-16 のユーザーの要望）。形の座標は mm
+	const bar = niceLength(cssW / 4 / s / 1000);
+	if (bar != null) {
+		const len = bar.m * 1000 * s;
+		const x0 = 8;
+		const y0 = cssH - 8;
+		ctx.save();
+		ctx.strokeStyle = fg;
+		ctx.fillStyle = fg;
+		ctx.lineWidth = 1.5;
+		ctx.globalAlpha = 0.85;
+		ctx.beginPath();
+		ctx.moveTo(x0, y0 - 5); ctx.lineTo(x0, y0); ctx.lineTo(x0 + len, y0); ctx.lineTo(x0 + len, y0 - 5);
+		ctx.stroke();
+		ctx.font = '11px sans-serif';
+		ctx.textBaseline = 'bottom';
+		ctx.fillText(bar.label, x0, y0 - 6);
+		ctx.restore();
+	}
 }
 
 function pick(ev: PointerEvent) {
@@ -452,8 +478,34 @@ onUnmounted(() => {
 	white-space: nowrap;
 }
 
-.bar {
+.barWrap {
+	position: relative;
 	flex: 1;
+	padding-bottom: 1.3em;
+}
+
+.tick {
+	position: absolute;
+	top: 10px;
+	transform: translateX(-50%);
+	font-family: monospace;
+	font-size: 90%;
+	white-space: nowrap;
+	opacity: 0.85;
+
+	&::before {
+		content: "";
+		position: absolute;
+		top: -4px;
+		left: 50%;
+		width: 1px;
+		height: 4px;
+		background: currentColor;
+	}
+}
+
+.bar {
+	display: block;
 	height: 8px;
 	border-radius: 4px;
 	background: linear-gradient(to right, rgb(48, 18, 200), rgb(30, 150, 230), rgb(60, 200, 100), rgb(240, 210, 40), rgb(220, 40, 30));

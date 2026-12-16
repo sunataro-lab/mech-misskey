@@ -23,16 +23,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkMechGliderLogo :class="$style.gliderLogo"/>
 				</MkA>
 			</div>
-			<!-- Mech-Misskey: 軌道に乗せるゲーム（ロゴは SVG の部品で）。軌道・歯車・積層のパズルは Mech Lab. から開く（2026-12-15・12-16 のユーザーの決定で Games からは外した。橋のパズルは Games にも置く） -->
+			<!-- Mech-Misskey: 軌道に乗せるゲーム（ロゴは SVG の部品で）。パズルは MECH PUZZLE（/mech-puzzle）にまとめた -->
 			<div class="_panel" :class="$style.link">
 				<MkA to="/mech-orbit" :class="$style.glider" :aria-label="i18n.ts._mech._orbitGame.title">
 					<MkMechOrbitLogo :class="$style.gliderLogo" :label="i18n.ts._mech._orbitGame.title"/>
 				</MkA>
 			</div>
-			<!-- Mech-Misskey: 橋を架けるゲーム（ロゴは SVG の部品で） -->
+			<!-- Mech-Misskey: パズルをまとめたページ（歯車・軌道・積層・橋。2026-12-16 のユーザーの決定で、橋の入口もこれに含めた） -->
 			<div class="_panel" :class="$style.link">
-				<MkA to="/mech-bridge?puzzle=first" :class="$style.glider" :aria-label="i18n.ts._mech._bridgePuzzle.title">
-					<MkMechBridgeLogo :class="$style.gliderLogo" :label="i18n.ts._mech._bridgePuzzle.title"/>
+				<MkA to="/mech-puzzle" :class="$style.glider" :aria-label="i18n.ts._mech._lab.puzzleHubTitle">
+					<MkMechPuzzleLogo :class="$style.gliderLogo" :label="i18n.ts._mech._lab.puzzleHubTitle"/>
 				</MkA>
 			</div>
 		</div>
@@ -43,7 +43,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import MkMechGliderLogo from '@/components/MkMechGliderLogo.vue';
 import MkMechOrbitLogo from '@/components/MkMechOrbitLogo.vue';
-import MkMechBridgeLogo from '@/components/MkMechBridgeLogo.vue';
+import MkMechPuzzleLogo from '@/components/MkMechPuzzleLogo.vue';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 

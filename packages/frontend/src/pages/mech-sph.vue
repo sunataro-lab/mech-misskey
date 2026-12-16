@@ -17,23 +17,24 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div ref="boxEl" :class="$style.box">
 					<canvas ref="canvasEl" :class="$style.canvas" role="img" :aria-label="kase === 'bird' ? i18n.ts._mech._sphLab.scene : i18n.ts._mech._sphLab.sceneDebris"></canvas>
 				</div>
-				<div :class="$style.legend">
-					<span :class="[$style.swatch, $style.hitBar]"></span>
-					<span>{{ kase === 'bird' ? i18n.ts._mech._sphLab.birdColor : i18n.ts._mech._sphLab.debrisColor }}</span>
-					<span :class="[$style.swatch, $style.plateBar]"></span>
-					<span>{{ kase === 'bird' ? i18n.ts._mech._sphLab.plateColor : i18n.ts._mech._sphLab.wallColor }}</span>
+				<!-- mech.2: 塗る値を選ぶ（速さと応力を混ぜない）。物差しと数値つきの色の帯は絵の中に描く -->
+				<div :class="$style.row">
+					<MkSelect v-model="colorBy" :items="colorItems" small>
+						<template #label>{{ i18n.ts._mech._sphLab.colorBy }}</template>
+					</MkSelect>
+				</div>
+				<div v-if="colorBy === 'phase' || colorBy === 'stress'" :class="$style.legend">
 					<template v-if="colorBy === 'phase'">
 						<template v-for="(c, k) in PHASE_COLORS" :key="k">
 							<span :class="$style.dot" :style="{ background: c }"></span>
 							<span>{{ i18n.ts._mech._sphLab.phases[PHASE_KEYS[k]] }}</span>
 						</template>
 					</template>
-					<template v-else-if="kase === 'debris' || birdDraft.plateFailure !== 'none' || birdDraft.plateStrength === 'jc'">
+					<template v-else>
 						<span :class="[$style.dot, $style.failedDot]"></span>
 						<span>{{ i18n.ts._mech._sphLab.failedColor }}</span>
 					</template>
 				</div>
-				<MkSwitch v-model="phaseColor">{{ i18n.ts._mech._sphLab.colorByPhase }}</MkSwitch>
 				<MkMfmPlot v-if="plot != null" v-bind="plot.axes" :series="plot.series" :hlines="plot.hlines" :xLabel="plot.xLabel" :yLabel="plot.yLabel" :ariaLabel="plot.label"/>
 				<div :class="$style.info">
 					<span v-if="snapshot != null">t = {{ fmt(snapshot.t * 1e6, 4) }} µs</span>
@@ -98,8 +99,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<!-- 球とシールド -->
 					<div class="_panel" :class="$style.panel">
 						<div :class="$style.subtitle"><i class="ti ti-meteor"></i> {{ i18n.ts._mech._sphLab.debris }}</div>
+						<!-- バンパー無し（mech.2）: 厚さ 0 で、球が壁に直接当たる。間隔は使わない -->
+						<MkSwitch :modelValue="withBumper" :disabled="state === 'running'" @update:modelValue="setBumper">{{ i18n.ts._mech._sphLab.withBumper }}</MkSwitch>
 						<div :class="$style.row">
-							<MkInput v-for="f in DEBRIS_FIELDS" :key="f.key" v-model="debrisDraft[f.key]" type="number" small :class="$style.num" :disabled="state === 'running'">
+							<MkInput v-for="f in debrisFields" :key="f.key" v-model="debrisDraft[f.key]" type="number" small :class="$style.num" :disabled="state === 'running'">
 								<template #label>{{ i18n.ts._mech._sphLab.debrisFields[f.key] }}</template>
 								<template v-if="f.unit !== ''" #suffix>{{ f.unit }}</template>
 							</MkInput>
@@ -109,6 +112,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<!-- 材料の形 -->
 					<div class="_panel" :class="$style.panel">
 						<div :class="$style.subtitle"><i class="ti ti-flask"></i> {{ i18n.ts._mech._sphLab.model }}</div>
+						<!-- 球の材料（mech.2）。バンパーと壁はアルミのまま -->
+						<MkSelect v-model="debrisDraft.proj" :items="PROJ_ITEMS" small :disabled="state === 'running'">
+							<template #label>{{ i18n.ts._mech._sphLab.proj }}</template>
+						</MkSelect>
+						<div v-if="debrisDraft.proj !== 'al6061'" :class="$style.note">{{ i18n.ts._mech._sphLab.projNotes[debrisDraft.proj] }}</div>
 						<MkSelect v-model="debrisDraft.eos" :items="EOS_ITEMS" small :disabled="state === 'running'">
 							<template #label>{{ i18n.ts._mech._sphLab.eos }}</template>
 						</MkSelect>
@@ -194,7 +202,8 @@ import type { DebrisInput } from '@/utility/sph-debris.js';
 import { impactToFile, validateSphFile } from '@/utility/sph-impact.js';
 import type { ImpactInfo, ImpactInput, ImpactSnapshot } from '@/utility/sph-impact.js';
 import type { ImpactFrame } from '@/utility/sph-impact-common.js';
-import { PHASE_COLORS, drawFrame, sceneSize } from '@/utility/sph-draw.js';
+import { PHASE_COLORS, SPH_COLOR_BY, drawFrame, sceneSize } from '@/utility/sph-draw.js';
+import type { SphColorBy } from '@/utility/sph-draw.js';
 import { VIDEO_MAX_BYTES, pickVideoMime, recordFrames, videoExtension } from '@/utility/sph-video.js';
 import { SPH_FILE_BYTES, SPH_FILE_SUFFIX, SPH_HANDOFF_KEY } from '@/utility/sph-file.js';
 import { startImpact } from '@/utility/sph-client.js';
@@ -245,6 +254,20 @@ const kase = ref<'bird' | 'debris'>(first?.case ?? 'bird');
 const birdDraft = ref<BirdInput>(first?.case === 'bird' ? first.bird : { ...BIRD_DEFAULTS });
 const debrisDraft = ref<DebrisInput>(first?.case === 'debris' ? first.debris : { ...DEBRIS_DEFAULTS });
 
+/** バンパーを置くか（厚さが 0 でなければ置く）。外すと厚さを 0 にし、戻すと前の厚さ（無ければ既定）にする */
+const withBumper = computed(() => Number(debrisDraft.value.tb) !== 0);
+let lastBumper = DEBRIS_DEFAULTS.tb;
+
+function setBumper(on: boolean): void {
+	if (on) debrisDraft.value.tb = lastBumper;
+	else {
+		if (withBumper.value) lastBumper = debrisDraft.value.tb;
+		debrisDraft.value.tb = 0;
+	}
+}
+
+const debrisFields = computed(() => withBumper.value ? DEBRIS_FIELDS : DEBRIS_FIELDS.filter(f => f.key !== 'tb' && f.key !== 'S'));
+
 /** 数の欄は数に直し、選ぶもの（文字）はそのまま渡す（知らない値は計算の側の確かめで止まる） */
 function numbers<T extends Record<string, number | string>>(draft: T, defaults: T): T {
 	const a = {} as Record<string, number | string>;
@@ -252,6 +275,7 @@ function numbers<T extends Record<string, number | string>>(draft: T, defaults: 
 	return a as T;
 }
 
+const PROJ_ITEMS = DEBRIS_MODEL_OPTIONS.proj.map(v => ({ value: v, label: i18n.ts._mech._sphLab.projKinds[v] }));
 const EOS_ITEMS = DEBRIS_MODEL_OPTIONS.eos.map(v => ({ value: v, label: i18n.ts._mech._sphLab.eosKinds[v] }));
 const STRENGTH_ITEMS = DEBRIS_MODEL_OPTIONS.strength.map(v => ({ value: v, label: i18n.ts._mech._sphLab.strengthKinds[v] }));
 const FAILURE_ITEMS = DEBRIS_MODEL_OPTIONS.failure.map(v => ({ value: v, label: i18n.ts._mech._sphLab.failureKinds[v] }));
@@ -260,9 +284,12 @@ const PLATE_FAILURE_ITEMS = BIRD_PLATE_OPTIONS.plateFailure.map(v => ({ value: v
 
 const PHASE_KEYS = ['solid', 'melt', 'vapourOnset', 'vapour'] as const;
 
-/** 相で色を付けるか（描くときだけの切り替え。計算と保存には入らない） */
-const phaseColor = ref(false);
-const colorBy = computed((): 'value' | 'phase' => phaseColor.value ? 'phase' : 'value');
+/** 何で塗るか（描くときだけの切り替え。計算と保存には入らない）。相はデブリだけ */
+const colorBy = ref<SphColorBy>('speed');
+const colorItems = computed(() => SPH_COLOR_BY.filter(c => c !== 'phase' || kase.value === 'debris').map(c => ({ value: c, label: i18n.ts._mech._sphLab.colorKinds[c] })));
+watch(kase, k => {
+	if (k === 'bird' && colorBy.value === 'phase') colorBy.value = 'speed';
+});
 
 const input = computed((): ImpactInput => kase.value === 'bird'
 	? { case: 'bird', bird: numbers(birdDraft.value, BIRD_DEFAULTS) }
@@ -474,7 +501,8 @@ function draw(): void {
 		return;
 	}
 	const muted = getComputedStyle(canvas).getPropertyValue('--MI_THEME-divider').trim() || '#888';
-	drawFrame(ctx, i.view, i.dx, s, size, { background: null, clampColor: muted, colorBy: colorBy.value });
+	const fg = getComputedStyle(canvas).getPropertyValue('--MI_THEME-fg').trim() || '#888';
+	drawFrame(ctx, i.view, i.dx, s, size, { background: null, clampColor: muted, colorBy: colorBy.value, overlay: { fg, title: i18n.ts._mech._sphLab.colorKinds[colorBy.value] } });
 }
 
 function schedule(): void {
@@ -538,6 +566,7 @@ async function makeVideo(): Promise<void> {
 			dx: i.dx,
 			label: t => `${title}  t = ${fmt(t * 1e6, 4)} µs`,
 			colorBy: colorBy.value,
+			colorTitle: i18n.ts._mech._sphLab.colorKinds[colorBy.value],
 			onProgress: (done, all) => {
 				video.done = done;
 				video.all = all;
@@ -753,17 +782,6 @@ definePage(() => ({
 	opacity: 0.85;
 }
 
-.swatch {
-	display: inline-block;
-	width: 48px;
-	height: 8px;
-	border-radius: 2px;
-}
-
-.hitBar {
-	background: linear-gradient(to right, hsl(195, 80%, 60%), hsl(280, 80%, 45%));
-}
-
 .dot {
 	display: inline-block;
 	width: 8px;
@@ -773,10 +791,6 @@ definePage(() => ({
 
 .failedDot {
 	background: hsl(30, 25%, 55%);
-}
-
-.plateBar {
-	background: linear-gradient(to right, hsl(120, 75%, 45%), hsl(60, 75%, 45%), hsl(0, 75%, 45%));
 }
 
 .info {

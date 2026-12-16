@@ -8,7 +8,7 @@
 import { describe, expect, test } from 'vitest';
 import { createAxiSystem, eosPressure, mieSolid, stepAxi } from '@/utility/sph-axi.js';
 import {
-	AL6061, DEBRIS_DEFAULTS, DEBRIS_MAX_PARTICLES, DEBRIS_MAX_WORK, createDebris, debrisInputProblem, debrisToFile, planDebris, symmetricImpactPressure,
+	AL6061, DEBRIS_DEFAULTS, DEBRIS_MAX_PARTICLES, DEBRIS_MAX_WORK, createDebris, debrisInputProblem, debrisToFile, impactPressure, planDebris, sphereMetal, symmetricImpactPressure, validateDebrisFile,
 } from '@/utility/sph-debris.js';
 import { createImpact, impactPlanOk, impactToFile, validateSphFile } from '@/utility/sph-impact.js';
 import { BIRD_DEFAULTS } from '@/utility/sph-bird.js';
@@ -179,5 +179,43 @@ describe('条件のファイル（デブリと振り分け）', () => {
 		expect(createImpact({ case: 'debris', debris: { ...DEBRIS_DEFAULTS, v: 1 } })).toBeNull();
 		const run = createImpact({ case: 'debris', debris: DEBRIS_DEFAULTS });
 		expect(run?.info.case).toBe('debris');
+	});
+});
+
+describe('mech.2: 球の材料とバンパー無し', () => {
+	test('同じ材料なら衝撃の圧力は対称の式と同じ、鋼の球はアルミより高い', () => {
+		const v = 6500;
+		expect(impactPressure(sphereMetal('al6061'), sphereMetal('al6061'), v)).toBeCloseTo(symmetricImpactPressure(v), -3);
+		expect(impactPressure(sphereMetal('steel4340'), sphereMetal('al6061'), v)).toBeGreaterThan(symmetricImpactPressure(v));
+		expect(impactPressure(sphereMetal('armco'), sphereMetal('al6061'), v)).toBeGreaterThan(symmetricImpactPressure(v));
+	});
+
+	test('鉄の Hugoniot は Marsh の二次の式を一次に直したもの（c0 ≈ 3.87 km/s、s ≈ 1.60）', () => {
+		const fe = sphereMetal('armco');
+		expect(fe.c0).toBeCloseTo(3871, -1);
+		expect(fe.s).toBeCloseTo(1.604, 2);
+		expect(sphereMetal('steel4340').pFrac).toBe(-Infinity);
+	});
+
+	test('鋼の球は重く、計画が立つ', () => {
+		const al = planDebris({ ...DEBRIS_DEFAULTS, res: 8 });
+		const st = planDebris({ ...DEBRIS_DEFAULTS, res: 8, proj: 'steel4340' });
+		expect(al.ok && st.ok).toBe(true);
+		if (al.ok && st.ok) expect(st.plan.mass / al.plan.mass).toBeCloseTo(7830 / 2703, 3);
+	});
+
+	test('バンパー無し（厚さ 0）は、バンパーの粒子が無く、壁に直接当たる', () => {
+		const r = planDebris({ ...DEBRIS_DEFAULTS, res: 8, tb: 0 });
+		expect(r.ok).toBe(true);
+		if (r.ok) expect(r.plan.nBumper).toBe(0);
+		expect(debrisInputProblem({ ...DEBRIS_DEFAULTS, tb: 0.05 })).toBe('thin');
+	});
+
+	test('ファイル: アルミは material を書かず、鋼は書いて読み戻せる。知らない材料は読まない', () => {
+		const al = debrisToFile(DEBRIS_DEFAULTS);
+		expect('material' in al.projectile).toBe(false);
+		const st = debrisToFile({ ...DEBRIS_DEFAULTS, proj: 'steel4340', tb: 0 });
+		expect(validateDebrisFile(JSON.parse(JSON.stringify(st)))).toEqual({ ...DEBRIS_DEFAULTS, proj: 'steel4340', tb: 0 });
+		expect(validateDebrisFile({ ...st, projectile: { ...st.projectile, material: 'pc' } })).toBeNull();
 	});
 });

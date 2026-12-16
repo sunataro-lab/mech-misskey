@@ -7,13 +7,13 @@
 // 等方と同じ定数の直交異方性・90° 回した材料・自由な熱膨張・一様な引張りの Tsai-Wu の強度比を、手で求めた値と比べる
 
 import { describe, expect, test } from 'vitest';
-import { CAE_MATERIALS, orthoPreset, validateCaeModel, withOrtho } from '@/utility/cae-model.js';
+import { CAE_MATERIALS, orthoLamina, orthoLaminate, orthoPreset, validateCaeModel, withOrtho } from '@/utility/cae-model.js';
 import type { CaeModel, CaeOrtho } from '@/utility/cae-model.js';
 import { buildMesh } from '@/utility/cae-mesh.js';
 import { CAE_PRESETS, presetDefaults, presetModel } from '@/utility/cae-presets.js';
 import { optimizeTopology, solveModes, solveStatic } from '@/utility/cae-fem.js';
 import { solveHeat } from '@/utility/cae-heat.js';
-import { LAMINA_PRESETS, loadFactor } from '@/utility/composite.js';
+import { LAMINA_PRESETS, loadFactor, respond } from '@/utility/composite.js';
 
 function base(extra: Partial<CaeModel>): CaeModel {
 	return {
@@ -275,6 +275,7 @@ describe('直交異方性と熱伝導・トポロジー最適化', () => {
 		});
 		return withOrtho(m, ortho);
 	}
+
 	const meanT = (m: CaeModel): number => {
 		const r = solveHeat(m, buildMesh(m));
 		return r.T.reduce((a, b) => a + b, 0) / r.T.length;
@@ -304,5 +305,52 @@ describe('直交異方性と熱伝導・トポロジー最適化', () => {
 		expect(last.volume).toBeLessThan(0.42);
 		expect(Number.isFinite(steps[steps.length - 1])).toBe(true);
 		expect(steps[steps.length - 1]).toBeLessThan(steps[0]);
+	});
+});
+
+describe('mech.2: 積層', () => {
+	const tension = (o: CaeOrtho) => withOrtho(base({
+		supports: [{ target: { kind: 'edge', i: 3 }, fix: 'x' }, { target: { kind: 'vertex', i: 0 }, fix: 'y' }],
+		loads: [{ target: { kind: 'edge', i: 1 }, fx: 2000, fy: 0 }],
+		dT: 0,
+	}), o);
+
+	test('積層 "0" は一方向材と同じ', () => {
+		const m1 = tension(orthoPreset('cfrp', 20));
+		const m2 = tension({ ...orthoPreset('cfrp', 20), layup: '0' });
+		const mesh = buildMesh(m1);
+		const f1 = solveStatic(m1, mesh);
+		const f2 = solveStatic(m2, mesh);
+		for (let i = 0; i < f1.u.length; i++) expect(Math.abs(f1.u[i] - f2.u[i])).toBeLessThan(1e-9 * f1.maxDisp);
+		expect(rel(f1.maxStrength!, f2.maxStrength!)).toBeLessThan(1e-9);
+	});
+
+	test('(0/90)s の一様な引張りは、composite.ts の層ごとの応力の一番弱い層の強度比と同じ', () => {
+		const o: CaeOrtho = { ...orthoPreset('gfrp', 0), layup: '(0/90)s' };
+		const m = tension(o);
+		const f = solveStatic(m, buildMesh(m));
+		const L = orthoLaminate(o)!;
+		const res = respond({ angles: L.plies, lamina: orthoLamina(o) }, L.r, { N: [100 * L.r.h, 0, 0], M: [0, 0, 0], dT: 0 });
+		let want = 0;
+		for (const face of res.faces) want = Math.max(want, 1 / loadFactor([0, 0, 0], face.sig12, LAMINA_PRESETS.gfrp, 'tsaiwu'));
+		expect(rel(f.maxStrength!, want)).toBeLessThan(1e-6);
+		// 90° の層が先に効く（0° の層だけなら強度比はずっと大きい）
+		expect(f.maxStrength!).toBeGreaterThan(1 / loadFactor([0, 0, 0], [100, 0, 0], LAMINA_PRESETS.gfrp, 'tsaiwu'));
+	});
+
+	test('準等方 (0/±45/90)s は、向きを回しても剛性がほぼ同じ', () => {
+		const m = { ...tension({ ...orthoPreset('cfrp', 0), layup: '(0/±45/90)s' }) };
+		const mesh = buildMesh(m);
+		const d0 = solveStatic(m, mesh).maxDisp;
+		const d30 = solveStatic(withOrtho(m, { ...m.ortho!, angle: 30 }), mesh).maxDisp;
+		expect(rel(d0, d30)).toBeLessThan(0.02);
+	});
+
+	test('ファイル: 積層は読み戻せ、読めない並びは開かない', () => {
+		const m = tension({ ...orthoPreset('cfrp', 0), layup: '(0/±45/90)s' });
+		const back = validateCaeModel(JSON.parse(JSON.stringify(m)));
+		expect(back?.ortho?.layup).toBe('(0/±45/90)s');
+		expect(validateCaeModel(JSON.parse(JSON.stringify({ ...m, ortho: { ...m.ortho, layup: '(0/45' } })))).toBeNull();
+		expect(validateCaeModel(JSON.parse(JSON.stringify({ ...m, ortho: { ...m.ortho, layup: 5 } })))).toBeNull();
 	});
 });

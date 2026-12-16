@@ -38,16 +38,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref } from 'vue';
+import { computed, provide, ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import { shouldCollapsed } from '@@/js/collapsed.js';
 import MkMediaList from '@/components/MkMediaList.vue';
 import MkPoll from '@/components/MkPoll.vue';
 import { i18n } from '@/i18n.js';
+import { DI } from '@/di.js';
 
 const props = defineProps<{
 	note: Misskey.entities.Note;
 }>();
+
+// Mech-Misskey: 引用・返信の中の $[sandglass.posted …] は、そのノートの投稿時刻から数える（mech.2）
+provide(DI.mfmNoteCreatedAt, computed(() => props.note.createdAt));
 
 const isLong = shouldCollapsed(props.note, []);
 

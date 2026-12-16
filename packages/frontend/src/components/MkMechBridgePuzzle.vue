@@ -448,8 +448,17 @@ function onPointerUp(ev: PointerEvent) {
 	if (t == null || t.id !== ev.pointerId || Math.hypot(ev.clientX - t.x, ev.clientY - t.y) > TAP_SLOP) return;
 	const raw = toWorld(ev);
 	if (raw == null) return;
-	if (mode.value === 'build') tapBuild(snap(raw));
-	else if (mode.value === 'erase') tapErase(raw, snap(raw));
+	if (mode.value === 'build') {
+		const pt = snap(raw);
+		// 選んだ点があるときに、マスの真ん中（どの格子の点からも半マスより遠い所）か置けない所を押したら、選択を外す（2026-12-16 のユーザーの要望）
+		if (pending.value != null && (Math.hypot(raw[0] - pt[0], raw[1] - pt[1]) > 0.5 || placeError(pt) != null)) {
+			pending.value = null;
+			hover.value = null;
+			message.value = '';
+			return;
+		}
+		tapBuild(pt);
+	} else if (mode.value === 'erase') tapErase(raw, snap(raw));
 	else tapPaint(raw);
 }
 

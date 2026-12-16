@@ -19,6 +19,7 @@ import MkSparkle from '@/components/MkSparkle.vue';
 import MkMath from '@/components/MkMath.vue';
 import MkMfmNaca from '@/components/MkMfmNaca.vue';
 import MkMfmCountdown from '@/components/MkMfmCountdown.vue';
+import MkMfmSandglass from '@/components/MkMfmSandglass.vue';
 import MkMfmLinkage from '@/components/MkMfmLinkage.vue';
 import MkMfmBode from '@/components/MkMfmBode.vue';
 import MkMfmStep from '@/components/MkMfmStep.vue';
@@ -95,6 +96,7 @@ export default createMfmRenderer<MfmProps>({
 		Math: MkMath,
 		Naca: MkMfmNaca,
 		Countdown: MkMfmCountdown,
+		Sandglass: MkMfmSandglass,
 		Linkage: MkMfmLinkage,
 		Bode: MkMfmBode,
 		Step: MkMfmStep,

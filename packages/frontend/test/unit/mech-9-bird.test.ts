@@ -162,7 +162,7 @@ describe('バードストライクの題材', () => {
 		expect(frames).toBeLessThanOrEqual(241);
 		const snap = run.snapshot();
 		expect(snap.pos.length).toBe(snap.kind.length * 2);
-		expect(snap.val.length).toBe(snap.kind.length);
+		for (const ch of [snap.spd, snap.seq, snap.prs]) expect(ch.length).toBe(snap.kind.length);
 	}, 30_000);
 	test('先の平らな鳥の真ん中では、当たった瞬間の圧力が P_H の 0.5〜1 倍に入り、丸い先よりはっきり大きい', () => {
 		// P_H は平らな面が剛い壁に当たったときの値。板（アルミ）の音響インピーダンスは鳥の約 11 倍なので、

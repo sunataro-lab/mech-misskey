@@ -7,7 +7,8 @@
 // 単位は mm・N・MPa・t（質量）・s。ノートに添付する JSON のファイル（*.mechcae.json）もこの形。
 // 直交異方性の材料（mech.8）を使うモデルだけ version 2 で書く（前の版の読み手は version 2 を開けない）
 
-import { LAMINA_PRESETS, laminaProblem } from '@/utility/composite.js';
+import { LAMINA_PRESETS, LAYUP_MAX_LENGTH, abd, invert, laminaProblem, parseLayup } from '@/utility/composite.js';
+import type { Abd, M3 } from '@/utility/composite.js';
 import type { Lamina, LaminaKey } from '@/utility/composite.js';
 
 export type Vec2 = [number, number];
@@ -39,6 +40,12 @@ export type CaeOrtho = Omit<Lamina, 't'> & {
 	name: string;
 	rho: number;
 	angle: number;
+	/**
+	 * 積層の並び（mech.2、2026-12-16 のユーザーの要望）。書き方は composite.ts の parseLayup（例 `(0/±45/90)s`）。
+	 * 各層の向きは、この角度に angle を足したもの。無ければ一方向材の 1 枚。
+	 * 板は面内だけで解くので、剛性は A/h、熱のひずみは A⁻¹·N_T·ΔT（曲げとの連成 B は入れない。対称の積層なら B = 0）
+	 */
+	layup?: string;
 };
 
 export type CaeModel = {
@@ -75,6 +82,25 @@ export function orthoPreset(key: LaminaKey, angle = 0): CaeOrtho {
 /** 直交異方性の材料を層の形にする（厚さは使わないので 1） */
 export function orthoLamina(o: CaeOrtho): Lamina {
 	return { E1: o.E1, E2: o.E2, G12: o.G12, nu12: o.nu12, a1: o.a1, a2: o.a2, Xt: o.Xt, Xc: o.Xc, Yt: o.Yt, Yc: o.Yc, S: o.S, t: 1 };
+}
+
+/** 積層の層の向き [°]（angle を足したもの）。積層が無ければ [angle]。読めなければ null */
+export function orthoPlies(o: CaeOrtho): number[] | null {
+	if (o.layup == null) return [o.angle];
+	const a = parseLayup(o.layup);
+	return a == null ? null : a.map(x => x + o.angle);
+}
+
+/** 積層の ABD と、面内の剛性 A/h・その逆（3×3、行の順）。積層が読めない・解けなければ null */
+export function orthoLaminate(o: CaeOrtho): { plies: number[]; r: Abd; Ah: M3; AhInv: M3 } | null {
+	const plies = orthoPlies(o);
+	if (plies == null) return null;
+	const r = abd({ angles: plies, lamina: orthoLamina(o) });
+	if (r == null) return null;
+	const Ah = r.A.map(v => v / r.h);
+	const inv = invert([[Ah[0], Ah[1], Ah[2]], [Ah[3], Ah[4], Ah[5]], [Ah[6], Ah[7], Ah[8]]]);
+	if (inv == null) return null;
+	return { plies, r, Ah, AhInv: inv.flat() };
 }
 
 /** 質量に使う密度 [kg/m³]（直交異方性の材料があればその値） */
@@ -384,7 +410,13 @@ function readOrtho(v: unknown): CaeOrtho | null {
 	if (angle == null || rho == null) return null;
 	out.angle = angle;
 	out.rho = rho;
-	return laminaProblem(orthoLamina(out)) == null ? out : null;
+	if (laminaProblem(orthoLamina(out)) != null) return null;
+	if (o.layup != null) {
+		if (typeof o.layup !== 'string' || o.layup.length > LAYUP_MAX_LENGTH) return null;
+		out.layup = o.layup;
+		if (orthoLaminate(out) == null) return null;
+	}
+	return out;
 }
 
 /** 読み込んだ JSON を確かめて形にする。だめなら null（知らない項目は捨てる） */

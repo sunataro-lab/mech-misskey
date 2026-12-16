@@ -625,6 +625,11 @@ export const ROUTE_DEF = [{
 	},
 	loginRequired: false,
 }, {
+	// Mech-Misskey: パズルをまとめたページ（歯車・軌道・積層・橋の一覧。2026-12-16）
+	path: '/mech-puzzle',
+	component: page(() => import('@/pages/mech-puzzle.vue')),
+	loginRequired: false,
+}, {
 	// Mech-Misskey: 2 次元の CAE の編集ページ（?mfm=… は MFM の $[cae] から、?open=handoff は添付の帯から。計算は画面の Web Worker で。共有はノートで、ログインしているときだけ）
 	path: '/mech-cae',
 	component: page(() => import('@/pages/mech-cae.vue')),

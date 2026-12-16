@@ -105,37 +105,40 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<!-- 材料と条件 -->
 				<div class="_panel" :class="$style.panel">
 					<div :class="$style.subtitle"><i class="ti ti-atom"></i> {{ i18n.ts._mech._caeEditor.material }}</div>
+					<!-- 等方の材料と直交異方性の材料（mech.8）を同じ並びで選ぶ（mech.2、2026-12-16 のユーザーの要望） -->
 					<div :class="$style.row">
-						<button v-for="(mat, key) in CAE_MATERIALS" :key="key" class="_button" :class="[$style.chip, model.material.name === mat.name ? $style.active : null]" type="button" @click="setMaterial(mat)">{{ mat.name }}</button>
-						<!-- 材料の定数を自分で入れる（mech.6）。今の材料の値から始め、変えた材料は名前に * が付く -->
-						<button class="_button" :class="[$style.chip, matOpen || model.material.name.endsWith(CAE_MATERIAL_EDITED) ? $style.active : null]" type="button" @click="toggleMatEdit"><i class="ti ti-pencil"></i> {{ i18n.ts._mech._caeEditor.materialCustom }}</button>
-					</div>
-					<div :class="$style.note">{{ model.material.name }}: E = {{ fmt(model.material.E) }} MPa, ν = {{ fmt(model.material.nu) }}, ρ = {{ fmt(model.material.rho) }} kg/m³, α = {{ fmt(model.material.alpha) }} /K, σy = {{ fmt(model.material.sy) }} MPa</div>
-					<div v-if="model.ortho != null" :class="$style.note">{{ i18n.ts._mech._caeEditor.orthoIsoNote }}</div>
-					<template v-if="matOpen">
-						<div :class="$style.row">
-							<MkInput v-for="f in MAT_FIELDS" :key="f.key" :modelValue="matDraft[f.key]" type="number" :step="f.step" small :class="$style.num" @update:modelValue="v => setMatField(f.key, v)">
-								<template #label>{{ i18n.ts._mech._caeEditor.materialKeys[f.key] }}</template>
-								<template v-if="f.unit !== ''" #suffix>{{ f.unit }}</template>
-							</MkInput>
-						</div>
-						<div v-if="matError != null" :class="$style.error">{{ matError }}</div>
-						<div :class="$style.note">{{ i18n.ts._mech._caeEditor.materialNote }}</div>
-					</template>
-					<!-- 直交異方性の材料（mech.8）。選ぶと弾性・熱膨張・密度はこちらを使い、平面応力になる -->
-					<div :class="$style.row">
-						<span :class="$style.label">{{ i18n.ts._mech._caeEditor.ortho }}</span>
-						<button class="_button" :class="[$style.chip, model.ortho == null ? $style.active : null]" type="button" @click="setOrtho(null)">{{ i18n.ts._mech._caeEditor.orthoNone }}</button>
+						<button v-for="(mat, key) in CAE_MATERIALS" :key="key" class="_button" :class="[$style.chip, model.ortho == null && model.material.name === mat.name ? $style.active : null]" type="button" @click="setMaterial(mat)">{{ mat.name }}</button>
 						<button v-for="key in ORTHO_KEYS" :key="key" class="_button" :class="[$style.chip, model.ortho?.name === LAMINA_PRESETS[key].name ? $style.active : null]" type="button" @click="setOrtho(key)">{{ key.toUpperCase() }}</button>
+						<!-- 材料の定数を自分で入れる（mech.6）。今の材料の値から始め、変えた材料は名前に * が付く。直交異方性の間は使えない -->
+						<button v-if="model.ortho == null" class="_button" :class="[$style.chip, matOpen || model.material.name.endsWith(CAE_MATERIAL_EDITED) ? $style.active : null]" type="button" @click="toggleMatEdit"><i class="ti ti-pencil"></i> {{ i18n.ts._mech._caeEditor.materialCustom }}</button>
 					</div>
-					<template v-if="model.ortho != null">
+					<template v-if="model.ortho == null">
+						<div :class="$style.note">{{ model.material.name }}: E = {{ fmt(model.material.E) }} MPa, ν = {{ fmt(model.material.nu) }}, ρ = {{ fmt(model.material.rho) }} kg/m³, α = {{ fmt(model.material.alpha) }} /K, σy = {{ fmt(model.material.sy) }} MPa</div>
+						<template v-if="matOpen">
+							<div :class="$style.row">
+								<MkInput v-for="f in MAT_FIELDS" :key="f.key" :modelValue="matDraft[f.key]" type="number" :step="f.step" small :class="$style.num" @update:modelValue="v => setMatField(f.key, v)">
+									<template #label>{{ i18n.ts._mech._caeEditor.materialKeys[f.key] }}</template>
+									<template v-if="f.unit !== ''" #suffix>{{ f.unit }}</template>
+								</MkInput>
+							</div>
+							<div v-if="matError != null" :class="$style.error">{{ matError }}</div>
+							<div :class="$style.note">{{ i18n.ts._mech._caeEditor.materialNote }}</div>
+						</template>
+					</template>
+					<template v-else>
 						<div :class="$style.note">{{ model.ortho.name }}: E1 = {{ fmt(model.ortho.E1) }}, E2 = {{ fmt(model.ortho.E2) }}, G12 = {{ fmt(model.ortho.G12) }} MPa, ν12 = {{ fmt(model.ortho.nu12) }}, α1 = {{ fmt(model.ortho.a1) }}, α2 = {{ fmt(model.ortho.a2) }} /K, Xt = {{ fmt(model.ortho.Xt) }}, Xc = {{ fmt(model.ortho.Xc) }}, Yt = {{ fmt(model.ortho.Yt) }}, Yc = {{ fmt(model.ortho.Yc) }}, S = {{ fmt(model.ortho.S) }} MPa, ρ = {{ fmt(model.ortho.rho) }} kg/m³</div>
 						<div :class="$style.row">
 							<MkInput :modelValue="model.ortho.angle" type="number" small :class="$style.num" @update:modelValue="v => setOrthoAngle(v)">
 								<template #label>{{ i18n.ts._mech._caeEditor.orthoAngle }}</template>
 								<template #suffix>°</template>
 							</MkInput>
+							<!-- 積層（mech.2）。空なら一方向材の 1 枚 -->
+							<MkInput :modelValue="layupDraft" type="text" small :class="$style.layup" placeholder="(0/±45/90)s" @update:modelValue="v => setLayup(v)">
+								<template #label>{{ i18n.ts._mech._caeEditor.layup }}</template>
+							</MkInput>
 						</div>
+						<div v-if="layupError" :class="$style.error">{{ i18n.ts._mech._caeEditor.layupInvalid }}</div>
+						<div v-else-if="layupInfo != null" :class="$style.note">{{ layupInfo }}</div>
 						<div :class="$style.note">{{ i18n.ts._mech._caeEditor.orthoNote }}</div>
 					</template>
 					<div :class="$style.row">
@@ -234,15 +237,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, useTemplateRef } from 'vue';
+import { computed, ref, useTemplateRef, watch } from 'vue';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkSelect from '@/components/MkSelect.vue';
 import MkCaePanel from '@/components/MkCaePanel.vue';
-import { CAE_FILE_SUFFIX, CAE_HANDOFF_KEY, CAE_LIMITS, CAE_MATERIAL_EDITED, CAE_MATERIAL_INPUT_SCALE, CAE_MATERIAL_RANGE, CAE_MATERIALS, checkGeometry, draftToMaterial, heatDefaults, materialProblem, materialToDraft, orthoPreset, validateCaeModel, withOrtho } from '@/utility/cae-model.js';
-import { LAMINA_PRESETS } from '@/utility/composite.js';
+import { CAE_FILE_SUFFIX, CAE_HANDOFF_KEY, CAE_LIMITS, CAE_MATERIAL_EDITED, CAE_MATERIAL_INPUT_SCALE, CAE_MATERIAL_RANGE, CAE_MATERIALS, checkGeometry, draftToMaterial, heatDefaults, materialProblem, materialToDraft, orthoLaminate, orthoPreset, validateCaeModel, withOrtho } from '@/utility/cae-model.js';
+import { LAMINA_PRESETS, isSymmetric } from '@/utility/composite.js';
 import type { LaminaKey } from '@/utility/composite.js';
-import type { CaeHeat, CaeHeatBc, CaeHeatBcSpec, CaeMaterial, CaeMaterialKey, CaeModel, CaeTarget } from '@/utility/cae-model.js';
+import type { CaeHeat, CaeHeatBc, CaeHeatBcSpec, CaeMaterial, CaeMaterialKey, CaeModel, CaeOrtho, CaeTarget } from '@/utility/cae-model.js';
 import { CAE_PRESETS, parseCaeMfm, presetDefaults, presetSource } from '@/utility/cae-presets.js';
 import type { CaeAnalysis, CaePreset } from '@/utility/cae-presets.js';
 import { addHole, heatBcOf, heatOf, insertVertex, loadOf, nearestTarget, removeHole, removeVertex, setHeatBc, setLoad, setSupport, supportOf } from '@/utility/cae-edit.js';
@@ -402,7 +405,8 @@ function setHeatTime(v: unknown): void {
 
 function setMaterial(mat: CaeMaterial): void {
 	// 熱の条件があれば、熱伝導率と比熱も材料の値にする
-	change(m => ({ ...m, material: { ...mat }, ...(m.heat != null ? { heat: { ...m.heat, ...heatDefaults(mat) } } : {}) }));
+	// 直交異方性の材料を選んでいたら外す（同じ並びで切り替える。mech.2）
+	change(m => withOrtho({ ...m, material: { ...mat }, ...(m.heat != null ? { heat: { ...m.heat, ...heatDefaults(mat) } } : {}) }, null));
 	if (matOpen.value) openMatDraft();
 }
 //#endregion
@@ -465,10 +469,44 @@ function setMatField(key: CaeMaterialKey, v: unknown): void {
 
 const ORTHO_KEYS = Object.keys(LAMINA_PRESETS) as LaminaKey[];
 
-/** 例の材料を付ける・外す。向きは今の値を残す */
-function setOrtho(key: LaminaKey | null): void {
-	change(m => withOrtho(m, key == null ? null : orthoPreset(key, m.ortho?.angle ?? 0)));
+/** 例の材料を付ける。向きと積層は今の値を残す */
+function setOrtho(key: LaminaKey): void {
+	matOpen.value = false;
+	change(m => withOrtho(m, { ...orthoPreset(key, m.ortho?.angle ?? 0), ...(m.ortho?.layup != null ? { layup: m.ortho.layup } : {}) }));
 }
+
+/** 積層の欄（mech.2）。読める並びになったときだけモデルに入れる。空にすると一方向材に戻す */
+const layupDraft = ref(model.value.ortho?.layup ?? '');
+const layupError = ref(false);
+watch(() => model.value.ortho?.layup, v => {
+	if (!layupError.value) layupDraft.value = v ?? '';
+});
+
+function setLayup(v: unknown): void {
+	const src = String(v ?? '');
+	layupDraft.value = src;
+	const o = model.value.ortho;
+	if (o == null) return;
+	const rest: CaeOrtho = { ...o };
+	delete rest.layup;
+	if (src.trim() === '') {
+		layupError.value = false;
+		change(m => withOrtho(m, rest));
+		return;
+	}
+	const next: CaeOrtho = { ...rest, layup: src.trim() };
+	layupError.value = orthoLaminate(next) == null;
+	if (!layupError.value) change(m => withOrtho(m, next));
+}
+
+const layupInfo = computed(() => {
+	const o = model.value.ortho;
+	if (o?.layup == null) return null;
+	const L = orthoLaminate(o);
+	if (L == null) return null;
+	const sym = isSymmetric(L.r);
+	return i18n.tsx._mech._caeEditor.layupInfo({ n: L.plies.length, plies: L.plies.map(a => `${fmt(a)}°`).join(' / ') }) + (sym ? '' : ` ${i18n.ts._mech._caeEditor.layupUnsym}`);
+});
 
 function setOrthoAngle(v: unknown): void {
 	const n = toNumber(v);
@@ -690,6 +728,10 @@ definePage(() => ({
 
 .num {
 	width: 9em;
+}
+
+.layup {
+	width: 14em;
 }
 
 .note,

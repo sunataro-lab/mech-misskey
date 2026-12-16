@@ -3,65 +3,69 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-// Mech-Misskey で足した砂時計（$[countdown.sand=1h …]、mech.9）の試験
+// Mech-Misskey で足した砂時計（mech.9 の $[countdown.sand=…] を、mech.2 で $[sandglass 10m] に分けた）の試験
 
 import { describe, expect, test } from 'vitest';
-import { COUNTDOWN_SAND_ANIMATED, COUNTDOWN_SAND_MAX, COUNTDOWN_SAND_MIN, MECH_MFM_LIMITS, mechMfmAllowed, parseCountdownTime, parseSandLength, sandAnimated } from '@@/js/mfm-extra.js';
-import { MFM_PARAMS } from '@@/js/const.js';
-import { BULB, GRAIN_MAX, NECK, bulbHalfWidth, sandShape, sandTopFraction, stepGrains } from '@/utility/hourglass.js';
+import { MECH_MFM_LIMITS, SANDGLASS_ANIMATED, SANDGLASS_MAX, SANDGLASS_MIN, mechMfmAllowed, parseCountdownTime, parseSandglassLength, sandglassAnimated } from '@@/js/mfm-extra.js';
+import { MFM_PARAMS, MFM_TAGS } from '@@/js/const.js';
+import { BULB, GRAIN_MAX, NECK, bulbHalfWidth, formatSandglass, sandShape, sandTopFraction, stepGrains } from '@/utility/hourglass.js';
 import type { Grain } from '@/utility/hourglass.js';
 
 describe('砂時計の長さの読み取り', () => {
-	test('単位 s・m・h・d と小数', () => {
-		expect(parseSandLength('90s')).toBe(90_000);
-		expect(parseSandLength('1m')).toBe(60_000);
-		expect(parseSandLength('1.5h')).toBe(5_400_000);
-		expect(parseSandLength('2d')).toBe(2 * 86_400_000);
+	test('単位 s・m・h と小数。単位が無ければ分', () => {
+		expect(parseSandglassLength('90s')).toBe(90_000);
+		expect(parseSandglassLength('3m')).toBe(180_000);
+		expect(parseSandglassLength('3')).toBe(180_000);
+		expect(parseSandglassLength(' 1.5h ')).toBe(5_400_000);
+		expect(parseSandglassLength('0.5')).toBe(30_000);
 	});
 
-	test('1 分〜30 日の端は読め、外は読まない', () => {
-		expect(parseSandLength('60s')).toBe(COUNTDOWN_SAND_MIN);
-		expect(parseSandLength('30d')).toBe(COUNTDOWN_SAND_MAX);
-		expect(parseSandLength('59s')).toBeNull();
-		expect(parseSandLength('30.001d')).toBeNull();
-		expect(parseSandLength('0m')).toBeNull();
+	test('10 秒〜24 時間の端は読め、外は読まない', () => {
+		expect(parseSandglassLength('10s')).toBe(SANDGLASS_MIN);
+		expect(parseSandglassLength('24h')).toBe(SANDGLASS_MAX);
+		expect(parseSandglassLength('9s')).toBeNull();
+		expect(parseSandglassLength('1441')).toBeNull();
+		expect(parseSandglassLength('0')).toBeNull();
 	});
 
-	test('値の無い sand・単位の無い数・大文字・負の数・ほかの型は読まない（原文のまま出す）', () => {
-		expect(parseSandLength(true)).toBeNull();
-		expect(parseSandLength(undefined)).toBeNull();
-		expect(parseSandLength('60')).toBeNull();
-		expect(parseSandLength('1H')).toBeNull();
-		expect(parseSandLength('-1h')).toBeNull();
-		expect(parseSandLength('1hh')).toBeNull();
-		expect(parseSandLength('1.2345h')).toBeNull();
-		expect(parseSandLength('1e3s')).toBeNull();
-		expect(parseSandLength('')).toBeNull();
+	test('日・大文字・負の数・指数・余計な文字は読まない（原文のまま出す）', () => {
+		for (const t of ['1d', '1H', '-1m', '1e3s', '1mm', '1.234m', '', '10 m', 'm']) expect(parseSandglassLength(t), t).toBeNull();
 	});
 
-	test('MFM の引数の候補に sand があり、時刻の読み取りは今までのまま', () => {
-		expect(MFM_PARAMS.countdown).toContain('sand=');
+	test('MFM の関数と引数の候補。countdown からは sand を外した（時刻の読み取りは今までのまま）', () => {
+		expect(MFM_TAGS).toContain('sandglass');
+		expect(MFM_PARAMS.sandglass).toEqual(['posted']);
+		expect(MFM_PARAMS.countdown).toEqual([]);
 		expect(parseCountdownTime('2027-01-01T00:00:00+09:00')).toBe(Date.parse('2027-01-01T00:00:00+09:00'));
-		expect(parseCountdownTime('1798729200')).toBe(1798729200 * 1000);
+	});
+
+	test('残り時間の表示は秒を切り上げ、1 時間からは h:mm:ss', () => {
+		expect(formatSandglass(180_000)).toBe('3:00');
+		expect(formatSandglass(179_001)).toBe('3:00');
+		expect(formatSandglass(1)).toBe('0:01');
+		expect(formatSandglass(0)).toBe('0:00');
+		expect(formatSandglass(-5)).toBe('0:00');
+		expect(formatSandglass(3_600_000)).toBe('1:00:00');
+		expect(formatSandglass(5_400_000)).toBe('1:30:00');
 	});
 });
 
 describe('1 つのノートの数え方', () => {
-	test('砂が動くのは 2 つまで。カウントダウン全体の上限（16）は今までどおり', () => {
+	test('砂時計は 4 つまで、砂が動くのは 2 つまで', () => {
 		const counts = new Map<string, number>();
 		const animated: boolean[] = [];
 		let allowed = 0;
-		for (let k = 0; k < 20; k++) {
-			if (!mechMfmAllowed(counts, 'countdown')) continue;
+		for (let k = 0; k < 10; k++) {
+			if (!mechMfmAllowed(counts, 'sandglass')) continue;
 			allowed++;
-			animated.push(sandAnimated(counts));
+			animated.push(sandglassAnimated(counts));
 		}
-		expect(allowed).toBe(MECH_MFM_LIMITS.countdown);
-		expect(animated.filter(Boolean).length).toBe(COUNTDOWN_SAND_ANIMATED);
-		expect(animated.slice(0, COUNTDOWN_SAND_ANIMATED).every(Boolean)).toBe(true);
-		// 砂時計の数えは、ほかの MFM の数えに混ざらない
-		expect(counts.get('countdown')).toBe(MECH_MFM_LIMITS.countdown);
-		expect(counts.get('')).toBe(MECH_MFM_LIMITS.countdown);
+		expect(allowed).toBe(MECH_MFM_LIMITS.sandglass);
+		expect(MECH_MFM_LIMITS.sandglass).toBe(4);
+		expect(animated.filter(Boolean).length).toBe(SANDGLASS_ANIMATED);
+		expect(animated.slice(0, SANDGLASS_ANIMATED).every(Boolean)).toBe(true);
+		// 砂の数えは、ほかの MFM の数えに混ざらない
+		expect(counts.get('')).toBe(MECH_MFM_LIMITS.sandglass);
 	});
 
 	test('hele は 1 つのノートに 2 つまで', () => {

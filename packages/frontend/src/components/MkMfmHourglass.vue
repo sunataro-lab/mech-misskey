@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: syuilo and misskey-project
 SPDX-License-Identifier: AGPL-3.0-only
 -->
 
-<!-- $[countdown.sand=1h …] の砂時計の絵（Mech-Misskey で追加。mech.9）。砂の量は残り時間 ÷ 長さ。落ちる粒は見えているときだけ動かす -->
+<!-- 砂時計の絵（Mech-Misskey で追加。mech.9。mech.2 で $[sandglass …] の部品にした）。砂の量は残り時間 ÷ 長さ。落ちる粒は見えているときだけ動かす -->
 <template>
 <canvas ref="canvasEl" :class="$style.canvas" role="img" :aria-label="ariaLabel"></canvas>
 </template>
@@ -24,17 +24,24 @@ const props = defineProps<{
 	now: number;
 	/** 粒を動かしてよいか（1 つのノートで 2 つまで） */
 	animate: boolean;
+	/** 止めているときの残り時間 [ms]（始める前・一時停止。null なら time から数える） */
+	frozen?: number | null;
+	/** 描く大きさ [CSS px] */
+	width?: number;
+	height?: number;
 }>();
 
-/** 描く大きさ [CSS px] と、1 秒あたりの描く回数の上限 */
-const WIDTH = 26;
-const HEIGHT = 40;
+/** 1 秒あたりの描く回数の上限 */
 const MIN_FRAME_MS = 1000 / 30;
+
+function remaining(now: number): number {
+	return props.frozen ?? (props.time - now);
+}
 
 const canvasEl = useTemplateRef('canvasEl');
 const reduceMotion = !prefer.s.animation || !prefer.s.animatedMfm || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-const ariaLabel = computed(() => i18n.tsx._mech._hourglass.label({ percent: Math.round(sandTopFraction(props.time - props.now, props.sand) * 100) }));
+const ariaLabel = computed(() => i18n.tsx._mech._hourglass.label({ percent: Math.round(sandTopFraction(remaining(props.now), props.sand) * 100) }));
 
 let grains: Grain[] = [];
 const carry = { spawn: 0 };
@@ -48,13 +55,16 @@ function canAnimate(): boolean {
 }
 
 function flowing(now: number): boolean {
-	const remaining = props.time - now;
-	return remaining > 0 && remaining < props.sand;
+	if (props.frozen != null) return false;
+	const r = props.time - now;
+	return r > 0 && r < props.sand;
 }
 
 function draw(now: number) {
 	const canvas = canvasEl.value;
 	if (canvas == null) return;
+	const WIDTH = props.width ?? 26;
+	const HEIGHT = props.height ?? 40;
 	const dpr = Math.min(3, window.devicePixelRatio || 1);
 	if (canvas.width !== Math.round(WIDTH * dpr)) {
 		canvas.width = Math.round(WIDTH * dpr);
@@ -83,7 +93,7 @@ function draw(now: number) {
 		}
 		ctx2.closePath();
 	};
-	const shape = sandShape(sandTopFraction(props.time - now, props.sand));
+	const shape = sandShape(sandTopFraction(remaining(now), props.sand));
 	const sandColor = 'hsl(40, 70%, 55%)';
 	ctx.save();
 	outline(ctx);
@@ -103,13 +113,15 @@ function draw(now: number) {
 		ctx.closePath();
 		ctx.fill();
 	}
-	for (const g of grains) ctx.fillRect(px(g.x) - 0.5, py(g.y) - 0.5, 1, 1);
+	// 粒と線の太さは、描く大きさに合わせる（小さい絵では 1 px）
+	const dot = Math.max(1, scale / 15);
+	for (const g of grains) ctx.fillRect(px(g.x) - dot / 2, py(g.y) - dot / 2, dot, dot);
 	ctx.restore();
 	// ガラスの輪郭と上下の板
 	const style = getComputedStyle(canvas);
 	ctx.strokeStyle = style.getPropertyValue('--MI_THEME-fg').trim() || '#888';
 	ctx.globalAlpha = 0.6;
-	ctx.lineWidth = 1;
+	ctx.lineWidth = dot;
 	outline(ctx);
 	ctx.stroke();
 	ctx.beginPath();
@@ -131,7 +143,7 @@ function frame(ts: number) {
 	if (lastFrame == null || ts - lastFrame >= MIN_FRAME_MS) {
 		const dt = lastFrame == null ? 0 : (ts - lastFrame) / 1000;
 		lastFrame = ts;
-		const shape = sandShape(sandTopFraction(props.time - now, props.sand));
+		const shape = sandShape(sandTopFraction(remaining(now), props.sand));
 		grains = stepGrains(grains, dt, flowing(now), shape.peak > -1 ? shape.peak : -0.98, Math.random, carry);
 		draw(now);
 	}
@@ -148,7 +160,7 @@ function onVisibility() {
 	kick();
 }
 
-watch(() => [props.now, props.time, props.sand, props.animate], kick);
+watch(() => [props.now, props.time, props.sand, props.animate, props.frozen, props.width, props.height], kick);
 
 onMounted(() => {
 	draw(Date.now());

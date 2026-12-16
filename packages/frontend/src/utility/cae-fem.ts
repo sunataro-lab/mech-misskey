@@ -11,8 +11,9 @@
 import { PIVOT_TOL_LOOSE, SingularError, SparseSolver, SparseSym, symmetricEigen } from '@/utility/mech-linear.js';
 import type { CaeMesh } from '@/utility/cae-mesh.js';
 import type { CaeModel } from '@/utility/cae-model.js';
-import { densityOf, orthoLamina } from '@/utility/cae-model.js';
-import { alphaBar, loadFactor, qBar, qMatrix, toMaterial } from '@/utility/composite.js';
+import { densityOf, orthoLamina, orthoLaminate } from '@/utility/cae-model.js';
+import { loadFactor, toMaterial } from '@/utility/composite.js';
+import type { V3 } from '@/utility/composite.js';
 
 export class CaeSolveError extends Error {
 	constructor(public code: 'unstable' | 'noSupport' | 'noLoad') {
@@ -134,15 +135,21 @@ function elementMass(xy: Float64Array, nodes: ArrayLike<number>, rhoT: number): 
 /** 弾性の行列 D と、熱のひずみ [εx, εy, γxy]。直交異方性（mech.8）は繊維の向きに回した Q̄ と ᾱ·ΔT（平面応力だけ） */
 function materialParams(m: CaeModel): { d: number[]; eps0: [number, number, number] } {
 	if (m.ortho != null) {
-		const lam = orthoLamina(m.ortho);
-		const a = alphaBar(lam, m.ortho.angle);
-		return { d: qBar(qMatrix(lam), m.ortho.angle), eps0: [a[0] * m.dT, a[1] * m.dT, a[2] * m.dT] };
+		// 一方向材は 1 枚の積層と同じ（A/h = Q̄、A⁻¹·N_T = ᾱ）。積層（mech.2）は面内の剛性 A/h と、A⁻¹·N_T·ΔT
+		const L = orthoLaminate(m.ortho);
+		if (L == null) throw new Error('ortho');
+		const eT = mulM3(L.AhInv, [L.r.NT1[0] / L.r.h, L.r.NT1[1] / L.r.h, L.r.NT1[2] / L.r.h]);
+		return { d: L.Ah, eps0: [eT[0] * m.dT, eT[1] * m.dT, eT[2] * m.dT] };
 	}
 	const { E, nu, alpha } = m.material;
 	const d = elasticity(E, nu, m.plane);
 	// 平面ひずみでは、厚さの向きの伸びが拘束されるぶん、面内の熱ひずみが (1 + ν) 倍になる
 	const e = alpha * m.dT * (m.plane === 'strain' ? 1 + nu : 1);
 	return { d, eps0: [e, e, 0] };
+}
+
+function mulM3(m: readonly number[], v: readonly number[]): V3 {
+	return [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2]];
 }
 
 export type CaeBc = {
@@ -368,14 +375,25 @@ export function stresses(model: CaeModel, mesh: CaeMesh, u: Float64Array): Omit<
 		if (v > maxMises) { maxMises = v; maxMisesNode = n; }
 	}
 	if (model.ortho == null) return { sx, sy, txy, mises, maxMises, maxMisesNode };
+	// 強さ（Tsai-Wu の強度比の逆数）。積層（mech.2）は、平均の応力 σ̄ からひずみ ε = (A/h)⁻¹σ̄ + ε_T を出し、
+	// 層ごとの応力 Q̄ₖ(ε − ᾱₖΔT) で見て、一番弱い層の値にする。一方向材ではこれが今までの σ̄ そのものになる
 	const lam = orthoLamina(model.ortho);
+	const L = orthoLaminate(model.ortho)!;
+	const h = L.r.h;
+	const eT = mulM3(L.AhInv, [L.r.NT1[0] / h * model.dT, L.r.NT1[1] / h * model.dT, L.r.NT1[2] / h * model.dT]);
 	const strength = new Float64Array(nn);
 	let maxStrength = 0;
 	let maxStrengthNode = 0;
 	for (let n = 0; n < nn; n++) {
 		if (cnt[n] === 0) continue;
-		const r = loadFactor([0, 0, 0], toMaterial([sx[n], sy[n], txy[n]], model.ortho.angle), lam, 'tsaiwu');
-		const v = r === Infinity ? 0 : 1 / r;
+		const e = mulM3(L.AhInv, [sx[n], sy[n], txy[n]]);
+		let v = 0;
+		for (let k = 0; k < L.plies.length; k++) {
+			const al = L.r.alphas[k];
+			const sk = mulM3(L.r.qbars[k], [e[0] + eT[0] - al[0] * model.dT, e[1] + eT[1] - al[1] * model.dT, e[2] + eT[2] - al[2] * model.dT]);
+			const r = loadFactor([0, 0, 0], toMaterial(sk, L.plies[k]), lam, 'tsaiwu');
+			v = Math.max(v, r === Infinity ? 0 : 1 / r);
+		}
 		strength[n] = v;
 		if (v > maxStrength) { maxStrength = v; maxStrengthNode = n; }
 	}

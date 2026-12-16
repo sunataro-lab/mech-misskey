@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-// Mech-Misskey で足した MFM の関数（$[naca …] / $[countdown …] / $[linkage …] / $[windtunnel …]）の中身の読み取り。
+// Mech-Misskey で足した MFM の関数（$[naca …] / $[countdown …] / $[sandglass …] / $[linkage …] / $[windtunnel …]）の中身の読み取り。
 // naca と countdown は、連合向けの HTML（packages/backend/src/core/MfmService.ts）にも同じ規則の写しがある。直すときは両方を直す。
 
 import * as mfm from 'mfm-js';
@@ -77,34 +77,36 @@ export function parseCountdownTime(text: string): number | null {
 	return Number.isNaN(time) ? null : time;
 }
 
-/** 砂時計の長さ（`$[countdown.sand=1h …]`、mech.9）の下限と上限 [ms]: 1 分〜30 日 */
-export const COUNTDOWN_SAND_MIN = 60_000;
-export const COUNTDOWN_SAND_MAX = 30 * 86_400_000;
-/** 1 つのノートで砂が落ちる（動く）砂時計の数。残りは止めた絵（量だけ 1 秒ごとに変わる） */
-export const COUNTDOWN_SAND_ANIMATED = 2;
+/**
+ * 砂時計（`$[sandglass 10m]`。mech.2 で countdown から分けた。2026-12-16 のユーザーの決定）の長さの下限と上限 [ms]: 10 秒〜24 時間。
+ * 数え始めは、画面の「スタート」（見る人ごと）か、`.posted` を付けるとノートの投稿の時刻
+ */
+export const SANDGLASS_MIN = 10_000;
+export const SANDGLASS_MAX = 24 * 3_600_000;
+/** 1 つのノートで砂が落ちる（動く）砂時計の数。残りは止めた絵（量と残り時間は変わる） */
+export const SANDGLASS_ANIMATED = 2;
 
-const SAND_LENGTH = /^([0-9]{1,6}(?:\.[0-9]{1,3})?)(s|m|h|d)$/;
-const SAND_UNIT_MS: Record<string, number> = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 };
+const SANDGLASS_LENGTH = /^([0-9]{1,5}(?:\.[0-9]{1,2})?)(s|m|h)?$/;
+const SANDGLASS_UNIT_MS: Record<string, number> = { s: 1000, m: 60_000, h: 3_600_000 };
 
 /**
- * 砂時計の長さ（`sand=90m` の値）をミリ秒にする。単位は s・m・h・d（小文字）で、1 分〜30 日。
- * 値が無い（`$[countdown.sand …]`）・読めない・範囲の外は null（呼ぶ側は関数の原文のまま出す）
+ * 砂時計の長さ（`$[sandglass 10m]` の中身）をミリ秒にする。単位は s・m・h（小文字）で、書かなければ分。10 秒〜24 時間。
+ * 読めない・範囲の外は null（呼ぶ側は関数の原文のまま出す）
  */
-export function parseSandLength(value: unknown): number | null {
-	if (typeof value !== 'string') return null;
-	const m = SAND_LENGTH.exec(value);
+export function parseSandglassLength(text: string): number | null {
+	const m = SANDGLASS_LENGTH.exec(text.trim());
 	if (m == null) return null;
-	const ms = Number(m[1]) * SAND_UNIT_MS[m[2]];
-	if (!Number.isFinite(ms) || ms < COUNTDOWN_SAND_MIN || ms > COUNTDOWN_SAND_MAX) return null;
-	return ms;
+	const ms = Number(m[1]) * SANDGLASS_UNIT_MS[m[2] ?? 'm'];
+	if (!Number.isFinite(ms) || ms < SANDGLASS_MIN || ms > SANDGLASS_MAX) return null;
+	return Math.round(ms);
 }
 
 /** 1 つのノートを描くあいだ、砂を動かしてよい砂時計かを数える（counts は mechMfmAllowed と同じ入れ物。関数の名前と重ならない鍵を使う） */
-export function sandAnimated(counts: Map<string, number>): boolean {
-	const key = 'countdown.sand';
+export function sandglassAnimated(counts: Map<string, number>): boolean {
+	const key = 'sandglass.animate';
 	const n = counts.get(key) ?? 0;
 	counts.set(key, n + 1);
-	return n < COUNTDOWN_SAND_ANIMATED;
+	return n < SANDGLASS_ANIMATED;
 }
 
 /** `$[linkage …]` の 4 節リンク機構の長さ（Mech-Misskey で追加。連合向けの HTML では読まない） */
@@ -258,6 +260,7 @@ export const MECH_MFM_LIMITS: Readonly<Record<string, number>> = {
 	ra: 16,
 	gdt: 16,
 	countdown: 16,
+	sandglass: 4,
 };
 
 /** 独自の MFM を、種類を問わず 1 つのノートに置ける数 */

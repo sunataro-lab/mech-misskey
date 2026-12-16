@@ -239,7 +239,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { inject, provide, ref, useTemplateRef, markRaw, computed } from 'vue';
+import { inject, provide, ref, useTemplateRef, markRaw, computed, toValue } from 'vue';
 import * as Misskey from 'misskey-js';
 import { useNote } from '@/composables/use-note.js';
 import { prefer } from '@/preferences.js';
@@ -328,6 +328,8 @@ const {
 
 // provide
 provide(DI.mfmEmojiReactCallback, reactViaMfmEmoji);
+// Mech-Misskey: $[sandglass.posted …] の数え始め（mech.2）
+provide(DI.mfmNoteCreatedAt, computed(() => toValue(appearNote).createdAt));
 
 // MkNoteDetailed固有
 const tab = ref(props.initialTab);

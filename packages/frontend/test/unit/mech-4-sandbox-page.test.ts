@@ -11,6 +11,7 @@ import { directives } from '@/directives/index.js';
 import { components } from '@/components/index.js';
 import XSandbox from '@/pages/mech-sandbox.vue';
 import XLab from '@/pages/mech-lab.vue';
+import XPuzzle from '@/pages/mech-puzzle.vue';
 import 'intersection-observer';
 
 class FakeResizeObserver {
@@ -64,34 +65,40 @@ describe('工房のページ', () => {
 		cleanup();
 	});
 
-	test('パズルの一覧と MFM の見本の一覧を出す', async () => {
+	test('MFM の見本の一覧と、工房・ゲーム・パズルの入口を出す', async () => {
 		const r = render(XLab, { global: { directives, components } });
-		assert.equal(r.container.querySelectorAll('a[href^="/mech-sandbox?puzzle="]').length, 10);
+		// 2026.12.0-mech.2（2026-12-16）から、パズルの一覧は MECH PUZZLE（/mech-puzzle）に移し、ここは入口だけ
+		assert.equal(r.container.querySelectorAll('a[href^="/mech-sandbox?puzzle="]').length, 0);
+		assert.equal(r.container.querySelectorAll('a[href="/mech-puzzle"]').length, 1);
 		// MFM の見本は mech.4 までの 14 個に、mech.5 の 8 個（beam・mohr・truss・buckling・fft・uncertainty・bridge・cae）と、
 		// 2026.12.0-mech.1 の 12 個（cycle・heat・fin・hx・flow・pipe・pump・vib・vib2・dpend・critspeed・balance）と、
 		// 2026.12.0-mech.1 の航空宇宙の 6 個（atm・orbit・rocket・nozzle・aircraft・wing）を足して 40 個、
 		// 2026.12.0-mech.2 の複合材料の 5 個（mixrule・laminate・plyfail・epolar・sandwich）、破壊力学・疲労の 4 個（sif・crackgrowth・goodman・miner）、
-		// 粒子法の 3 個（orifice・poiseuille・hele）を足して 52 個
+		// 粒子法の 3 個（orifice・poiseuille・hele）と砂時計（sandglass）を足して 53 個
 		// 2026-12-15 から、分野の見出しは開け閉めでき、はじめは全部閉じている。見出しを全部開くと見本のボタンが出る。
 		// 見出しは 2026.12.0-mech.1 の 11 に、複合材料・破壊力学・粒子法を足して 14
 		const heads = [...r.container.querySelectorAll('button[aria-expanded="false"]')];
 		assert.equal(heads.length, 14);
 		for (const h of heads) await fireEvent.click(h);
-		assert.equal(r.container.querySelectorAll('button[aria-expanded]').length, 14 + 52);
+		assert.equal(r.container.querySelectorAll('button[aria-expanded]').length, 14 + 53);
 		// mech.5 で足した CAE のエディタへの入口
 		assert.equal(r.container.querySelectorAll('a[href="/mech-cae"]').length, 1);
-		// 2026.12.0-mech.2 で足した粒子法の工房（バードストライク）の入口と、積層の設計パズル・橋のパズルの各 10 問
+		// 2026.12.0-mech.2 で足した粒子法の工房（バードストライク）の入口
 		assert.equal(r.container.querySelectorAll('a[href="/mech-sph"]').length, 1);
-		assert.equal(r.container.querySelectorAll('a[href^="/mech-laminate?puzzle="]').length, 10);
-		assert.equal(r.container.querySelectorAll('a[href^="/mech-bridge?puzzle="]').length, 10);
-		// 2026.12.0-mech.1 で足した軌道のゲームの入口と、軌道のパズル 10 問
+		// 2026.12.0-mech.1 で足した軌道のゲームの入口
 		assert.equal(r.container.querySelectorAll('a[href="/mech-orbit"]').length, 1);
-		assert.equal(r.container.querySelectorAll('a[href^="/mech-orbit?puzzle="]').length, 10);
 		// 一番下に数式の書き方（見本の原文 4 つ）。説明の文に「この画面の中で計算」は書かない
 		const pres = [...r.container.querySelectorAll('pre')].map(e => e.textContent ?? '');
 		assert.equal(pres.length, 4);
 		assert.isTrue(pres.some(t => t.includes('\\begin{align}')));
 		assert.include(r.container.textContent ?? '', 'Writing math');
 		assert.notInclude(r.container.textContent ?? '', 'computed on this screen');
+	});
+
+	test('MECH PUZZLE のページに、歯車・軌道・積層・橋のパズルが 10 問ずつ並ぶ', () => {
+		const r = render(XPuzzle, { global: { directives, components } });
+		for (const path of ['/mech-sandbox', '/mech-orbit', '/mech-laminate', '/mech-bridge']) {
+			assert.equal(r.container.querySelectorAll(`a[href^="${path}?puzzle="]`).length, 10, path);
+		}
 	});
 });

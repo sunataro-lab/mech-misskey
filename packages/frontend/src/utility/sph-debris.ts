@@ -12,9 +12,11 @@
 // 値は sph-al6061.ts
 // 条件はファイル（*.mechsph.json、version 1、case debris）にしてノートに添付できる
 
-import { createAxiSystem, mieSolid, tillotsonSolid, vonMises } from '@/utility/sph-axi.js';
+import { createAxiSystem, mieSolid, tillotsonSolid } from '@/utility/sph-axi.js';
 import type { AxiMaterial, AxiParams, AxiSystem } from '@/utility/sph-axi.js';
 import { AL6061, AL6061_JC, AL6061_JC_FAIL, AL_IDEAL_GAS, AL_PHASE_E, AL_TILLOTSON } from '@/utility/sph-al6061.js';
+import { ARMCO_IRON, STEEL4340 } from '@/utility/sph-steel.js';
+import type { SphereMetal } from '@/utility/sph-steel.js';
 import { KIND_CLAMP, KIND_FAILED, KIND_HIT, KIND_TARGET, frameOf, makeAdvance, massFraction, outOfRange, plainObject } from '@/utility/sph-impact-common.js';
 import type { Advance, ImpactFrame, ImpactView } from '@/utility/sph-impact-common.js';
 
@@ -40,8 +42,8 @@ export const DEBRIS_RANGES = {
 	d: [1, 20],
 	/** 当たる速さ [m/s] */
 	v: [1000, 15000],
-	/** バンパーの厚さ [mm] */
-	tb: [0.2, 10],
+	/** バンパーの厚さ [mm]。0 はバンパー無し（球が壁に直接当たる。mech.2、2026-12-16 のユーザーの要望） */
+	tb: [0, 10],
 	/** バンパーと壁の間隔 [mm] */
 	S: [5, 200],
 	/** 壁の厚さ [mm] */
@@ -55,6 +57,8 @@ export const DEBRIS_MODEL_OPTIONS = {
 	eos: ['mie', 'hybrid', 'tillotson', 'gas'],
 	strength: ['epp', 'jc'],
 	failure: ['spall', 'jc'],
+	/** 球の材料（mech.2。バンパーと壁はアルミのまま。ファイルでは projectile.material に書く） */
+	proj: ['al6061', 'steel4340', 'armco'],
 } as const;
 
 export type DebrisModel = { -readonly [K in keyof typeof DEBRIS_MODEL_OPTIONS]: (typeof DEBRIS_MODEL_OPTIONS)[K][number] };
@@ -62,10 +66,19 @@ export type DebrisNumbers = { -readonly [K in keyof typeof DEBRIS_RANGES]: numbe
 export type DebrisInput = DebrisNumbers & DebrisModel;
 
 /** model の無いファイル（B4 までの版）が使っていた形 */
-export const DEBRIS_LEGACY_MODEL: DebrisModel = { eos: 'mie', strength: 'epp', failure: 'spall' };
+export const DEBRIS_LEGACY_MODEL: DebrisModel = { eos: 'mie', strength: 'epp', failure: 'spall', proj: 'al6061' };
 
 /** 既定の値（球 5 mm・6.5 km/s、バンパー 1.5 mm、間隔 50 mm、壁 3 mm） */
-export const DEBRIS_DEFAULTS: DebrisInput = { d: 5, v: 6500, tb: 1.5, S: 50, tw: 3, res: 16, eos: 'hybrid', strength: 'epp', failure: 'spall' };
+export const DEBRIS_DEFAULTS: DebrisInput = { d: 5, v: 6500, tb: 1.5, S: 50, tw: 3, res: 16, eos: 'hybrid', strength: 'epp', failure: 'spall', proj: 'al6061' };
+
+/** 球の材料の値（アルミはバンパー・壁と同じ） */
+const AL_SPHERE: SphereMetal = {
+	rho0: AL6061.rho0, c0: AL6061.c0, s: AL6061.s, gamma0: AL6061.gamma0, a: AL6061.a, G: AL6061.G, Y: AL6061.Y, pFrac: AL6061.pFrac,
+	jc: AL6061_JC, jcFail: AL6061_JC_FAIL, tillotson: AL_TILLOTSON, phaseE: AL_PHASE_E,
+};
+export function sphereMetal(proj: DebrisModel['proj']): SphereMetal {
+	return proj === 'steel4340' ? STEEL4340 : proj === 'armco' ? ARMCO_IRON : AL_SPHERE;
+}
 
 /** 選べるものの値として知っているものか */
 export function debrisModelOk(a: Record<string, unknown>): boolean {
@@ -84,8 +97,18 @@ export function debrisInputProblem(a: DebrisInput): 'range' | 'thin' | null {
 	if (!debrisModelOk(a)) return 'range';
 	if (!Number.isInteger(a.res)) return 'range';
 	const dx = a.d / a.res;
-	if (Math.round(a.tb / dx) < DEBRIS_MIN_BUMPER_ROWS || Math.round(a.tw / dx) < DEBRIS_MIN_WALL_ROWS) return 'thin';
+	if ((hasBumper(a) && Math.round(a.tb / dx) < DEBRIS_MIN_BUMPER_ROWS) || Math.round(a.tw / dx) < DEBRIS_MIN_WALL_ROWS) return 'thin';
 	return null;
+}
+
+/** バンパーがあるか（厚さ 0 は無し） */
+export function hasBumper(a: { tb: number }): boolean {
+	return a.tb > 0;
+}
+
+/** 計算に使う間隔 [mm]。バンパー無しでは、球の下に直接壁を置くので 0 */
+function gapOf(a: DebrisInput): number {
+	return hasBumper(a) ? a.S : 0;
 }
 
 export type DebrisPlan = {
@@ -112,25 +135,39 @@ export type DebrisPlan = {
 
 /** バンパーの半径・壁の半径 [mm] */
 function radii(a: DebrisInput): { rb: number; rw: number } {
-	return { rb: 3 * a.d, rw: 3 * a.d + 0.6 * a.S };
+	return { rb: 3 * a.d, rw: 3 * a.d + 0.6 * gapOf(a) };
 }
 
 function materials(model: DebrisModel): AxiMaterial[] {
-	const opts = {
-		jc: model.strength === 'jc' ? AL6061_JC : null,
-		jcFail: model.failure === 'jc' ? AL6061_JC_FAIL : null,
-		// Mie–Grüneisen は気化を扱わないので、相は「融けた」で止める（絵と数の欄を合わせる）
-		phaseE: model.eos === 'mie' ? [AL_PHASE_E[0], Infinity, Infinity] as const : AL_PHASE_E,
-	};
-	const al = (body: number, fixed = false): AxiMaterial => {
-		const base = { G: AL6061.G, Y: AL6061.Y, pFrac: AL6061.pFrac, body, fixed, canLeave: true, ...opts };
-		if (model.eos === 'tillotson') return tillotsonSolid({ ...base, rho0: AL6061.rho0, t: AL_TILLOTSON, cRef: AL6061.c0 });
-		const mie = { ...base, rho0: AL6061.rho0, c0: AL6061.c0, s: AL6061.s, gamma0: AL6061.gamma0, a: AL6061.a };
-		if (model.eos === 'hybrid') return mieSolid({ ...mie, vapour: { kind: 'tillotson', t: AL_TILLOTSON } });
-		if (model.eos === 'gas') return mieSolid({ ...mie, vapour: AL_IDEAL_GAS });
+	const solid = (mt: SphereMetal, body: number, fixed = false): AxiMaterial => {
+		const opts = {
+			jc: model.strength === 'jc' ? mt.jc : null,
+			jcFail: model.failure === 'jc' ? mt.jcFail : null,
+			// Mie–Grüneisen は気化を扱わないので、相は「融けた」で止める（絵と数の欄を合わせる）
+			phaseE: model.eos === 'mie' ? [mt.phaseE[0], Infinity, Infinity] as const : mt.phaseE,
+		};
+		const base = { G: mt.G, Y: mt.Y, pFrac: mt.pFrac, body, fixed, canLeave: true, ...opts };
+		if (model.eos === 'tillotson') return tillotsonSolid({ ...base, rho0: mt.rho0, t: mt.tillotson, cRef: mt.c0 });
+		const mie = { ...base, rho0: mt.rho0, c0: mt.c0, s: mt.s, gamma0: mt.gamma0, a: mt.a };
+		if (model.eos === 'hybrid') return mieSolid({ ...mie, vapour: { kind: 'tillotson', t: mt.tillotson } });
+		// 理想気体の γ − 1 は Tillotson の a にそろえる（sph-al6061.ts の AL_IDEAL_GAS と同じ決め方）
+		if (model.eos === 'gas') return mieSolid({ ...mie, vapour: { kind: 'ideal', gamma: 1 + mt.tillotson.a, Es: mt.tillotson.Es } });
 		return mieSolid(mie);
 	};
-	return [al(0), al(1), al(1, true), al(2), al(2, true)];
+	return [solid(sphereMetal(model.proj), 0), solid(AL_SPHERE, 1), solid(AL_SPHERE, 1, true), solid(AL_SPHERE, 2), solid(AL_SPHERE, 2, true)];
+}
+
+/**
+ * 球が当てられる側（バンパー、無ければ壁。どちらもアルミ）に当たった瞬間の圧力 [Pa]。
+ * 2 つの線形の Hugoniot（Us = c0 + s·up）の圧力と粒子の速さを合わせる（インピーダンスの整合）。同じ材料なら up = v/2
+ */
+export function impactPressure(p: SphereMetal, t: SphereMetal, v: number): number {
+	// 当てられる側の粒子の速さ u: ρt(ct + st·u)u = ρp(cp + sp(v − u))(v − u)
+	const A = t.rho0 * t.s - p.rho0 * p.s;
+	const B = t.rho0 * t.c0 + p.rho0 * p.c0 + 2 * p.rho0 * p.s * v;
+	const C = -p.rho0 * (p.c0 * v + p.s * v * v);
+	const u = Math.abs(A) < 1e-9 ? -C / B : (-B + Math.sqrt(B * B - 4 * A * C)) / (2 * A);
+	return t.rho0 * (t.c0 + t.s * u) * u;
 }
 
 const M_PROJ = 0;
@@ -165,7 +202,7 @@ export function planDebris(a: DebrisInput): { ok: true; plan: DebrisPlan } | { o
 	if (bad != null) return { ok: false, code: bad };
 	const dx = a.d / a.res;
 	const { rb, rw } = radii(a);
-	const bRows = Math.round(a.tb / dx);
+	const bRows = hasBumper(a) ? Math.round(a.tb / dx) : 0;
 	const wRows = Math.round(a.tw / dx);
 	const bCols = Math.round(rb / dx);
 	const wCols = Math.round(rw / dx);
@@ -183,15 +220,16 @@ export function planDebris(a: DebrisInput): { ok: true; plan: DebrisPlan } | { o
 	const h = H_RATIO * dx / 1000;
 	const v = a.v;
 	// 衝撃波の速さ（c0 + s·v）ほどまで考えて刻む
-	const dt = 0.2 * h / (mats[0].cWave + (1 + AL6061.s) * v);
-	// 破片の雲が間隔を渡って壁に当たり、壁が押されるまで
-	const tEnd = 2 * (a.S + a.tb + a.d) / 1000 / v;
+	const pm = sphereMetal(a.proj);
+	const dt = 0.2 * h / (Math.max(mats[0].cWave, mats[1].cWave) + (1 + Math.max(AL6061.s, pm.s)) * v);
+	// 破片の雲が間隔を渡って壁に当たり、壁が押されるまで。バンパー無しは、球が壁を抜ける（か止まる）まで
+	const tEnd = hasBumper(a) ? 2 * (a.S + a.tb + a.d) / 1000 / v : 3 * (a.d + a.tw) / 1000 / v;
 	const steps = Math.ceil(tEnd / dt);
 	if (!Number.isFinite(steps) || n * steps > DEBRIS_MAX_WORK) return { ok: false, code: 'tooLong' };
-	const mass = AL6061.rho0 * Math.PI * a.d ** 3 / 6 * 1e-9;
+	const mass = pm.rho0 * Math.PI * a.d ** 3 / 6 * 1e-9;
 	return {
 		ok: true,
-		plan: { dx, nProj, nBumper, nWall, nClamp, bRows, bCols, wRows, wCols, dt, steps, tEnd, mass, energy: 0.5 * mass * v * v, pImpact: symmetricImpactPressure(v) },
+		plan: { dx, nProj, nBumper, nWall, nClamp, bRows, bCols, wRows, wCols, dt, steps, tEnd, mass, energy: 0.5 * mass * v * v, pImpact: impactPressure(pm, AL_SPHERE, v) },
 	};
 }
 
@@ -272,7 +310,7 @@ export function createDebris(a: DebrisInput): DebrisRun | null {
 	};
 	const tb = plan.bRows * dx;
 	const tw = plan.wRows * dx;
-	const S = a.S / 1000;
+	const S = gapOf(a) / 1000;
 	plate(0, plan.bRows, plan.bCols, M_BUMPER, M_BCLAMP);
 	const wallTop = -tb - S;
 	const wallBottom = wallTop - tw;
@@ -285,8 +323,8 @@ export function createDebris(a: DebrisInput): DebrisRun | null {
 		alpha: 1, beta: 1,
 		artEps: 0.3, artN: 4,
 		// 外に出た粒子は消す（破片が飛んでいく）
-		bounds: { r1: rw + 6 * dx, z0: wallBottom - 0.5 * S - 4 * dx, z1: 3 * d + 8 * dx },
-		vLimit: 3 * a.v + 2 * AL6061.c0,
+		bounds: { r1: rw + 6 * dx, z0: wallBottom - (hasBumper(a) ? 0.5 * S : 2 * d) - 4 * dx, z1: 3 * d + 8 * dx },
+		vLimit: 3 * a.v + 2 * Math.max(AL6061.c0, sphereMetal(a.proj).c0),
 		bodies: 3,
 	};
 	const sys = createAxiSystem(params, { r: rs, z: zs, mat, vz });
@@ -297,7 +335,7 @@ export function createDebris(a: DebrisInput): DebrisRun | null {
 		dx,
 		wallTop,
 		wallBottom,
-		view: { r1: rw, z0: wallBottom - Math.max(tw, 0.25 * S), z1: 2 * d + 2 * dx },
+		view: { r1: rw, z0: wallBottom - (hasBumper(a) ? Math.max(tw, 0.25 * S) : Math.max(tw, d)), z1: 2 * d + 2 * dx },
 	};
 	const deflection = () => sys.active[centerIdx] === 1 ? z0Center - sys.y[centerIdx] : 0;
 	const wallForce = () => -sys.contactFz[BODY_WALL];
@@ -328,10 +366,8 @@ export function createDebris(a: DebrisInput): DebrisRun | null {
 	};
 	// 壁の色の基準: 弾完全塑性は Y、Johnson–Cook は A（ひずみ 0・常温の降伏応力）
 	const yieldRef = a.strength === 'jc' ? AL6061_JC.A : AL6061.Y;
-	const valOf = (i: number) => sys.mat[i] === M_WALL
-		? vonMises(sys.sxx[i], sys.syy[i], sys.stt[i], sys.sxy[i]) / yieldRef
-		: Math.hypot(sys.vx[i], sys.vy[i]) / a.v;
-	const frame = () => frameOf(sys, kindOf, valOf);
+	// 色の基準: 速さは当たる速さ、相当応力は壁の降伏応力、圧力は球が当たった瞬間の圧力（plan.pImpact）
+	const frame = () => frameOf(sys, kindOf, { v: a.v, seq: yieldRef, p: plan.pImpact });
 	const { advance, takeFrames } = makeAdvance(sys, plan.tEnd, record, frame);
 	const through = () => {
 		let m = 0;
@@ -362,11 +398,11 @@ export type DebrisFile = {
 	type: 'mech-sph';
 	version: 1;
 	case: 'debris';
-	projectile: { d: number; v: number };
+	projectile: { d: number; v: number; material?: DebrisModel['proj'] };
 	bumper: { t: number };
 	wall: { S: number; t: number };
 	res: number;
-	model: DebrisModel;
+	model: Omit<DebrisModel, 'proj'>;
 };
 
 export function debrisToFile(a: DebrisInput): DebrisFile {
@@ -374,7 +410,8 @@ export function debrisToFile(a: DebrisInput): DebrisFile {
 		type: 'mech-sph',
 		version: 1,
 		case: 'debris',
-		projectile: { d: a.d, v: a.v },
+		// 球の材料はアルミなら書かない（mech.2 より前の版でも読めるように）
+		projectile: a.proj === 'al6061' ? { d: a.d, v: a.v } : { d: a.d, v: a.v, material: a.proj },
 		bumper: { t: a.tb },
 		wall: { S: a.S, t: a.tw },
 		res: a.res,
@@ -387,7 +424,7 @@ export function validateDebrisFile(v: unknown): DebrisInput | null {
 	const keys = ['type', 'version', 'case', 'projectile', 'bumper', 'wall', 'res'];
 	const o = plainObject(v, keys) ?? plainObject(v, [...keys, 'model']);
 	if (o == null || o.type !== 'mech-sph' || o.version !== 1 || o.case !== 'debris') return null;
-	const p = plainObject(o.projectile, ['d', 'v']);
+	const p = plainObject(o.projectile, ['d', 'v']) ?? plainObject(o.projectile, ['d', 'v', 'material']);
 	const b = plainObject(o.bumper, ['t']);
 	const w = plainObject(o.wall, ['S', 't']);
 	if (p == null || b == null || w == null) return null;
@@ -395,10 +432,12 @@ export function validateDebrisFile(v: unknown): DebrisInput | null {
 	for (const val of Object.values(nums)) if (typeof val !== 'number') return null;
 	let model: Record<string, unknown> = DEBRIS_LEGACY_MODEL;
 	if ('model' in o) {
-		const m = plainObject(o.model, Object.keys(DEBRIS_MODEL_OPTIONS));
-		if (m == null || !debrisModelOk(m)) return null;
+		const m = plainObject(o.model, ['eos', 'strength', 'failure']);
+		if (m == null) return null;
 		model = m;
 	}
-	const input = { ...nums, eos: model.eos, strength: model.strength, failure: model.failure } as DebrisInput;
+	const proj = 'material' in p ? p.material : 'al6061';
+	const input = { ...nums, eos: model.eos, strength: model.strength, failure: model.failure, proj } as DebrisInput;
+	if (!debrisModelOk(input)) return null;
 	return planDebris(input).ok ? input : null;
 }

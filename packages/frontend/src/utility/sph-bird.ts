@@ -10,7 +10,7 @@
 // 比べるもの: 当たった瞬間の圧力（この状態方程式のユゴニオの圧力 P_H = ρ0·Us·v）と、続く定常のよどみの圧力 P_s = ½ρ0v²（Wilbeck 1978）。
 // 条件はファイル（*.mechsph.json、version 1、case bird）にしてノートに添付できる。読むときは大きさ・形・範囲を確かめ、知らない項目があれば読まない
 
-import { createAxiSystem, linearLiquid, linearSolid, vonMises } from '@/utility/sph-axi.js';
+import { createAxiSystem, linearLiquid, linearSolid } from '@/utility/sph-axi.js';
 import type { AxiMaterial, AxiParams, AxiSystem } from '@/utility/sph-axi.js';
 import { AL6061_JC, AL6061_JC_FAIL } from '@/utility/sph-al6061.js';
 import { KIND_CLAMP, KIND_FAILED, KIND_HIT, KIND_TARGET, frameOf, makeAdvance, massFraction, outOfRange, plainObject } from '@/utility/sph-impact-common.js';
@@ -362,8 +362,8 @@ export function createBird(a: BirdInput, probe: BirdProbe = {}): BirdRun | null 
 		accPc = 0; accF = 0; accN = 0;
 	};
 	const kindOf = (i: number) => sys.mat[i] === M_BIRD ? KIND_HIT : sys.mat[i] === M_CLAMP ? KIND_CLAMP : sys.dmg[i] !== 0 ? KIND_FAILED : KIND_TARGET;
-	const valOf = (i: number) => sys.mat[i] === M_BIRD ? sys.p[i] / plan.pH : vonMises(sys.sxx[i], sys.syy[i], sys.stt[i], sys.sxy[i]) / Y;
-	const frame = () => frameOf(sys, kindOf, valOf);
+	// 色の基準: 速さは当たる速さ、相当応力は板の降伏応力、圧力は P_H
+	const frame = () => frameOf(sys, kindOf, { v: a.v, seq: Y, p: plan.pH });
 	const { advance, takeFrames } = makeAdvance(sys, plan.tEnd, record, frame);
 	const snapshot = (): BirdSnapshot => ({
 		...frame(),

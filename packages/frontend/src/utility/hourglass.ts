@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-// MFM の $[countdown.sand=1h …] の砂時計の形と砂の量（Mech-Misskey で追加。mech.9）。
+// MFM の $[sandglass 10m] の砂時計の形と砂の量（Mech-Misskey で追加。mech.9。mech.2 で countdown から分けた）。
 // 砂の量は「残り時間 ÷ 長さ」で決め、首から落ちる粒だけを動かす（粒状体の計算はしない。2026-12-14 の決定）。
 // 形は高さ 2（下の端 y = −1、首 y = 0、上の端 y = +1）、幅は首からの距離 s の関数（軸対称の見た目）
 
@@ -116,4 +116,14 @@ export function stepGrains(grains: Grain[], dt: number, flowing: boolean, peak: 
 		carry.spawn = 0;
 	}
 	return out;
+}
+
+/** 砂時計の残り時間の表示（秒は切り上げ。1 時間以上は h:mm:ss、それより短いと m:ss） */
+export function formatSandglass(ms: number): string {
+	const total = Math.max(0, Math.ceil(ms / 1000));
+	const h = Math.floor(total / 3600);
+	const m = Math.floor((total % 3600) / 60);
+	const sec = total % 60;
+	const ss = sec.toString().padStart(2, '0');
+	return h > 0 ? `${h}:${m.toString().padStart(2, '0')}:${ss}` : `${m}:${ss}`;
 }

@@ -7,7 +7,7 @@ import { h } from 'vue';
 import * as mfm from 'mfm-js';
 import * as Misskey from 'misskey-js';
 import { host } from './config.js';
-import { fnChildText, mechMfmAllowed, parseNacaCode, parseCountdownTime, parseLinkage, parseSandLength, parseWindtunnel, sandAnimated } from './mfm-extra.js';
+import { fnChildText, mechMfmAllowed, parseNacaCode, parseCountdownTime, parseLinkage, parseSandglassLength, parseWindtunnel, sandglassAnimated } from './mfm-extra.js';
 import type { Component, VNode, SetupContext } from 'vue';
 
 function safeParseFloat(str: unknown): number | null {
@@ -74,8 +74,10 @@ export type MfmRendererConfig = {
 		Math?: Component;
 		/** `$[naca 2412]` の翼型（props: code）。省略時は関数の原文のまま（Mech-Misskey で追加） */
 		Naca?: Component;
-		/** `$[countdown …]` のカウントダウン（props: time = ミリ秒。`.sand=1h` があれば sand = 砂時計の長さ ms と animate）。省略時は関数の原文のまま（Mech-Misskey で追加） */
+		/** `$[countdown …]` のカウントダウン（props: time = ミリ秒）。省略時は関数の原文のまま（Mech-Misskey で追加） */
 		Countdown?: Component;
+		/** `$[sandglass 10m]` の砂時計（props: length = ミリ秒、posted = 投稿の時刻から数えるか、animate = 砂を動かしてよいか）。省略時は関数の原文のまま（Mech-Misskey で追加。mech.2） */
+		Sandglass?: Component;
 		/** `$[linkage …]` の 4 節リンク機構（props: params = LinkageParams か null、source = 原文）。省略時は関数の原文のまま（Mech-Misskey で追加） */
 		Linkage?: Component;
 		/** `$[bode …]` / `$[step …]` / `$[pid …]` の制御の図（props: source = 原文）。省略時は関数の原文のまま（Mech-Misskey で追加） */
@@ -177,7 +179,7 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 		//provide('linkNavigationBehavior', props.linkNavigationBehavior);
 
 		const props = _props as P & MfmOptionalProps;
-		const { Url, Link, Mention, A, Time, Emoji, CustomEmoji, Code, CodeInline, Search, Sparkle, Math: MathFormula, Naca, Countdown, Linkage, Bode, Step, Pid, Windtunnel, Unit, Gear, Ra, Gdt, Nyquist, Pzmap, Pendulum, Beam, Mohr, Truss, Buckling, Fft, Uncertainty, Bridge, Cae, Cycle, Heat, Fin, Hx, Flow, Pipe, Pump, Vib, Vib2, Dpend, Critspeed, Balance, Atm, Orbit, Rocket, Nozzle, Aircraft, Wing, Mixrule, Laminate, Plyfail, Epolar, Sandwich, Sif, Crackgrowth, Goodman, Miner, Orifice, Poiseuille, Hele } = config.components();
+		const { Url, Link, Mention, A, Time, Emoji, CustomEmoji, Code, CodeInline, Search, Sparkle, Math: MathFormula, Naca, Countdown, Sandglass, Linkage, Bode, Step, Pid, Windtunnel, Unit, Gear, Ra, Gdt, Nyquist, Pzmap, Pendulum, Beam, Mohr, Truss, Buckling, Fft, Uncertainty, Bridge, Cae, Cycle, Heat, Fin, Hx, Flow, Pipe, Pump, Vib, Vib2, Dpend, Critspeed, Balance, Atm, Orbit, Rocket, Nozzle, Aircraft, Wing, Mixrule, Laminate, Plyfail, Epolar, Sandwich, Sif, Crackgrowth, Goodman, Miner, Orifice, Poiseuille, Hele } = config.components();
 
 		const isNote = props.isNote ?? true;
 		const shouldNyaize = props.nyaize ? props.nyaize === 'respect' ? props.author?.isCat : false : false;
@@ -453,14 +455,16 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 							return h(Naca, { code });
 						}
 						case 'countdown': {
-							// Mech-Misskey: カウントダウン
+							// Mech-Misskey: カウントダウン（砂時計は mech.2 で $[sandglass …] に分けた）
 							const time = parseCountdownTime(fnChildText(token));
 							if (Countdown == null || time == null) break;
-							if (!Object.hasOwn(token.props.args, 'sand')) return h(Countdown, { time });
-							// mech.9: 砂時計。長さが読めなければ原文のまま。砂が動くのは 1 つのノートに 2 つまで
-							const sand = parseSandLength(token.props.args.sand);
-							if (sand == null) break;
-							return h(Countdown, { time, sand, animate: sandAnimated(mechCounts) });
+							return h(Countdown, { time });
+						}
+						case 'sandglass': {
+							// Mech-Misskey: 砂時計（mech.2）。長さが読めなければ原文のまま。砂が動くのは 1 つのノートに 2 つまで
+							const length = parseSandglassLength(fnChildText(token));
+							if (Sandglass == null || length == null) break;
+							return h(Sandglass, { length, posted: Object.hasOwn(token.props.args, 'posted'), animate: sandglassAnimated(mechCounts) });
 						}
 						case 'linkage': {
 							// Mech-Misskey: 4 節リンク機構。読めないときも部品に渡して、原文とエラーを出す
