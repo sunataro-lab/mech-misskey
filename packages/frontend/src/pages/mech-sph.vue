@@ -14,6 +14,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkButton small :primary="kase === 'debris'" :disabled="state === 'running'" @click="setCase('debris')"><i class="ti ti-meteor"></i> {{ i18n.ts._mech._sphLab.caseDebris }}</MkButton>
 				</div>
 				<div :class="$style.note">{{ kase === 'bird' ? i18n.ts._mech._sphLab.intro : i18n.ts._mech._sphLab.introDebris }}</div>
+				<div :class="$style.note">
+					{{ i18n.ts._mech._sphLab.caveat }}
+					<button class="_textButton" :aria-expanded="showNotes" @click="showNotes = !showNotes">{{ showNotes ? i18n.ts._mech._sphLab.hideNotes : i18n.ts._mech._sphLab.showNotes }}</button>
+				</div>
 				<div ref="boxEl" :class="$style.box">
 					<canvas ref="canvasEl" :class="$style.canvas" role="img" :aria-label="kase === 'bird' ? i18n.ts._mech._sphLab.scene : i18n.ts._mech._sphLab.sceneDebris"></canvas>
 				</div>
@@ -59,7 +63,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkButton v-if="state !== 'running'" primary :disabled="!planned.ok" @click="start"><i class="ti ti-player-play"></i> {{ i18n.ts._mech._sphLab.run }}</MkButton>
 					<MkButton v-else danger @click="stop"><i class="ti ti-player-stop"></i> {{ i18n.ts._mech._sphLab.stop }}</MkButton>
 				</div>
-				<div :class="$style.note">{{ kase === 'bird' ? i18n.ts._mech._sphLab.note : i18n.ts._mech._sphLab.noteDebris }}</div>
+				<div v-if="showNotes" :class="$style.note">{{ kase === 'bird' ? i18n.ts._mech._sphLab.note : i18n.ts._mech._sphLab.noteDebris }}</div>
 			</div>
 
 			<div :class="$style.side">
@@ -91,9 +95,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<template #label>{{ i18n.ts._mech._sphLab.failure }}</template>
 							</MkSelect>
 						</div>
-						<div :class="$style.note">{{ i18n.ts._mech._sphLab.plateNote }}</div>
-						<div v-if="birdDraft.plateStrength === 'jc'" :class="$style.note">{{ i18n.ts._mech._sphLab.plateJcNote }}</div>
-						<div v-if="birdDraft.plateFailure === 'jc'" :class="$style.note">{{ i18n.ts._mech._sphLab.jcFailNote }}</div>
+						<div v-if="showNotes" :class="$style.note">{{ i18n.ts._mech._sphLab.plateNote }}</div>
+						<div v-if="showNotes && birdDraft.plateStrength === 'jc'" :class="$style.note">{{ i18n.ts._mech._sphLab.plateJcNote }}</div>
+						<div v-if="showNotes && birdDraft.plateFailure === 'jc'" :class="$style.note">{{ i18n.ts._mech._sphLab.jcFailNote }}</div>
 					</div>
 				</template>
 				<template v-else>
@@ -108,7 +112,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<template v-if="f.unit !== ''" #suffix>{{ f.unit }}</template>
 							</MkInput>
 						</div>
-						<div :class="$style.note">{{ i18n.ts._mech._sphLab.debrisNote }}</div>
+						<div v-if="showNotes" :class="$style.note">{{ i18n.ts._mech._sphLab.debrisNote }}</div>
 					</div>
 					<!-- 材料の形 -->
 					<div class="_panel" :class="$style.panel">
@@ -117,7 +121,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<MkSelect v-model="debrisDraft.proj" :items="PROJ_ITEMS" small :disabled="state === 'running'">
 							<template #label>{{ i18n.ts._mech._sphLab.proj }}</template>
 						</MkSelect>
-						<div v-if="debrisDraft.proj !== 'al6061'" :class="$style.note">{{ i18n.ts._mech._sphLab.projNotes[debrisDraft.proj] }}</div>
+						<div v-if="showNotes && debrisDraft.proj !== 'al6061'" :class="$style.note">{{ i18n.ts._mech._sphLab.projNotes[debrisDraft.proj] }}</div>
 						<MkSelect v-model="debrisDraft.eos" :items="EOS_ITEMS" small :disabled="state === 'running'">
 							<template #label>{{ i18n.ts._mech._sphLab.eos }}</template>
 						</MkSelect>
@@ -127,10 +131,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<MkSelect v-model="debrisDraft.failure" :items="FAILURE_ITEMS" small :disabled="state === 'running'">
 							<template #label>{{ i18n.ts._mech._sphLab.failure }}</template>
 						</MkSelect>
-						<div :class="$style.note">{{ i18n.ts._mech._sphLab.modelNote }}</div>
-						<div v-if="debrisDraft.strength === 'steinberg'" :class="$style.note">{{ i18n.ts._mech._sphLab.sgNote }}</div>
+						<div v-if="showNotes" :class="$style.note">{{ i18n.ts._mech._sphLab.modelNote }}</div>
+						<div v-if="showNotes && debrisDraft.strength === 'steinberg'" :class="$style.note">{{ i18n.ts._mech._sphLab.sgNote }}</div>
 						<div v-if="debrisIgnores.strength && debrisDraft.proj !== 'alumina'" :class="$style.note">{{ i18n.ts._mech._sphLab.sgNoValues }}</div>
-						<div v-if="debrisDraft.failure === 'jc'" :class="$style.note">{{ i18n.ts._mech._sphLab.jcFailNote }}</div>
+						<div v-if="showNotes && debrisDraft.failure === 'jc'" :class="$style.note">{{ i18n.ts._mech._sphLab.jcFailNote }}</div>
 						<div v-if="debrisIgnores.failure && debrisDraft.proj !== 'alumina'" :class="$style.note">{{ i18n.ts._mech._sphLab.noJcFail }}</div>
 					</div>
 				</template>
@@ -169,7 +173,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<div v-if="video.state === 'large' && video.blob != null" :class="$style.error">{{ i18n.tsx._mech._sphLab.videoTooLarge({ size: bytes(video.blob.size, 1), max: bytes(VIDEO_MAX_BYTES) }) }}</div>
 						<div v-if="video.state === 'error'" :class="$style.error">{{ i18n.ts._mech._sphLab.videoFailed }}</div>
 						<div v-if="video.state === 'hidden'" :class="$style.error">{{ i18n.ts._mech._sphLab.videoHidden }}</div>
-						<div :class="$style.note">{{ i18n.ts._mech._sphLab.videoNote }}</div>
+						<div v-if="showNotes" :class="$style.note">{{ i18n.ts._mech._sphLab.videoNote }}</div>
 					</template>
 					<div v-else :class="$style.note">{{ i18n.ts._mech._sphLab.videoNone }}</div>
 				</div>
@@ -184,7 +188,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<MkButton v-if="$i != null" small primary :disabled="sharing || !planned.ok" @click="share"><i class="ti ti-share"></i> {{ i18n.ts._mech._caeEditor.share }}</MkButton>
 					</div>
 					<input ref="fileEl" type="file" :accept="`${SPH_FILE_SUFFIX},application/json`" style="display: none;" @change="onFileChosen"/>
-					<div :class="$style.note">{{ i18n.ts._mech._sphLab.fileNote }}</div>
+					<div v-if="showNotes" :class="$style.note">{{ i18n.ts._mech._sphLab.fileNote }}</div>
 				</div>
 			</div>
 		</div>
@@ -283,6 +287,8 @@ function numbers<T extends Record<string, number | string>>(draft: T, defaults: 
 	return a as T;
 }
 
+/** 長い説明（模型の限界・材料モデル・出典・動画・ファイル）を出すか。初めは隠し、選んだ組み合わせへの短い注意だけを出す */
+const showNotes = ref(false);
 /** 球の材料が、選んだ強さ・破壊のどれを使わないか（注を出す） */
 const debrisIgnores = computed(() => sphereIgnores(debrisDraft.value));
 const PROJ_ITEMS = DEBRIS_MODEL_OPTIONS.proj.map(v => ({ value: v, label: i18n.ts._mech._sphLab.projKinds[v] }));

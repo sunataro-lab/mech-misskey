@@ -16804,6 +16804,18 @@ export interface Locale extends ILocale {
              */
             "mieNoVapour": string;
             /**
+             * 粗い模型です。結果を設計の判断には使わないでください
+             */
+            "caveat": string;
+            /**
+             * 詳しい説明を出す
+             */
+            "showNotes": string;
+            /**
+             * 詳しい説明を隠す
+             */
+            "hideNotes": string;
+            /**
              * この材料では数えません
              */
             "projPhaseNone": string;
