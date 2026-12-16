@@ -8,7 +8,7 @@
 import { describe, expect, test } from 'vitest';
 import { createAxiSystem, eosPressure, mieSolid, stepAxi } from '@/utility/sph-axi.js';
 import {
-	AL6061, DEBRIS_DEFAULTS, DEBRIS_MAX_PARTICLES, DEBRIS_MAX_WORK, createDebris, debrisInputProblem, debrisToFile, impactPressure, planDebris, sphereSolid, symmetricImpactPressure, validateDebrisFile,
+	AL6061, DEBRIS_DEFAULTS, DEBRIS_MAX_PARTICLES, DEBRIS_MAX_WORK, createDebris, debrisInputProblem, debrisToFile, impactPressure, planDebris, sphereIgnores, sphereSolid, symmetricImpactPressure, validateDebrisFile,
 } from '@/utility/sph-debris.js';
 import { createImpact, impactPlanOk, impactToFile, validateSphFile } from '@/utility/sph-impact.js';
 import { BIRD_DEFAULTS } from '@/utility/sph-bird.js';
@@ -186,12 +186,13 @@ describe('mech.2: 球の材料とバンパー無し', () => {
 	test('衝撃の圧力を、二分法で別に解いた値と比べる（6.5 km/s、当てられる側はアルミ）', () => {
 		// 線形の Hugoniot の圧力をそろえる粒子の速さを二分法で解いた値（2026-12-16、手元の Python で計算）
 		// 鋼 4340: u ≈ 4267 m/s、p ≈ 130.34 GPa。アルミどうし: u = 3250 m/s、p ≈ 86.78 GPa。
-		// A2017: p ≈ 87.84 GPa。ポリカーボネート: u ≈ 2134 m/s、p ≈ 47.96 GPa。アルミナ（s = 0）: u ≈ 2996 m/s、p ≈ 77.12 GPa
+		// A2017: p ≈ 87.84 GPa。ポリカーボネート: u ≈ 2134 m/s、p ≈ 47.96 GPa。
+		// アルミナ（p = K1μ の Hugoniot、Us = (up + √(up² + 4K1/ρ0))/2）: アルミの u ≈ 3342 m/s、p ≈ 90.38 GPa
 		expect(impactPressure(sphereSolid('steel4340'), sphereSolid('al6061'), 6500) / 1e9).toBeCloseTo(130.34, 1);
 		expect(impactPressure(sphereSolid('al6061'), sphereSolid('al6061'), 6500) / 1e9).toBeCloseTo(86.78, 1);
 		expect(impactPressure(sphereSolid('a2017'), sphereSolid('al6061'), 6500) / 1e9).toBeCloseTo(87.84, 1);
 		expect(impactPressure(sphereSolid('pc'), sphereSolid('al6061'), 6500) / 1e9).toBeCloseTo(47.96, 1);
-		expect(impactPressure(sphereSolid('alumina'), sphereSolid('al6061'), 6500) / 1e9).toBeCloseTo(77.12, 1);
+		expect(impactPressure(sphereSolid('alumina'), sphereSolid('al6061'), 6500) / 1e9).toBeCloseTo(90.38, 1);
 	});
 
 	test('同じ材料なら衝撃の圧力は対称の式と同じ、鋼の球はアルミより高い', () => {
@@ -206,6 +207,9 @@ describe('mech.2: 球の材料とバンパー無し', () => {
 		expect(fe.c0).toBeCloseTo(3871, -1);
 		expect(fe.s).toBeCloseTo(1.604, 2);
 		expect(sphereSolid('steel4340').pFrac).toBe(-Infinity);
+		// 4340 の破壊則（Johnson & Cook 1985）は原論文で確かめられなかったので入れない（2026-12-16）
+		expect(sphereSolid('steel4340').jcFail).toBeNull();
+		expect(sphereIgnores({ ...DEBRIS_DEFAULTS, proj: 'steel4340', failure: 'jc' }).failure).toBe(true);
 	});
 
 	test('鋼の球は重く、計画が立つ', () => {

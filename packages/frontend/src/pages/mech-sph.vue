@@ -129,7 +129,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</MkSelect>
 						<div :class="$style.note">{{ i18n.ts._mech._sphLab.modelNote }}</div>
 						<div v-if="debrisDraft.strength === 'steinberg'" :class="$style.note">{{ i18n.ts._mech._sphLab.sgNote }}</div>
-						<div v-if="debrisIgnores.strength" :class="$style.note">{{ i18n.ts._mech._sphLab.sgNoValues }}</div>
+						<div v-if="debrisIgnores.strength && debrisDraft.proj !== 'alumina'" :class="$style.note">{{ i18n.ts._mech._sphLab.sgNoValues }}</div>
 						<div v-if="debrisDraft.failure === 'jc'" :class="$style.note">{{ i18n.ts._mech._sphLab.jcFailNote }}</div>
 						<div v-if="debrisIgnores.failure && debrisDraft.proj !== 'alumina'" :class="$style.note">{{ i18n.ts._mech._sphLab.noJcFail }}</div>
 					</div>

@@ -185,10 +185,45 @@ function materials(model: DebrisModel): AxiMaterial[] {
 }
 
 /**
+ * 粒子の速さ up のときの衝撃の速さ Us。ふつうは線形の Hugoniot（Us = c0 + s·up）。
+ * JH-2 の材料（アルミナ）は状態方程式が p = K1μ + K2μ² + K3μ³ なので、Rayleigh の線 p = ρ0·Us·up と
+ * 質量の保存 μ = up/(Us − up) から、P(μ)·μ = ρ0·up²·(1 + μ) を満たす μ を二分法で解き、Us = up(1 + μ)/μ とする
+ * （K2・K3 が 0 なら Us = (up + √(up² + 4K1/ρ0))/2 に一致する）
+ */
+export function shockSpeed(m: SphereSolid, up: number): number {
+	const j = m.jh2;
+	if (j == null) return m.c0 + m.s * up;
+	if (up <= 0) return Math.sqrt(j.K1 / m.rho0);
+	const f = (mu: number) => (j.K1 * mu + j.K2 * mu * mu + j.K3 * mu * mu * mu) * mu - m.rho0 * up * up * (1 + mu);
+	let lo = 0;
+	let hi = 1;
+	while (f(hi) < 0 && hi < 1e6) hi *= 2;
+	for (let k = 0; k < 200; k++) {
+		const mid = 0.5 * (lo + hi);
+		if (f(mid) < 0) lo = mid;
+		else hi = mid;
+	}
+	const mu = 0.5 * (lo + hi);
+	return up * (1 + mu) / mu;
+}
+
+/**
  * 球が当てられる側（バンパー、無ければ壁。どちらもアルミ）に当たった瞬間の圧力 [Pa]。
- * 2 つの線形の Hugoniot（Us = c0 + s·up）の圧力と粒子の速さを合わせる（インピーダンスの整合）。同じ材料なら up = v/2
+ * 2 つの Hugoniot の圧力と粒子の速さを合わせる（インピーダンスの整合）。同じ材料なら up = v/2
  */
 export function impactPressure(p: SphereSolid, t: SphereSolid, v: number): number {
+	if (p.jh2 != null || t.jh2 != null) {
+		// 線形でない Hugoniot があるときは、当てられる側の粒子の速さ u を二分法で解く: ρt·Us_t(u)·u = ρp·Us_p(v − u)·(v − u)
+		let lo = 0;
+		let hi = v;
+		for (let k = 0; k < 200; k++) {
+			const u = 0.5 * (lo + hi);
+			if (t.rho0 * shockSpeed(t, u) * u < p.rho0 * shockSpeed(p, v - u) * (v - u)) lo = u;
+			else hi = u;
+		}
+		const u = 0.5 * (lo + hi);
+		return t.rho0 * shockSpeed(t, u) * u;
+	}
 	// 当てられる側の粒子の速さ u: ρt(ct + st·u)u = ρp(cp + sp(v − u))(v − u)
 	const A = t.rho0 * t.s - p.rho0 * p.s;
 	const B = t.rho0 * t.c0 + p.rho0 * p.c0 + 2 * p.rho0 * p.s * v;

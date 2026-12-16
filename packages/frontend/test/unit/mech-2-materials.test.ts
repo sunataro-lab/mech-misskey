@@ -6,11 +6,11 @@
 // mech.2: デブリの球の材料（アルミ 2017・ポリカーボネート・アルミナ）と、Steinberg–Guinan・JH-2 の式の試験
 
 import { describe, expect, test } from 'vitest';
-import { eosPressure, jh2FractureStrain, jh2Solid, jh2Yield, sgMeltT, sgShearFactor, sgYield, stepAxi } from '@/utility/sph-axi.js';
+import { carriesDeviatoric, eosPressure, jh2FractureStrain, jh2Solid, jh2Yield, sgMeltT, sgShearFactor, sgYield, stepAxi, vonMises } from '@/utility/sph-axi.js';
 import type { AxiSystem } from '@/utility/sph-axi.js';
 import { AL6061_SG } from '@/utility/sph-al6061.js';
 import { ALUMINA, POLYCARBONATE } from '@/utility/sph-sphere.js';
-import { DEBRIS_DEFAULTS, createDebris, debrisToFile, sphereIgnores, validateDebrisFile } from '@/utility/sph-debris.js';
+import { DEBRIS_DEFAULTS, createDebris, debrisToFile, shockSpeed, sphereIgnores, validateDebrisFile } from '@/utility/sph-debris.js';
 import type { DebrisInput } from '@/utility/sph-debris.js';
 
 function debrisSteps(a: Partial<DebrisInput>, steps: number): AxiSystem {
@@ -61,14 +61,22 @@ describe('Steinberg–Guinan（6061-T6 の値）', () => {
 		expect(sphereIgnores({ ...DEBRIS_DEFAULTS, strength: 'steinberg', proj: 'a2017' }).strength).toBe(false);
 	});
 
-	test('Steinberg–Guinan で流すと、壁の相当応力は降伏応力（上限 Ymax × G/G0）を大きく越えない', () => {
+	test('Steinberg–Guinan で流すと、降伏する粒子が出て、相当応力はそのときの降伏応力 Y(ε_p)·G/G0 を越えない', () => {
 		const sys = debrisSteps({ strength: 'steinberg' }, 400);
 		let yielded = 0;
+		let checked = 0;
 		for (let i = 0; i < sys.n; i++) {
 			if (sys.active[i] === 0 || sys.dmg[i] !== 0) continue;
+			const sg = sys.params.materials[sys.mat[i]].sg;
+			if (sg == null) continue;
 			if (sys.ep[i] > 0) yielded++;
+			const f = sgShearFactor(sg, sys.p[i], sys.rho[i] / sys.params.materials[sys.mat[i]].rho0, sys.e[i]);
+			// 降伏応力は刻みの初めの圧力・密度・内部エネルギーで決めるので、刻みの終わりの値とは少しずれる（5 % まで許す）
+			expect(vonMises(sys.sxx[i], sys.syy[i], sys.stt[i], sys.sxy[i])).toBeLessThanOrEqual(sgYield(sg, sys.ep[i], f) * 1.05 + 1e3);
+			checked++;
 		}
 		expect(yielded).toBeGreaterThan(0);
+		expect(checked).toBeGreaterThan(0);
 	});
 });
 
@@ -86,6 +94,47 @@ describe('JH-2（アルミナ）', () => {
 		// P* + T* が 0 以下では、塑性が出たらすぐ砕ける
 		expect(jh2FractureStrain(jh.params, -jh.params.T)).toBe(0);
 	});
+
+	test('衝撃の速さは p = K1μ の Hugoniot から: Us = (up + √(up² + 4K1/ρ0))/2（up 0 で √(K1/ρ0)）', () => {
+		const c = Math.sqrt(jh.K1 / ALUMINA.rho0);
+		expect(shockSpeed(ALUMINA, 0)).toBeCloseTo(c, 6);
+		for (const up of [500, 3000, 8000]) expect(shockSpeed(ALUMINA, up)).toBeCloseTo((up + Math.sqrt(up * up + 4 * c * c)) / 2, 3);
+	});
+
+	test('偏差応力を進める粒子: 壊れていない粒子と、JH-2 で砕けた粒子（dmg 3）。ほかの材料の破断・溶融した粒子は進めない', () => {
+		// 速さの勾配とエネルギーの仕事を数える条件と、偏差応力を更新する条件は、この 1 つの関数で決める
+		// （前は勾配の側が dmg 0 だけで、砕けた粒子の応力が変形で進まず、仕事もエネルギーに入らなかった）
+		const al = jh2Solid({ rho0: ALUMINA.rho0, G: ALUMINA.G, K1: jh.K1, K2: jh.K2, K3: jh.K3, jh2: jh.params, body: 0 });
+		const run = createDebris({ ...DEBRIS_DEFAULTS, res: 8 })!;
+		const metal = run.sys.params.materials[0];
+		expect(carriesDeviatoric(al, 0)).toBe(true);
+		expect(carriesDeviatoric(al, 3)).toBe(true);
+		for (const d of [1, 2]) expect(carriesDeviatoric(al, d)).toBe(false);
+		expect(carriesDeviatoric(metal, 0)).toBe(true);
+		for (const d of [1, 2, 3]) expect(carriesDeviatoric(metal, d)).toBe(false);
+	});
+
+	test('砕けた粒子が多くなる直撃（バンパー無し）を長く流しても、発散せずエネルギーが保たれる', () => {
+		const run = createDebris({ ...DEBRIS_DEFAULTS, res: 8, proj: 'alumina', tb: 0 })!;
+		let E0 = 0;
+		const energy = () => {
+			let E = 0;
+			for (let i = 0; i < run.sys.n; i++) E += run.sys.mass[i] * (0.5 * (run.sys.vx[i] ** 2 + run.sys.vy[i] ** 2) + run.sys.e[i]);
+			return E;
+		};
+		E0 = energy();
+		for (let k = 0; k < 1200; k++) expect(stepAxi(run.sys)).not.toBe('diverged');
+		let crushed = 0;
+		for (let i = 0; i < run.sys.n; i++) {
+			if (run.sys.mat[i] !== 0 || run.sys.dmg[i] !== 3) continue;
+			crushed++;
+			// 砕けた粒子の相当応力は、砕けた強さ B(P*)^M·σHEL を越えない（引っ張りでは 0）
+			const eq = vonMises(run.sys.sxx[i], run.sys.syy[i], run.sys.stt[i], run.sys.sxy[i]);
+			expect(eq).toBeLessThanOrEqual(jh2Yield(jh.params, run.sys.p[i], 1, 1) * 1.05 + 1e3);
+		}
+		expect(crushed).toBeGreaterThan(0);
+		expect(Math.abs(energy() / E0 - 1)).toBeLessThan(0.03);
+	}, 60_000);
 
 	test('状態方程式は多項式（K2・K3 が 0 なので K1μ）で、内部エネルギーによらない', () => {
 		const m = jh2Solid({ rho0: ALUMINA.rho0, G: ALUMINA.G, K1: jh.K1, K2: jh.K2, K3: jh.K3, jh2: jh.params, body: 0 });

@@ -16669,7 +16669,7 @@ export interface Locale extends ILocale {
             };
             "projNotes": {
                 /**
-                 * 構成則は Johnson & Cook（1983）、破壊則は Johnson & Cook（1985）の値。状態方程式（衝撃の Hugoniot・Tillotson）は 4340 の値が手に入らないので鉄の値を使い、鉄の 13 GPa ほどの相の変わり目は入れていません。破断の圧力（スポール強度）は確かめた値が無いので入れず、破壊則で「圧力の下限」を選ぶと、球は割れません（バンパーと壁は割れる）
+                 * 構成則は Johnson & Cook（1983）の値。状態方程式（衝撃の Hugoniot・Tillotson）は 4340 の値が手に入らないので鉄の値を使い、鉄の 13 GPa ほどの相の変わり目は入れていません。破壊則の値（Johnson & Cook（1985））は原論文で確かめられなかったので入れず、破断の圧力（スポール強度）も確かめた値が無いので入れていません。このため、破壊則の選択によらず球は割れません（融けると強さを失います。バンパーと壁は割れます）
                  */
                 "steel4340": string;
                 /**
@@ -16816,7 +16816,7 @@ export interface Locale extends ILocale {
              */
             "sgNoValues": string;
             /**
-             * この球の材料は Johnson–Cook の破壊則の値が無いので、球は圧力の下限だけで破断します
+             * この球の材料は Johnson–Cook の破壊則の値が無いので、球には入れません（破断の圧力の値がある材料は、圧力の下限で破断します）
              */
             "noJcFail": string;
             "fields": {

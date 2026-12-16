@@ -286,6 +286,11 @@ export function eosPressure(m: AxiMaterial, rho: number, e: number): number {
 }
 
 /** 偏差応力の von Mises の相当応力 √(3 J2) */
+/** 偏差応力を持つ（変形で進める）粒子か。壊れていない粒子と、JH-2 で砕けた粒子（dmg 3。砕けた強さを持つ） */
+export function carriesDeviatoric(m: AxiMaterial, dmg: number): boolean {
+	return m.G > 0 && (dmg === 0 || (dmg === 3 && m.jh2 != null));
+}
+
 export function vonMises(srr: number, szz: number, stt: number, srz: number): number {
 	return Math.sqrt(1.5 * (srr * srr + szz * szz + stt * stt + 2 * srz * srz));
 }
@@ -552,7 +557,8 @@ export function stepAxi(sys: AxiSystem): AxiStep {
 	for (let i = 0; i < n; i++) {
 		if (sys.active[i] === 0) continue;
 		const mi = materials[sys.mat[i]];
-		const strong = mi.G > 0 && sys.dmg[i] === 0;
+		// 速さの勾配とエネルギーの仕事は、偏差応力を進める粒子（下の更新と同じ条件）だけ数える
+		const strong = carriesDeviatoric(mi, sys.dmg[i]);
 		let div = 0; let lxx = 0; let lxy = 0; let lyx = 0; let lyy = 0;
 		// エネルギーの式に使う、相手の質量で重みを付けた和（同じ体と、別の体）
 		let wSame = 0; let wCross = 0; let mxx = 0; let mxy = 0; let myx = 0; let myy = 0;
@@ -645,7 +651,7 @@ export function stepAxi(sys: AxiSystem): AxiStep {
 		if (sys.dmg[i] !== 0) p = loosePressure(m, rho, sys.e[i], p);
 		sys.p[i] = Math.max(m.pMin, p);
 		// JH-2 で砕けた粒子（dmg 3）は、押されているあいだ砕けた強さを持つ
-		if (m.G > 0 && (sys.dmg[i] === 0 || (sys.dmg[i] === 3 && jh != null))) {
+		if (carriesDeviatoric(m, sys.dmg[i])) {
 			const exx = sys.lxx[i];
 			const eyy = sys.lyy[i];
 			const ett = sys.vx[i] / rEff(sys, i);
