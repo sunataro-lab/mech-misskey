@@ -10,8 +10,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.layout">
 			<div class="_panel" :class="[$style.panel, $style.main]">
 				<div :class="$style.row">
-					<MkButton small :primary="kase === 'bird'" :disabled="state === 'running'" @click="setCase('bird')"><i class="ti ti-feather"></i> {{ i18n.ts._mech._sphLab.caseBird }}</MkButton>
-					<MkButton small :primary="kase === 'debris'" :disabled="state === 'running'" @click="setCase('debris')"><i class="ti ti-meteor"></i> {{ i18n.ts._mech._sphLab.caseDebris }}</MkButton>
+					<MkButton small :primary="kase === 'bird'" :aria-pressed="kase === 'bird'" :disabled="state === 'running'" @click="setCase('bird')"><i class="ti ti-feather"></i> {{ i18n.ts._mech._sphLab.caseBird }}</MkButton>
+					<MkButton small :primary="kase === 'debris'" :aria-pressed="kase === 'debris'" :disabled="state === 'running'" @click="setCase('debris')"><i class="ti ti-meteor"></i> {{ i18n.ts._mech._sphLab.caseDebris }}</MkButton>
 				</div>
 				<div :class="$style.note">{{ kase === 'bird' ? i18n.ts._mech._sphLab.intro : i18n.ts._mech._sphLab.introDebris }}</div>
 				<div :class="$style.note">
@@ -36,7 +36,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</template>
 					</template>
 					<template v-else>
-						<span :class="[$style.dot, $style.failedDot]"></span>
+						<span :class="$style.dot" :style="{ background: FAILED_COLOR }"></span>
 						<span>{{ i18n.ts._mech._sphLab.failedColor }}</span>
 					</template>
 				</div>
@@ -44,21 +44,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div :class="$style.info">
 					<span v-if="snapshot != null">t = {{ fmt(snapshot.t * 1e6, 4) }} µs</span>
 					<template v-if="birdResult != null">
-						<span>{{ i18n.ts._mech._sphLab.peak }}: <b>{{ fmt(birdResult.peak / 1e6, 3) }} MPa</b>（P_H の {{ fmt(birdResult.peak / birdResult.pH, 2) }} 倍、t = {{ fmt(birdResult.peakT * 1e6, 3) }} µs）</span>
-						<span v-if="birdResult.steady != null">{{ i18n.ts._mech._sphLab.steady }}: <b>{{ fmt(birdResult.steady / 1e6, 3) }} MPa</b>（P_s の {{ fmt(birdResult.steady / birdResult.pS, 2) }} 倍）</span>
-						<span v-if="birdResult.force != null">{{ i18n.ts._mech._sphLab.force }}: <b>{{ fmt(birdResult.force / 1e6, 3) }} MPa</b>（P_s の {{ fmt(birdResult.force / birdResult.pS, 2) }} 倍）</span>
+						<span>{{ i18n.ts._mech._sphLab.peak }}: <b>{{ fmt(birdResult.peak / 1e6, 3) }} MPa</b>{{ i18n.tsx._mech._sphLab.ratioPH({ r: fmt(birdResult.peak / birdResult.pH, 2), t: fmt(birdResult.peakT * 1e6, 3) }) }}</span>
+						<span v-if="birdResult.steady != null">{{ i18n.ts._mech._sphLab.steady }}: <b>{{ fmt(birdResult.steady / 1e6, 3) }} MPa</b>{{ i18n.tsx._mech._sphLab.ratioPs({ r: fmt(birdResult.steady / birdResult.pS, 2) }) }}</span>
+						<span v-if="birdResult.force != null">{{ i18n.ts._mech._sphLab.force }}: <b>{{ fmt(birdResult.force / 1e6, 3) }} MPa</b>{{ i18n.tsx._mech._sphLab.ratioPs({ r: fmt(birdResult.force / birdResult.pS, 2) }) }}</span>
 						<span>{{ i18n.ts._mech._sphLab.defl }}: <b>{{ fmt(birdResult.defl * 1000, 3) }} mm</b></span>
-						<span>{{ i18n.ts._mech._sphLab.yielded }}: <b>{{ fmt(birdResult.yielded * 100, 3) }} %</b><template v-if="birdResult.failed > 0">（{{ i18n.ts._mech._sphLab.plateFailed }} {{ fmt(birdResult.failed * 100, 3) }} %）</template></span>
+						<span>{{ i18n.ts._mech._sphLab.yielded }}: <b>{{ fmt(birdResult.yielded * 100, 3) }} %</b><template v-if="birdResult.failed > 0">{{ i18n.tsx._mech._sphLab.paren({ text: `${i18n.ts._mech._sphLab.plateFailed} ${fmt(birdResult.failed * 100, 3)} %` }) }}</template></span>
 					</template>
 					<template v-if="debrisResult != null">
 						<span>{{ i18n.ts._mech._sphLab.wallDefl }}: <b>{{ fmt(debrisResult.defl * 1000, 3) }} mm</b></span>
-						<span>{{ i18n.ts._mech._sphLab.wallYield }}: <b>{{ fmt(debrisResult.yielded * 100, 3) }} %</b>（{{ i18n.ts._mech._sphLab.wallFailed }} {{ fmt(debrisResult.failed * 100, 3) }} %）</span>
+						<span>{{ i18n.ts._mech._sphLab.wallYield }}: <b>{{ fmt(debrisResult.yielded * 100, 3) }} %</b>{{ i18n.tsx._mech._sphLab.paren({ text: `${i18n.ts._mech._sphLab.wallFailed} ${fmt(debrisResult.failed * 100, 3)} %` }) }}</span>
 						<span v-if="debrisResult.through > 0">{{ i18n.ts._mech._sphLab.through }}: <b>{{ fmt(debrisResult.through * 1e6, 3) }} mg</b></span>
 						<span v-else>{{ i18n.ts._mech._sphLab.throughNone }}</span>
 						<span v-if="ranPhase === 'none'">{{ i18n.ts._mech._sphLab.projPhase }}: {{ i18n.ts._mech._sphLab.projPhaseNone }}</span>
-						<span v-else>{{ i18n.ts._mech._sphLab.projPhase }}: {{ i18n.ts._mech._sphLab.phases.melt }} <b>{{ fmt(debrisResult.melt * 100, 3) }} %</b><template v-if="ranPhase === 'all'">、{{ i18n.ts._mech._sphLab.phases.vapourOnset }} <b>{{ fmt(debrisResult.vapourOnset * 100, 3) }} %</b>、{{ i18n.ts._mech._sphLab.phases.vapour }} <b>{{ fmt(debrisResult.vapour * 100, 3) }} %</b></template><template v-else>（{{ i18n.ts._mech._sphLab.mieNoVapour }}）</template></span>
+						<span v-else>{{ i18n.ts._mech._sphLab.projPhase }}: {{ i18n.ts._mech._sphLab.phases.melt }} <b>{{ fmt(debrisResult.melt * 100, 3) }} %</b><template v-if="ranPhase === 'all'">{{ i18n.ts._mech._sphLab.listSep }}{{ i18n.ts._mech._sphLab.phases.vapourOnset }} <b>{{ fmt(debrisResult.vapourOnset * 100, 3) }} %</b>{{ i18n.ts._mech._sphLab.listSep }}{{ i18n.ts._mech._sphLab.phases.vapour }} <b>{{ fmt(debrisResult.vapour * 100, 3) }} %</b></template><template v-else>{{ i18n.tsx._mech._sphLab.paren({ text: i18n.ts._mech._sphLab.mieNoVapour }) }}</template></span>
 					</template>
-					<span v-if="stateText != null" :class="state === 'diverged' || state === 'failed' ? $style.ng : undefined">{{ stateText }}</span>
+					<span v-if="stateText != null" role="status" :class="state === 'diverged' || state === 'failed' ? $style.ng : undefined">{{ stateText }}</span>
 				</div>
 				<div v-if="birdResult != null" :class="$style.note">{{ i18n.ts._mech._sphLab.pHShort }}</div>
 				<div v-if="debrisResult != null && ranPhase !== 'none'" :class="$style.note">{{ i18n.ts._mech._sphLab.phaseShort }}</div>
@@ -160,7 +160,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<MkInput v-else v-model="debrisDraft.res" type="number" small :class="$style.num" :disabled="state === 'running'">
 							<template #label>{{ i18n.ts._mech._sphLab.debrisFields.res }}</template>
 						</MkInput>
-						<MkButton small :disabled="state === 'running'" @click="resetDefaults"><i class="ti ti-restore"></i> {{ i18n.ts._mech._sphLab.defaults }}</MkButton>
+						<MkButton small :disabled="state === 'running'" @click="resetDefaults"><i class="ti ti-restore"></i> {{ i18n.ts.resetToDefaultValue }}</MkButton>
 					</div>
 					<div v-if="planLines != null" :class="$style.note">
 						<template v-for="(l, k) in planLines" :key="k">{{ l }}<br></template>
@@ -181,10 +181,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 							</template>
 						</div>
 						<div v-if="video.state === 'making'" :class="$style.note">{{ i18n.tsx._mech._sphLab.videoMaking({ done: video.done, all: video.all }) }}</div>
-						<div v-if="video.state === 'ready' && video.blob != null" :class="$style.note">{{ bytes(video.blob.size, 1) }}（{{ videoExtension(videoMime).toUpperCase() }}）</div>
-						<div v-if="video.state === 'large' && video.blob != null" :class="$style.error">{{ i18n.tsx._mech._sphLab.videoTooLarge({ size: bytes(video.blob.size, 1), max: bytes(VIDEO_MAX_BYTES) }) }}</div>
-						<div v-if="video.state === 'error'" :class="$style.error">{{ i18n.ts._mech._sphLab.videoFailed }}</div>
-						<div v-if="video.state === 'hidden'" :class="$style.error">{{ i18n.ts._mech._sphLab.videoHidden }}</div>
+						<div v-if="video.state === 'ready' && video.blob != null" :class="$style.note">{{ i18n.tsx._mech._sphLab.sizeFormat({ size: bytes(video.blob.size, 1), format: videoExtension(videoMime).toUpperCase() }) }}</div>
+						<div v-if="video.state === 'large' && video.blob != null" role="alert" :class="$style.error">{{ i18n.tsx._mech._sphLab.videoTooLarge({ size: bytes(video.blob.size, 1), max: bytes(VIDEO_MAX_BYTES) }) }}</div>
+						<div v-if="video.state === 'error'" role="alert" :class="$style.error">{{ i18n.ts._mech._sphLab.videoFailed }}</div>
+						<div v-if="video.state === 'hidden'" role="alert" :class="$style.error">{{ i18n.ts._mech._sphLab.videoHidden }}</div>
 						<div :class="$style.note"><button class="_textButton" :aria-expanded="openNotes.video" :aria-label="i18n.tsx._mech._sphLab.detailsOf({ name: i18n.ts._mech._sphLab.video })" @click="openNotes.video = !openNotes.video"><i :class="openNotes.video ? 'ti ti-chevron-up' : 'ti ti-chevron-down'"></i> {{ i18n.ts.details }}</button></div>
 						<div v-if="openNotes.video" :class="$style.note">{{ i18n.ts._mech._sphLab.videoNote }}</div>
 					</template>
@@ -341,7 +341,7 @@ const planLines = computed((): string[] | null => {
 		return [
 			i18n.tsx._mech._sphLab.planLine({ n: b.nBird + b.nPlate + b.nClamp, steps: b.steps, dx: fmt(b.dx, 3) }),
 			i18n.tsx._mech._sphLab.birdMass({ m: fmt(b.mass, 3) }),
-			`P_H = ρ₀·Us·v = ${fmt(b.pH / 1e6, 3)} MPa（Us = ${fmt(b.us, 4)} m/s）、P_s = ½ρ₀v² = ${fmt(b.pS / 1e6, 3)} MPa`,
+			i18n.tsx._mech._sphLab.planPressures({ pH: fmt(b.pH / 1e6, 3), us: fmt(b.us, 4), pS: fmt(b.pS / 1e6, 3) }),
 		];
 	}
 	const d = p.plan;
@@ -833,10 +833,6 @@ definePage(() => ({
 	width: 8px;
 	height: 8px;
 	border-radius: 2px;
-}
-
-.failedDot {
-	background: hsl(30, 25%, 55%);
 }
 
 .info {

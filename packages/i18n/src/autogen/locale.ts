@@ -16550,7 +16550,7 @@ export interface Locale extends ILocale {
              */
             "tooMany": string;
             /**
-             * 計算が長すぎます（粒子の数 × 刻みの数の上限を超えます）。速さか寸法を小さくしてください
+             * 計算が長すぎます（粒子の数 × ステップの数の上限を超えます）。速さか寸法を小さくしてください
              */
             "tooLong": string;
         };
@@ -16576,11 +16576,11 @@ export interface Locale extends ILocale {
              */
             "introDebris": string;
             /**
-             * 鳥と板の粒子の断面（軸を横に描き、鳥は左から右へ進む。軸の上下は同じ形を映したもの）。選んだ値で色を付け、灰色は押さえ。左下は長さの物差し、右上は色の帯
+             * 鳥と板の粒子の断面（軸を横に描き、鳥は左から右へ進む。軸の上下は同じ形を映したもの）。選んだ値で色を付け、灰色は押さえ。左下はスケール、右上はカラーバー
              */
             "scene": string;
             /**
-             * 球・バンパー・壁の粒子の断面（軸を横に描き、球は左から右へ進む。軸の上下は同じ形を映したもの）。選んだ値で色を付け、灰色は押さえ。左下は長さの物差し、右上は色の帯
+             * 球・バンパー・壁の粒子の断面（軸を横に描き、球は左から右へ進む。軸の上下は同じ形を映したもの）。選んだ値で色を付け、灰色は押さえ。左下はスケール、右上はカラーバー
              */
             "sceneDebris": string;
             /**
@@ -16822,6 +16822,30 @@ export interface Locale extends ILocale {
              */
             "mieNoVapour": string;
             /**
+             * （P_H の {r} 倍、t = {t} µs）
+             */
+            "ratioPH": ParameterizedString<"r" | "t">;
+            /**
+             * （P_s の {r} 倍）
+             */
+            "ratioPs": ParameterizedString<"r">;
+            /**
+             * （{text}）
+             */
+            "paren": ParameterizedString<"text">;
+            /**
+             * 、
+             */
+            "listSep": string;
+            /**
+             * {size}（{format}）
+             */
+            "sizeFormat": ParameterizedString<"size" | "format">;
+            /**
+             * P_H = ρ₀·Us·v = {pH} MPa（Us = {us} m/s）、P_s = ½ρ₀v² = {pS} MPa
+             */
+            "planPressures": ParameterizedString<"pH" | "us" | "pS">;
+            /**
              * 粗い模型です。結果を設計の判断には使わないでください
              */
             "caveat": string;
@@ -16938,11 +16962,7 @@ export interface Locale extends ILocale {
                 "res": string;
             };
             /**
-             * 既定に戻す
-             */
-            "defaults": string;
-            /**
-             * 粒子 {n} 個、刻み {steps} 回、粒子の間隔 {dx} mm
+             * 粒子 {n} 個、ステップ {steps} 回、粒子の間隔 {dx} mm
              */
             "planLine": ParameterizedString<"n" | "steps" | "dx">;
             /**
@@ -16979,7 +16999,7 @@ export interface Locale extends ILocale {
                  */
                 "tooMany": string;
                 /**
-                 * 計算が長すぎます（粒子の数 × 刻みの数の上限を超えます）。速さを上げるか、粒子の数を減らしてください
+                 * 計算が長すぎます（粒子の数 × ステップの数の上限を超えます）。速さを上げるか、粒子の数を減らしてください
                  */
                 "tooLong": string;
             };
@@ -16997,7 +17017,7 @@ export interface Locale extends ILocale {
                  */
                 "tooMany": string;
                 /**
-                 * 計算が長すぎます（粒子の数 × 刻みの数の上限を超えます）。粒子の数を減らすか、間隔を狭くしてください
+                 * 計算が長すぎます（粒子の数 × ステップの数の上限を超えます）。粒子の数を減らすか、間隔を狭くしてください
                  */
                 "tooLong": string;
             };
@@ -17094,7 +17114,7 @@ export interface Locale extends ILocale {
              */
             "videoTooLarge": ParameterizedString<"size" | "max">;
             /**
-             * ノートに添える
+             * ノートに添付
              */
             "videoShare": string;
             /**
