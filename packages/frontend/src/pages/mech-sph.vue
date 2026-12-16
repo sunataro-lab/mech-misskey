@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div :class="$style.note">{{ kase === 'bird' ? i18n.ts._mech._sphLab.intro : i18n.ts._mech._sphLab.introDebris }}</div>
 				<div :class="$style.note">
 					{{ i18n.ts._mech._sphLab.caveat }}
-					<button class="_textButton" :aria-expanded="openNotes.limits" @click="openNotes.limits = !openNotes.limits"><i :class="openNotes.limits ? 'ti ti-chevron-up' : 'ti ti-chevron-down'"></i> {{ i18n.ts.details }}</button>
+					<button class="_textButton" :aria-expanded="openNotes.limits" :aria-label="i18n.tsx._mech._sphLab.detailsOf({ name: i18n.ts._mech._sphLab.limits })" @click="openNotes.limits = !openNotes.limits"><i :class="openNotes.limits ? 'ti ti-chevron-up' : 'ti ti-chevron-down'"></i> {{ i18n.ts.details }}</button>
 				</div>
 				<div v-if="openNotes.limits" :class="$style.note">{{ kase === 'bird' ? i18n.ts._mech._sphLab.note : i18n.ts._mech._sphLab.noteDebris }}</div>
 				<div ref="boxEl" :class="$style.box">
@@ -98,7 +98,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							</MkSelect>
 						</div>
 						<div v-if="birdDraft.plateFailure === 'jc'" :class="$style.note">{{ i18n.ts._mech._sphLab.jcFailShort }}</div>
-						<div :class="$style.note"><button class="_textButton" :aria-expanded="openNotes.plate" @click="openNotes.plate = !openNotes.plate"><i :class="openNotes.plate ? 'ti ti-chevron-up' : 'ti ti-chevron-down'"></i> {{ i18n.ts.details }}</button></div>
+						<div :class="$style.note"><button class="_textButton" :aria-expanded="openNotes.plate" :aria-label="i18n.tsx._mech._sphLab.detailsOf({ name: i18n.ts._mech._sphLab.plate })" @click="openNotes.plate = !openNotes.plate"><i :class="openNotes.plate ? 'ti ti-chevron-up' : 'ti ti-chevron-down'"></i> {{ i18n.ts.details }}</button></div>
 						<template v-if="openNotes.plate">
 							<div :class="$style.note">{{ i18n.ts._mech._sphLab.plateNote }}</div>
 							<div v-if="birdDraft.plateStrength === 'jc'" :class="$style.note">{{ i18n.ts._mech._sphLab.plateJcNote }}</div>
@@ -118,7 +118,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<template v-if="f.unit !== ''" #suffix>{{ f.unit }}</template>
 							</MkInput>
 						</div>
-						<div :class="$style.note"><button class="_textButton" :aria-expanded="openNotes.debris" @click="openNotes.debris = !openNotes.debris"><i :class="openNotes.debris ? 'ti ti-chevron-up' : 'ti ti-chevron-down'"></i> {{ i18n.ts.details }}</button></div>
+						<div :class="$style.note"><button class="_textButton" :aria-expanded="openNotes.debris" :aria-label="i18n.tsx._mech._sphLab.detailsOf({ name: i18n.ts._mech._sphLab.debris })" @click="openNotes.debris = !openNotes.debris"><i :class="openNotes.debris ? 'ti ti-chevron-up' : 'ti ti-chevron-down'"></i> {{ i18n.ts.details }}</button></div>
 						<div v-if="openNotes.debris" :class="$style.note">{{ i18n.ts._mech._sphLab.debrisNote }}</div>
 					</div>
 					<!-- 材料の形 -->
@@ -141,7 +141,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<div v-if="debrisIgnores.strength && debrisDraft.proj !== 'alumina'" :class="$style.note">{{ i18n.ts._mech._sphLab.sgNoValues }}</div>
 						<div v-if="debrisDraft.failure === 'jc'" :class="$style.note">{{ i18n.ts._mech._sphLab.jcFailShort }}</div>
 						<div v-if="debrisIgnores.failure && debrisDraft.proj !== 'alumina' && debrisDraft.proj !== 'steel4340'" :class="$style.note">{{ i18n.ts._mech._sphLab.noJcFail }}</div>
-						<div :class="$style.note"><button class="_textButton" :aria-expanded="openNotes.model" @click="openNotes.model = !openNotes.model"><i :class="openNotes.model ? 'ti ti-chevron-up' : 'ti ti-chevron-down'"></i> {{ i18n.ts.details }}</button></div>
+						<div :class="$style.note"><button class="_textButton" :aria-expanded="openNotes.model" :aria-label="i18n.tsx._mech._sphLab.detailsOf({ name: i18n.ts._mech._sphLab.model })" @click="openNotes.model = !openNotes.model"><i :class="openNotes.model ? 'ti ti-chevron-up' : 'ti ti-chevron-down'"></i> {{ i18n.ts.details }}</button></div>
 						<template v-if="openNotes.model">
 							<div v-if="debrisDraft.proj !== 'al6061'" :class="$style.note">{{ i18n.ts._mech._sphLab.projNotes[debrisDraft.proj] }}</div>
 							<div :class="$style.note">{{ i18n.ts._mech._sphLab.modelNote }}</div>
@@ -185,7 +185,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<div v-if="video.state === 'large' && video.blob != null" :class="$style.error">{{ i18n.tsx._mech._sphLab.videoTooLarge({ size: bytes(video.blob.size, 1), max: bytes(VIDEO_MAX_BYTES) }) }}</div>
 						<div v-if="video.state === 'error'" :class="$style.error">{{ i18n.ts._mech._sphLab.videoFailed }}</div>
 						<div v-if="video.state === 'hidden'" :class="$style.error">{{ i18n.ts._mech._sphLab.videoHidden }}</div>
-						<div :class="$style.note"><button class="_textButton" :aria-expanded="openNotes.video" @click="openNotes.video = !openNotes.video"><i :class="openNotes.video ? 'ti ti-chevron-up' : 'ti ti-chevron-down'"></i> {{ i18n.ts.details }}</button></div>
+						<div :class="$style.note"><button class="_textButton" :aria-expanded="openNotes.video" :aria-label="i18n.tsx._mech._sphLab.detailsOf({ name: i18n.ts._mech._sphLab.video })" @click="openNotes.video = !openNotes.video"><i :class="openNotes.video ? 'ti ti-chevron-up' : 'ti ti-chevron-down'"></i> {{ i18n.ts.details }}</button></div>
 						<div v-if="openNotes.video" :class="$style.note">{{ i18n.ts._mech._sphLab.videoNote }}</div>
 					</template>
 					<div v-else :class="$style.note">{{ i18n.ts._mech._sphLab.videoNone }}</div>
@@ -201,7 +201,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<MkButton v-if="$i != null" small primary :disabled="sharing || !planned.ok" @click="share"><i class="ti ti-share"></i> {{ i18n.ts._mech._caeEditor.share }}</MkButton>
 					</div>
 					<input ref="fileEl" type="file" :accept="`${SPH_FILE_SUFFIX},application/json`" style="display: none;" @change="onFileChosen"/>
-					<div :class="$style.note"><button class="_textButton" :aria-expanded="openNotes.file" @click="openNotes.file = !openNotes.file"><i :class="openNotes.file ? 'ti ti-chevron-up' : 'ti ti-chevron-down'"></i> {{ i18n.ts.details }}</button></div>
+					<div :class="$style.note"><button class="_textButton" :aria-expanded="openNotes.file" :aria-label="i18n.tsx._mech._sphLab.detailsOf({ name: i18n.ts._mech._caeEditor.file })" @click="openNotes.file = !openNotes.file"><i :class="openNotes.file ? 'ti ti-chevron-up' : 'ti ti-chevron-down'"></i> {{ i18n.ts.details }}</button></div>
 					<div v-if="openNotes.file" :class="$style.note">{{ i18n.ts._mech._sphLab.fileNote }}</div>
 				</div>
 			</div>

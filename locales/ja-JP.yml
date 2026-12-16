@@ -4491,6 +4491,8 @@ _mech:
     projPhase: "球の相（質量の割合）"
     mieNoVapour: "Mie–Grüneisen では気化は数えません"
     caveat: "粗い模型です。結果を設計の判断には使わないでください"
+    limits: "模型の限界"
+    detailsOf: "{name}の詳細"
     pHShort: "P_H は平らな面が剛い壁に当たったときの目安で、丸い先が板に当たる圧力はこれよりずっと小さく出ます"
     phaseShort: "融けた・気化の割合は、粒子法の人工粘性の熱で多めに出ます"
     jcFailShort: "Johnson–Cook の破壊の値は検証に通っていない値で、せん断と引張では壊れにくく出ます"

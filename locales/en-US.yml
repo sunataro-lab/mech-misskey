@@ -4374,6 +4374,8 @@ _mech:
     projPhase: "Sphere phase (mass fraction)"
     mieNoVapour: "Mie–Grüneisen does not count vaporisation"
     caveat: "A coarse model. Do not use the results for design decisions"
+    limits: "Model limitations"
+    detailsOf: "Details: {name}"
     pHShort: "P_H is the estimate for a flat face hitting a rigid wall; the pressure of the rounded nose on the plate comes out much lower"
     phaseShort: "Melted and vaporised fractions come out high because of the heat from SPH artificial viscosity"
     jcFailShort: "The Johnson–Cook failure values did not pass validation, and failure comes out too late in shear and tension"

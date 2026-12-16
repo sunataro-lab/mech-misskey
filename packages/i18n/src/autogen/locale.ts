@@ -16826,6 +16826,14 @@ export interface Locale extends ILocale {
              */
             "caveat": string;
             /**
+             * 模型の限界
+             */
+            "limits": string;
+            /**
+             * {name}の詳細
+             */
+            "detailsOf": ParameterizedString<"name">;
+            /**
              * P_H は平らな面が剛い壁に当たったときの目安で、丸い先が板に当たる圧力はこれよりずっと小さく出ます
              */
             "pHShort": string;
