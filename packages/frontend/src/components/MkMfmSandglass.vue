@@ -10,7 +10,7 @@ MFM の $[sandglass 10m]: 砂時計のタイマー（Mech-Misskey で追加。me
 -->
 <template>
 <span :class="[$style.root, { [$style.done]: status === 'done' }]">
-	<MkMfmHourglass :class="$style.glass" :time="endAt ?? 0" :sand="length" :now="now" :animate="animate" :frozen="frozen" :width="72" :height="112"/>
+	<MkMfmHourglass :class="$style.glass" :time="endAt ?? 0" :sand="length" :now="now" :animate="animate" :frozen="frozen" :started="!posted && status === 'running'" :width="72" :height="112"/>
 	<span :class="$style.side">
 		<span :class="$style.time" role="timer" :aria-label="i18n.tsx._mech._sandglass.remaining({ time: label })">{{ label }}</span>
 		<span v-if="status === 'done'" :class="$style.state">{{ i18n.ts._mech._sandglass.done }}</span>

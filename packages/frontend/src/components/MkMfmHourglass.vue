@@ -26,6 +26,8 @@ const props = defineProps<{
 	animate: boolean;
 	/** 止めているときの残り時間 [ms]（始める前・一時停止。null なら time から数える） */
 	frozen?: number | null;
+	/** 見た人が押して始めた（動きを減らす設定でも粒を落とす。押して始める動きは押せば動く） */
+	started?: boolean;
 	/** 描く大きさ [CSS px] */
 	width?: number;
 	height?: number;
@@ -53,7 +55,7 @@ let observer: IntersectionObserver | null = null;
 let observed = false;
 
 function canAnimate(): boolean {
-	return props.animate && !reduceMotion && visible && window.document.visibilityState === 'visible';
+	return props.animate && (!reduceMotion || props.started === true) && visible && window.document.visibilityState === 'visible';
 }
 
 function flowing(now: number): boolean {
@@ -163,7 +165,7 @@ function onVisibility() {
 	kick();
 }
 
-watch(() => [props.now, props.time, props.sand, props.animate, props.frozen, props.width, props.height], kick);
+watch(() => [props.now, props.time, props.sand, props.animate, props.frozen, props.started, props.width, props.height], kick);
 
 onMounted(() => {
 	draw(Date.now());
