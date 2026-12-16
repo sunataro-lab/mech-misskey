@@ -51,7 +51,7 @@ function phaseE(jc: AxiJohnsonCook): readonly [number, number, number] {
  * 構成則: Johnson & Cook（1983）の表 1（ρ 7830、cp 477、Tm 1793 K、A 792 MPa、B 510 MPa、n 0.26、C 0.014、m 1.03、ε̇0 1 s⁻¹）。原本の写しで確かめた。
  * 破壊則: 入れない。Johnson & Cook（1985）の D1〜D5 を原論文で確かめられなかったので外した（2026-12-16 のユーザーの決定）。
  * 状態方程式・せん断弾性係数・Tillotson: 4340 の値は Marsh に無いので鉄の値を使う。
- * 破断の圧力（スポール強度）も確かめた値が無いので入れない。このため、球は割れない（強さは溶融で外れる）
+ * 破断の圧力（スポール強度）も確かめた値が無いので入れない。このため、球は割れない（Johnson–Cook を選んだときは、融けると強さが外れる。弾完全塑性では外れない）
  */
 const STEEL4340_JC: AxiJohnsonCook = { A: 792e6, B: 510e6, n: 0.26, C: 0.014, m: 1.03, Tm: 1793, T0: ROOM_T, cp: 477, rate0: 1 };
 export const STEEL4340: SphereSolid = {

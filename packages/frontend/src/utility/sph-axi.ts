@@ -285,12 +285,12 @@ export function eosPressure(m: AxiMaterial, rho: number, e: number): number {
 	return k * mu * (1 + (1 - eos.gamma0 / 2) * mu - eos.a / 2 * mu * mu) / (den * den) + (eos.gamma0 + eos.a * mu) * E;
 }
 
-/** 偏差応力の von Mises の相当応力 √(3 J2) */
 /** 偏差応力を持つ（変形で進める）粒子か。壊れていない粒子と、JH-2 で砕けた粒子（dmg 3。砕けた強さを持つ） */
 export function carriesDeviatoric(m: AxiMaterial, dmg: number): boolean {
 	return m.G > 0 && (dmg === 0 || (dmg === 3 && m.jh2 != null));
 }
 
+/** 偏差応力の von Mises の相当応力 √(3 J2) */
 export function vonMises(srr: number, szz: number, stt: number, srz: number): number {
 	return Math.sqrt(1.5 * (srr * srr + szz * szz + stt * stt + 2 * srz * srz));
 }
