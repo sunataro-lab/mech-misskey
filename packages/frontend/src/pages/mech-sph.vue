@@ -22,7 +22,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div ref="boxEl" :class="$style.box">
 					<canvas ref="canvasEl" :class="$style.canvas" role="img" :aria-label="kase === 'bird' ? i18n.ts._mech._sphLab.scene : i18n.ts._mech._sphLab.sceneDebris"></canvas>
 				</div>
-				<!-- mech.2: 塗る値を選ぶ（速さと応力を混ぜない）。物差しと数値つきの色の帯は絵の中に描く -->
+				<!-- mech.2: 塗る値を選ぶ（速さと応力を混ぜない）。スケールと数値つきのカラーバーは絵の中に描く -->
 				<div :class="$style.row">
 					<MkSelect v-model="colorBy" :items="colorItems" small>
 						<template #label>{{ i18n.ts._mech._sphLab.colorBy }}</template>
@@ -58,7 +58,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<span v-if="ranPhase === 'none'">{{ i18n.ts._mech._sphLab.projPhase }}: {{ i18n.ts._mech._sphLab.projPhaseNone }}</span>
 						<span v-else>{{ i18n.ts._mech._sphLab.projPhase }}: {{ i18n.ts._mech._sphLab.phases.melt }} <b>{{ fmt(debrisResult.melt * 100, 3) }} %</b><template v-if="ranPhase === 'all'">{{ i18n.ts._mech._sphLab.listSep }}{{ i18n.ts._mech._sphLab.phases.vapourOnset }} <b>{{ fmt(debrisResult.vapourOnset * 100, 3) }} %</b>{{ i18n.ts._mech._sphLab.listSep }}{{ i18n.ts._mech._sphLab.phases.vapour }} <b>{{ fmt(debrisResult.vapour * 100, 3) }} %</b></template><template v-else>{{ i18n.tsx._mech._sphLab.paren({ text: i18n.ts._mech._sphLab.mieNoVapour }) }}</template></span>
 					</template>
-					<span v-if="stateText != null" role="status" :class="state === 'diverged' || state === 'failed' ? $style.ng : undefined">{{ stateText }}</span>
+					<!-- 読み上げで知らせる入れ物は常に置き、中の文だけを出し入れする（あとから足したライブリージョンは読まれないことがある） -->
+					<span role="status" :class="state === 'diverged' || state === 'failed' ? $style.ng : undefined"><template v-if="stateText != null">{{ stateText }}</template></span>
 				</div>
 				<div v-if="birdResult != null" :class="$style.note">{{ i18n.ts._mech._sphLab.pHShort }}</div>
 				<div v-if="debrisResult != null && ranPhase !== 'none'" :class="$style.note">{{ i18n.ts._mech._sphLab.phaseShort }}</div>
