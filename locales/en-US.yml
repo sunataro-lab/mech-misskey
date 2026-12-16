@@ -4332,10 +4332,10 @@ _mech:
       pc: "Polycarbonate"
       alumina: "Alumina (Al₂O₃)"
     projShort:
-      a2024: "Values other than the constitutive model are those of 6061-T6"
+      a2024: "Values other than the constitutive model and density are those of 6061-T6"
       steel4340: "The sphere does not fracture whatever failure model is chosen"
-      pc: "The equation-of-state choice is not used (Hugoniot only)"
-      alumina: "Computed with JH-2; the equation of state, constitutive and failure choices are not used"
+      pc: "The equation-of-state choice is not used for the sphere (Hugoniot only)"
+      alumina: "The sphere is computed with JH-2; the equation of state, constitutive and failure choices are not used for the sphere"
     projNotes:
       steel4340: "Constitutive model from Johnson & Cook (1983). No shock Hugoniot or Tillotson data for 4340 were available, so iron values are used and the iron phase transition near 13 GPa is ignored. The failure constants (Johnson & Cook 1985) could not be checked against the original paper and are not used, and no verified spall strength was found either, so the sphere does not fracture whatever failure model is chosen (the bumper and wall still fracture). With Johnson–Cook strength (also used when Steinberg–Guinan is chosen) it loses its strength when it melts; with elastic–perfectly plastic strength it keeps its strength even when melted"
       a2024: "Constitutive model (Johnson–Cook): the Johnson & Cook (1983) values for 2024-T351, with a density of 2770 kg/m³. No verified 2024 values were found for the equation of state, failure model, spall pressure, phase thresholds or Steinberg–Guinan, so those of 6061-T6 are used"

@@ -16669,7 +16669,7 @@ export interface Locale extends ILocale {
             };
             "projShort": {
                 /**
-                 * 構成則のほかは 6061-T6 の値で代えています
+                 * 構成則と密度のほかは 6061-T6 の値で代えています
                  */
                 "a2024": string;
                 /**
@@ -16677,11 +16677,11 @@ export interface Locale extends ILocale {
                  */
                 "steel4340": string;
                 /**
-                 * 状態方程式の選択は使いません（Hugoniot の式だけ）
+                 * 球には状態方程式の選択を使いません（Hugoniot の式だけ）
                  */
                 "pc": string;
                 /**
-                 * JH-2 で計算し、状態方程式・構成則・破壊則の選択は使いません
+                 * 球は JH-2 で計算し、球には状態方程式・構成則・破壊則の選択を使いません
                  */
                 "alumina": string;
             };
