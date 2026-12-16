@@ -50,7 +50,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<span>{{ i18n.ts._mech._sphLab.wallYield }}: <b>{{ fmt(debrisResult.yielded * 100, 3) }} %</b>（{{ i18n.ts._mech._sphLab.wallFailed }} {{ fmt(debrisResult.failed * 100, 3) }} %）</span>
 						<span v-if="debrisResult.through > 0">{{ i18n.ts._mech._sphLab.through }}: <b>{{ fmt(debrisResult.through * 1e6, 3) }} mg</b></span>
 						<span v-else>{{ i18n.ts._mech._sphLab.throughNone }}</span>
-						<span>{{ i18n.ts._mech._sphLab.projPhase }}: {{ i18n.ts._mech._sphLab.phases.melt }} <b>{{ fmt(debrisResult.melt * 100, 3) }} %</b><template v-if="ranEos !== 'mie'">、{{ i18n.ts._mech._sphLab.phases.vapourOnset }} <b>{{ fmt(debrisResult.vapourOnset * 100, 3) }} %</b>、{{ i18n.ts._mech._sphLab.phases.vapour }} <b>{{ fmt(debrisResult.vapour * 100, 3) }} %</b></template><template v-else>（{{ i18n.ts._mech._sphLab.mieNoVapour }}）</template></span>
+						<span v-if="ranPhase === 'none'">{{ i18n.ts._mech._sphLab.projPhase }}: {{ i18n.ts._mech._sphLab.projPhaseNone }}</span>
+						<span v-else>{{ i18n.ts._mech._sphLab.projPhase }}: {{ i18n.ts._mech._sphLab.phases.melt }} <b>{{ fmt(debrisResult.melt * 100, 3) }} %</b><template v-if="ranPhase === 'all'">、{{ i18n.ts._mech._sphLab.phases.vapourOnset }} <b>{{ fmt(debrisResult.vapourOnset * 100, 3) }} %</b>、{{ i18n.ts._mech._sphLab.phases.vapour }} <b>{{ fmt(debrisResult.vapour * 100, 3) }} %</b></template><template v-else>（{{ i18n.ts._mech._sphLab.mieNoVapour }}）</template></span>
 					</template>
 					<span v-if="stateText != null" :class="state === 'diverged' || state === 'failed' ? $style.ng : undefined">{{ stateText }}</span>
 				</div>
@@ -127,7 +128,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<template #label>{{ i18n.ts._mech._sphLab.failure }}</template>
 						</MkSelect>
 						<div :class="$style.note">{{ i18n.ts._mech._sphLab.modelNote }}</div>
+						<div v-if="debrisDraft.strength === 'steinberg'" :class="$style.note">{{ i18n.ts._mech._sphLab.sgNote }}</div>
+						<div v-if="debrisIgnores.strength" :class="$style.note">{{ i18n.ts._mech._sphLab.sgNoValues }}</div>
 						<div v-if="debrisDraft.failure === 'jc'" :class="$style.note">{{ i18n.ts._mech._sphLab.jcFailNote }}</div>
+						<div v-if="debrisIgnores.failure && debrisDraft.proj !== 'alumina'" :class="$style.note">{{ i18n.ts._mech._sphLab.noJcFail }}</div>
 					</div>
 				</template>
 				<!-- 粒子と見込み -->
@@ -197,12 +201,12 @@ import MkSelect from '@/components/MkSelect.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import { BIRD_DEFAULTS, BIRD_PLATE_OPTIONS, planBird } from '@/utility/sph-bird.js';
 import type { BirdInput } from '@/utility/sph-bird.js';
-import { DEBRIS_DEFAULTS, DEBRIS_MODEL_OPTIONS, planDebris } from '@/utility/sph-debris.js';
+import { DEBRIS_DEFAULTS, DEBRIS_MODEL_OPTIONS, planDebris, sphereIgnores, sphereSolid } from '@/utility/sph-debris.js';
 import type { DebrisInput } from '@/utility/sph-debris.js';
 import { impactToFile, validateSphFile } from '@/utility/sph-impact.js';
 import type { ImpactInfo, ImpactInput, ImpactSnapshot } from '@/utility/sph-impact.js';
 import type { ImpactFrame } from '@/utility/sph-impact-common.js';
-import { PHASE_COLORS, SPH_COLOR_BY, drawFrame, sceneSize } from '@/utility/sph-draw.js';
+import { FAILED_COLOR, PHASE_COLORS, SPH_COLOR_BY, drawFrame, sceneSize } from '@/utility/sph-draw.js';
 import type { SphColorBy } from '@/utility/sph-draw.js';
 import { VIDEO_MAX_BYTES, pickVideoMime, recordFrames, videoExtension } from '@/utility/sph-video.js';
 import { SPH_FILE_BYTES, SPH_FILE_SUFFIX, SPH_HANDOFF_KEY } from '@/utility/sph-file.js';
@@ -279,6 +283,8 @@ function numbers<T extends Record<string, number | string>>(draft: T, defaults: 
 	return a as T;
 }
 
+/** 球の材料が、選んだ強さ・破壊のどれを使わないか（注を出す） */
+const debrisIgnores = computed(() => sphereIgnores(debrisDraft.value));
 const PROJ_ITEMS = DEBRIS_MODEL_OPTIONS.proj.map(v => ({ value: v, label: i18n.ts._mech._sphLab.projKinds[v] }));
 const EOS_ITEMS = DEBRIS_MODEL_OPTIONS.eos.map(v => ({ value: v, label: i18n.ts._mech._sphLab.eosKinds[v] }));
 const STRENGTH_ITEMS = DEBRIS_MODEL_OPTIONS.strength.map(v => ({ value: v, label: i18n.ts._mech._sphLab.strengthKinds[v] }));
@@ -345,8 +351,16 @@ function resetDefaults(): void {
 type State = 'idle' | 'running' | SphEnd;
 const state = ref<State>('idle');
 const info = shallowRef<ImpactInfo | null>(null);
-/** 最後に流したデブリの状態方程式（気化の割合を出すかに使う） */
-const ranEos = ref<DebrisInput['eos'] | null>(null);
+/** 最後に流したデブリの状態方程式と球の材料（相の割合のどこまでを出すかに使う） */
+const ranDebris = ref<Pick<DebrisInput, 'eos' | 'proj'> | null>(null);
+/** 球の相: 数えない（ポリカーボネート・アルミナ）・融けたまで（Mie–Grüneisen だけ）・気化まで */
+const ranPhase = computed<'none' | 'melt' | 'all'>(() => {
+	const r = ranDebris.value;
+	if (r == null) return 'all';
+	const mt = sphereSolid(r.proj);
+	if (mt.phaseE == null) return 'none';
+	return r.eos === 'mie' || mt.tillotson == null ? 'melt' : 'all';
+});
 const snapshot = shallowRef<ImpactSnapshot | null>(null);
 /** 動画のためのコマ（画面の外の計算が送ってくる。reactive にしない） */
 let frames: ImpactFrame[] = [];
@@ -368,7 +382,7 @@ function start(): void {
 	clearResult();
 	state.value = 'running';
 	const ran = input.value;
-	ranEos.value = ran.case === 'debris' ? ran.debris.eos : null;
+	ranDebris.value = ran.case === 'debris' ? { eos: ran.debris.eos, proj: ran.debris.proj } : null;
 	const j = startImpact(ran, {
 		onInfo: (i, s) => {
 			info.value = i;
@@ -562,15 +576,20 @@ async function makeVideo(): Promise<void> {
 	videoCancelled = false;
 	video.state = 'making';
 	video.blob = null;
-	const title = i.case === 'bird' ? i18n.ts._mech._sphLab.caseBird : i18n.ts._mech._sphLab.caseDebris;
+	// 色ごとの凡例（画面では HTML の凡例で出しているもの）
+	const legend = colorBy.value === 'phase'
+		? PHASE_COLORS.map((color, k) => ({ color, label: i18n.ts._mech._sphLab.phases[PHASE_KEYS[k]] }))
+		: colorBy.value === 'stress' ? [{ color: FAILED_COLOR, label: i18n.ts._mech._sphLab.failedColor }] : undefined;
 	try {
 		const blob = await recordFrames(frames, {
 			mime: videoMime,
 			view: i.view,
 			dx: i.dx,
-			label: t => `${title}  t = ${fmt(t * 1e6, 4)} µs`,
+			// 題（バードストライク・デブリの超高速衝突）は出さず、時刻だけ（mech.2、2026-12-16 のユーザーの要望）
+			label: t => `t = ${fmt(t * 1e6, 4)} µs`,
 			colorBy: colorBy.value,
 			colorTitle: i18n.ts._mech._sphLab.colorKinds[colorBy.value],
+			legend,
 			onProgress: (done, all) => {
 				video.done = done;
 				video.all = all;

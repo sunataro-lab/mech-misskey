@@ -52,8 +52,11 @@ export type DrawOptions = {
 	/** 何で塗るか（既定は速さ） */
 	colorBy?: SphColorBy;
 	/** 物差しと色の帯を描くときの文字の色と、色の帯の題（無ければ描かない） */
-	overlay?: { fg: string; title: string };
+	overlay?: SphOverlay;
 };
+
+/** 物差しと色の帯。legend は色ごとの凡例（相の色、破断の色。画面では HTML で出すので、動画のときだけ渡す） */
+export type SphOverlay = { fg: string; title: string; legend?: readonly { color: string; label: string }[] };
 
 /** 1 コマを描く。ctx は CSS px の座標にしておく（大きさは sceneSize の w・h） */
 export function drawFrame(ctx: CanvasRenderingContext2D, view: ImpactView, dx: number, frame: ImpactFrame, size: { w: number; h: number; scale: number }, opts: DrawOptions): void {
@@ -85,7 +88,7 @@ export function drawFrame(ctx: CanvasRenderingContext2D, view: ImpactView, dx: n
 }
 
 /** 長さの物差し（左下）と、数値つきの色の帯（右上） */
-function drawOverlay(ctx: CanvasRenderingContext2D, frame: ImpactFrame, size: { w: number; h: number; scale: number }, colorBy: SphColorBy, o: { fg: string; title: string }): void {
+function drawOverlay(ctx: CanvasRenderingContext2D, frame: ImpactFrame, size: { w: number; h: number; scale: number }, colorBy: SphColorBy, o: SphOverlay): void {
 	const { w, h, scale } = size;
 	const font = Math.max(10, Math.min(13, Math.round(h / 22)));
 	ctx.save();
@@ -107,6 +110,8 @@ function drawOverlay(ctx: CanvasRenderingContext2D, frame: ImpactFrame, size: { 
 		ctx.fillText(bar.label, x0, y0 - 6);
 	}
 	const cs = colorScale(frame, colorBy);
+	// 凡例を置き始める高さ（色の帯があればその下）
+	let legendTop = 8;
 	if (cs != null) {
 		const title = `${o.title} [${cs.unit}]`;
 		const bw = 10;
@@ -130,6 +135,25 @@ function drawOverlay(ctx: CanvasRenderingContext2D, frame: ImpactFrame, size: { 
 			ctx.moveTo(bx + bw, y); ctx.lineTo(bx + bw + 3, y);
 			ctx.stroke();
 			ctx.fillText(Number(t.toPrecision(4)).toString(), bx + bw + 5, y);
+		}
+		legendTop = by + bh + 10;
+	}
+	const items = o.legend ?? [];
+	if (items.length > 0) {
+		// 右上（色の帯の下）に、色の四角と名前を縦に並べる
+		const sq = Math.round(font * 0.8);
+		let tw = 0;
+		for (const it of items) tw = Math.max(tw, ctx.measureText(it.label).width);
+		const x = Math.max(4, w - 8 - tw - sq - 5);
+		let y = legendTop;
+		ctx.textAlign = 'left';
+		ctx.textBaseline = 'middle';
+		for (const it of items) {
+			ctx.fillStyle = it.color;
+			ctx.fillRect(x, y, sq, sq);
+			ctx.fillStyle = o.fg;
+			ctx.fillText(it.label, x + sq + 5, y + sq / 2);
+			y += font + 4;
 		}
 	}
 	ctx.restore();

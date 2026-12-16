@@ -8,7 +8,7 @@
 import { describe, expect, test } from 'vitest';
 import { createAxiSystem, eosPressure, mieSolid, stepAxi } from '@/utility/sph-axi.js';
 import {
-	AL6061, DEBRIS_DEFAULTS, DEBRIS_MAX_PARTICLES, DEBRIS_MAX_WORK, createDebris, debrisInputProblem, debrisToFile, impactPressure, planDebris, sphereMetal, symmetricImpactPressure, validateDebrisFile,
+	AL6061, DEBRIS_DEFAULTS, DEBRIS_MAX_PARTICLES, DEBRIS_MAX_WORK, createDebris, debrisInputProblem, debrisToFile, impactPressure, planDebris, sphereSolid, symmetricImpactPressure, validateDebrisFile,
 } from '@/utility/sph-debris.js';
 import { createImpact, impactPlanOk, impactToFile, validateSphFile } from '@/utility/sph-impact.js';
 import { BIRD_DEFAULTS } from '@/utility/sph-bird.js';
@@ -185,24 +185,27 @@ describe('条件のファイル（デブリと振り分け）', () => {
 describe('mech.2: 球の材料とバンパー無し', () => {
 	test('衝撃の圧力を、二分法で別に解いた値と比べる（6.5 km/s、当てられる側はアルミ）', () => {
 		// 線形の Hugoniot の圧力をそろえる粒子の速さを二分法で解いた値（2026-12-16、手元の Python で計算）
-		// 鋼 4340: u ≈ 4267 m/s、p ≈ 130.34 GPa。Armco 鉄: p ≈ 130.69 GPa。アルミどうし: u = 3250 m/s、p ≈ 86.78 GPa
-		expect(impactPressure(sphereMetal('steel4340'), sphereMetal('al6061'), 6500) / 1e9).toBeCloseTo(130.34, 1);
-		expect(impactPressure(sphereMetal('armco'), sphereMetal('al6061'), 6500) / 1e9).toBeCloseTo(130.69, 1);
-		expect(impactPressure(sphereMetal('al6061'), sphereMetal('al6061'), 6500) / 1e9).toBeCloseTo(86.78, 1);
+		// 鋼 4340: u ≈ 4267 m/s、p ≈ 130.34 GPa。アルミどうし: u = 3250 m/s、p ≈ 86.78 GPa。
+		// A2017: p ≈ 87.84 GPa。ポリカーボネート: u ≈ 2134 m/s、p ≈ 47.96 GPa。アルミナ（s = 0）: u ≈ 2996 m/s、p ≈ 77.12 GPa
+		expect(impactPressure(sphereSolid('steel4340'), sphereSolid('al6061'), 6500) / 1e9).toBeCloseTo(130.34, 1);
+		expect(impactPressure(sphereSolid('al6061'), sphereSolid('al6061'), 6500) / 1e9).toBeCloseTo(86.78, 1);
+		expect(impactPressure(sphereSolid('a2017'), sphereSolid('al6061'), 6500) / 1e9).toBeCloseTo(87.84, 1);
+		expect(impactPressure(sphereSolid('pc'), sphereSolid('al6061'), 6500) / 1e9).toBeCloseTo(47.96, 1);
+		expect(impactPressure(sphereSolid('alumina'), sphereSolid('al6061'), 6500) / 1e9).toBeCloseTo(77.12, 1);
 	});
 
 	test('同じ材料なら衝撃の圧力は対称の式と同じ、鋼の球はアルミより高い', () => {
 		const v = 6500;
-		expect(impactPressure(sphereMetal('al6061'), sphereMetal('al6061'), v)).toBeCloseTo(symmetricImpactPressure(v), -3);
-		expect(impactPressure(sphereMetal('steel4340'), sphereMetal('al6061'), v)).toBeGreaterThan(symmetricImpactPressure(v));
-		expect(impactPressure(sphereMetal('armco'), sphereMetal('al6061'), v)).toBeGreaterThan(symmetricImpactPressure(v));
+		expect(impactPressure(sphereSolid('al6061'), sphereSolid('al6061'), v)).toBeCloseTo(symmetricImpactPressure(v), -3);
+		expect(impactPressure(sphereSolid('steel4340'), sphereSolid('al6061'), v)).toBeGreaterThan(symmetricImpactPressure(v));
+		expect(impactPressure(sphereSolid('pc'), sphereSolid('al6061'), v)).toBeLessThan(symmetricImpactPressure(v));
 	});
 
 	test('鉄の Hugoniot は Marsh の二次の式を一次に直したもの（c0 ≈ 3.87 km/s、s ≈ 1.60）', () => {
-		const fe = sphereMetal('armco');
+		const fe = sphereSolid('steel4340');
 		expect(fe.c0).toBeCloseTo(3871, -1);
 		expect(fe.s).toBeCloseTo(1.604, 2);
-		expect(sphereMetal('steel4340').pFrac).toBe(-Infinity);
+		expect(sphereSolid('steel4340').pFrac).toBe(-Infinity);
 	});
 
 	test('鋼の球は重く、計画が立つ', () => {
@@ -224,6 +227,6 @@ describe('mech.2: 球の材料とバンパー無し', () => {
 		expect('material' in al.projectile).toBe(false);
 		const st = debrisToFile({ ...DEBRIS_DEFAULTS, proj: 'steel4340', tb: 0 });
 		expect(validateDebrisFile(JSON.parse(JSON.stringify(st)))).toEqual({ ...DEBRIS_DEFAULTS, proj: 'steel4340', tb: 0 });
-		expect(validateDebrisFile({ ...st, projectile: { ...st.projectile, material: 'pc' } })).toBeNull();
+		expect(validateDebrisFile({ ...st, projectile: { ...st.projectile, material: 'armco' } })).toBeNull();
 	});
 });

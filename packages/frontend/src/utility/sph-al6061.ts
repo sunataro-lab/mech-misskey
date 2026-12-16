@@ -6,7 +6,7 @@
 // 工房の衝突の題材（Mech-Misskey で追加。mech.9）で使うアルミ（6061-T6）の材料の値（SI）。
 // デブリの衝突の 3 つの物と、バードストライクの板を Johnson–Cook にしたときに使う
 
-import type { AxiJcFailure, AxiJohnsonCook, AxiVapour, TillotsonParams } from '@/utility/sph-axi.js';
+import type { AxiJcFailure, AxiJohnsonCook, AxiSteinberg, AxiVapour, TillotsonParams } from '@/utility/sph-axi.js';
 
 /** Mie–Grüneisen の係数・せん断弾性係数・破断の圧力は Cardone & Bisagni（2026）の表 3・5、降伏応力（弾完全塑性）は ASM の表 */
 export const AL6061 = {
@@ -67,7 +67,7 @@ export const AL6061_JC_FAIL: AxiJcFailure = { d1: 0.034, d2: 5.73, d3: -3.17, d4
  * 気化: アルミの気体の標準生成エンタルピー 330.0 kJ/mol ÷ 26.98 g/mol（NIST）。
  * どれも目安で、圧力・合金の成分による変化と、気化の潜熱の途中の段は入れない
  */
-const AL_CP_ASM = 896;
+export const AL_CP_ASM = 896;
 const AL_LIQUIDUS = 652 + 273.15;
 const AL_FUSION = (28.693e3 - 17.982e3) / 26.98e-3;
 export const AL_PHASE_E: readonly [number, number, number] = [
@@ -75,3 +75,25 @@ export const AL_PHASE_E: readonly [number, number, number] = [
 	AL_TILLOTSON.Es,
 	330.0e3 / 26.98e-3,
 ];
+
+/**
+ * Steinberg–Guinan の強さ（mech.2）。Steinberg, Cochran & Guinan（J. Appl. Phys. 51, 1498、1980）の表 I の Al（6061-T6）の行:
+ * G0 27.6 GPa、Y0 0.29 GPa、Ymax 0.68 GPa、β 125、n 0.10、G′P/G0 65 TPa⁻¹、−G′T/G0 0.62 kK⁻¹、Tm0 1220 K、γ0 1.97、a 1.5
+ * （表の注: Tm0 と a は 2024 合金の値）。εi は表に無いので 0。
+ * 温度の比熱は ASM の 6061-T6 の 896 J/(kg·K)、内部エネルギー 0 の温度は式の基準の 300 K とした
+ */
+export const AL6061_SG: AxiSteinberg = {
+	G0: 27.6e9,
+	Y0: 0.29e9,
+	Ymax: 0.68e9,
+	beta: 125,
+	n: 0.10,
+	epsI: 0,
+	gp: 65e-12,
+	gt: -0.62e-3,
+	Tm0: 1220,
+	gamma0: 1.97,
+	a: 1.5,
+	cp: AL_CP_ASM,
+	T0: 300,
+};

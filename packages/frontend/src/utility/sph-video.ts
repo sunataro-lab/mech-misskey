@@ -9,6 +9,7 @@
 // MediaRecorder の WebM には長さ（Duration）が入らないことがあるので、録ったあとに Info に自前で書き足す（SeekHead があるときなど、書き足せない形なら触らない）
 
 import { drawFrame, sceneSize } from '@/utility/sph-draw.js';
+import type { SphOverlay } from '@/utility/sph-draw.js';
 import type { SphColorBy } from '@/utility/sph-draw.js';
 import type { ImpactFrame, ImpactView } from '@/utility/sph-impact-common.js';
 
@@ -58,6 +59,8 @@ export type RecordOptions = {
 	colorBy?: SphColorBy;
 	/** 色の帯の題（物差しと色の帯を動画にも描く） */
 	colorTitle?: string;
+	/** 色ごとの凡例（相の色・破断の色。画面では HTML で出しているもの） */
+	legend?: SphOverlay['legend'];
 	onProgress?: (done: number, all: number) => void;
 	/** 止めたら true を返す */
 	cancelled?: () => boolean;
@@ -90,7 +93,7 @@ export async function recordFrames(frames: ImpactFrame[], o: RecordOptions): Pro
 	const paint = (f: ImpactFrame) => {
 		ctx.fillStyle = '#101418';
 		ctx.fillRect(0, 0, w, h);
-		drawFrame(ctx, o.view, o.dx, f, size, { background: '#101418', clampColor: '#5a6068', colorBy: o.colorBy, overlay: o.colorTitle != null ? { fg: '#ffffff', title: o.colorTitle } : undefined });
+		drawFrame(ctx, o.view, o.dx, f, size, { background: '#101418', clampColor: '#5a6068', colorBy: o.colorBy, overlay: o.colorTitle != null ? { fg: '#ffffff', title: o.colorTitle, legend: o.legend } : undefined });
 		ctx.fillStyle = '#ffffff';
 		ctx.font = `${Math.max(12, Math.round(h / 28))}px sans-serif`;
 		ctx.textBaseline = 'top';

@@ -156,19 +156,21 @@ describe('計算', () => {
 		}
 	}, 30_000);
 
-	test('mech.2: 鋼と鉄の球、バンパー無しでも、どの状態方程式でも発散せずエネルギーが保たれる', () => {
-		for (const proj of ['steel4340', 'armco'] as const) {
+	test('mech.2: アルミ以外の球、バンパー無しでも、どの状態方程式・強さでも発散せずエネルギーが保たれる', () => {
+		for (const proj of ['a2017', 'steel4340', 'pc', 'alumina'] as const) {
 			for (const eos of DEBRIS_MODEL_OPTIONS.eos) {
-				for (const tb of [1.5, 0]) {
-					const run = createDebris({ ...DEBRIS_DEFAULTS, res: 8, eos, strength: 'jc', failure: 'jc', proj, tb });
-					if (run == null) throw new Error('plan');
-					const E0 = totalEnergy(run.sys);
-					for (let k = 0; k < 300; k++) expect(stepAxi(run.sys), `${proj} ${eos} ${tb}`).not.toBe('diverged');
-					expect(Math.abs(totalEnergy(run.sys) / E0 - 1), `${proj} ${eos} ${tb}`).toBeLessThan(0.03);
+				for (const strength of ['jc', 'steinberg'] as const) {
+					for (const tb of [1.5, 0]) {
+						const run = createDebris({ ...DEBRIS_DEFAULTS, res: 8, eos, strength, failure: 'jc', proj, tb });
+						if (run == null) throw new Error('plan');
+						const E0 = totalEnergy(run.sys);
+						for (let k = 0; k < 300; k++) expect(stepAxi(run.sys), `${proj} ${eos} ${strength} ${tb}`).not.toBe('diverged');
+						expect(Math.abs(totalEnergy(run.sys) / E0 - 1), `${proj} ${eos} ${strength} ${tb}`).toBeLessThan(0.03);
+					}
 				}
 			}
 		}
-	}, 60_000);
+	}, 120_000);
 
 	test('Johnson–Cook の強さ: 相当応力は (A + B ε_p^n)(1 + C ln ε̇*) を越えない。溶融したか、膨らんで T* = 1 に届いたら強さを外す', () => {
 		const sys = debrisSteps({ strength: 'jc', v: 6500 }, 400);

@@ -5,18 +5,21 @@
 
 // スペースデブリの超高速衝突（ホイップルシールド。Mech-Misskey で追加。mech.9）。工房（/mech-sph）で使う。
 // 軸対称（r–z）で解く。アルミの球が薄いバンパー（円板）に垂直に当たり、砕けた破片の雲が間隔 S の後ろの壁（円板）に当たる。
-// 材料は 3 つともアルミ 6061-T6。状態方程式・強さ・破壊は選べる（model）。
+// バンパーと壁はアルミ 6061-T6。球の材料（アルミ 6061-T6・アルミ 2017・鋼 4340・ポリカーボネート・アルミナ）と、状態方程式・強さ・破壊は選べる（model）。
 // 状態方程式: Mie–Grüneisen だけ／膨らんで熱い所に Tillotson の膨張の式（hybrid）／Tillotson だけ／ばらばらの粒子に理想気体（gas）。
-// 強さ: 弾完全塑性（epp）か Johnson–Cook（jc。溶融で強さを外す）。破壊: 圧力の下限（spall）か、それに Johnson–Cook の損傷を足す（jc）。
+// 強さ: 弾完全塑性（epp）か Johnson–Cook（jc。溶融で強さを外す）か Steinberg–Guinan（steinberg。値のある材料だけ。無いものは Johnson–Cook）。
+// 破壊: 圧力の下限（spall）か、それに Johnson–Cook の損傷を足す（jc）。
+// ポリカーボネートは状態方程式を Mie–Grüneisen（Grüneisen の係数 0）に、アルミナは強さと状態方程式を JH-2 に決めてあり、選んだものによらない。
 // 相（溶融・気化し始め・気化）は内部エネルギーの目安で数える（潜熱・相の境の圧力は入れない）。比べるのは破片の雲の形・相の割合・後ろの壁の傷み方（定性）。
-// 値は sph-al6061.ts
+// 値は sph-al6061.ts・sph-steel.ts・sph-sphere.ts
 // 条件はファイル（*.mechsph.json、version 1、case debris）にしてノートに添付できる
 
-import { createAxiSystem, mieSolid, tillotsonSolid } from '@/utility/sph-axi.js';
+import { createAxiSystem, jh2Solid, mieSolid, tillotsonSolid } from '@/utility/sph-axi.js';
 import type { AxiMaterial, AxiParams, AxiSystem } from '@/utility/sph-axi.js';
-import { AL6061, AL6061_JC, AL6061_JC_FAIL, AL_IDEAL_GAS, AL_PHASE_E, AL_TILLOTSON } from '@/utility/sph-al6061.js';
-import { ARMCO_IRON, STEEL4340 } from '@/utility/sph-steel.js';
-import type { SphereMetal } from '@/utility/sph-steel.js';
+import { AL6061, AL6061_JC, AL6061_JC_FAIL, AL6061_SG, AL_PHASE_E, AL_TILLOTSON } from '@/utility/sph-al6061.js';
+import { STEEL4340 } from '@/utility/sph-steel.js';
+import { A2017, ALUMINA, POLYCARBONATE } from '@/utility/sph-sphere.js';
+import type { SphereSolid } from '@/utility/sph-sphere.js';
 import { KIND_CLAMP, KIND_FAILED, KIND_HIT, KIND_TARGET, frameOf, makeAdvance, massFraction, outOfRange, plainObject } from '@/utility/sph-impact-common.js';
 import type { Advance, ImpactFrame, ImpactView } from '@/utility/sph-impact-common.js';
 
@@ -55,10 +58,10 @@ export const DEBRIS_RANGES = {
 /** 選べるもの。状態方程式・強さ・破壊 */
 export const DEBRIS_MODEL_OPTIONS = {
 	eos: ['mie', 'hybrid', 'tillotson', 'gas'],
-	strength: ['epp', 'jc'],
+	strength: ['epp', 'jc', 'steinberg'],
 	failure: ['spall', 'jc'],
 	/** 球の材料（mech.2。バンパーと壁はアルミのまま。ファイルでは projectile.material に書く） */
-	proj: ['al6061', 'steel4340', 'armco'],
+	proj: ['al6061', 'a2017', 'steel4340', 'pc', 'alumina'],
 } as const;
 
 export type DebrisModel = { -readonly [K in keyof typeof DEBRIS_MODEL_OPTIONS]: (typeof DEBRIS_MODEL_OPTIONS)[K][number] };
@@ -71,14 +74,29 @@ export const DEBRIS_LEGACY_MODEL: DebrisModel = { eos: 'mie', strength: 'epp', f
 /** 既定の値（球 5 mm・6.5 km/s、バンパー 1.5 mm、間隔 50 mm、壁 3 mm） */
 export const DEBRIS_DEFAULTS: DebrisInput = { d: 5, v: 6500, tb: 1.5, S: 50, tw: 3, res: 16, eos: 'hybrid', strength: 'epp', failure: 'spall', proj: 'al6061' };
 
-/** 球の材料の値（アルミはバンパー・壁と同じ） */
-const AL_SPHERE: SphereMetal = {
+/** 球の材料の値（アルミ 6061-T6 はバンパー・壁と同じ） */
+const AL_SPHERE: SphereSolid = {
 	rho0: AL6061.rho0, c0: AL6061.c0, s: AL6061.s, gamma0: AL6061.gamma0, a: AL6061.a, G: AL6061.G, Y: AL6061.Y, pFrac: AL6061.pFrac,
-	jc: AL6061_JC, jcFail: AL6061_JC_FAIL, tillotson: AL_TILLOTSON, phaseE: AL_PHASE_E,
+	jc: AL6061_JC, jcFail: AL6061_JC_FAIL, tillotson: AL_TILLOTSON, phaseE: AL_PHASE_E, sg: AL6061_SG, jh2: null,
 };
-export function sphereMetal(proj: DebrisModel['proj']): SphereMetal {
-	return proj === 'steel4340' ? STEEL4340 : proj === 'armco' ? ARMCO_IRON : AL_SPHERE;
+const SPHERES: Record<DebrisModel['proj'], SphereSolid> = { al6061: AL_SPHERE, a2017: A2017, steel4340: STEEL4340, pc: POLYCARBONATE, alumina: ALUMINA };
+export function sphereSolid(proj: DebrisModel['proj']): SphereSolid {
+	return SPHERES[proj];
 }
+
+/** 球の材料が、選んだ状態方程式・強さ・破壊のどれを使わないか（画面の注に使う） */
+export function sphereIgnores(model: DebrisModel): { eos: boolean; strength: boolean; failure: boolean } {
+	const mt = sphereSolid(model.proj);
+	if (mt.jh2 != null) return { eos: true, strength: true, failure: true };
+	return {
+		eos: mt.tillotson == null,
+		strength: model.strength === 'steinberg' && mt.sg == null,
+		failure: model.failure === 'jc' && mt.jcFail == null,
+	};
+}
+
+/** 相を数えない材料に渡す目安 */
+const NO_PHASE = [Infinity, Infinity, Infinity] as const;
 
 /** 選べるものの値として知っているものか */
 export function debrisModelOk(a: Record<string, unknown>): boolean {
@@ -139,29 +157,38 @@ function radii(a: DebrisInput): { rb: number; rw: number } {
 }
 
 function materials(model: DebrisModel): AxiMaterial[] {
-	const solid = (mt: SphereMetal, body: number, fixed = false): AxiMaterial => {
+	const solid = (mt: SphereSolid, body: number, fixed = false): AxiMaterial => {
+		const where = { body, fixed, canLeave: true };
+		// アルミナ: 強さ・損傷・状態方程式は JH-2 に決めてある
+		if (mt.jh2 != null) return jh2Solid({ rho0: mt.rho0, G: mt.G, K1: mt.jh2.K1, K2: mt.jh2.K2, K3: mt.jh2.K3, jh2: mt.jh2.params, ...where });
+		// Steinberg–Guinan の値が無い材料（鋼・ポリカーボネート）は Johnson–Cook のまま
+		const sg = model.strength === 'steinberg' ? mt.sg : null;
+		const t = mt.tillotson;
 		const opts = {
-			jc: model.strength === 'jc' ? mt.jc : null,
+			sg,
+			jc: sg == null && model.strength !== 'epp' ? mt.jc : null,
 			jcFail: model.failure === 'jc' ? mt.jcFail : null,
-			// Mie–Grüneisen は気化を扱わないので、相は「融けた」で止める（絵と数の欄を合わせる）
-			phaseE: model.eos === 'mie' ? [mt.phaseE[0], Infinity, Infinity] as const : mt.phaseE,
+			// Mie–Grüneisen は気化を扱わないので、相は「融けた」で止める（絵と数の欄を合わせる）。相を数えない材料は、どの目安にも届かない値を渡す
+			phaseE: mt.phaseE == null ? NO_PHASE : model.eos === 'mie' || t == null ? [mt.phaseE[0], Infinity, Infinity] as const : mt.phaseE,
 		};
-		const base = { G: mt.G, Y: mt.Y, pFrac: mt.pFrac, body, fixed, canLeave: true, ...opts };
-		if (model.eos === 'tillotson') return tillotsonSolid({ ...base, rho0: mt.rho0, t: mt.tillotson, cRef: mt.c0 });
+		const base = { G: mt.G, Y: mt.Y, pFrac: mt.pFrac, ...where, ...opts };
 		const mie = { ...base, rho0: mt.rho0, c0: mt.c0, s: mt.s, gamma0: mt.gamma0, a: mt.a };
-		if (model.eos === 'hybrid') return mieSolid({ ...mie, vapour: { kind: 'tillotson', t: mt.tillotson } });
+		// Tillotson の値が無い材料（ポリカーボネート）は、選んだものによらず Mie–Grüneisen だけ
+		if (t == null) return mieSolid(mie);
+		if (model.eos === 'tillotson') return tillotsonSolid({ ...base, rho0: mt.rho0, t, cRef: mt.c0 });
+		if (model.eos === 'hybrid') return mieSolid({ ...mie, vapour: { kind: 'tillotson', t } });
 		// 理想気体の γ − 1 は Tillotson の a にそろえる（sph-al6061.ts の AL_IDEAL_GAS と同じ決め方）
-		if (model.eos === 'gas') return mieSolid({ ...mie, vapour: { kind: 'ideal', gamma: 1 + mt.tillotson.a, Es: mt.tillotson.Es } });
+		if (model.eos === 'gas') return mieSolid({ ...mie, vapour: { kind: 'ideal', gamma: 1 + t.a, Es: t.Es } });
 		return mieSolid(mie);
 	};
-	return [solid(sphereMetal(model.proj), 0), solid(AL_SPHERE, 1), solid(AL_SPHERE, 1, true), solid(AL_SPHERE, 2), solid(AL_SPHERE, 2, true)];
+	return [solid(sphereSolid(model.proj), 0), solid(AL_SPHERE, 1), solid(AL_SPHERE, 1, true), solid(AL_SPHERE, 2), solid(AL_SPHERE, 2, true)];
 }
 
 /**
  * 球が当てられる側（バンパー、無ければ壁。どちらもアルミ）に当たった瞬間の圧力 [Pa]。
  * 2 つの線形の Hugoniot（Us = c0 + s·up）の圧力と粒子の速さを合わせる（インピーダンスの整合）。同じ材料なら up = v/2
  */
-export function impactPressure(p: SphereMetal, t: SphereMetal, v: number): number {
+export function impactPressure(p: SphereSolid, t: SphereSolid, v: number): number {
 	// 当てられる側の粒子の速さ u: ρt(ct + st·u)u = ρp(cp + sp(v − u))(v − u)
 	const A = t.rho0 * t.s - p.rho0 * p.s;
 	const B = t.rho0 * t.c0 + p.rho0 * p.c0 + 2 * p.rho0 * p.s * v;
@@ -221,7 +248,7 @@ export function planDebris(a: DebrisInput): { ok: true; plan: DebrisPlan } | { o
 	const h = H_RATIO * dx / 1000;
 	const v = a.v;
 	// 衝撃波の速さ（c0 + s·v）ほどまで考えて刻む
-	const pm = sphereMetal(a.proj);
+	const pm = sphereSolid(a.proj);
 	const dt = 0.2 * h / (Math.max(mats[0].cWave, mats[1].cWave) + (1 + Math.max(AL6061.s, pm.s)) * v);
 	// 破片の雲が間隔を渡って壁に当たり、壁が押されるまで。バンパー無しは、球が壁を抜ける（か止まる）まで
 	const tEnd = hasBumper(a) ? 2 * (a.S + a.tb + a.d) / 1000 / v : 3 * (a.d + a.tw) / 1000 / v;
@@ -325,7 +352,7 @@ export function createDebris(a: DebrisInput): DebrisRun | null {
 		artEps: 0.3, artN: 4,
 		// 外に出た粒子は消す（破片が飛んでいく）
 		bounds: { r1: rw + 6 * dx, z0: wallBottom - (hasBumper(a) ? 0.5 * S : 2 * d) - 4 * dx, z1: 3 * d + 8 * dx },
-		vLimit: 3 * a.v + 2 * Math.max(AL6061.c0, sphereMetal(a.proj).c0),
+		vLimit: 3 * a.v + 2 * Math.max(AL6061.c0, sphereSolid(a.proj).c0),
 		bodies: 3,
 	};
 	const sys = createAxiSystem(params, { r: rs, z: zs, mat, vz });
@@ -365,8 +392,8 @@ export function createDebris(a: DebrisInput): DebrisRun | null {
 		if (sys.dmg[i] !== 0) return KIND_FAILED;
 		return m === M_WALL ? KIND_TARGET : KIND_HIT;
 	};
-	// 壁の色の基準: 弾完全塑性は Y、Johnson–Cook は A（ひずみ 0・常温の降伏応力）
-	const yieldRef = a.strength === 'jc' ? AL6061_JC.A : AL6061.Y;
+	// 壁の色の基準: 弾完全塑性は Y、Johnson–Cook は A、Steinberg–Guinan は Y0（ひずみ 0・常温・圧力 0 の降伏応力）
+	const yieldRef = a.strength === 'jc' ? AL6061_JC.A : a.strength === 'steinberg' ? AL6061_SG.Y0 : AL6061.Y;
 	// 色の基準: 速さは当たる速さ、相当応力は壁の降伏応力、圧力は球が当たった瞬間の圧力（plan.pImpact）
 	const frame = () => frameOf(sys, kindOf, { v: a.v, seq: yieldRef, p: plan.pImpact });
 	const { advance, takeFrames } = makeAdvance(sys, plan.tEnd, record, frame);

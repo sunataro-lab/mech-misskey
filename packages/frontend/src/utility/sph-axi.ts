@@ -10,9 +10,10 @@
 // 質量と面密度は奇関数として延ばす: 質量 −m・面密度 −η。このとき η と 2π r σ が軸をなめらかに通る）。
 // 映した粒子との組は、r の向きの式では P̃_j − P_i（軸のそばの一様な応力で釣り合う）、z の向きの式では P_i + P̃_j（組の z の力が打ち消し合い、z の運動量が保たれる）とする。
 // 固体は弾完全塑性（von Mises）。偏差応力 Srr・Szz・Sθθ・Srz を Jaumann の速さで進め、降伏面を越えたら半径の向きに戻す（Gray ほか 2001 の形）。
-// 状態方程式は線形 p = c²(ρ − ρ0)、Mie–Grüneisen、Tillotson（後の 2 つは内部エネルギーも進める）。
+// 状態方程式は線形 p = c²(ρ − ρ0)、Mie–Grüneisen、Tillotson（後の 2 つは内部エネルギーも進める）、JH-2 の多項式（K1μ + K2μ² + K3μ³。mech.2）。
 // Mie–Grüneisen には、膨らんで熱い所（ρ < ρ0 かつ e > Es）だけ Tillotson の膨張の式を使う形と、ばらばらの粒子だけ理想気体にする形を選べる。
-// 強さは降伏応力一定か Johnson–Cook（温度は内部エネルギーから T = T0 + e/cp）。破壊は圧力の下限と、選べば Johnson–Cook の損傷の和。
+// 強さは降伏応力一定か Johnson–Cook（温度は内部エネルギーから T = T0 + e/cp）か Steinberg–Guinan（mech.2）。破壊は圧力の下限と、選べば Johnson–Cook の損傷の和。
+// セラミックには Johnson–Holmquist（JH-2。mech.2）: 強さは壊れていないときと砕けたときの間を損傷 D でつなぎ、D が 1 に達した粒子は砕けた強さだけを持つ（dmg 3）。
 // 相（固体・溶融・気化し始め・気化）は内部エネルギーの目安で決め、ρ ≤ ρ0 のときだけ進めて戻さない。Johnson–Cook の材料は溶融で強さを外す。
 // 引張りの不安定には Monaghan（2000）の人工応力、衝撃には Monaghan の人工粘性。
 // 破断は簡単な形: 圧力が破断の圧力（負）を下回るか Johnson–Cook の損傷が 1 に達したら、その粒子は以後せん断も引っ張りも持たず、
@@ -37,6 +38,8 @@ export type AxiVapour =
 
 export type AxiEos =
 	| { kind: 'linear'; c: number }
+	/** JH-2 の多項式。圧縮（μ > 0）は K1μ + K2μ² + K3μ³、膨張は K1μ。内部エネルギーは使わない。膨らみ（bulking）は入れない */
+	| { kind: 'poly'; K1: number; K2: number; K3: number }
 	/** Mie–Grüneisen（衝撃波の速さが粒子の速さの 1 次の式）。c0 は音速、s は傾き、gamma0 と a はエネルギーの係数。vapour が無ければ気化の圧力は無い */
 	| { kind: 'mie'; c0: number; s: number; gamma0: number; a: number; vapour?: AxiVapour }
 	| { kind: 'tillotson'; t: TillotsonParams };
@@ -49,6 +52,55 @@ export type AxiJohnsonCook = { A: number; B: number; n: number; C: number; m: nu
 
 /** Johnson–Cook の破壊のひずみ ε_f = [d1 + d2 exp(d3 σ*)][1 + d4 ln ε̇*][1 + d5 T*]、σ* = −p/σ_eq */
 export type AxiJcFailure = { d1: number; d2: number; d3: number; d4: number; d5: number };
+
+/**
+ * Steinberg–Guinan の強さ（Steinberg, Cochran & Guinan 1980）。ひずみ速度によらない。
+ * G = G0 [1 + (G′P/G0) P η^{−1/3} + (G′T/G0)(T − 300)]、Y = min(Y0 [1 + β(ε_p + εi)]^n, Ymax) · G/G0（Y′P/Y0 = G′P/G0 とする）。
+ * 融点 Tm = Tm0 exp(2a(1 − 1/η)) η^{2(γ0 − a − 1/3)} を越えたら G = Y = 0。温度は T = T0 + e/cp（T0 は内部エネルギーが 0 の温度）。
+ * gp は G′P/G0 [1/Pa]、gt は G′T/G0 [1/K]（ふつう負）
+ */
+export type AxiSteinberg = { G0: number; Y0: number; Ymax: number; beta: number; n: number; epsI: number; gp: number; gt: number; Tm0: number; gamma0: number; a: number; cp: number; T0: number };
+
+/** Steinberg–Guinan の融点 [K]（η = ρ/ρ0） */
+export function sgMeltT(sg: AxiSteinberg, eta: number): number {
+	return sg.Tm0 * Math.exp(2 * sg.a * (1 - 1 / eta)) * Math.pow(eta, 2 * (sg.gamma0 - sg.a - 1 / 3));
+}
+
+/** Steinberg–Guinan の G/G0（0 以上。融点を越えたら 0）。p [Pa]、e [J/kg] */
+export function sgShearFactor(sg: AxiSteinberg, p: number, eta: number, e: number): number {
+	const T = sg.T0 + e / sg.cp;
+	if (T >= sgMeltT(sg, eta)) return 0;
+	return Math.max(0, 1 + sg.gp * p / Math.cbrt(eta) + sg.gt * (T - 300));
+}
+
+/** Steinberg–Guinan の降伏応力 [Pa]。f は sgShearFactor */
+export function sgYield(sg: AxiSteinberg, ep: number, f: number): number {
+	return Math.min(sg.Y0 * Math.pow(1 + sg.beta * (ep + sg.epsI), sg.n), sg.Ymax) * f;
+}
+
+/**
+ * Johnson–Holmquist（JH-2）の強さと損傷（Johnson & Holmquist 1994）。応力は σHEL = 1.5(HEL − PHEL)、圧力は PHEL で割った値で書く。
+ * 壊れていない σi* = A(P* + T*)^N(1 + C ln ε̇*)、砕けた σf* = B(P*)^M(1 + C ln ε̇*)（sfmax で頭打ち。無い値は Infinity）、σ* = σi* − D(σi* − σf*)。
+ * 損傷 D = Σ Δε_p / ε_pf、ε_pf = D1(P* + T*)^D2。引張の圧力は −T(1 − D) まで。A・B・C・M・N・D1・D2 は無次元、T・hel・phel は [Pa]
+ */
+export type AxiJH2 = { A: number; B: number; C: number; M: number; N: number; rate0: number; T: number; sfmax: number; hel: number; phel: number; D1: number; D2: number };
+
+/** JH-2 の降伏応力 [Pa]（p [Pa]、ε̇* は 1 以上、D は 0〜1） */
+export function jh2Yield(jh: AxiJH2, p: number, rateStar: number, D: number): number {
+	const sHel = 1.5 * (jh.hel - jh.phel);
+	const ps = p / jh.phel;
+	const ts = jh.T / jh.phel;
+	const rate = 1 + jh.C * Math.log(rateStar);
+	const si = ps + ts > 0 ? jh.A * Math.pow(ps + ts, jh.N) * rate : 0;
+	const sf = ps > 0 ? Math.min(jh.B * Math.pow(ps, jh.M) * rate, jh.sfmax) : 0;
+	return Math.max(0, si - D * (si - sf)) * sHel;
+}
+
+/** JH-2 の砕けるまでの塑性ひずみ ε_pf = D1(P* + T*)^D2（P* + T* が 0 以下なら 0） */
+export function jh2FractureStrain(jh: AxiJH2, p: number): number {
+	const x = (p + jh.T) / jh.phel;
+	return x > 0 ? jh.D1 * Math.pow(x, jh.D2) : 0;
+}
 
 /** 内部エネルギー e [J/kg] からの T* = (T − T0)/(Tm − T0)（T = T0 + e/cp）を 0〜1 に */
 export function jcTStar(jc: AxiJohnsonCook, e: number): number {
@@ -93,13 +145,18 @@ export type AxiMaterial = {
 	jcFail: AxiJcFailure | null;
 	/** 相を進める内部エネルギー [J/kg]（溶融・気化し始め・気化。無ければ相を数えない） */
 	phaseE: readonly [number, number, number] | null;
+	/** Steinberg–Guinan の強さ（あれば jc より先。G は G0 × G/G0 で変わる） */
+	sg: AxiSteinberg | null;
+	/** JH-2 の強さと損傷（あれば強さはこれだけ。状態方程式は poly と組む） */
+	jh2: AxiJH2 | null;
 };
 
-export type AxiStrengthOptions = { jc?: AxiJohnsonCook | null; jcFail?: AxiJcFailure | null; phaseE?: readonly [number, number, number] | null };
+export type AxiStrengthOptions = { jc?: AxiJohnsonCook | null; sg?: AxiSteinberg | null; jcFail?: AxiJcFailure | null; phaseE?: readonly [number, number, number] | null };
 
-/** Johnson–Cook の材料で相の目安が無いときは、溶融だけ e = cp(Tm − T0)（Johnson–Cook の Tm。潜熱なし）で数える */
+/** Johnson–Cook・Steinberg–Guinan の材料で相の目安が無いときは、溶融だけ e = cp(Tm − T0)（Tm は Johnson–Cook の Tm か Steinberg–Guinan の Tm0。潜熱なし）で数える */
 function phaseOf(o: AxiStrengthOptions): readonly [number, number, number] | null {
 	if (o.phaseE != null) return o.phaseE;
+	if (o.sg != null) return [o.sg.cp * (o.sg.Tm0 - o.sg.T0), Infinity, Infinity];
 	if (o.jc != null) return [o.jc.cp * (o.jc.Tm - o.jc.T0), Infinity, Infinity];
 	return null;
 }
@@ -117,14 +174,14 @@ export function linearSolid(E: number, nu: number, rho0: number, Y: number, body
 	const jc = opts.jc ?? null;
 	return {
 		rho0, eos: { kind: 'linear', c }, G, Y, cWave: waveSpeed(rho0, c, G), pMin: -Infinity, pFrac: -Infinity, body, fixed: opts.fixed ?? false, canLeave: opts.canLeave ?? false,
-		// 線形の状態方程式では、Johnson–Cook の温度のためだけに内部エネルギーを数える
-		trackE: jc != null, jc, jcFail: opts.jcFail ?? null, phaseE: phaseOf(opts),
+		// 線形の状態方程式では、Johnson–Cook・Steinberg–Guinan の温度のためだけに内部エネルギーを数える
+		trackE: jc != null || opts.sg != null, jc, jcFail: opts.jcFail ?? null, phaseE: phaseOf(opts), sg: opts.sg ?? null, jh2: null,
 	};
 }
 
 /** 液体（強さなし、引っ張りは 0 で切る） */
 export function linearLiquid(rho0: number, c: number, body: number): AxiMaterial {
-	return { rho0, eos: { kind: 'linear', c }, G: 0, Y: Infinity, cWave: c, pMin: 0, pFrac: -Infinity, body, fixed: false, canLeave: true, trackE: false, jc: null, jcFail: null, phaseE: null };
+	return { rho0, eos: { kind: 'linear', c }, G: 0, Y: Infinity, cWave: c, pMin: 0, pFrac: -Infinity, body, fixed: false, canLeave: true, trackE: false, jc: null, jcFail: null, phaseE: null, sg: null, jh2: null };
 }
 
 /** Mie–Grüneisen の固体 */
@@ -137,7 +194,7 @@ export function mieSolid(o: { rho0: number; c0: number; s: number; gamma0: numbe
 		eos,
 		G: o.G, Y: o.Y, cWave: waveSpeed(o.rho0, o.c0, o.G), pMin: -Infinity, pFrac: o.pFrac, body: o.body,
 		fixed: o.fixed ?? false, canLeave: o.canLeave ?? false,
-		trackE: true, jc: o.jc ?? null, jcFail: o.jcFail ?? null, phaseE: phaseOf(o),
+		trackE: true, jc: o.jc ?? null, jcFail: o.jcFail ?? null, phaseE: phaseOf(o), sg: o.sg ?? null, jh2: null,
 	};
 }
 
@@ -149,14 +206,29 @@ export function tillotsonSolid(o: { rho0: number; t: TillotsonParams; cRef: numb
 		eos: { kind: 'tillotson', t: o.t },
 		G: o.G, Y: o.Y, cWave: waveSpeed(o.rho0, c, o.G), pMin: -Infinity, pFrac: o.pFrac, body: o.body,
 		fixed: o.fixed ?? false, canLeave: o.canLeave ?? false,
-		trackE: true, jc: o.jc ?? null, jcFail: o.jcFail ?? null, phaseE: phaseOf(o),
+		trackE: true, jc: o.jc ?? null, jcFail: o.jcFail ?? null, phaseE: phaseOf(o), sg: o.sg ?? null, jh2: null,
 	};
 }
 
-/** 状態方程式の音速（線形は c、Mie–Grüneisen は c0、Tillotson は √(A/ρ0)） */
+/**
+ * JH-2 のセラミック（状態方程式は多項式、強さと損傷は JH-2）。相は数えない（溶融・気化の目安を持たない）。
+ * 内部エネルギーは圧力に使わないが、エネルギーの確かめのために数える
+ */
+export function jh2Solid(o: { rho0: number; G: number; K1: number; K2: number; K3: number; jh2: AxiJH2; body: number; fixed?: boolean; canLeave?: boolean }): AxiMaterial {
+	return {
+		rho0: o.rho0,
+		eos: { kind: 'poly', K1: o.K1, K2: o.K2, K3: o.K3 },
+		G: o.G, Y: 1.5 * (o.jh2.hel - o.jh2.phel), cWave: waveSpeed(o.rho0, Math.sqrt(o.K1 / o.rho0), o.G), pMin: -Infinity, pFrac: -Infinity, body: o.body,
+		fixed: o.fixed ?? false, canLeave: o.canLeave ?? false,
+		trackE: true, jc: null, jcFail: null, phaseE: null, sg: null, jh2: o.jh2,
+	};
+}
+
+/** 状態方程式の音速（線形は c、Mie–Grüneisen は c0、Tillotson は √(A/ρ0)、多項式は √(K1/ρ0)） */
 export function bulkSpeed(m: AxiMaterial): number {
 	const eos = m.eos;
 	if (eos.kind === 'linear') return eos.c;
+	if (eos.kind === 'poly') return Math.sqrt(eos.K1 / m.rho0);
 	if (eos.kind === 'tillotson') return Math.sqrt(eos.t.A / m.rho0);
 	return eos.c0;
 }
@@ -197,6 +269,10 @@ export function loosePressure(m: AxiMaterial, rho: number, e: number, p: number)
 export function eosPressure(m: AxiMaterial, rho: number, e: number): number {
 	const eos = m.eos;
 	if (eos.kind === 'linear') return eos.c * eos.c * (rho - m.rho0);
+	if (eos.kind === 'poly') {
+		const mu = rho / m.rho0 - 1;
+		return mu > 0 ? eos.K1 * mu + eos.K2 * mu * mu + eos.K3 * mu * mu * mu : eos.K1 * mu;
+	}
 	if (eos.kind === 'tillotson') return tillotsonPressure(eos.t, m.rho0, rho, e);
 	// 膨らんで熱い所だけ Tillotson の膨張の式（ρ = ρ0 の境目で圧力に段差がある）
 	if (eos.vapour?.kind === 'tillotson' && rho < m.rho0 && e > eos.vapour.t.Es) return tillotsonPressure(eos.vapour.t, m.rho0, rho, e);
@@ -556,43 +632,76 @@ export function stepAxi(sys: AxiSystem): AxiStep {
 			sys.dmg[i] = 2;
 			sys.sxx[i] = 0; sys.syy[i] = 0; sys.stt[i] = 0; sys.sxy[i] = 0;
 		}
-		// ばらばらの粒子（破断・溶融）は引っ張りを持たず、膨らむ向きでは気化の式に入ったときだけ圧力を持つ
+		// Steinberg–Guinan も同じ: 融けた粒子と、膨らんで融点（η で変わる）に届いた粒子の強さを外す
+		const sg = m.sg;
+		if (sys.dmg[i] === 0 && sg != null && (sys.phase[i] >= 1 || (rho <= m.rho0 && sg.T0 + sys.e[i] / sg.cp >= sgMeltT(sg, rho / m.rho0)))) {
+			sys.dmg[i] = 2;
+			sys.sxx[i] = 0; sys.syy[i] = 0; sys.stt[i] = 0; sys.sxy[i] = 0;
+		}
+		// JH-2: 引張の圧力は −T(1 − D) まで（砕けた粒子は引っ張りを持たない）
+		const jh = m.jh2;
+		if (jh != null && sys.dmg[i] === 0) p = Math.max(p, -jh.T * (1 - sys.D[i]));
+		// ばらばらの粒子（破断・溶融・JH-2 で砕けた）は引っ張りを持たず、膨らむ向きでは気化の式に入ったときだけ圧力を持つ
 		if (sys.dmg[i] !== 0) p = loosePressure(m, rho, sys.e[i], p);
 		sys.p[i] = Math.max(m.pMin, p);
-		if (m.G > 0 && sys.dmg[i] === 0) {
+		// JH-2 で砕けた粒子（dmg 3）は、押されているあいだ砕けた強さを持つ
+		if (m.G > 0 && (sys.dmg[i] === 0 || (sys.dmg[i] === 3 && jh != null))) {
 			const exx = sys.lxx[i];
 			const eyy = sys.lyy[i];
 			const ett = sys.vx[i] / rEff(sys, i);
 			const exy = 0.5 * (sys.lxy[i] + sys.lyx[i]);
 			const w = 0.5 * (sys.lxy[i] - sys.lyx[i]);
 			const tr3 = (exx + eyy + ett) / 3;
+			const dxx = exx - tr3; const dyy = eyy - tr3; const dtt = ett - tr3;
+			const rate = Math.sqrt(2 / 3 * (dxx * dxx + dyy * dyy + dtt * dtt + 2 * exy * exy));
+			// Steinberg–Guinan はせん断弾性係数も圧力と温度で変える（刻みの初めの値。融点を越えたら 0）
+			const gFac = sg != null ? sgShearFactor(sg, sys.p[i], rho / m.rho0, sys.e[i]) : 1;
+			const G = m.G * gFac;
 			const sxx = sys.sxx[i]; const syy = sys.syy[i]; const sxy = sys.sxy[i];
-			let nxx = sxx + dt * (2 * m.G * (exx - tr3) + 2 * w * sxy);
-			let nyy = syy + dt * (2 * m.G * (eyy - tr3) - 2 * w * sxy);
-			let ntt = sys.stt[i] + dt * (2 * m.G * (ett - tr3));
-			let nxy = sxy + dt * (2 * m.G * exy + w * (syy - sxx));
+			let nxx = sxx + dt * (2 * G * dxx + 2 * w * sxy);
+			let nyy = syy + dt * (2 * G * dyy - 2 * w * sxy);
+			let ntt = sys.stt[i] + dt * (2 * G * dtt);
+			let nxy = sxy + dt * (2 * G * exy + w * (syy - sxx));
 			const eq = vonMises(nxx, nyy, ntt, nxy);
 			let Y = m.Y;
 			let rateStar = 1;
 			let tStar = 0;
 			const jc = m.jc;
-			if (jc != null) {
+			if (sg != null) {
+				// ひずみ速度によらない。損傷の T* は、そのときの融点（η で変わる）までの割合
+				Y = sgYield(sg, sys.ep[i], gFac);
+				tStar = Math.min(1, Math.max(0, sys.e[i] / sg.cp / (sgMeltT(sg, rho / m.rho0) - sg.T0)));
+				// 損傷の ε̇* は Johnson–Cook の基準 1 s⁻¹ で
+				rateStar = Math.max(rate, 1);
+			} else if (jh != null) {
+				rateStar = Math.max(rate / jh.rate0, 1);
+				Y = jh2Yield(jh, sys.p[i], rateStar, sys.D[i]);
+			} else if (jc != null) {
 				// 降伏応力は刻みの初めの ε_p・ひずみ速度・温度で決める（陽的。硬化の接線は使わない）。
 				// 圧縮のあいだの T* は、その時だけ軟化に使う値（相は戻さないが、ここは戻る）
-				const dxx = exx - tr3; const dyy = eyy - tr3; const dtt = ett - tr3;
-				const rate = Math.sqrt(2 / 3 * (dxx * dxx + dyy * dyy + dtt * dtt + 2 * exy * exy));
 				rateStar = Math.max(rate / jc.rate0, 1);
 				tStar = jcTStar(jc, sys.e[i]);
 				Y = jcYield(jc, sys.ep[i], rateStar, tStar);
 			}
 			let broken = false;
-			if (eq > Y) {
+			if (G <= 0) {
+				// 融けて G が 0: 偏差応力を持たない（上の溶融の判定に入らない圧縮中の粒子）
+				nxx = 0; nyy = 0; ntt = 0; nxy = 0;
+			} else if (eq > Y) {
 				const f = Y / eq;
-				const dep = (eq - Y) / (3 * m.G);
+				const dep = (eq - Y) / (3 * G);
 				sys.ep[i] += dep;
 				nxx *= f; nyy *= f; ntt *= f; nxy *= f;
 				const jf = m.jcFail;
-				if (jf != null && Y > 0) {
+				if (jh != null) {
+					// JH-2 の損傷。P* + T* が 0 以下（引っ張り）では、塑性が出たらすぐ砕ける
+					const epf = jh2FractureStrain(jh, sys.p[i]);
+					sys.D[i] = epf > 0 ? Math.min(1, sys.D[i] + dep / epf) : 1;
+					if (sys.D[i] >= 1 && sys.dmg[i] === 0) {
+						sys.dmg[i] = 3;
+						if (sys.p[i] < 0) sys.p[i] = 0;
+					}
+				} else if (jf != null && Y > 0) {
 					// 三軸度 σ* = −p/σ_eq（戻したあとの σ_eq = σ_y）。強い圧縮（σ* < −1/3）では損傷を進めない
 					const triax = -sys.p[i] / Y;
 					if (triax >= -1 / 3) {

@@ -4327,11 +4327,15 @@ _mech:
     proj: "Sphere material"
     projKinds:
       al6061: "Aluminium 6061-T6"
+      a2017: "Aluminium 2017-T4 (A2017)"
       steel4340: "4340 steel (Rc 30)"
-      armco: "Armco iron"
+      pc: "Polycarbonate"
+      alumina: "Alumina (Al₂O₃)"
     projNotes:
       steel4340: "Constitutive model from Johnson & Cook (1983), failure model from Johnson & Cook (1985). No shock Hugoniot or Tillotson data for 4340 were available, so iron values are used and the iron phase transition near 13 GPa is ignored. No verified spall strength was found, so with the pressure-cutoff failure model the sphere does not fracture"
-      armco: "Constitutive model from Johnson & Cook (1983); the failure constants are the widely quoted Johnson & Cook (1985) values (not checked against the original). Iron equation of state, ignoring the phase transition near 13 GPa. Fractures at −1.07 GPa"
+      a2017: "No source with A2017 data was found, so values of similar alloys are used. The constitutive model (Johnson–Cook) is the Johnson & Cook (1983) 2024-T351 set with a density of 2770 kg/m³; the equation of state, failure model, spall pressure, phase thresholds and Steinberg–Guinan values are those of 6061-T6"
+      pc: "Equation of state from the Carter & Marsh (1995) shock Hugoniot (the transition at 20 GPa is ignored). No verified Grüneisen coefficient was found, so it is set to 0: whatever equation of state is chosen, pressure depends on compression only (no vaporisation). Constitutive model: Johnson–Cook values from Dwivedi et al. (2012), also used when Steinberg–Guinan is chosen (the 562 K melting point is a fitting parameter). There are no failure-model constants; it fractures at −0.14 GPa. Phases are not counted"
+      alumina: "Values for an alumina of density 3700 kg/m³ from the table in Cronin et al. (2003) (not AD995). Strength, damage and equation of state follow Johnson–Holmquist (JH-2) whatever equation of state, constitutive or failure model is chosen above. Fully damaged particles keep the fractured strength only while compressed. Bulking (volume increase on fracture) is not included. Phases are not counted"
     particles: "Particles"
     plateFailed: "of which failed"
     plateJcNote: "Johnson–Cook strength uses fixed values for aluminium alloy 6061-T6 and ignores the yield stress above (Young's modulus, Poisson's ratio and density are still used). Temperature comes from the internal energy, and the strength drops to zero at the fitted melting point of 792 K (about 0.45 MJ/kg). Expanded particles that reach it carry no tension either"
@@ -4349,6 +4353,7 @@ _mech:
     strengthKinds:
       epp: "Elastic–perfectly plastic"
       jc: "Johnson–Cook"
+      steinberg: "Steinberg–Guinan"
     failureKinds:
       none: "None"
       spall: "Pressure limit (aluminium −1.2 GPa)"
@@ -4363,6 +4368,10 @@ _mech:
       vapour: "Vaporised"
     projPhase: "Sphere phase (mass fraction)"
     mieNoVapour: "Mie–Grüneisen does not count vaporisation"
+    projPhaseNone: "not counted for this material"
+    sgNote: "Steinberg–Guinan strength makes the yield stress and shear modulus depend on plastic strain, pressure and temperature (not on strain rate). The aluminium 6061-T6 values are from the table in Steinberg et al. (1980): yield stress 0.29 GPa, cap 0.68 GPa (the melting-curve values are for the 2024 alloy). Strength rises with pressure and drops to zero at the melting point (1220 K at zero pressure, rising under compression)"
+    sgNoValues: "There are no Steinberg–Guinan values for this sphere material, so the sphere alone uses Johnson–Cook (the bumper and wall use Steinberg–Guinan)"
+    noJcFail: "There are no Johnson–Cook failure constants for this sphere material, so the sphere fractures by the pressure limit only"
     fields:
       D: "Bird diameter D"
       L: "Bird length L"
@@ -4414,7 +4423,7 @@ _mech:
     through: "Fragments beyond the back face of the wall"
     throughNone: "No fragments got through the wall"
     note: "A coarse axisymmetric model (the bird is a cylinder, the plate a disc). The bird is a liquid without voids (tension is cut off at 0), the plate is elastic–perfectly plastic (von Mises) or Johnson–Cook (chosen below), and the contact slides without sticking. The centre pressure is the force on the plate within a radius of a quarter of the bird diameter. P_H is the guide value for a flat face hitting a rigid wall. The bird's nose is round, so the contact spreads out from the centre and this average comes out well below P_H (0.2–0.3 times by default). Even measuring only the centre of a flat-nosed bird gives about 0.6–0.7 times P_H, and finer particles stop at about 0.68 times (the reason has not been checked). Compare the following centre pressure with the stagnation pressure P_s. Do not use it for design decisions"
-    noteDebris: "A coarse axisymmetric model (the sphere hits straight on). Phases are counted from the internal energy only (aluminium — melted: heat to the liquidus plus the latent heat of fusion, about 0.98 MJ/kg; vaporisation onset: 3 MJ/kg; vaporised: about 12.2 MJ/kg; steel and iron — melted: about 0.93–0.96 MJ/kg; vaporisation onset: 2.4 MJ/kg; vaporised: about 7.4 MJ/kg). Pressure shifts of the phase boundaries are not included, and phases never go back. SPH artificial viscosity heats the material near the impact surface, so melting and vaporisation come out too high (even at 3 km/s, 10–20% of the sphere shows as melted just after passing the bumper, while the mean internal energy of the sphere is only about half of what melting needs). Fractured or melted particles carry no tension, and carry pressure when expanded only once they enter the vapour form. How the debris cloud spreads and whether the wall is perforated change a lot with the particle size. Do not use it for shield design decisions"
+    noteDebris: "A coarse axisymmetric model (the sphere hits straight on). Phases are counted from the internal energy only (aluminium — melted: heat to the liquidus plus the latent heat of fusion, about 0.98 MJ/kg; vaporisation onset: 3 MJ/kg; vaporised: about 12.2 MJ/kg; steel — melted: about 0.96 MJ/kg; vaporisation onset: 2.4 MJ/kg; vaporised: about 7.4 MJ/kg; not counted for polycarbonate and alumina). Pressure shifts of the phase boundaries are not included, and phases never go back. SPH artificial viscosity heats the material near the impact surface, so melting and vaporisation come out too high (even at 3 km/s, 10–20% of the sphere shows as melted just after passing the bumper, while the mean internal energy of the sphere is only about half of what melting needs). Fractured or melted particles carry no tension, and carry pressure when expanded only once they enter the vapour form. How the debris cloud spreads and whether the wall is perforated change a lot with the particle size. Do not use it for shield design decisions"
     video: "Video"
     videoMake: "Make a video"
     videoMaking: "Drawing frames ({done} / {all})"
