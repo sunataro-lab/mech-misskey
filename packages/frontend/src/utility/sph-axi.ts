@@ -42,9 +42,14 @@ export type AxiVapour =
  */
 export type AxiMieHigh = { c0: number; s: number; pt: number; muA: number; muB: number };
 
-/** 線形の Hugoniot（Us = c0 + s·up）で圧力 p に届く μ = ρ/ρ0 − 1（ρ0(c0 + s·up)up = p を up について解き、μ = up/(Us − up)） */
+/** 線形の Hugoniot（Us = c0 + s·up）で圧力 p に届く粒子の速さ up（ρ0(c0 + s·up)up = p の正の根） */
+export function hugoniotUp(rho0: number, c0: number, s: number, p: number): number {
+	return s > 0 ? (-c0 + Math.sqrt(c0 * c0 + 4 * s * p / rho0)) / (2 * s) : p / (rho0 * c0);
+}
+
+/** 線形の Hugoniot で圧力 p に届く μ = ρ/ρ0 − 1 = up/(Us − up) */
 export function hugoniotMu(rho0: number, c0: number, s: number, p: number): number {
-	const up = s > 0 ? (-c0 + Math.sqrt(c0 * c0 + 4 * s * p / rho0)) / (2 * s) : p / (rho0 * c0);
+	const up = hugoniotUp(rho0, c0, s, p);
 	return up / (c0 + (s - 1) * up);
 }
 
@@ -208,7 +213,11 @@ export function linearLiquid(rho0: number, c: number, body: number): AxiMaterial
 export function mieSolid(o: { rho0: number; c0: number; s: number; gamma0: number; a: number; G: number; Y: number; pFrac: number; body: number; fixed?: boolean; canLeave?: boolean; vapour?: AxiVapour; high?: { c0: number; s: number; pt: number } | null } & AxiStrengthOptions): AxiMaterial {
 	const eos: Extract<AxiEos, { kind: 'mie' }> = { kind: 'mie', c0: o.c0, s: o.s, gamma0: o.gamma0, a: o.a };
 	if (o.vapour != null) eos.vapour = o.vapour;
-	if (o.high != null) eos.high = mieHigh(o.rho0, o, o.high);
+	if (o.high != null) {
+		// 平らな区間と高い枝は、基準の曲線が Hugoniot そのもの（Grüneisen の係数 0）のときだけ Hugoniot の上に乗る
+		if (o.gamma0 !== 0 || o.a !== 0) throw new Error('mieSolid: high needs gamma0 = 0 and a = 0');
+		eos.high = mieHigh(o.rho0, o, o.high);
+	}
 	return {
 		rho0: o.rho0,
 		eos,

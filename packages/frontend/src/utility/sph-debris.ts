@@ -14,7 +14,7 @@
 // 値は sph-al6061.ts・sph-steel.ts・sph-sphere.ts
 // 条件はファイル（*.mechsph.json、version 1、case debris）にしてノートに添付できる
 
-import { createAxiSystem, jh2Solid, mieSolid, tillotsonSolid } from '@/utility/sph-axi.js';
+import { createAxiSystem, hugoniotUp, jh2Solid, mieSolid, tillotsonSolid } from '@/utility/sph-axi.js';
 import type { AxiMaterial, AxiParams, AxiSystem } from '@/utility/sph-axi.js';
 import { AL6061, AL6061_JC, AL6061_JC_FAIL, AL6061_SG, AL_PHASE_E, AL_TILLOTSON } from '@/utility/sph-al6061.js';
 import { STEEL4340 } from '@/utility/sph-steel.js';
@@ -195,8 +195,8 @@ export function shockSpeed(m: SphereSolid, up: number): number {
 	const h = m.high;
 	if (h != null) {
 		// 2 つの枝（ポリカーボネート）: 低い枝で pt に届く速さ uA、高い枝で届く速さ uB のあいだは、圧力 pt の平らな区間で Us = pt/(ρ0·up)
-		const uA = (-m.c0 + Math.sqrt(m.c0 * m.c0 + 4 * m.s * h.pt / m.rho0)) / (2 * m.s);
-		const uB = (-h.c0 + Math.sqrt(h.c0 * h.c0 + 4 * h.s * h.pt / m.rho0)) / (2 * h.s);
+		const uA = hugoniotUp(m.rho0, m.c0, m.s, h.pt);
+		const uB = hugoniotUp(m.rho0, h.c0, h.s, h.pt);
 		if (up <= uA) return m.c0 + m.s * up;
 		if (up < uB) return h.pt / (m.rho0 * up);
 		return h.c0 + h.s * up;

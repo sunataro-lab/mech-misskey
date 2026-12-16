@@ -6,7 +6,7 @@
 // mech.2: デブリの球の材料（アルミ 2024・ポリカーボネート・アルミナ）と、Steinberg–Guinan・JH-2 の式の試験
 
 import { describe, expect, test } from 'vitest';
-import { carriesDeviatoric, eosPressure, jh2FractureStrain, jh2Solid, jh2Yield, sgMeltT, sgShearFactor, sgYield, stepAxi, vonMises } from '@/utility/sph-axi.js';
+import { carriesDeviatoric, eosPressure, jh2FractureStrain, jh2Solid, jh2Yield, mieSolid, sgMeltT, sgShearFactor, sgYield, stepAxi, vonMises } from '@/utility/sph-axi.js';
 import type { AxiSystem } from '@/utility/sph-axi.js';
 import { AL6061_SG } from '@/utility/sph-al6061.js';
 import { ALUMINA, POLYCARBONATE } from '@/utility/sph-sphere.js';
@@ -182,6 +182,8 @@ describe('ポリカーボネート', () => {
 		expect(shockSpeed(POLYCARBONATE, 2000)).toBeCloseTo(2330 + 1.57 * 2000, 6);
 		expect(shockSpeed(POLYCARBONATE, 2700)).toBeCloseTo(20e9 / (1196 * 2700), 6);
 		expect(shockSpeed(POLYCARBONATE, 4000)).toBeCloseTo(2060 + 1.39 * 4000, 6);
+		// 2 つ目の枝は、Grüneisen の係数 0 の材料だけに付けられる
+		expect(() => mieSolid({ rho0: 1000, c0: 2000, s: 1.5, gamma0: 1, a: 0, G: 0, Y: 0, pFrac: -Infinity, body: 0, high: { c0: 2000, s: 1.4, pt: 1e9 } })).toThrow();
 	});
 
 	test('状態方程式は、選んだものによらず Mie–Grüneisen（Grüneisen の係数 0、気化なし）', () => {
@@ -198,9 +200,17 @@ describe('ポリカーボネート', () => {
 		expect(sphereIgnores({ ...DEBRIS_DEFAULTS, proj: 'pc', failure: 'jc' }).failure).toBe(true);
 	});
 
-	test('相は数えない（溶融・気化の割合は 0 のまま）', () => {
+	test('相は数えない（溶融・気化の割合は 0 のまま）。6.5 km/s では球が 20 GPa の変わり目の平らな区間を越えて縮む', () => {
 		const run = createDebris({ ...DEBRIS_DEFAULTS, res: 8, proj: 'pc', strength: 'jc' })!;
-		for (let k = 0; k < 400; k++) expect(stepAxi(run.sys)).not.toBe('diverged');
+		const m = run.sys.params.materials[0];
+		if (m.eos.kind !== 'mie' || m.eos.high == null) throw new Error('high');
+		let muMax = 0;
+		for (let k = 0; k < 400; k++) {
+			expect(stepAxi(run.sys)).not.toBe('diverged');
+			for (let i = 0; i < run.sys.n; i++) if (run.sys.mat[i] === 0) muMax = Math.max(muMax, run.sys.rho[i] / POLYCARBONATE.rho0 - 1);
+		}
+		// 新しい分岐（平らな区間）を実際の計算で通ったことを確かめる
+		expect(muMax).toBeGreaterThan(m.eos.high.muA);
 		const s = run.snapshot();
 		expect(s.melt).toBe(0);
 		expect(s.vapour).toBe(0);
