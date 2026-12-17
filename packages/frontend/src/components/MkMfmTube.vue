@@ -17,7 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkMfmPlayBar :playing="playing" :disabled="elapsed >= MAX_TIME" @toggle="toggle" @reset="reset"/>
 		<MkMfmPlot :xRange="[0, input.L]" :yRange="[-1.1, 1.1]" :xTicks="view.xTicks" :yTicks="Y_TICKS" :series="[{ points: view.xi, muted: true }, { points: view.p }]" xLabel="x m" :yLabel="i18n.ts._mech._tube.amplitude" :ariaLabel="i18n.ts._mech._tube.plot"/>
 		<span :class="$style.info">
-			<span><b>f{{ input.n }} = {{ fmt(view.r.f) }} Hz、λ = {{ fmt(view.r.lambda, 3) }} m</b></span>
+			<span><b>f{{ input.kind === 'closed' ? 2 * input.n - 1 : input.n }} = {{ fmt(view.r.f) }} Hz、λ = {{ fmt(view.r.lambda, 3) }} m</b></span>
 			<span>{{ i18n.ts._mech._tube.series }}: {{ view.r.freqs.slice(0, 6).map(f => fmt(f)).join('、') }} Hz</span>
 			<span>c = {{ fmt(view.r.c) }} m/s（{{ fmt(input.T) }} ℃）<template v-if="input.d != null">、{{ i18n.ts._mech._tube.endCorrection }} {{ fmt(view.r.delta * 1000, 3) }} mm、L' = {{ fmt(view.r.Leff, 4) }} m</template></span>
 			<span v-if="view.r.thick" :class="$style.warn">{{ i18n.ts._mech._tube.thick }}</span>

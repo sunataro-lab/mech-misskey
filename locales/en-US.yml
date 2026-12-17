@@ -4508,7 +4508,7 @@ _mech:
     large: "The contact radius is more than 1/10 of the radius of curvature. The Hertz equations assume a contact much smaller than the radii, so treat the values as rough"
     note: "Elastic, frictionless contact. Stresses below the surface use ν = {nu} of body 1. The cylinder is treated as long in the axial direction (plane strain)"
   _stribeck:
-    invalid: "Could not read the Stribeck curve input (e.g. mub=0.12 mumin=0.005 hersey=1e-6. mub is the boundary friction coefficient, mumin the minimum friction coefficient, smaller than mub, and hmin the bearing number at the minimum, default 1e-7. Give the current point as hersey= (η·N/P, nondimensional) or as all three of eta= (mPa·s), n= (rpm) and P= (MPa))"
+    invalid: "Could not read the Stribeck curve input (e.g. mub=0.12 mumin=0.005 hersey=1e-6. mub is the boundary friction coefficient, mumin the minimum friction coefficient, smaller than mub, and hmin the bearing number at the minimum, default 1e-7. Give the current point as hersey= (η·N/P, nondimensional) or as all three of eta= (mPa·s), n= (rpm) and P= (MPa), within 10⁻⁸ to 10⁴ times hmin)"
     title: "Stribeck curve (qualitative)"
     plot: "Bearing number η·N/P (horizontal, log) and friction coefficient μ (vertical, log). The left band is boundary lubrication, the right band is hydrodynamic lubrication, and mixed lubrication lies between them"
     boundary: "Boundary"

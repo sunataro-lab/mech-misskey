@@ -386,9 +386,9 @@ export function tlNormal(m: number, f: number): number {
 	return 10 * Math.log10(1 + (Math.PI * f * m / AIR_RHO_C) ** 2);
 }
 
-/** 音場入射の目安 [dB]（垂直入射から 5 dB 引く） */
+/** 音場入射の目安 [dB]（垂直入射から 5 dB 引く。質量則の効かない低い所で負にならないよう 0 で止める） */
 export function tlField(m: number, f: number): number {
-	return tlNormal(m, f) - 5;
+	return Math.max(0, tlNormal(m, f) - 5);
 }
 
 /** コインシデンスの周波数 [Hz]（B が無ければ null） */

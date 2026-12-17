@@ -220,6 +220,9 @@ export const STRIBECK_RANGES = {
 	P: [1e-6, 1e4],
 } as const satisfies Record<string, Range>;
 
+/** 今の点を置ける範囲（最小の点の何桁下〜何桁上か）。図の横軸もこの中に収める */
+export const STRIBECK_POINT_DECADES = [8, 4] as const;
+
 /** 境界から混合への変わり目を、最小の点の何桁下に置くか */
 const STRIBECK_MIXED_DECADES = 1.5;
 /** 境界潤滑の帯の上の端（最小の点の何桁下か） */
@@ -249,7 +252,13 @@ export function parseStribeck(src: string): StribeckInput | null {
 		hersey = (v.eta! / 1000) * (v.n! / 60) / (v.P! * 1e6);
 		if (hersey < STRIBECK_RANGES.hersey[0] || hersey > STRIBECK_RANGES.hersey[1]) return null;
 	}
-	return { mub, mumin, hmin: v.hmin ?? 1e-7, hersey };
+	const hmin = v.hmin ?? 1e-7;
+	// 図に描けない遠さの点は読まない（流体潤滑の比例の式をどこまでも延ばさないため）
+	if (hersey != null) {
+		const x = Math.log10(hersey / hmin);
+		if (x < -STRIBECK_POINT_DECADES[0] - 1e-9 || x > STRIBECK_POINT_DECADES[1] + 1e-9) return null;
+	}
+	return { mub, mumin, hmin, hersey };
 }
 
 /**
@@ -276,8 +285,8 @@ export function stribeckRange(s: StribeckInput): [number, number] {
 	let lo = c - 4; let hi = c + 2;
 	if (s.hersey != null) {
 		const x = Math.log10(s.hersey);
-		lo = Math.max(Math.min(lo, Math.floor(x - 0.5)), c - 8);
-		hi = Math.min(Math.max(hi, Math.ceil(x + 0.5)), c + 4);
+		lo = Math.max(Math.min(lo, Math.floor(x - 0.5)), c - STRIBECK_POINT_DECADES[0]);
+		hi = Math.min(Math.max(hi, Math.ceil(x + 0.5)), c + STRIBECK_POINT_DECADES[1]);
 	}
 	return [lo, hi];
 }

@@ -186,6 +186,9 @@ describe('遮音の質量則', () => {
 		expect(tlNormal(40, 500) - a).toBeCloseTo(6, 0);
 		expect(tlNormal(20, 1000) - a).toBeCloseTo(6, 0);
 		expect(a - tlField(20, 500)).toBeCloseTo(5, 12);
+		// 質量則の効かない低い所でも、音場入射の目安は負にしない
+		expect(tlNormal(1, 20)).toBeLessThan(5);
+		expect(tlField(1, 20)).toBe(0);
 		// よく使われる近似 20 log10(m f) − 42 と 0.5 dB 以内
 		expect(Math.abs(a - (20 * Math.log10(20 * 500) - 42))).toBeLessThan(0.5);
 	});

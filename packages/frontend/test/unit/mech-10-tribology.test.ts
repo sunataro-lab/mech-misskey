@@ -118,7 +118,18 @@ describe('ストライベック曲線', () => {
 	test('横軸は今の点を含むよう広げる（最小の点から 8 桁下・4 桁上まで）', () => {
 		expect(stribeckRange(s)).toEqual([-11, -5]);
 		expect(stribeckRange(parseStribeck('hersey=1e-14')!)).toEqual([-15, -5]);
-		expect(stribeckRange(parseStribeck('hersey=1')!)).toEqual([-11, -3]);
+		expect(stribeckRange(parseStribeck('hersey=1e-3')!)).toEqual([-11, -3]);
+	});
+
+	test('今の点は最小の点の 8 桁下〜4 桁上だけ読み、図の外に出さない', () => {
+		const lo = parseStribeck('hmin=1e-6 hersey=1e-14')!;
+		const hi = parseStribeck('hmin=1e-6 hersey=1e-2')!;
+		expect(stribeckRange(lo)[0]).toBe(-14);
+		expect(stribeckRange(hi)[1]).toBe(-2);
+		expect(parseStribeck('hmin=1e-2 hersey=1e-14')).toBeNull();
+		expect(parseStribeck('hmin=1e-12 hersey=1')).toBeNull();
+		expect(parseStribeck('hmin=1e-6 hersey=1.1e-2')).toBeNull();
+		expect(parseStribeck('hersey=1')).toBeNull();
 	});
 
 	test('書けない組・範囲の外は読まない', () => {
