@@ -16,8 +16,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<span :class="$style.info">
 			<template v-if="view.r.outside">
 				<span :class="$style.warn"><b>{{ i18n.ts._mech._jbearing.outside }}</b></span>
-				<span>—</span>
-				<span>—</span>
+				<span aria-hidden="true">—</span>
+				<span aria-hidden="true">—</span>
 			</template>
 			<template v-else>
 				<span><b>ε = {{ fmt(view.r.eps, 3) }}、h_min = {{ fmt(view.r.hmin * 1000) }} µm</b></span>

@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <MkMfmMechCard v-model:seen="seen" :source="source" name="rbd" :pendingHeight="pendingHeight" :error="seen ? view.error : null" :title="seen ? i18n.ts._mech._rbd.title : ''">
 	<template v-if="parsed != null && view.layout != null">
-		<div :class="$style.frame">
+		<div :class="$style.frame" :style="{ maxHeight: `${MAX_FRAME_HEIGHT}px` }">
 			<svg :class="$style.scene" :style="sceneStyle" :viewBox="`${-PAD * S} ${-PAD * S} ${(view.layout.w + 2 * PAD) * S} ${(view.layout.h + 2 * PAD) * S}`" role="img" :aria-label="i18n.tsx._mech._rbd.sceneLabel({ n: parsed.blocks, R: fmt(view.R, 4) })">
 				<line v-for="(l, i) in view.layout.lines" :key="`l${i}`" :class="$style.wire" :x1="l[0] * S" :y1="l[1] * S" :x2="l[2] * S" :y2="l[3] * S"/>
 				<g v-for="(b, i) in view.layout.boxes" :key="`b${i}`">
@@ -62,7 +62,12 @@ function boxLabel(b: RbdBox): string {
 
 // 形だけの並べ方は軽い（ブロック 24 個まで）ので、見る前に大きさを決めて場所取りの高さに使う
 const size = parsed != null ? layoutRbd(parsed.root) : null;
-const pendingHeight = size != null ? Math.round(Math.min(MAX_FRAME_HEIGHT, (size.h + 2 * PAD) * (UNIT + MIN_UNIT) / 2) + 64) : undefined;
+/** カードの中の幅のおおよそ [px]（カードは 22em、本文 14 px のとき） */
+const CARD_INNER_WIDTH = 270;
+const pendingHeight = size != null ? (() => {
+	const unit = Math.min(UNIT, Math.max(MIN_UNIT, CARD_INNER_WIDTH / (size.w + 2 * PAD)));
+	return Math.round(Math.min(MAX_FRAME_HEIGHT, (size.h + 2 * PAD) * unit) + 64);
+})() : undefined;
 
 const sceneStyle = computed(() => {
 	const w = (size?.w ?? 1) + 2 * PAD;
@@ -78,7 +83,6 @@ const view = computed(() => {
 
 <style module lang="scss">
 .frame {
-	max-height: 360px;
 	overflow: auto;
 }
 

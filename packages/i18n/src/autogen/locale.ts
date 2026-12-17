@@ -17342,7 +17342,7 @@ export interface Locale extends ILocale {
         };
         "_stribeck": {
             /**
-             * ストライベック曲線の書き方が読めません（例: mub=0.12 mumin=0.005 hersey=1e-6。mub は境界潤滑の摩擦係数、mumin は最小の摩擦係数で mub より小さい値、hmin は摩擦係数が最小になる軸受特性数でデフォルトは 1e-7。今の点は hersey=（η·N/P、無次元）か、eta=（mPa·s）・n=（rpm）・P=（MPa）の 3 つで書きます。今の点は hmin の 10⁻⁸〜10⁴ 倍の範囲で書きます）
+             * ストライベック曲線の書き方が読めません（例: mub=0.12 mumin=0.005 hersey=1e-6。mub は境界潤滑の摩擦係数、mumin は最小の摩擦係数で mub より小さい値、hmin は摩擦係数が最小になる軸受特性数でデフォルトは 1e-7。今の点は hersey=（η·N/P、無次元）か、eta=（mPa·s）・n=（rpm）・P=（MPa）の 3 つで、hmin の 10⁻⁸〜10⁴ 倍の範囲で書きます）
              */
             "invalid": string;
             /**
