@@ -7,9 +7,9 @@
 // 画面（風洞）の座標は、流れが左から右へ水平に流れ、翼を 1/4 翼弦の点のまわりに迎角だけ頭上げに傾けたもの。
 // 翼の座標（panel.ts）では翼が水平で、流れが迎角 α で下から当たる。
 
-import type { AirfoilSolution, FlowField } from '@/utility/panel.js';
+import type { AirfoilSolution, FlowField, FlowFieldBuilder } from '@/utility/panel.js';
 import type { Point } from '@/utility/naca4.js';
-import { flowField, insideAirfoil, sampleField, trySolveAirfoil, velocityAt } from '@/utility/panel.js';
+import { fillFlowField, insideAirfoil, sampleField, startFlowField, trySolveAirfoil, velocityAt } from '@/utility/panel.js';
 import { naca4Params } from '@/utility/naca4.js';
 
 /** 風洞の見える範囲（翼弦 = 1） */
@@ -41,30 +41,60 @@ export function toAirfoil(alpha: number, [x, y]: Point): Point {
 /** 流れを読むもの。格子を作るのは重いので、prepare を呼んだときに 1 回だけ作る（作る前はその場で計算する。流線を引くくらいなら足りる） */
 export class WindtunnelFlow {
 	private field: FlowField | null = null;
+	private builder: FlowFieldBuilder | null = null;
+	// 迎角ごとの cos・sin（粒子 1 つごとに 4 回出さないように、同じ迎角なら使い回す）
+	private trigAlpha = NaN;
+	private ca = 1;
+	private sa = 0;
 
 	constructor(public readonly sol: AirfoilSolution) {}
 
-	/** 格子を作る（50〜100 ms ほど） */
+	/** 格子ができているか */
+	public get ready(): boolean {
+		return this.field != null;
+	}
+
+	/** 格子を一度に作る（50〜100 ms ほど） */
 	public prepare(): void {
-		if (this.field != null) return;
-		this.field = flowField(this.sol, FIELD_RANGE.x0, FIELD_RANGE.x1, FIELD_RANGE.y0, FIELD_RANGE.y1, FIELD_STEP);
+		while (!this.prepareSome(Infinity));
+	}
+
+	/**
+	 * 格子を少しずつ作る。maxMs ほどで止め、できあがったら true。
+	 * できるまでは、速さをその場で計算する（主スレッドを長く止めないよう、何回かに分けて呼ぶ）
+	 */
+	public prepareSome(maxMs: number): boolean {
+		if (this.field != null) return true;
+		this.builder ??= startFlowField(this.sol, FIELD_RANGE.x0, FIELD_RANGE.x1, FIELD_RANGE.y0, FIELD_RANGE.y1, FIELD_STEP);
+		if (!fillFlowField(this.builder, maxMs)) return false;
+		this.field = this.builder.field;
+		this.builder = null;
+		return true;
+	}
+
+	private trig(alpha: number): void {
+		if (alpha === this.trigAlpha) return;
+		this.trigAlpha = alpha;
+		this.ca = Math.cos(alpha);
+		this.sa = Math.sin(alpha);
 	}
 
 	/** 画面の座標の点 p での速さ（画面の座標で、一様流の速さが 1）。翼の中なら null */
 	public velocity(alpha: number, p: Point): Point | null {
 		// 格子を作るのは prepare を呼んだあとだけ（風洞では「流す」を押したとき。mech.5 の D）。それまではその場で計算する
-		const q = toAirfoil(alpha, p);
-		const ca = Math.cos(alpha);
-		const sa = Math.sin(alpha);
-		let v = this.field == null ? null : sampleField(this.field, ca, sa, q[0], q[1]);
+		this.trig(alpha);
+		const c = this.ca;
+		const s = this.sa;
+		const dx = p[0] - PIVOT[0];
+		const dy = p[1] - PIVOT[1];
+		const q: Point = [PIVOT[0] + c * dx - s * dy, PIVOT[1] + s * dx + c * dy]; // toAirfoil と同じ
+		let v = this.field == null ? null : sampleField(this.field, c, s, q[0], q[1]);
 		if (v == null) {
 			// 格子の範囲の外か、翼のすぐ近く（格子の点が翼の中にかかる）。翼の中でなければその場で計算する
 			if (insideAirfoil(this.sol, q[0], q[1])) return null;
 			v = velocityAt(this.sol, alpha, q[0], q[1]);
 		}
 		// 速さの向きを画面の座標に回す（点ではないので中心はずらさない）
-		const c = Math.cos(alpha);
-		const s = Math.sin(alpha);
 		return [c * v[0] + s * v[1], -s * v[0] + c * v[1]];
 	}
 }

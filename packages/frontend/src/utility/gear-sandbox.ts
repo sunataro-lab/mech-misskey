@@ -481,7 +481,9 @@ function reduce(rows: Row[], n: number): Reduced {
 		line[n] = r.rhs;
 		return line;
 	});
-	const scale = Math.max(1, ...m.flat().map(Math.abs));
+	// 大きな文書で引数を展開しすぎない（Math.max(...配列) は要素が多いと RangeError になる）
+	let scale = 1;
+	for (const line of m) for (const v of line) if (Math.abs(v) > scale) scale = Math.abs(v);
 	const tol = 1e-9 * scale;
 	const pivots: number[] = [];
 	let row = 0;
@@ -500,7 +502,8 @@ function reduce(rows: Row[], n: number): Reduced {
 		pivots.push(col);
 		row++;
 	}
-	const rhsScale = Math.max(1, ...rows.map(r => Math.abs(r.rhs)));
+	let rhsScale = 1;
+	for (const r of rows) if (Math.abs(r.rhs) > rhsScale) rhsScale = Math.abs(r.rhs);
 	const consistent = m.slice(row).every(line => Math.abs(line[n]) < 1e-7 * rhsScale);
 	return { consistent, pivots, matrix: m };
 }
@@ -569,10 +572,21 @@ function clean(v: number): number {
 	return Math.abs(v) < 1e-9 ? 0 : v;
 }
 
-/** 矛盾したとき、1 つ取り除くと矛盾が消える行（かみ合い・ベルト・モーター・ブレーキ）を探す */
+/** 固着の原因探しにかける手間の上限（掛け算の回数の目安。60 軸の格子で全部の行を試すと 2×10⁸ 回ほど） */
+export const CULPRIT_BUDGET = 3e8;
+
+/**
+ * 矛盾したとき、1 つ取り除くと矛盾が消える行（かみ合い・ベルト・モーター・ブレーキ）を探す。
+ * 行を 1 つずつ外して解き直すので、手間は 行の数² × 変数の数² ほど。CULPRIT_BUDGET を超える分は探さない。
+ * モーターとブレーキの行を先に試す（矛盾の元になりやすく、数も少ない）
+ */
 function findCulprits(rows: Row[], n: number): SandboxSolution['culprits'] {
 	const out: SandboxSolution['culprits'] = { links: [], shafts: [] };
-	for (let i = 0; i < rows.length; i++) {
+	const costPerTry = Math.max(1, rows.length * (n + 1) * Math.max(1, n));
+	const tries = Math.min(rows.length, Math.floor(CULPRIT_BUDGET / costPerTry));
+	const order = rows.map((_, i) => i);
+	order.sort((a, b) => Number('link' in rows[a].source) - Number('link' in rows[b].source));
+	for (const i of order.slice(0, tries)) {
 		const rest = rows.filter((_, j) => j !== i);
 		if (!reduce(rest, n).consistent) continue;
 		const src = rows[i].source;

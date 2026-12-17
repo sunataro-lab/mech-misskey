@@ -193,6 +193,9 @@ export type MfmRendererConfig = {
 	};
 };
 
+/** Mech-Misskey: ノート 1 つで KaTeX で描く数式の数の上限 */
+export const MATH_PER_NOTE = 64;
+
 export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config: MfmRendererConfig) {
 	const supportsNavigationBehavior = config.supports?.navigationBehavior ?? false;
 	const supportsEmojiMenu = config.supports?.emojiMenu ?? false;
@@ -228,6 +231,9 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 
 		// Mech-Misskey: 独自の MFM を、このノートにいくつ置いたか（上限を超えたものは関数の原文のまま）
 		const mechCounts = new Map<string, number>();
+		// Mech-Misskey: 数式（KaTeX）もノート 1 つあたり MATH_PER_NOTE 個まで。超えた分は区切りごと原文をコードで出す
+		let mathCount = 0;
+		const overMathLimit = (): boolean => ++mathCount > MATH_PER_NOTE;
 
 		const linkProps = supportsNavigationBehavior ? { navigationBehavior: props.linkNavigationBehavior } : {};
 		const hashtagProps = supportsNavigationBehavior ? { behavior: props.linkNavigationBehavior } : {};
@@ -768,6 +774,7 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 					if (MathFormula == null) {
 						return [h('code', token.props.formula)];
 					}
+					if (overMathLimit()) return [h('code', mfm.toString([token]))];
 					// 太字の中などに書かれた $$…$$ / \[…\] / 環境は、文中のノードでも別行立てで描く
 					const display = token.props.delimiter === '$$' || token.props.delimiter === '\\[' || token.props.delimiter === 'env';
 					return [h(MathFormula, {
@@ -780,6 +787,7 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 					if (MathFormula == null) {
 						return [h('code', token.props.formula)];
 					}
+					if (overMathLimit()) return [h('code', mfm.toString([token]))];
 					return [h(MathFormula, {
 						formula: token.props.formula,
 						display: true,

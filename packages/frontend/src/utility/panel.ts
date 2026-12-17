@@ -287,21 +287,58 @@ export function insideAirfoil(sol: AirfoilSolution, x: number, y: number): boole
 	return inside;
 }
 
+/** パネルの向きの三角関数（流れの場を出すたびに 80 パネル × 6 回の三角関数を呼ばないよう、解ごとに 1 回だけ出す） */
+type PanelTrig = { cos: Float64Array; sin: Float64Array; cos2: Float64Array; sin2: Float64Array };
+const panelTrigCache = new WeakMap<AirfoilSolution, PanelTrig>();
+function panelTrig(sol: AirfoilSolution): PanelTrig {
+	let t = panelTrigCache.get(sol);
+	if (t != null) return t;
+	const n = sol.theta.length;
+	t = { cos: new Float64Array(n), sin: new Float64Array(n), cos2: new Float64Array(n), sin2: new Float64Array(n) };
+	for (let j = 0; j < n; j++) {
+		t.cos[j] = Math.cos(sol.theta[j]);
+		t.sin[j] = Math.sin(sol.theta[j]);
+		t.cos2[j] = Math.cos(2 * sol.theta[j]);
+		t.sin2[j] = Math.sin(2 * sol.theta[j]);
+	}
+	panelTrigCache.set(sol, t);
+	return t;
+}
+
 /** 翼の外の点 (x, y) での速さの、cos α と sin α の側（u と v）。翼の座標で */
 export function velocityBasis(sol: AirfoilSolution, x: number, y: number): { uc: number; vc: number; us: number; vs: number } {
-	// 接線の向きを 0（x 軸）にすると、接線の成分が u、法線 (−sin 0, cos 0) = (0, 1) の成分が v になる
+	// 接線の向きを 0（x 軸）にすると、接線の成分が u、法線 (−sin 0, cos 0) = (0, 1) の成分が v になる。
+	// influence(x, y, 0, …) と同じ式で、θI = 0 を入れて三角関数を前もって出した値に置き換えたもの
 	let uc = 1;
 	let vc = 0;
 	let us = 0;
 	let vs = 1;
 	const n = sol.mid.length;
+	const tr = panelTrig(sol);
 	for (let j = 0; j < n; j++) {
-		const k = influence(x, y, 0, sol.nodes[j][0], sol.nodes[j][1], sol.theta[j], sol.len[j]);
-		if (!Number.isFinite(k.cn1 + k.cn2 + k.ct1 + k.ct2)) continue;
-		uc += k.ct1 * sol.gammaCos[j] + k.ct2 * sol.gammaCos[j + 1];
-		vc += k.cn1 * sol.gammaCos[j] + k.cn2 * sol.gammaCos[j + 1];
-		us += k.ct1 * sol.gammaSin[j] + k.ct2 * sol.gammaSin[j + 1];
-		vs += k.cn1 * sol.gammaSin[j] + k.cn2 * sol.gammaSin[j + 1];
+		const sj = sol.len[j];
+		const dx = x - sol.nodes[j][0];
+		const dy = y - sol.nodes[j][1];
+		const cosJ = tr.cos[j];
+		const sinJ = tr.sin[j];
+		const a = -dx * cosJ - dy * sinJ;
+		const b = dx * dx + dy * dy;
+		const c = -sinJ; // sin(0 − θJ)
+		const d = cosJ; // cos(0 − θJ)
+		const ee = dx * sinJ - dy * cosJ;
+		const f = Math.log(1 + sj * (sj + 2 * a) / b);
+		const g = Math.atan2(ee * sj, b + a * sj);
+		const p = -dx * tr.sin2[j] + dy * tr.cos2[j]; // dx·sin(−2θJ) + dy·cos(−2θJ)
+		const q = dx * tr.cos2[j] + dy * tr.sin2[j]; // dx·cos(−2θJ) − dy·sin(−2θJ)
+		const cn2 = d + 0.5 * q * f / sj - (a * c + d * ee) * g / sj;
+		const cn1 = 0.5 * d * f + c * g - cn2;
+		const ct2 = c + 0.5 * p * f / sj + (a * d - c * ee) * g / sj;
+		const ct1 = 0.5 * c * f - d * g - ct2;
+		if (!Number.isFinite(cn1 + cn2 + ct1 + ct2)) continue;
+		uc += ct1 * sol.gammaCos[j] + ct2 * sol.gammaCos[j + 1];
+		vc += cn1 * sol.gammaCos[j] + cn2 * sol.gammaCos[j + 1];
+		us += ct1 * sol.gammaSin[j] + ct2 * sol.gammaSin[j + 1];
+		vs += cn1 * sol.gammaSin[j] + cn2 * sol.gammaSin[j + 1];
 	}
 	return { uc, vc, us, vs };
 }
@@ -329,24 +366,37 @@ export type FlowField = {
 	inside: Uint8Array;
 };
 
-/** 範囲 [x0, x1] × [y0, y1] を間隔 step の格子にして、速さを出しておく（翼の座標で） */
-export function flowField(sol: AirfoilSolution, x0: number, x1: number, y0: number, y1: number, step: number): FlowField {
+/** 作りかけの格子。fillFlowField で行ごとに埋める */
+export type FlowFieldBuilder = { sol: AirfoilSolution; field: FlowField; row: number };
+
+export function startFlowField(sol: AirfoilSolution, x0: number, x1: number, y0: number, y1: number, step: number): FlowFieldBuilder {
 	const nx = Math.floor((x1 - x0) / step) + 1;
 	const ny = Math.floor((y1 - y0) / step) + 1;
 	const size = nx * ny;
-	const field: FlowField = {
-		x0, y0, step, nx, ny,
-		uc: new Float32Array(size),
-		vc: new Float32Array(size),
-		us: new Float32Array(size),
-		vs: new Float32Array(size),
-		inside: new Uint8Array(size),
+	return {
+		sol,
+		row: 0,
+		field: {
+			x0, y0, step, nx, ny,
+			uc: new Float32Array(size),
+			vc: new Float32Array(size),
+			us: new Float32Array(size),
+			vs: new Float32Array(size),
+			inside: new Uint8Array(size),
+		},
 	};
-	for (let iy = 0; iy < ny; iy++) {
-		for (let ix = 0; ix < nx; ix++) {
-			const k = iy * nx + ix;
-			const x = x0 + ix * step;
-			const y = y0 + iy * step;
+}
+
+/** 格子を行ごとに埋める。maxMs を過ぎたら止める（主スレッドを長く止めない）。全部埋まったら true */
+export function fillFlowField(bd: FlowFieldBuilder, maxMs = Infinity, now: () => number = () => performance.now()): boolean {
+	const { sol, field } = bd;
+	const t0 = maxMs === Infinity ? 0 : now();
+	while (bd.row < field.ny) {
+		const iy = bd.row++;
+		for (let ix = 0; ix < field.nx; ix++) {
+			const k = iy * field.nx + ix;
+			const x = field.x0 + ix * field.step;
+			const y = field.y0 + iy * field.step;
 			if (insideAirfoil(sol, x, y)) {
 				field.inside[k] = 1;
 				continue;
@@ -357,8 +407,16 @@ export function flowField(sol: AirfoilSolution, x0: number, x1: number, y0: numb
 			field.us[k] = b.us;
 			field.vs[k] = b.vs;
 		}
+		if (maxMs !== Infinity && now() - t0 > maxMs) break;
 	}
-	return field;
+	return bd.row >= field.ny;
+}
+
+/** 範囲 [x0, x1] × [y0, y1] を間隔 step の格子にして、速さを出しておく（翼の座標で） */
+export function flowField(sol: AirfoilSolution, x0: number, x1: number, y0: number, y1: number, step: number): FlowField {
+	const bd = startFlowField(sol, x0, x1, y0, y1, step);
+	fillFlowField(bd);
+	return bd.field;
 }
 
 /** 格子から速さを補間して読む。範囲の外か、まわりの格子の点に翼の中のものがあれば null */

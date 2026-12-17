@@ -76,6 +76,10 @@ const props = defineProps<{
 
 const DEG = Math.PI / 180;
 const PARTICLES = 140;
+// 流すのは見えている間の合わせて 60 秒まで（押し直せばまた流れる）
+const PLAY_MAX_MS = 60_000;
+// 粒子の格子は 1 回に 8 ms ずつ作る（主スレッドを長く止めない）
+const PREPARE_SLICE_MS = 8;
 const STREAMLINES = 13;
 
 const rootEl = useTemplateRef('rootEl');
@@ -122,6 +126,8 @@ let particles: Particle[] = [];
 let lines: Point[][] = [];
 let rafId: number | null = null;
 let last: number | null = null;
+let playedMs = 0;
+let prepareTimer: number | null = null;
 const rand = Math.random;
 
 let colors = { fg: '#888', accent: '#86b300', divider: '#8884' };
@@ -238,6 +244,14 @@ function step(now: number) {
 		// タブが裏にいた間の分は飛ばす。一様流で翼弦を 1 秒に 0.7 ほど進む速さ
 		const dt = Math.min((now - last) / 1000, 0.05) * 0.7;
 		if (flow.value != null) stepParticles(flow.value, alpha.value, particles, dt, rand);
+		playedMs += Math.min(now - last, 50);
+		if (playedMs > PLAY_MAX_MS) {
+			// 流しっぱなしにしない。止めて流線を描く
+			playing.value = false;
+			last = null;
+			draw();
+			return;
+		}
 	}
 	last = now;
 	draw();
@@ -253,13 +267,24 @@ function schedule() {
 
 // つまみに触ったら格子を作る（ドラッグのあいだ、流線をその場の計算で引き直すと重いので）
 function prepareGrid() {
-	flow.value?.prepare();
+	const f = flow.value;
+	if (f == null || f.ready || prepareTimer != null) return;
+	// 少しずつ作る。できるまでは粒子の速さをその場で計算する（同じ番号の風洞どうしで分け合う）
+	const run = () => {
+		prepareTimer = null;
+		if (flow.value !== f) return;
+		if (!f.prepareSome(PREPARE_SLICE_MS)) prepareTimer = window.setTimeout(run, 0);
+	};
+	run();
 }
 
 function toggle() {
 	if (flow.value == null) return;
 	playing.value = !playing.value;
-	if (playing.value) flow.value.prepare();
+	if (playing.value) {
+		playedMs = 0;
+		prepareGrid();
+	}
 	if (playing.value && particles.length === 0) {
 		particles = Array.from({ length: PARTICLES }, () => spawnParticle(rand, true));
 	}
@@ -319,6 +344,12 @@ onMounted(() => {
 watch(canvasEl, (canvas, old) => {
 	if (old != null) resizeObserver?.unobserve(old);
 	if (canvas == null) return;
+	// 見えるかは、キャンバスが出たあとはキャンバスで見る（下の Cp の図だけが見えているときは粒子を止める）
+	if (observer != null && rootEl.value != null) {
+		observer.unobserve(rootEl.value);
+		if (old != null) observer.unobserve(old);
+		observer.observe(canvas);
+	}
 	resizeObserver ??= new ResizeObserver(() => {
 		if (prepared != null && !playing.value) draw();
 	});
@@ -330,6 +361,8 @@ onUnmounted(() => {
 	resizeObserver?.disconnect();
 	if (rafId != null) window.cancelAnimationFrame(rafId);
 	rafId = null;
+	if (prepareTimer != null) window.clearTimeout(prepareTimer);
+	prepareTimer = null;
 });
 
 //#endregion

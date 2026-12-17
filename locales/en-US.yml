@@ -3893,6 +3893,7 @@ _mech:
     errors:
       geometry: "The shape is not valid"
       tooMany: "Too fine: the node count exceeds the limit. Make the mesh coarser or the shape smaller"
+      holeSmall: "A hole is too small for the element size. Use a finer mesh or a larger hole"
       mesh: "Could not build the mesh. Check the shape"
       unstable: "The supports are not enough; the shape can move (rotation also needs to be held)"
       noSupport: "There are no supports"

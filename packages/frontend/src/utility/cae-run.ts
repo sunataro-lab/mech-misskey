@@ -33,7 +33,7 @@ export type CaeRequest = {
 	temp?: { dT: number[]; fingerprint: string };
 };
 
-export type CaeErrorCode = 'geometry' | 'tooMany' | 'mesh' | 'unstable' | 'noSupport' | 'noLoad' | 'tempMismatch' | 'failed' | 'timeout' | 'cancelled';
+export type CaeErrorCode = 'geometry' | 'tooMany' | 'holeSmall' | 'mesh' | 'unstable' | 'noSupport' | 'noLoad' | 'tempMismatch' | 'failed' | 'timeout' | 'cancelled';
 
 export type CaeResult =
 	| { ok: true; analysis: 'static'; mesh: CaeMesh; field: CaeField }
@@ -50,7 +50,7 @@ export function runCae(req: CaeRequest, onProgress?: (p: CaeProgress) => void): 
 	try {
 		mesh = buildMesh(req.model, { maxNodes: CAE_MAX_NODES[req.analysis] });
 	} catch (err) {
-		if (err instanceof MeshError) return { ok: false, code: err.code === 'tooMany' ? 'tooMany' : 'mesh' };
+		if (err instanceof MeshError) return { ok: false, code: err.code === 'failed' ? 'mesh' : err.code };
 		return { ok: false, code: 'mesh' };
 	}
 	onProgress?.({ p: 0.05, mesh });

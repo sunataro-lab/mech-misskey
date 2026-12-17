@@ -205,7 +205,30 @@ export function streamlines(f: PotentialFlow): [number, number][][] {
 	if (f.preset === 'cylinder' && f.R != null && f.elements.some(e => e.kind === 'vortex')) {
 		for (let k = 1; k <= 3; k++) out.push(traceStreamline(f, [0, -f.R * (1 + 0.15 * k)], 1, 2000));
 	}
-	return out.filter(s => s.length > 2);
+	return thinStreamlines(out.filter(s => s.length > 2), f.w / 60, STREAMLINE_MAX_POINTS);
+}
+
+/** 流線の束の点の数の上限（SVG の path が 1 つの図で数 MB にならないように） */
+export const STREAMLINE_MAX_POINTS = 6000;
+
+/**
+ * 流線の点を間引く。前に残した点から minGap より近い点を捨て（端は残す）、
+ * それでも合わせて maxPoints を超えるときは、同じ割合で飛ばして収める
+ */
+export function thinStreamlines(lines: [number, number][][], minGap: number, maxPoints: number): [number, number][][] {
+	const thinned = lines.map(l => {
+		const kept: [number, number][] = [l[0]];
+		for (let i = 1; i < l.length - 1; i++) {
+			const q = kept[kept.length - 1];
+			if (Math.hypot(l[i][0] - q[0], l[i][1] - q[1]) >= minGap) kept.push(l[i]);
+		}
+		if (l.length > 1) kept.push(l[l.length - 1]);
+		return kept;
+	});
+	const total = thinned.reduce((n, l) => n + l.length, 0);
+	if (total <= maxPoints) return thinned;
+	const every = Math.ceil(total / maxPoints);
+	return thinned.map(l => l.filter((_, i) => i % every === 0 || i === l.length - 1));
 }
 
 /** よどみ点（速さが 0 のところ）。ニュートン法で探し、範囲の中のものだけ */

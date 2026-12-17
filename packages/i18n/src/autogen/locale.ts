@@ -14995,6 +14995,10 @@ export interface Locale extends ILocale {
                  */
                 "tooMany": string;
                 /**
+                 * 穴が要素の大きさに比べて小さすぎます。メッシュを細かくするか、穴を大きくしてください
+                 */
+                "holeSmall": string;
+                /**
                  * メッシュを作れませんでした。形を確かめてください
                  */
                 "mesh": string;

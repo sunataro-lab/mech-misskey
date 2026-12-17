@@ -30,7 +30,7 @@ export type CaeMesh = {
 };
 
 export class MeshError extends Error {
-	constructor(public code: 'tooMany' | 'failed') {
+	constructor(public code: 'tooMany' | 'holeSmall' | 'failed') {
 		super(code);
 	}
 }
@@ -72,7 +72,16 @@ function makeGrader(m: CaeModel, h: number): Grader {
 	};
 }
 
-/** 空間を升目に分けて、近い点を速く探す */
+/** 内側の点は 8 段（刻み h から h/128）までで並べるので、穴の縁の刻みはそれより細かくできない */
+export const MESH_LEVELS = 8;
+
+/** 穴の縁の刻み（2πr/40）が、いちばん細かい段 h/2^(MESH_LEVELS−1) より小さい穴があるか */
+export function holeTooSmall(m: CaeModel, h: number): boolean {
+	const finest = h / 2 ** (MESH_LEVELS - 1);
+	return m.holes.some(ho => 2 * Math.PI * ho.r / 40 < finest);
+}
+
+/** 空間を升目に分けて、近い点を速く探す。升目は探す半径に比べて小さすぎないこと（near の手間は (r/升目)² に比例する） */
 class PointGrid {
 	private cells = new Map<string, number[]>();
 	constructor(private cell: number, private pts: Vec2[]) {}
@@ -223,9 +232,11 @@ export function buildMesh(m: CaeModel, opts: { maxNodes?: number } = {}): CaeMes
 		if (pts.length > maxNodes) throw new MeshError('tooMany');
 	}
 	let nBoundary = pts.length;
+	if (holeTooSmall(m, h)) throw new MeshError('holeSmall');
 	// 内側の点（粗い升目から細かい升目へ。近くに点が無いものだけ入れる）
 	const hMin = Math.max(1e-9, Math.min(h / 4, ...m.holes.map(ho => Math.min(h, 2 * Math.PI * ho.r / 40))));
-	const grid = new PointGrid(hMin, pts);
+	// 升目は h/16 より小さくしない（大きい半径で探すときに升目を何万も回らない）
+	const grid = new PointGrid(Math.max(hMin, h / 16), pts);
 	for (let i = 0; i < pts.length; i++) grid.add(i);
 	let minX = Infinity; let minY = Infinity; let maxX = -Infinity; let maxY = -Infinity;
 	for (const [x, y] of poly) {
@@ -241,7 +252,7 @@ export function buildMesh(m: CaeModel, opts: { maxNodes?: number } = {}): CaeMes
 	const interiorCandidates = (estimateLimit: number) => {
 		// 1 段ずつ半分の刻みの三角格子。その場所の大きさに合う段の点だけを候補にする
 		let level = 0;
-		for (let step = h; step >= hMin * 0.99 && level < 8; step /= 2, level++) {
+		for (let step = h; step >= hMin * 0.99 && level < MESH_LEVELS; step /= 2, level++) {
 			const dy = step * Math.sqrt(3) / 2;
 			const rows = Math.ceil((maxY - minY) / dy) + 1;
 			const cols = Math.ceil((maxX - minX) / step) + 1;
@@ -251,6 +262,7 @@ export function buildMesh(m: CaeModel, opts: { maxNodes?: number } = {}): CaeMes
 					const p: Vec2 = [minX + c * step + (r % 2 ? step / 2 : 0), minY + r * dy];
 					const s = grade(p);
 					if (s < step * 0.75 && step > hMin * 1.01) continue; // もっと細かい段に任せる
+					if (level >= 2 && s > step * 4) continue; // 2 段より粗い段で並べ終えた所（細かい段で大きな半径を探さない）
 					if (!inDomain(p, s * 0.6)) continue;
 					if (grid.near(p, s * 0.75)) continue;
 					pts.push(p);

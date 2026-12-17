@@ -165,13 +165,18 @@ function scanDisplay(input: string, index: number): MathMatch | null {
 		return { end: close + 2, formula, delimiter: '\\[' };
 	}
 	if (input.startsWith('\\begin{', index)) {
-		const nameEnd = input.indexOf('}', index + 7);
+		// 環境の名前は短いので、閉じの } は 16 文字までで探す
+		const nameEnd = input.slice(index + 7, index + 7 + 16).indexOf('}');
 		if (nameEnd < 0) return null;
-		const name = input.slice(index + 7, nameEnd);
+		const name = input.slice(index + 7, index + 7 + nameEnd);
 		if (!MATH_ENVIRONMENTS.includes(name)) return null;
 		const endTag = `\\end{${name}}`;
-		const close = input.indexOf(endTag, nameEnd + 1);
-		if (close < 0 || close - index > MATH_DISPLAY_MAX) return null;
+		// 閉じは MATH_DISPLAY_MAX の範囲だけで探す（閉じない \begin が多いノートで全文を何度も探さない）
+		const from = index + 7 + nameEnd + 1;
+		const rel = input.slice(from, index + MATH_DISPLAY_MAX + endTag.length).indexOf(endTag);
+		if (rel < 0) return null;
+		const close = from + rel;
+		if (close - index > MATH_DISPLAY_MAX) return null;
 		return { end: close + endTag.length, formula: input.slice(index, close + endTag.length), delimiter: 'env' };
 	}
 	return null;

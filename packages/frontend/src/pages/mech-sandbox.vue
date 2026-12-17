@@ -308,7 +308,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import type { Belt, Link, RackPart, SandboxDoc, SandboxPart, SandboxSolution, Shaft } from '@/utility/gear-sandbox.js';
 import type { PuzzleStock } from '@/utility/gear-puzzles.js';
 import MkButton from '@/components/MkButton.vue';
@@ -1512,14 +1512,41 @@ onMounted(() => {
 	}
 	if (puzzleDef.value != null) newM.value = puzzleDef.value.module;
 	fitView();
-	window.addEventListener('keydown', onKeydown);
+	listen(true);
+});
+
+/** キー操作を受けるか。ほかのページに移ってページが残っている間（KeepAlive）は受けない */
+let listening = false;
+function listen(on: boolean) {
+	if (on === listening) return;
+	listening = on;
+	if (on) window.addEventListener('keydown', onKeydown);
+	else window.removeEventListener('keydown', onKeydown);
+}
+
+/** 描き直しを止める（動かしている状態は残し、戻ったら続きから動かす） */
+function pauseFrames() {
+	if (rafId != null) window.cancelAnimationFrame(rafId);
+	rafId = null;
+}
+
+onActivated(() => {
+	listen(true);
+	if (playing.value && rafId == null) {
+		lastFrame = performance.now();
+		rafId = window.requestAnimationFrame(frame);
+	}
+});
+
+onDeactivated(() => {
+	listen(false);
+	pauseFrames();
 });
 
 onUnmounted(() => {
 	resizeObserver?.disconnect();
-	if (rafId != null) window.cancelAnimationFrame(rafId);
-	rafId = null;
-	window.removeEventListener('keydown', onKeydown);
+	pauseFrames();
+	listen(false);
 });
 
 definePage(() => ({

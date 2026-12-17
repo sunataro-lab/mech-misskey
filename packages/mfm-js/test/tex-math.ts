@@ -107,6 +107,21 @@ describe('TeX math: 別行立て', () => {
 		assert.deepStrictEqual(parse(`前\n${eq}\n後`), [TEXT('前'), MATH_BLOCK(eq, 'env'), TEXT('後')]);
 	});
 
+	test('長すぎる環境と閉じの無い環境は文字のまま', () => {
+		const long = `\\begin{align}${'a'.repeat(5000)}\\end{align}`;
+		assert.deepStrictEqual(parse(long), [TEXT(long)]);
+		assert.deepStrictEqual(parse('\\begin{align}x'), [TEXT('\\begin{align}x')]);
+		assert.deepStrictEqual(parse(`\\begin{${'a'.repeat(40)}}x`), [TEXT(`\\begin{${'a'.repeat(40)}}x`)]);
+	});
+
+	test('閉じの無い \\begin が多くても止まらない', () => {
+		const many = '\\begin{align}x '.repeat(5000);
+		const t0 = Date.now();
+		const out = parse(many);
+		assert.strictEqual(out.length, 1);
+		assert.ok(Date.now() - t0 < 2000);
+	});
+
 	test('数式でない環境は文字のまま', () => {
 		assert.deepStrictEqual(parse('\\begin{itemize}x\\end{itemize}'), [TEXT('\\begin{itemize}x\\end{itemize}')]);
 	});

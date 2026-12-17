@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { defineAsyncComponent } from 'vue';
 import { createMfmRenderer } from '@@/js/mfm-renderer.js';
 import type { MfmBaseProps } from '@@/js/mfm-renderer.js';
 import type { MkABehavior } from '@/components/global/MkA.vue';
@@ -24,7 +25,6 @@ import MkMfmLinkage from '@/components/MkMfmLinkage.vue';
 import MkMfmBode from '@/components/MkMfmBode.vue';
 import MkMfmStep from '@/components/MkMfmStep.vue';
 import MkMfmPid from '@/components/MkMfmPid.vue';
-import MkMfmWindtunnel from '@/components/MkMfmWindtunnel.vue';
 import MkMfmUnit from '@/components/MkMfmUnit.vue';
 import MkMfmGear from '@/components/MkMfmGear.vue';
 import MkMfmRa from '@/components/MkMfmRa.vue';
@@ -36,10 +36,8 @@ import MkMfmBeam from '@/components/MkMfmBeam.vue';
 import MkMfmMohr from '@/components/MkMfmMohr.vue';
 import MkMfmTruss from '@/components/MkMfmTruss.vue';
 import MkMfmBuckling from '@/components/MkMfmBuckling.vue';
-import MkMfmFft from '@/components/MkMfmFft.vue';
 import MkMfmUncertainty from '@/components/MkMfmUncertainty.vue';
 import MkMfmBridge from '@/components/MkMfmBridge.vue';
-import MkMfmCae from '@/components/MkMfmCae.vue';
 import MkMfmCycle from '@/components/MkMfmCycle.vue';
 import MkMfmHeat from '@/components/MkMfmHeat.vue';
 import MkMfmFin from '@/components/MkMfmFin.vue';
@@ -67,9 +65,6 @@ import MkMfmSif from '@/components/MkMfmSif.vue';
 import MkMfmCrackgrowth from '@/components/MkMfmCrackgrowth.vue';
 import MkMfmGoodman from '@/components/MkMfmGoodman.vue';
 import MkMfmMiner from '@/components/MkMfmMiner.vue';
-import MkMfmOrifice from '@/components/MkMfmOrifice.vue';
-import MkMfmPoiseuille from '@/components/MkMfmPoiseuille.vue';
-import MkMfmHele from '@/components/MkMfmHele.vue';
 import MkMfmHertz from '@/components/MkMfmHertz.vue';
 import MkMfmStribeck from '@/components/MkMfmStribeck.vue';
 import MkMfmJbearing from '@/components/MkMfmJbearing.vue';
@@ -86,7 +81,6 @@ import MkMfmPlanet from '@/components/MkMfmPlanet.vue';
 import MkMfmRbearing from '@/components/MkMfmRbearing.vue';
 import MkMfmSpring from '@/components/MkMfmSpring.vue';
 import MkMfmShaft from '@/components/MkMfmShaft.vue';
-import MkMfmFnplot from '@/components/MkMfmFnplot.vue';
 import MkMfmCsv from '@/components/MkMfmCsv.vue';
 import MkA from '@/components/global/MkA.vue';
 import { prefer } from '@/preferences.js';
@@ -96,6 +90,15 @@ type MfmProps = MfmBaseProps & {
 	enableEmojiMenuReaction?: boolean;
 	linkNavigationBehavior?: MkABehavior;
 };
+
+// 計算や描画の重い MFM は、使うノートが出たときに読む（ノートの一覧を開くたびに読まない）
+const MkMfmWindtunnel = defineAsyncComponent(() => import('@/components/MkMfmWindtunnel.vue'));
+const MkMfmFft = defineAsyncComponent(() => import('@/components/MkMfmFft.vue'));
+const MkMfmCae = defineAsyncComponent(() => import('@/components/MkMfmCae.vue'));
+const MkMfmOrifice = defineAsyncComponent(() => import('@/components/MkMfmOrifice.vue'));
+const MkMfmPoiseuille = defineAsyncComponent(() => import('@/components/MkMfmPoiseuille.vue'));
+const MkMfmHele = defineAsyncComponent(() => import('@/components/MkMfmHele.vue'));
+const MkMfmFnplot = defineAsyncComponent(() => import('@/components/MkMfmFnplot.vue'));
 
 // eslint-disable-next-line import/no-default-export
 export default createMfmRenderer<MfmProps>({
