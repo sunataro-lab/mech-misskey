@@ -21,6 +21,7 @@ export type MfmCatalogEntry = {
 };
 
 export const MFM_CATALOG: readonly MfmCatalogEntry[] = [
+	{ name: 'plot', field: 'common', example: '$[plot sin(x);x^2/10 x=-5,5 y=-2,3]' },
 	{ name: 'countdown', field: 'common', example: '$[countdown 2027-01-01T00:00:00+09:00]' },
 	{ name: 'sandglass', field: 'common', example: '$[sandglass 3m]' },
 	{ name: 'beam', field: 'structure', example: '$[beam simple L=6 w=2 P=10@3]' },
@@ -68,6 +69,9 @@ export const MFM_CATALOG: readonly MfmCatalogEntry[] = [
 	{ name: 'unit', field: 'design', example: '$[unit 10 N*m to=kgf*m,lbf*ft]' },
 	{ name: 'ra', field: 'design', example: '$[ra 1.6]' },
 	{ name: 'gdt', field: 'design', example: '$[gdt position dia0.05(M) A B]' },
+	{ name: 'rbearing', field: 'design', example: '$[rbearing ball C=30 Fr=3 Fa=1 X=0.56 Y=1.6 e=0.27 n=1500]' },
+	{ name: 'spring', field: 'design', example: '$[spring d=4 D=32 Na=8 G=78.5 F=100]' },
+	{ name: 'shaft', field: 'design', example: '$[shaft M=200 T=300 sa=60 ta=40]' },
 	{ name: 'hertz', field: 'tribology', example: '$[hertz sphere R1=10 F=100]' },
 	{ name: 'stribeck', field: 'tribology', example: '$[stribeck mub=0.12 mumin=0.005 hersey=1e-6]' },
 	{ name: 'jbearing', field: 'tribology', example: '$[jbearing D=50 L=25 c=0.025 W=2000 n=3000 eta=20]' },
@@ -81,6 +85,7 @@ export const MFM_CATALOG: readonly MfmCatalogEntry[] = [
 	{ name: 'fft', field: 'measure', example: '$[fft sin(2*pi*50*t)+0.5*sin(2*pi*120*t) fs=1000 n=1024]' },
 	{ name: 'uncertainty', field: 'measure', example: '$[uncertainty R=V/I V=5±0.01 I=0.1±0.001]' },
 	{ name: 'bridge', field: 'measure', example: '$[bridge half V=5 K=2.1 e=500]' },
+	{ name: 'csv', field: 'measure', example: '$[csv scatter t,v;0,0;1,4.8;2,19.7;3,44.0;4,78.9]' },
 	{ name: 'atm', field: 'aerospace', example: '$[atm h=10000]' },
 	{ name: 'orbit', field: 'aerospace', example: '$[orbit h1=300 h2=35786]' },
 	{ name: 'rocket', field: 'aerospace', example: '$[rocket isp=300,350 mr=4,3]' },

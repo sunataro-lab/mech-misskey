@@ -51,3 +51,6 @@ export function formatTick(v: number): string {
 	if (abs >= 1e4 || abs < 1e-3) return v.toExponential(0);
 	return Number(v.toPrecision(3)).toString();
 }
+
+/** グラフの系列の線の形（MkMfmPlot の viewBox の単位。0 実線・1 破線・2 点線・3 一点鎖線）。mech.11 で足した */
+export const SERIES_DASH: readonly (string | undefined)[] = [undefined, '4 2', '1 1.6', '5 1.5 1 1.5'];

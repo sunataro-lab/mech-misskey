@@ -83,6 +83,11 @@ import MkMfmMtbf from '@/components/MkMfmMtbf.vue';
 import MkMfmCam from '@/components/MkMfmCam.vue';
 import MkMfmArm2 from '@/components/MkMfmArm2.vue';
 import MkMfmPlanet from '@/components/MkMfmPlanet.vue';
+import MkMfmRbearing from '@/components/MkMfmRbearing.vue';
+import MkMfmSpring from '@/components/MkMfmSpring.vue';
+import MkMfmShaft from '@/components/MkMfmShaft.vue';
+import MkMfmFnplot from '@/components/MkMfmFnplot.vue';
+import MkMfmCsv from '@/components/MkMfmCsv.vue';
 import MkA from '@/components/global/MkA.vue';
 import { prefer } from '@/preferences.js';
 
@@ -173,6 +178,11 @@ export default createMfmRenderer<MfmProps>({
 		Cam: MkMfmCam,
 		Arm2: MkMfmArm2,
 		Planet: MkMfmPlanet,
+		Rbearing: MkMfmRbearing,
+		Spring: MkMfmSpring,
+		Shaft: MkMfmShaft,
+		Fnplot: MkMfmFnplot,
+		Csv: MkMfmCsv,
 	}),
 	getOptions: () => ({
 		advancedMfm: prefer.s.advancedMfm,

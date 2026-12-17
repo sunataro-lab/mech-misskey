@@ -172,6 +172,12 @@ export type MfmRendererConfig = {
 		Cam?: Component;
 		Arm2?: Component;
 		Planet?: Component;
+		/** mech.11 の機械要素とグラフ: rbearing（転がり軸受の寿命）・spring（圧縮コイルばね）・shaft（軸の径）・plot（関数のグラフ）・csv（表のグラフ） */
+		Rbearing?: Component;
+		Spring?: Component;
+		Shaft?: Component;
+		Fnplot?: Component;
+		Csv?: Component;
 	};
 	/** 描画のたびに呼ばれる (設定の変更をリアクティブに反映するため) 。省略時はすべて有効 */
 	getOptions?: () => {
@@ -196,7 +202,7 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 		//provide('linkNavigationBehavior', props.linkNavigationBehavior);
 
 		const props = _props as P & MfmOptionalProps;
-		const { Url, Link, Mention, A, Time, Emoji, CustomEmoji, Code, CodeInline, Search, Sparkle, Math: MathFormula, Naca, Countdown, Sandglass, Linkage, Bode, Step, Pid, Windtunnel, Unit, Gear, Ra, Gdt, Nyquist, Pzmap, Pendulum, Beam, Mohr, Truss, Buckling, Fft, Uncertainty, Bridge, Cae, Cycle, Heat, Fin, Hx, Flow, Pipe, Pump, Vib, Vib2, Dpend, Critspeed, Balance, Atm, Orbit, Rocket, Nozzle, Aircraft, Wing, Mixrule, Laminate, Plyfail, Epolar, Sandwich, Sif, Crackgrowth, Goodman, Miner, Orifice, Poiseuille, Hele, Hertz, Stribeck, Jbearing, Spl, Tube, Aweight, Masslaw, Weibull, Rbd, Mtbf, Cam, Arm2, Planet } = config.components();
+		const { Url, Link, Mention, A, Time, Emoji, CustomEmoji, Code, CodeInline, Search, Sparkle, Math: MathFormula, Naca, Countdown, Sandglass, Linkage, Bode, Step, Pid, Windtunnel, Unit, Gear, Ra, Gdt, Nyquist, Pzmap, Pendulum, Beam, Mohr, Truss, Buckling, Fft, Uncertainty, Bridge, Cae, Cycle, Heat, Fin, Hx, Flow, Pipe, Pump, Vib, Vib2, Dpend, Critspeed, Balance, Atm, Orbit, Rocket, Nozzle, Aircraft, Wing, Mixrule, Laminate, Plyfail, Epolar, Sandwich, Sif, Crackgrowth, Goodman, Miner, Orifice, Poiseuille, Hele, Hertz, Stribeck, Jbearing, Spl, Tube, Aweight, Masslaw, Weibull, Rbd, Mtbf, Cam, Arm2, Planet, Rbearing, Spring, Shaft, Fnplot, Csv } = config.components();
 
 		const isNote = props.isNote ?? true;
 		const shouldNyaize = props.nyaize ? props.nyaize === 'respect' ? props.author?.isCat : false : false;
@@ -609,6 +615,16 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 						case 'planet': {
 							// Mech-Misskey（mech.11）: 中身は部品の中で読む
 							const component = { cam: Cam, arm2: Arm2, planet: Planet }[token.props.name];
+							if (component == null) break;
+							return h(component, { source: fnChildText(token) });
+						}
+						case 'rbearing':
+						case 'spring':
+						case 'shaft':
+						case 'plot':
+						case 'csv': {
+							// Mech-Misskey（mech.11）: 中身は部品の中で読む
+							const component = { rbearing: Rbearing, spring: Spring, shaft: Shaft, plot: Fnplot, csv: Csv }[token.props.name];
 							if (component == null) break;
 							return h(component, { source: fnChildText(token) });
 						}

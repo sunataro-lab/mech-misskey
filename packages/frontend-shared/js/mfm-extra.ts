@@ -226,6 +226,9 @@ export const MECH_MFM_LIMITS: Readonly<Record<string, number>> = {
 	// 機構（mech.11）
 	cam: 4,
 	arm2: 4,
+	// グラフ（mech.11）。式を 4 つまで重ねる・表は 200 行まで
+	plot: 4,
+	csv: 4,
 	step: 4,
 	pid: 4,
 	truss: 4,
@@ -273,6 +276,9 @@ export const MECH_MFM_LIMITS: Readonly<Record<string, number>> = {
 	spl: 8,
 	mtbf: 8,
 	planet: 8,
+	rbearing: 8,
+	spring: 8,
+	shaft: 8,
 	unit: 16,
 	ra: 16,
 	gdt: 16,

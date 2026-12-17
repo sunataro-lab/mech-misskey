@@ -26,21 +26,30 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<text v-if="yLabel" :class="$style.axis" :x="L + 2" :y="T + 8">{{ yLabel }}</text>
 	<g :clip-path="`url(#${clipId})`">
 		<line v-for="(h, i) in hlines ?? []" :key="`h${i}`" :class="$style.ref" :x1="L" :x2="W - R" :y1="py(h)" :y2="py(h)"/>
-		<path
-			v-for="(s, i) in series"
-			:key="`s${i}`"
-			:class="[$style.line, s.muted ? $style.muted : null]"
-			:d="pathOf(s.points)"
-			pathLength="1"
-			:stroke-dasharray="progress == null || s.muted ? undefined : 1"
-			:stroke-dashoffset="progress == null || s.muted ? undefined : 1 - progress"
-		/>
+		<template v-for="(s, i) in series" :key="`s${i}`">
+			<path
+				v-if="!s.dots"
+				:class="[$style.line, s.muted ? $style.muted : null]"
+				:d="pathOf(s.points)"
+				:pathLength="progress == null || s.muted ? undefined : 1"
+				:stroke-dasharray="progress == null || s.muted ? SERIES_DASH[s.style ?? 0] : 1"
+				:stroke-dashoffset="progress == null || s.muted ? undefined : 1 - progress"
+			/>
+			<!-- 点だけで描く系列（$[csv scatter]。2026-12-17 に足した）。style で形を変える -->
+			<template v-else>
+				<template v-for="(p, j) in finitePoints(s.points)" :key="`d${i}-${j}`">
+					<circle v-if="(s.style ?? 0) < 2" :class="[$style.dot, (s.style ?? 0) === 1 ? $style.dotFill : null]" :cx="px(p[0])" :cy="py(p[1])" r="1.8"/>
+					<rect v-else :class="[$style.dot, (s.style ?? 0) === 3 ? $style.dotFill : null]" :x="px(p[0]) - 1.6" :y="py(p[1]) - 1.6" width="3.2" height="3.2"/>
+				</template>
+			</template>
+		</template>
 		<circle v-for="(m, i) in markers ?? []" :key="`m${i}`" :class="$style.marker" :cx="px(m[0])" :cy="py(m[1])" r="2.5"/>
 	</g>
 </svg>
 </template>
 
 <script lang="ts" setup>
+import { SERIES_DASH } from '@/utility/control-plot.js';
 import type { Tick } from '@/utility/control-plot.js';
 import { genId } from '@/utility/id.js';
 
@@ -50,7 +59,8 @@ const props = defineProps<{
 	yRange: [number, number];
 	xTicks: Tick[];
 	yTicks: Tick[];
-	series: { points: [number, number][]; muted?: boolean }[];
+	/** style は線の形（0 実線・1 破線・2 点線・3 一点鎖線。dots なら点の形）。2026-12-17 に足した */
+	series: { points: [number, number][]; muted?: boolean; style?: number; dots?: boolean }[];
 	hlines?: number[];
 	/** x の範囲に薄い帯を敷く（from < to。label は帯の下の端に小さく） */
 	bands?: { from: number; to: number; label?: string }[];
@@ -71,6 +81,10 @@ const T = 6;
 const B = 14;
 
 const clipId = `mk-mfm-plot-${genId()}`;
+
+function finitePoints(points: [number, number][]): [number, number][] {
+	return points.filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y));
+}
 
 function px(x: number): number {
 	const [a, b] = props.xRange;
@@ -159,6 +173,16 @@ function pathOf(points: [number, number][]): string {
 	stroke: var(--MI_THEME-fg);
 	stroke-width: 0.8;
 	opacity: 0.35;
+}
+
+.dot {
+	fill: var(--MI_THEME-panel);
+	stroke: var(--MI_THEME-accent);
+	stroke-width: 0.9;
+}
+
+.dotFill {
+	fill: var(--MI_THEME-accent);
 }
 
 .marker {
