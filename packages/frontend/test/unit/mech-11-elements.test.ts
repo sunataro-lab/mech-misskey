@@ -178,6 +178,10 @@ describe('縦の範囲の自動決め', () => {
 	test('幅が有限でなければ null（空の注記を出す）', () => {
 		expect(autoRange([-1e308, 1e308])).toBeNull();
 		expect(autoRange([1.7e308, 1.7e308, -1e308])).toBeNull();
+		// 全部同じ大きな値（幅 0 の枝）でも端が有限でなければ null
+		expect(autoRange([1.7e308, 1.7e308])).toBeNull();
+		// 式を通しても空になる
+		expect(samplePlot(parsePlot('1e308*x x=-1,1')!).empty).toBe(true);
 		const r = autoRange([1, 2, 3])!;
 		expect(r[0] < 1 && r[1] > 3).toBe(true);
 	});

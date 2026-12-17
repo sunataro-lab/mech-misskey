@@ -94,13 +94,16 @@ export function autoRange(values: number[]): [number, number] | null {
 	const lo = quantile(finite, 0.01);
 	const hi = quantile(finite, 0.99);
 	const span = hi - lo;
-	// 値が大きすぎて幅が有限でないときは描かない（空の注記を出す）
-	if (!Number.isFinite(span) || !Number.isFinite(lo - span * 0.1) || !Number.isFinite(hi + span * 0.1)) return null;
-	if (span < 1e-12 * Math.max(1, Math.abs(lo))) {
+	let range: [number, number];
+	if (Number.isFinite(span) && span < 1e-12 * Math.max(1, Math.abs(lo))) {
 		const pad = Math.max(Math.abs(lo) * 0.1, 1);
-		return [lo - pad, hi + pad];
+		range = [lo - pad, hi + pad];
+	} else {
+		range = [lo - span * 0.1, hi + span * 0.1];
 	}
-	return [lo - span * 0.1, hi + span * 0.1];
+	// 値が大きすぎて範囲が有限でないときは描かない（空の注記を出す）
+	if (!Number.isFinite(range[0]) || !Number.isFinite(range[1]) || !(range[1] - range[0] < Number.POSITIVE_INFINITY)) return null;
+	return range;
 }
 
 /** 式を並べた点にして、縦の範囲と、跳ぶ所（tan の漸近線など）の切れ目を入れる */
