@@ -56,7 +56,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 
 	<div v-if="records.length > 0" class="_panel" :class="$style.panel">
-		<div :class="$style.subtitle"><i class="ti ti-trophy"></i> {{ i18n.ts._mech._orbitGame.history }}</div>
+		<div :class="$style.subtitle" role="heading" aria-level="2"><i class="ti ti-trophy"></i> {{ i18n.ts._mech._orbitGame.history }}</div>
 		<div v-for="(r, i) in records" :key="r.id" :class="$style.record">
 			<span :class="$style.recordNo">{{ records.length - i }}</span>
 			<span :class="$style.stars">{{ '★'.repeat(r.stars) }}<span :class="$style.starsOff">{{ '★'.repeat(3 - r.stars) }}</span></span>
@@ -66,7 +66,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 
 	<div class="_panel" :class="$style.panel">
-		<div :class="$style.subtitle"><i class="ti ti-help-circle"></i> {{ i18n.ts._mech._orbitGame.howToPlay }}</div>
+		<div :class="$style.subtitle" role="heading" aria-level="2"><i class="ti ti-help-circle"></i> {{ i18n.ts._mech._orbitGame.howToPlay }}</div>
 		<ol :class="$style.howTo">
 			<li>{{ i18n.ts._mech._orbitGame.howToPlay1 }}</li>
 			<li>{{ i18n.ts._mech._orbitGame.howToPlay2 }}</li>

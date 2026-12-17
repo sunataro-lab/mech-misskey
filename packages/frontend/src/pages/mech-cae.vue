@@ -19,7 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div :class="$style.side">
 				<!-- 選んだところ -->
 				<div class="_panel" :class="$style.panel">
-					<div :class="$style.subtitle"><i class="ti ti-pointer"></i> {{ selected == null ? i18n.ts._mech._caeEditor.nothingSelected : targetName(selected) }}</div>
+					<div :class="$style.subtitle" role="heading" aria-level="2"><i class="ti ti-pointer"></i> {{ selected == null ? i18n.ts._mech._caeEditor.nothingSelected : targetName(selected) }}</div>
 					<MkSelect v-model="selectedKey" :items="targetItems" small>
 						<template #label>{{ i18n.ts._mech._caeEditor.pickTarget }}</template>
 					</MkSelect>
@@ -104,7 +104,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 				<!-- 材料と条件 -->
 				<div class="_panel" :class="$style.panel">
-					<div :class="$style.subtitle"><i class="ti ti-atom"></i> {{ i18n.ts._mech._caeEditor.material }}</div>
+					<div :class="$style.subtitle" role="heading" aria-level="2"><i class="ti ti-atom"></i> {{ i18n.ts._mech._caeEditor.material }}</div>
 					<!-- 等方の材料と直交異方性の材料（mech.8）を同じ並びで選ぶ（mech.2、2026-12-16 のユーザーの要望） -->
 					<div :class="$style.row">
 						<button v-for="(mat, key) in CAE_MATERIALS" :key="key" class="_button" :class="[$style.chip, model.ortho == null && model.material.name === mat.name ? $style.active : null]" type="button" @click="setMaterial(mat)">{{ mat.name }}</button>
@@ -193,7 +193,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 				<!-- ひな形 -->
 				<div class="_panel" :class="$style.panel">
-					<div :class="$style.subtitle"><i class="ti ti-template"></i> {{ i18n.ts._mech._caeEditor.presets }}</div>
+					<div :class="$style.subtitle" role="heading" aria-level="2"><i class="ti ti-template"></i> {{ i18n.ts._mech._caeEditor.presets }}</div>
 					<div :class="$style.row">
 						<button v-for="p in CAE_PRESETS" :key="p" class="_button" :class="[$style.chip, presetPick === p ? $style.active : null]" type="button" @click="pickPreset(p)">{{ i18n.ts._mech._cae.presets[p] }}</button>
 					</div>
@@ -220,7 +220,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 				<!-- 保存と共有 -->
 				<div class="_panel" :class="$style.panel">
-					<div :class="$style.subtitle"><i class="ti ti-device-floppy"></i> {{ i18n.ts._mech._caeEditor.file }}</div>
+					<div :class="$style.subtitle" role="heading" aria-level="2"><i class="ti ti-device-floppy"></i> {{ i18n.ts._mech._caeEditor.file }}</div>
 					<div :class="$style.row">
 						<MkButton small @click="saveFile"><i class="ti ti-download"></i> {{ i18n.ts._mech._caeEditor.save }}</MkButton>
 						<MkButton small @click="openFile"><i class="ti ti-upload"></i> {{ i18n.ts._mech._caeEditor.open }}</MkButton>

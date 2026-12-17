@@ -12,7 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div :class="$style.lead">{{ i18n.ts._mech._lab.puzzleHubDesc }}</div>
 
 			<div class="_panel" :class="$style.panel">
-				<div :class="$style.subtitle"><i class="ti ti-puzzle"></i> {{ i18n.ts._mech._gearPuzzle.title }}</div>
+				<div :class="$style.subtitle" role="heading" aria-level="2"><i class="ti ti-puzzle"></i> {{ i18n.ts._mech._gearPuzzle.title }}</div>
 				<div :class="$style.note">{{ i18n.ts._mech._lab.puzzleDesc }}</div>
 				<div :class="$style.puzzles">
 					<MkA v-for="(p, i) in GEAR_PUZZLES" :key="p.key" :to="`/mech-sandbox?puzzle=${p.key}`" :class="$style.puzzle">
@@ -25,7 +25,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 
 			<div class="_panel" :class="$style.panel">
-				<div :class="$style.subtitle"><i class="ti ti-planet"></i> {{ i18n.ts._mech._orbitPuzzle.title }}</div>
+				<div :class="$style.subtitle" role="heading" aria-level="2"><i class="ti ti-planet"></i> {{ i18n.ts._mech._orbitPuzzle.title }}</div>
 				<div :class="$style.note">{{ i18n.ts._mech._lab.orbitPuzzleDesc }}</div>
 				<div :class="$style.puzzles">
 					<MkA v-for="(p, i) in ORBIT_PUZZLES" :key="p.key" :to="`/mech-orbit?puzzle=${p.key}`" :class="$style.puzzle">
@@ -38,7 +38,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 
 			<div class="_panel" :class="$style.panel">
-				<div :class="$style.subtitle"><i class="ti ti-stack-2"></i> {{ i18n.ts._mech._laminatePuzzle.title }}</div>
+				<div :class="$style.subtitle" role="heading" aria-level="2"><i class="ti ti-stack-2"></i> {{ i18n.ts._mech._laminatePuzzle.title }}</div>
 				<div :class="$style.note">{{ i18n.ts._mech._lab.laminatePuzzleDesc }}</div>
 				<div :class="$style.puzzles">
 					<MkA v-for="(p, i) in LAMINATE_PUZZLES" :key="p.key" :to="`/mech-laminate?puzzle=${p.key}`" :class="$style.puzzle">
@@ -51,7 +51,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 
 			<div class="_panel" :class="$style.panel">
-				<div :class="$style.subtitle"><i class="ti ti-building-bridge"></i> {{ i18n.ts._mech._bridgePuzzle.title }}</div>
+				<div :class="$style.subtitle" role="heading" aria-level="2"><i class="ti ti-building-bridge"></i> {{ i18n.ts._mech._bridgePuzzle.title }}</div>
 				<div :class="$style.note">{{ i18n.ts._mech._lab.bridgePuzzleDesc }}</div>
 				<div :class="$style.puzzles">
 					<MkA v-for="(p, i) in BRIDGE_PUZZLES" :key="p.key" :to="`/mech-bridge?puzzle=${p.key}`" :class="$style.puzzle">

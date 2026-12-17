@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div class="_panel" :class="$style.panel">
 		<div :class="$style.head">
 			<div>
-				<div :class="$style.title"><i class="ti ti-building-bridge"></i> {{ index + 1 }}. {{ text.title }}</div>
+				<div :class="$style.title" role="heading" aria-level="2"><i class="ti ti-building-bridge"></i> {{ index + 1 }}. {{ text.title }}</div>
 				<div :class="$style.desc">{{ text.description }}</div>
 				<div :class="$style.small">{{ vehicleText }}</div>
 			</div>

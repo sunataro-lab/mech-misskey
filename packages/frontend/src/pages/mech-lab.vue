@@ -60,7 +60,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 
 			<div class="_panel" :class="$style.panel">
-				<div :class="$style.subtitle"><i class="ti ti-math-function"></i> {{ i18n.ts._mech._lab.mfmTitle }}</div>
+				<div :class="$style.subtitle" role="heading" aria-level="2"><i class="ti ti-math-function"></i> {{ i18n.ts._mech._lab.mfmTitle }}</div>
 				<div :class="$style.note">{{ i18n.ts._mech._lab.mfmDesc }}</div>
 				<MkInput v-model="query" type="search" :class="$style.search" :placeholder="i18n.ts._mech._lab.filter">
 					<template #prefix><i class="ti ti-search"></i></template>
@@ -88,7 +88,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 
 			<div class="_panel" :class="$style.panel">
-				<div :class="$style.subtitle"><i class="ti ti-math"></i> {{ i18n.ts._mech._lab.mathTitle }}</div>
+				<div :class="$style.subtitle" role="heading" aria-level="2"><i class="ti ti-math"></i> {{ i18n.ts._mech._lab.mathTitle }}</div>
 				<div :class="$style.note">{{ i18n.ts._mech._lab.mathDesc }}</div>
 				<div v-for="m in MATH_EXAMPLES" :key="m.name" :class="$style.mfm">
 					<div :class="$style.mfmName">{{ i18n.ts._mech._lab.math[m.name] }}</div>

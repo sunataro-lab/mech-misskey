@@ -218,7 +218,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 			<!-- 選んだもの -->
 			<div v-if="selectedInfo != null" class="_panel _gaps_m" :class="$style.panel">
-				<div :class="$style.subtitle">{{ selectedInfo.title }}</div>
+				<div :class="$style.subtitle" role="heading" aria-level="2">{{ selectedInfo.title }}</div>
 				<div v-if="selectedInfo.speed != null" :class="$style.small">{{ selectedInfo.speed }}</div>
 
 				<template v-if="selectedShaft != null && puzzleDef == null">
@@ -293,7 +293,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 
 			<div class="_panel" :class="$style.panel">
-				<div :class="$style.subtitle"><i class="ti ti-help-circle"></i> {{ i18n.ts._mech._sandbox.howToUse }}</div>
+				<div :class="$style.subtitle" role="heading" aria-level="2"><i class="ti ti-help-circle"></i> {{ i18n.ts._mech._sandbox.howToUse }}</div>
 				<ul :class="$style.howTo">
 					<li>{{ i18n.ts._mech._sandbox.howTo1 }}</li>
 					<li>{{ i18n.ts._mech._sandbox.howTo2 }}</li>

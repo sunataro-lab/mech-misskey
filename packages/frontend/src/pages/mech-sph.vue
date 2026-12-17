@@ -73,7 +73,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<template v-if="kase === 'bird'">
 					<!-- 鳥 -->
 					<div class="_panel" :class="$style.panel">
-						<div :class="$style.subtitle"><i class="ti ti-feather"></i> {{ i18n.ts._mech._sphLab.bird }}</div>
+						<div :class="$style.subtitle" role="heading" aria-level="2"><i class="ti ti-feather"></i> {{ i18n.ts._mech._sphLab.bird }}</div>
 						<div :class="$style.row">
 							<MkInput v-for="f in BIRD_FIELDS" :key="f.key" v-model="birdDraft[f.key]" type="number" small :class="$style.num" :disabled="state === 'running'">
 								<template #label>{{ i18n.ts._mech._sphLab.fields[f.key] }}</template>
@@ -83,7 +83,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 					<!-- 板 -->
 					<div class="_panel" :class="$style.panel">
-						<div :class="$style.subtitle"><i class="ti ti-circle"></i> {{ i18n.ts._mech._sphLab.plate }}</div>
+						<div :class="$style.subtitle" role="heading" aria-level="2"><i class="ti ti-circle"></i> {{ i18n.ts._mech._sphLab.plate }}</div>
 						<div :class="$style.row">
 							<MkInput v-for="f in PLATE_FIELDS" :key="f.key" v-model="birdDraft[f.key]" type="number" small :class="$style.num" :disabled="state === 'running'">
 								<template #label>{{ i18n.ts._mech._sphLab.fields[f.key] }}</template>
@@ -110,7 +110,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<template v-else>
 					<!-- 球とシールド -->
 					<div class="_panel" :class="$style.panel">
-						<div :class="$style.subtitle"><i class="ti ti-meteor"></i> {{ i18n.ts._mech._sphLab.debris }}</div>
+						<div :class="$style.subtitle" role="heading" aria-level="2"><i class="ti ti-meteor"></i> {{ i18n.ts._mech._sphLab.debris }}</div>
 						<!-- バンパー無し（mech.2）: 厚さ 0 で、球が壁に直接当たる。間隔は使わない -->
 						<MkSwitch :modelValue="withBumper" :disabled="state === 'running'" @update:modelValue="setBumper">{{ i18n.ts._mech._sphLab.withBumper }}</MkSwitch>
 						<div :class="$style.row">
@@ -124,7 +124,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 					<!-- 材料の形 -->
 					<div class="_panel" :class="$style.panel">
-						<div :class="$style.subtitle"><i class="ti ti-flask"></i> {{ i18n.ts._mech._sphLab.model }}</div>
+						<div :class="$style.subtitle" role="heading" aria-level="2"><i class="ti ti-flask"></i> {{ i18n.ts._mech._sphLab.model }}</div>
 						<!-- 球の材料（mech.2）。バンパーと壁はアルミのまま -->
 						<MkSelect v-model="debrisDraft.proj" :items="PROJ_ITEMS" small :disabled="state === 'running'">
 							<template #label>{{ i18n.ts._mech._sphLab.proj }}</template>
@@ -153,7 +153,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</template>
 				<!-- 粒子と見込み -->
 				<div class="_panel" :class="$style.panel">
-					<div :class="$style.subtitle"><i class="ti ti-grain"></i> {{ i18n.ts._mech._sphLab.particles }}</div>
+					<div :class="$style.subtitle" role="heading" aria-level="2"><i class="ti ti-grain"></i> {{ i18n.ts._mech._sphLab.particles }}</div>
 					<div :class="$style.row">
 						<MkInput v-if="kase === 'bird'" v-model="birdDraft.res" type="number" small :class="$style.num" :disabled="state === 'running'">
 							<template #label>{{ i18n.ts._mech._sphLab.fields.res }}</template>
@@ -171,7 +171,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 				<!-- 動画 -->
 				<div class="_panel" :class="$style.panel">
-					<div :class="$style.subtitle"><i class="ti ti-movie"></i> {{ i18n.ts._mech._sphLab.video }}</div>
+					<div :class="$style.subtitle" role="heading" aria-level="2"><i class="ti ti-movie"></i> {{ i18n.ts._mech._sphLab.video }}</div>
 					<template v-if="videoMime != null">
 						<div :class="$style.row">
 							<MkButton v-if="video.state !== 'making'" small :disabled="!canMakeVideo" @click="makeVideo"><i class="ti ti-video"></i> {{ i18n.ts._mech._sphLab.videoMake }}</MkButton>
@@ -194,7 +194,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 				<!-- 保存と共有 -->
 				<div class="_panel" :class="$style.panel">
-					<div :class="$style.subtitle"><i class="ti ti-device-floppy"></i> {{ i18n.ts._mech._caeEditor.file }}</div>
+					<div :class="$style.subtitle" role="heading" aria-level="2"><i class="ti ti-device-floppy"></i> {{ i18n.ts._mech._caeEditor.file }}</div>
 					<div :class="$style.row">
 						<MkButton small :disabled="!planned.ok" @click="saveFile"><i class="ti ti-download"></i> {{ i18n.ts._mech._caeEditor.save }}</MkButton>
 						<MkButton small :disabled="state === 'running'" @click="openFile"><i class="ti ti-upload"></i> {{ i18n.ts._mech._caeEditor.open }}</MkButton>

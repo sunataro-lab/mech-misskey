@@ -55,7 +55,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 
 		<div v-if="records.length > 0" class="_panel" :class="$style.panel">
-			<div :class="$style.subtitle"><i class="ti ti-trophy"></i> {{ i18n.ts._mech._glider.history }}</div>
+			<div :class="$style.subtitle" role="heading" aria-level="2"><i class="ti ti-trophy"></i> {{ i18n.ts._mech._glider.history }}</div>
 			<div v-for="(h, i) in records" :key="h.id" :class="[$style.record, h.id === bestId ? $style.best : null]">
 				<span :class="$style.recordNo">{{ records.length - i }}</span>
 				<span>NACA {{ h.code }}</span>
@@ -67,7 +67,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 
 		<div class="_panel" :class="$style.panel">
-			<div :class="$style.subtitle"><i class="ti ti-help-circle"></i> {{ i18n.ts._mech._glider.howToPlay }}</div>
+			<div :class="$style.subtitle" role="heading" aria-level="2"><i class="ti ti-help-circle"></i> {{ i18n.ts._mech._glider.howToPlay }}</div>
 			<ol :class="$style.howTo">
 				<li>{{ i18n.ts._mech._glider.howToPlay1 }}</li>
 				<li>{{ i18n.ts._mech._glider.howToPlay2 }}</li>
