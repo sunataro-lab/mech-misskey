@@ -17278,6 +17278,164 @@ export interface Locale extends ILocale {
              */
             "injected": string;
         };
+        "_hertz": {
+            /**
+             * ヘルツの接触の書き方が読めません（例: sphere R1=10 F=100。形は sphere（球）か cylinder（円筒）。R1・R2 は mm で、R2 を書かないか R2=flat で平面、負の値で凹面（凹面は R1 より大きい半径だけ）。F は球を押しつける力 N、q は円筒の単位長さあたりの荷重 N/mm。E1・E2 は GPa でデフォルトは 200、nu1・nu2 は 0〜0.5 でデフォルトは 0.3）
+             */
+            "invalid": string;
+            /**
+             * ヘルツの接触（{shape}）
+             */
+            "title": ParameterizedString<"shape">;
+            /**
+             * 球
+             */
+            "sphere": string;
+            /**
+             * 円筒
+             */
+            "cylinder": string;
+            /**
+             * 中心の真下の深さ z と応力（濃い線: 最大せん断応力、薄い線: 深さの向きと半径の向きの主応力。圧縮は負）
+             */
+            "plot": string;
+            /**
+             * 押しつける力 F
+             */
+            "F": string;
+            /**
+             * 単位長さあたりの荷重 q
+             */
+            "q": string;
+            /**
+             * 接触の半径
+             */
+            "radius": string;
+            /**
+             * 接触の半幅
+             */
+            "halfWidth": string;
+            /**
+             * 平均の圧力
+             */
+            "mean": string;
+            /**
+             * 近寄り量
+             */
+            "approach": string;
+            /**
+             * 最大せん断応力
+             */
+            "tauMax": string;
+            /**
+             * 深さ
+             */
+            "depth": string;
+            /**
+             * 接触の半径が曲率半径の 1/10 を超えています。ヘルツの式は接触の大きさが半径より十分小さいときの近似なので、値は目安です
+             */
+            "large": string;
+            /**
+             * 弾性の範囲で、摩擦のない接触の式です。深さの向きの応力は物体 1 の ν = {nu} で描いています。円筒は奥行きの向きに長い平面ひずみとして扱います
+             */
+            "note": ParameterizedString<"nu">;
+        };
+        "_stribeck": {
+            /**
+             * ストライベック曲線の書き方が読めません（例: mub=0.12 mumin=0.005 hersey=1e-6。mub は境界潤滑の摩擦係数、mumin は最小の摩擦係数で mub より小さい値、hmin は摩擦係数が最小になる軸受特性数でデフォルトは 1e-7。今の点は hersey=（η·N/P、無次元）か、eta=（mPa·s）・n=（rpm）・P=（MPa）の 3 つで書きます）
+             */
+            "invalid": string;
+            /**
+             * ストライベック曲線（定性）
+             */
+            "title": string;
+            /**
+             * 軸受特性数 η·N/P（横、対数）と摩擦係数 μ（縦、対数）。左の帯が境界潤滑、右の帯が流体潤滑、そのあいだが混合潤滑
+             */
+            "plot": string;
+            /**
+             * 境界潤滑
+             */
+            "boundary": string;
+            /**
+             * 混合潤滑
+             */
+            "mixed": string;
+            /**
+             * 流体潤滑
+             */
+            "hydrodynamic": string;
+            /**
+             * hersey= か eta=・n=・P= を書くと、今の点を置きます
+             */
+            "noPoint": string;
+            /**
+             * 境界の μ = {mub}、最小の μ = {mumin}（η·N/P = {hmin}）
+             */
+            "params": ParameterizedString<"mub" | "mumin" | "hmin">;
+            /**
+             * 形を見るための定性の図です。μ の値と最小の点は書いた値で決まり、表面の粗さや油膜の厚さからは出していません。流体潤滑の域では、ペトロフの式と同じく η·N/P に比例して上がります
+             */
+            "note": string;
+        };
+        "_jbearing": {
+            /**
+             * すべり軸受の書き方が読めません（例: D=50 L=25 c=0.025 W=2000 n=3000 eta=20。D・L は mm で L/D は 1 まで、c は半径すき間 mm で半径の 5% まで、W は N、n は rpm。粘度は eta=（mPa·s）か vg=（ISO の粘度グレード 2〜1500。rho= で密度 kg/m³、デフォルトは 870））
+             */
+            "invalid": string;
+            /**
+             * すべり軸受（短軸受の近似）
+             */
+            "title": string;
+            /**
+             * 幅の真ん中の、周の向きの油膜の圧力（θ は油膜の最も厚い所から回る向き）
+             */
+            "plotAround": string;
+            /**
+             * 最大の圧力の角度での、幅の向きの油膜の圧力
+             */
+            "plotAcross": string;
+            /**
+             * 荷重 W
+             */
+            "W": string;
+            /**
+             * 偏心率が 0.95 を超えます。境界潤滑に近く、短軸受の近似の外なので値を出しません
+             */
+            "outside": string;
+            /**
+             * 偏心角
+             */
+            "phi": string;
+            /**
+             * 最大の圧力
+             */
+            "pMax": string;
+            /**
+             * 摩擦係数
+             */
+            "friction": string;
+            /**
+             * 摩擦の損失
+             */
+            "power": string;
+            /**
+             * 面圧
+             */
+            "pBar": string;
+            /**
+             * 粘度は ISO の粘度グレードの 40 ℃ の動粘度の中心の値に密度を掛けたものです。温度による補正はしていません
+             */
+            "vgNote": string;
+            /**
+             * L/D が 0.5 を超えています。短軸受の近似は幅が直径より十分小さいときのもので、値は粗くなります
+             */
+            "wide": string;
+            /**
+             * Ocvirk の短軸受の近似です。負の圧力は 0 とし、圧力が正の半周だけで荷重を支えます。摩擦は全周の油膜のせん断だけで数え、温度の上昇は入れていません。S はゾンマーフェルト数 (η·N/P)(R/c)²（N は毎秒の回転数）
+             */
+            "note": string;
+        };
         "_sandglass": {
             /**
              * 残り {time}
@@ -18549,6 +18707,18 @@ export interface Locale extends ILocale {
                  * 粘性フィンガリング（粒子法）
                  */
                 "hele": string;
+                /**
+                 * ヘルツの接触応力
+                 */
+                "hertz": string;
+                /**
+                 * ストライベック曲線
+                 */
+                "stribeck": string;
+                /**
+                 * すべり軸受（短軸受の近似）
+                 */
+                "jbearing": string;
             };
             /**
              * 名前で絞り込む
@@ -18639,6 +18809,10 @@ export interface Locale extends ILocale {
                  * 設計・製図・機械要素
                  */
                 "design": string;
+                /**
+                 * トライボロジー
+                 */
+                "tribology": string;
                 /**
                  * 計測・信号処理
                  */
