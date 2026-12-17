@@ -60,6 +60,13 @@ export function parseUncertainty(src: string): UncertaintyParams | null {
 	return { output: output.name, expr: output.expr, inputs, k };
 }
 
+/** 合成できない入力（edge: 値が式の使える範囲の端にあり、中心差分が範囲の外に出る） */
+export class UncertaintyError extends Error {
+	constructor(public code: 'edge') {
+		super(`uncertainty: ${code}`);
+	}
+}
+
 export function combineUncertainty(p: UncertaintyParams): UncertaintyResult {
 	const names = p.inputs.map(i => i.name);
 	const root = parseExpr(p.expr, names);
@@ -73,7 +80,10 @@ export function combineUncertainty(p: UncertaintyParams): UncertaintyResult {
 		const h = inp.u > 0 ? inp.u * 1e-3 : Math.max(Math.abs(inp.value) * 1e-6, 1e-12);
 		const plus = f({ ...env, [inp.name]: inp.value + h });
 		const minus = f({ ...env, [inp.name]: inp.value - h });
+		// 片側でも式の使える範囲の外に出るなら、値が範囲の端（sqrt(0) など）にあり、感度が無限大になりうるので 1 次の近似は使えない
+		if (!Number.isFinite(plus) || !Number.isFinite(minus)) throw new UncertaintyError('edge');
 		const sensitivity = (plus - minus) / (2 * h);
+		if (!Number.isFinite(sensitivity)) throw new UncertaintyError('edge');
 		return { name: inp.name, value: inp.value, u: inp.u, sensitivity, part: Math.abs(sensitivity * inp.u) };
 	});
 	const uc = Math.sqrt(parts.reduce((s, c) => s + c.part ** 2, 0));

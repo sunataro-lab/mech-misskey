@@ -44,7 +44,8 @@ describe('Tillotson の状態方程式', () => {
 
 	test('ずっと膨らんだ熱い所では aρE に近づく', () => {
 		const rho = rho0 * 0.01;
-		const e = 10e6;
+		// Ecv より上（あいだの領域は 2 つの式の一次のつなぎ）
+		const e = 20e6;
 		expect(tillotsonPressure(T, rho0, rho, e) / (T.a * rho * e)).toBeCloseTo(1, 6);
 	});
 

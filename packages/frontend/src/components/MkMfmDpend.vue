@@ -32,7 +32,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, ref, shallowRef, useTemplateRef } from 'vue';
 import MkMfmMechCard from '@/components/MkMfmMechCard.vue';
 import MkMfmPlayBar from '@/components/MkMfmPlayBar.vue';
-import { energyDPend, initialDPend, parseDPend, stepDPend, tipDPend } from '@/utility/double-pendulum.js';
+import { energyDPend, energyDrift, initialDPend, parseDPend, stepDPend, tipDPend } from '@/utility/double-pendulum.js';
 import type { DPendState } from '@/utility/double-pendulum.js';
 import { usePlayLoop } from '@/utility/mech-anim.js';
 import { fmt } from '@/utility/mech-expr.js';
@@ -82,7 +82,7 @@ const arms = computed(() => params == null ? [] : [stateA.value, stateB.value].m
 const trailA = computed(() => pathA.value.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' '));
 const trailB = computed(() => pathB.value.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' '));
 const diffDeg = computed(() => Math.abs(stateA.value[1] - stateB.value[1]) * 180 / Math.PI);
-const drift = computed(() => params == null || e0 === 0 ? 0 : (energyDPend(params, stateA.value) - e0) / Math.abs(e0) * 100);
+const drift = computed(() => params == null ? 0 : energyDrift(params, energyDPend(params, stateA.value), e0) * 100);
 
 const sceneEl = useTemplateRef('sceneEl');
 const { playing, toggle, pause } = usePlayLoop(sceneEl, (dt) => {

@@ -3599,6 +3599,8 @@ _mech:
     undercut: "z = {z} teeth will be undercut (theoretical limit {min})"
     pointed: "The teeth of z = {z} are pointed (too much profile shift)"
     lowContact: "The contact ratio is below 1, so the mesh is not continuous"
+    clearance: "Tip clearance c (tip of 1 / tip of 2)"
+    negativeClearance: "The tip clearance is negative, so a tip hits the root of the mating gear. The tip diameter must be reduced (tip shortening), and the contact ratio shown is the value before that"
     play: "Rotate"
     pause: "Stop"
     noMesh: "The negative profile shift is too large; this pair cannot mesh (no valid working pressure angle)"
@@ -3759,7 +3761,7 @@ _mech:
       title: "Fewer parts"
       description: "Reduce 180 rpm by 1/6 to 30 rpm. There are many ways to solve it. Can you do it with par, 4 parts?"
   _beam:
-    invalid: "Could not read the beam (e.g. simple L=6 w=2 P=10@3, cantilever L=2 P=5@2 EI=2000)"
+    invalid: "Could not read the beam (e.g. simple L=6 w=2 P=10@3, cantilever L=2 P=5@2 EI=2000). Only a cantilever tip load may omit @"
     unstable: "The supports are not enough; the beam can move"
     shear: "Shear force diagram"
     moment: "Bending moment diagram"
@@ -3818,6 +3820,7 @@ _mech:
   _uncertainty:
     invalid: "Could not read the uncertainty (e.g. R=V/I V=5±0.01 I=0.1±0.001 k=2)"
     invalidExpr: "The expression cannot be read, or uses a name that is not an input"
+    edge: "A value lies at the edge of where the expression is defined (near sqrt(0) or log(0), for example), so the first-order approximation cannot combine it"
     note: "Combined by the first-order approximation (sensitivity × standard uncertainty), assuming uncorrelated inputs. Bars show each input's share"
   _bridge:
     invalid: "Could not read the bridge (e.g. quarter V=5 K=2.1 e=1000, half V=2 e=-500, full)"
@@ -4065,6 +4068,7 @@ _mech:
     stagnation: "Stagnation points"
     none: "none in view"
     lift: "Kutta-Joukowski lift (per unit length)"
+    liftNote: "Γ is positive counterclockwise. Positive lift points along the flow axis (the x axis turned by α) turned 90° counterclockwise"
     legend: "Red dots are stagnation points, filled circles sources, open circles sinks and dashed circles vortices"
     note: "Potential flow of an inviscid fluid. Behind a real cylinder the flow separates"
   _pipe:
@@ -4111,7 +4115,7 @@ _mech:
     invalid: "Could not read the double pendulum (e.g. th1=120 th2=-10 d=0.01; angles in degrees from straight down)"
     scene: "Double pendulum"
     title: "Double pendulum (θ1 = {th1}°, θ2 = {th2}°)"
-    energy: "Energy drift (numerical error)"
+    energy: "Energy drift (numerical error, as a share of (m1+m2)·g·(l1+l2))"
     legend: "The orange pendulum starts with θ2 off by {d}°. A tiny difference grows large (chaos)"
   _critspeed:
     invalid: "Could not read the shaft (e.g. L=1000 d=30 disk=300,5;700,10; disk is position mm,mass kg; self=0 leaves out the shaft's own mass)"
@@ -4222,7 +4226,7 @@ _mech:
   _plyfail:
     invalid: "Could not read the layup (e.g. (0/90)s mat=cfrp crit=tsaiwu Nx=100 Ny=50; crit is maxstress, tsaihill or tsaiwu; f12 between −1 and 1, exclusive)"
     title: "First-ply failure of {layup}"
-    envelope: "Nx-Ny first-ply failure envelope (Nxy and the temperature change held at the given values)"
+    envelope: "Nx-Ny first-ply failure envelope (Nxy, M and the temperature change held at the given values)"
     first: "Scaling the load by {r} makes the {angle}° ply ({face} of ply {ply} from the bottom) fail first"
     bottom: "bottom"
     top: "top"
@@ -4230,7 +4234,7 @@ _mech:
     already: "A ply has already failed under the given temperature change alone"
     criterion: "Failure criterion"
     maxstress: "Maximum stress"
-    note: "Only the first ply failure is checked (no stiffness reduction after failure). The temperature change is not scaled. Tsai-Wu F12 is f12·√(F11·F22), with f12 = −0.5 by default"
+    note: "Only the first ply failure is checked (no stiffness reduction after failure). The temperature change is not scaled. Tsai-Wu F12 is f12·√(F11·F22), with f12 = −0.5 by default. The factor scales Nx, Ny, Nxy and M together, while the envelope moves only Nx and Ny. With Nxy or M, the ratio from the point to the envelope differs from the factor"
   _epolar:
     invalid: "Could not read the layup (e.g. (0/±45)s mat=cfrp; a unidirectional ply is written 0)"
     title: "Stiffness of {layup} by direction"
@@ -4252,6 +4256,8 @@ _mech:
     mass: "Mass compared with a solid plate of the same bending stiffness"
     solid: "solid plate thickness"
     note: "The faces carry bending and the core carries only shear; bending and shear deflections are added. Core bending stiffness, face wrinkling and local buckling are not checked"
+    lowEf: "The face modulus is below 500 MPa. Enter Ef in MPa (aluminium is 70000, not 70 in GPa)"
+    lowGc: "The core shear modulus is below 1 MPa. Enter Gc in MPa (check that it is not in GPa)"
   _sif:
     invalid: "Could not read the stress intensity factor (e.g. center a=10 W=100 sigma=100 KIc=30; shape is center, edge or surface; a, W, t, c in mm, sigma in MPa, KIc in MPa√m; center crack 2a/W ≤ 0.7, edge crack a/W ≤ 0.6, surface crack a/c 0.05–1, a/t ≤ 0.8, 2c/W ≤ 0.5)"
     title: "Stress intensity factor ({shape})"

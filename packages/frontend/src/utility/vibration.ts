@@ -172,7 +172,9 @@ export function vib1Response(p: Vib2, w: number): number {
 export function denHartog(p: Vib2): { mu: number; fOpt: number; zetaOpt: number; k2Opt: number; c2Opt: number } {
 	const mu = p.m2 / p.m1;
 	const fOpt = 1 / (1 + mu);
-	const zetaOpt = Math.sqrt(3 * mu / (8 * (1 + mu) ** 3));
+	// ζ2 は吸振器そのものの臨界減衰 2√(k2·m2) を基準にした減衰比。最適値 √(3μ/(8(1+μ)))（Brock の平均）。
+	// 主系の ω1 を基準にすると c2/(2·m2·ω1) = √(3μ/(8(1+μ)³)) で、同じ c2 になる
+	const zetaOpt = Math.sqrt(3 * mu / (8 * (1 + mu)));
 	const w1 = Math.sqrt(p.k1 / p.m1);
 	const w2 = fOpt * w1;
 	return { mu, fOpt, zetaOpt, k2Opt: p.m2 * w2 * w2, c2Opt: 2 * zetaOpt * p.m2 * w2 };

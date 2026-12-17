@@ -114,15 +114,15 @@ export type PoleZeroEntry = {
 /**
  * 根を、共役の組と重根をまとめて並べる（実部の大きい順）。
  * 重根は数値の計算で少しずれた根に割れる（3 重根なら 1e-5 ほど。共役にもならない）ので、
- * 近い根（大きさの 1e-3 以内）を先に 1 つの群に集め、群の平均（重根の値はこちらのほうが正確）で表す。
+ * 近い根（その根の大きさの 1e-3 以内）を先に 1 つの群に集め、群の平均（重根の値はこちらのほうが正確）で表す。
+ * まとめる幅は根ごとの大きさで決める（いちばん大きい根で決めると、−1 と −1.05 のような離れた小さい根を重根と見る）。
  */
 export function groupRoots(roots: Complex[]): PoleZeroEntry[] {
-	const scale = Math.max(1, ...roots.map(([r, i]) => Math.hypot(r, i)));
-	const near = 1e-3 * scale;
+	const scale = rootScale(roots);
 	const tol = 1e-6 * scale;
 	const clusters: { members: Complex[]; re: number; im: number }[] = [];
 	for (const root of roots) {
-		const c = clusters.find(k => Math.hypot(k.re - root[0], k.im - root[1]) < near);
+		const c = clusters.find(k => Math.hypot(k.re - root[0], k.im - root[1]) < nearWidth(root, [k.re, k.im], scale, 1e-3));
 		if (c == null) {
 			clusters.push({ members: [root], re: root[0], im: root[1] });
 			continue;
@@ -172,15 +172,28 @@ export type PzResult = {
  * 実数の根の群は count が重複度、複素の組の群は count / 2 が重複度
  */
 export function hasRepeatedAxisRoot(roots: Complex[]): boolean {
-	const scale = Math.max(1, ...roots.map(([r, i]) => Math.hypot(r, i)));
+	const scale = rootScale(roots);
 	// 群にまとめる幅（1e-3）は広いので、近いだけの別々の単根（s² + 1 と s² + 1.001 の根など）も 1 つの群に入る。
-	// 重根の割れは 3 重根でも 1e-5 ほどなので、群の中の広がりが 1e-4 以内のものだけを重根と見る
-	const spread = 1e-4 * scale;
+	// 重根の割れは 3 重根でも 1e-5 ほどなので、群の中の広がりが 1e-4 以内のものだけを重根と見る（幅は根の大きさから）
 	return groupRoots(roots).some(g => {
 		if (g.side !== 'axis' || (g.im === 0 ? g.count <= 1 : g.count <= 2)) return false;
-		const members = roots.filter(([r, i]) => Math.hypot(r - g.re, i - g.im) < 1e-3 * scale);
-		return members.every(([r, i]) => Math.hypot(r - g.re, i - g.im) < spread);
+		const center: Complex = [g.re, g.im];
+		const members = roots.filter(r => Math.hypot(r[0] - g.re, r[1] - g.im) < nearWidth(r, center, scale, 1e-3));
+		return members.every(r => Math.hypot(r[0] - g.re, r[1] - g.im) < nearWidth(r, center, scale, 1e-4));
 	});
+}
+
+/** 根の大きさの目安（いちばん大きい根。1 より小さくはしない） */
+function rootScale(roots: Complex[]): number {
+	return Math.max(1, ...roots.map(([r, i]) => Math.hypot(r, i)));
+}
+
+/**
+ * 2 つの根を同じ群と見る幅: 大きい方の根の大きさ × rel。原点のそばの根は、全体の大きさの 1e-3 を下限にする
+ * （0 の重根は割れたあとの大きさが 0 にならないため）
+ */
+function nearWidth(a: Complex, b: Complex, scale: number, rel: number): number {
+	return rel * Math.max(Math.hypot(a[0], a[1]), Math.hypot(b[0], b[1]), 1e-3 * scale);
 }
 
 export function poleZero(tf: TransferFunction): PzResult {

@@ -62,6 +62,15 @@ export function energyDPend(p: DPend, [t1, t2, w1, w2]: DPendState): number {
 	return 0.5 * m1 * v1sq + 0.5 * m2 * v2sq + m1 * g * y1 + m2 * g * y2;
 }
 
+/**
+ * エネルギーのずれの割合。初めのエネルギー e0 で割ると、両腕が水平の初めの形（e0 がほぼ 0）で大きな割合になるので、
+ * 位置のエネルギーの幅の目安 (m1 + m2)·g·(l1 + l2) で割る（g = 0 のときは |e0| と 1e-12 の大きい方）
+ */
+export function energyDrift(p: DPend, e: number, e0: number): number {
+	const ref = (p.m1 + p.m2) * p.g * (p.l1 + p.l2);
+	return (e - e0) / (ref > 0 ? ref : Math.max(Math.abs(e0), 1e-12));
+}
+
 /** 2 つ目のおもりの位置 [m] */
 export function tipDPend(p: DPend, s: DPendState): { p1: [number, number]; p2: [number, number] } {
 	const p1: [number, number] = [p.l1 * Math.sin(s[0]), -p.l1 * Math.cos(s[0])];

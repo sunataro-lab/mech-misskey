@@ -26,7 +26,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</svg>
 		<span :class="$style.info">
 			<span>{{ i18n.ts._mech._flow.stagnation }}: {{ view.stag.length === 0 ? i18n.ts._mech._flow.none : view.stag.map(([x, y]) => `(${fmt(x, 3)}, ${fmt(y, 3)})`).join(' ') }}</span>
-			<span v-if="view.lift != null">{{ i18n.ts._mech._flow.lift }}: L′/ρ = U·Γ = {{ fmt(view.lift) }}</span>
+			<span v-if="view.lift != null">{{ i18n.ts._mech._flow.lift }}: L′/ρ = −U·Γ = {{ fmt(view.lift) }}</span>
+			<span v-if="view.lift != null" :class="$style.note">{{ i18n.ts._mech._flow.liftNote }}</span>
 			<span :class="$style.note">{{ i18n.ts._mech._flow.legend }}</span>
 			<span :class="$style.note">{{ i18n.ts._mech._flow.note }}</span>
 		</span>
@@ -37,7 +38,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed, ref } from 'vue';
 import MkMfmMechCard from '@/components/MkMfmMechCard.vue';
-import { parseFlow, stagnationPoints, streamlines } from '@/utility/fluid.js';
+import { cylinderLift, parseFlow, stagnationPoints, streamlines } from '@/utility/fluid.js';
 import type { PotentialFlow } from '@/utility/fluid.js';
 import { fmt } from '@/utility/mech-expr.js';
 import { i18n } from '@/i18n.js';
@@ -79,7 +80,7 @@ const view = computed((): { error: string | null; title: string; f: PotentialFlo
 		scale,
 		paths,
 		stag,
-		lift: f.preset === 'cylinder' && vortex != null && vortex.kind === 'vortex' ? f.U * vortex.gamma : null,
+		lift: f.preset === 'cylinder' && vortex != null && vortex.kind === 'vortex' ? cylinderLift(f.U, vortex.gamma) : null,
 	};
 });
 

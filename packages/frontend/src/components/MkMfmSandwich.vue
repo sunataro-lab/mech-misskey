@@ -14,6 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span>{{ i18n.ts._mech._sandwich.face }}: <b>σf = {{ fmt(view.r.sigmaF) }} MPa</b>、{{ i18n.ts._mech._sandwich.core }}: τc = {{ fmt(view.r.tauC) }} MPa</span>
 			<span>D = {{ fmt(view.r.D) }} N·mm²、S = {{ fmt(view.r.Sshear) }} N、M = {{ fmt(view.r.M) }} N·mm</span>
 			<span>{{ i18n.ts._mech._sandwich.mass }}: {{ fmt(view.r.massRatio) }}（{{ i18n.ts._mech._sandwich.solid }} {{ fmt(view.r.hSolid) }} mm）</span>
+			<span v-for="w in unitWarnings" :key="w" :class="$style.warn"><i class="ti ti-alert-triangle"></i> {{ w === 'ef' ? i18n.ts._mech._sandwich.lowEf : i18n.ts._mech._sandwich.lowGc }}</span>
 			<span :class="$style.note">{{ i18n.ts._mech._sandwich.note }}</span>
 		</span>
 	</template>
@@ -25,7 +26,7 @@ import { computed, ref } from 'vue';
 import MkMfmMechCard from '@/components/MkMfmMechCard.vue';
 import MkMfmPlot from '@/components/MkMfmPlot.vue';
 import MkMfmKnob from '@/components/MkMfmKnob.vue';
-import { parseSandwich, solveSandwich } from '@/utility/composite.js';
+import { parseSandwich, sandwichUnitWarnings, solveSandwich } from '@/utility/composite.js';
 import { axesOf } from '@/utility/mech-plot.js';
 import { fmt } from '@/utility/mech-expr.js';
 import { i18n } from '@/i18n.js';
@@ -38,6 +39,7 @@ const props = defineProps<{
 const seen = ref(false);
 const input = parseSandwich(props.source);
 const tc = ref(input?.tc ?? 20);
+const unitWarnings = input != null ? sandwichUnitWarnings(input) : [];
 
 const view = computed(() => {
 	const none = { title: '', r: null, total: [], bend: [], axes: null, tcMin: 0, tcMax: 1, tcStep: 1 };
@@ -75,6 +77,10 @@ const view = computed(() => {
 	flex-direction: column;
 	font-size: 80%;
 	font-family: monospace;
+}
+
+.warn {
+	color: var(--MI_THEME-warn);
 }
 
 .note {

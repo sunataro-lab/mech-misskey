@@ -6,7 +6,7 @@
 // MFM の $[buckling …]: 柱の座屈（オイラーの式とジョンソンの放物線の式）（Mech-Misskey で追加。mech.5）。
 // 細長比 λ = KL/r が λc = π√(2E/σy) より大きければオイラー、小さければジョンソン（どちらも接する）
 
-import { finiteNumber, splitKeyValues } from '@/utility/mech-expr.js';
+import { finiteNumber, onlyKeys, splitKeyValues } from '@/utility/mech-expr.js';
 
 export type Section =
 	| { kind: 'round'; d: number }
@@ -64,6 +64,7 @@ const pos = (v: number | null, max = 1e7): v is number => v != null && v > 0 && 
 /** `L=1000 d=20 E=200 sy=245 end=pinned` など（E の既定は鋼の 200 GPa）。断面は d= / pipe=外径x厚さ / rect=幅x高さ / A= と I= */
 export function parseBuckling(src: string): BucklingParams | null {
 	const { kv, rest } = splitKeyValues(src);
+	if (!onlyKeys(kv, ['L', 'E', 'sy', 'K', 'end', 'd', 'pipe', 'rect', 'A', 'I'])) return null;
 	let end: string | null = null;
 	let k = 1;
 	for (const word of rest) {

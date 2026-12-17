@@ -49,8 +49,8 @@ const view = computed(() => {
 	if (input == null) return { ...none, error: i18n.ts._mech._plyfail.invalid };
 	const r = abd(input.lam);
 	if (r == null) return { ...none, error: i18n.ts._mech._plyfail.invalid };
-	// Nxy と温度差は止めたまま、Nx-Ny の向きを 2° ずつ回して最初の層の破壊の荷重を出す
-	const env = failureEnvelope(input.lam, r, input.crit, input.f12, input.load.N[2], input.load.dT);
+	// Nxy・M・温度差は書いた値で止めたまま、Nx-Ny の向きを 2° ずつ回して最初の層の破壊の荷重を出す
+	const env = failureEnvelope(input.lam, r, input.crit, input.f12, input.load.N[2], input.load.dT, 2, input.load.M);
 	const fp = firstPlyFailure(input.lam, r, input.load, input.crit, input.f12);
 	const markers: [number, number][] = [];
 	const [Nx, Ny] = input.load.N;

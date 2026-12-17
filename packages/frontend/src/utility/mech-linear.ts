@@ -232,10 +232,17 @@ export function symmetricEigen(a: number[][]): { values: number[]; vectors: numb
 	const n = a.length;
 	const m = a.map(r => [...r]);
 	const v: number[][] = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => (i === j ? 1 : 0)));
+	// 収束の判定は対角の二乗和との比で（絶対値 1e-24 だと、成分が小さい行列は回す前に止まる）
+	let diag0 = 0;
+	for (let p = 0; p < n; p++) diag0 += m[p][p] ** 2;
 	for (let sweep = 0; sweep < 100; sweep++) {
 		let off = 0;
-		for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) off += m[p][q] ** 2;
-		if (off < 1e-24) break;
+		let diag = 0;
+		for (let p = 0; p < n; p++) {
+			diag += m[p][p] ** 2;
+			for (let q = p + 1; q < n; q++) off += m[p][q] ** 2;
+		}
+		if (off === 0 || off <= 1e-30 * Math.max(diag, diag0)) break;
 		for (let p = 0; p < n; p++) {
 			for (let q = p + 1; q < n; q++) {
 				if (Math.abs(m[p][q]) < 1e-300) continue;

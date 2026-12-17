@@ -26,7 +26,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed } from 'vue';
 import MkMfmMechCard from '@/components/MkMfmMechCard.vue';
-import { combineUncertainty, parseUncertainty } from '@/utility/uncertainty.js';
+import { UncertaintyError, combineUncertainty, parseUncertainty } from '@/utility/uncertainty.js';
 import type { UncertaintyParams, UncertaintyResult } from '@/utility/uncertainty.js';
 import { ExprError, fmt } from '@/utility/mech-expr.js';
 import { i18n } from '@/i18n.js';
@@ -44,6 +44,7 @@ const view = computed((): { error: string | null; title: string; p: UncertaintyP
 		return { error: null, title: `${p.output} = ${p.expr}`, p, r };
 	} catch (err) {
 		if (err instanceof ExprError) return { error: i18n.ts._mech._uncertainty.invalidExpr, title: '', p: null, r: null };
+		if (err instanceof UncertaintyError) return { error: i18n.ts._mech._uncertainty.edge, title: '', p: null, r: null };
 		// 思わぬ失敗でもノートの表示を壊さない（原文を出す）
 		return { error: i18n.ts._mech._uncertainty.invalid, title: '', p: null, r: null };
 	}

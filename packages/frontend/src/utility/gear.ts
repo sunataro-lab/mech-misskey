@@ -125,6 +125,11 @@ export type GearPair = {
 	ratio: number;
 	/** かみ合い率 */
 	contactRatio: number;
+	/**
+	 * 頂げき [mm]: [歯車 1 の歯先と歯車 2 の歯底, 歯車 2 の歯先と歯車 1 の歯底]。c = a − da/2 − df/2（相手）。
+	 * 歯先を短くしない（da = m(z + 2 + 2x)）ので、転位の和が正で中心距離が広がると、標準の 0.25m より小さくなり、負にもなる
+	 */
+	clearance: [number, number];
 };
 
 export type GearResult = {
@@ -178,7 +183,8 @@ export function gearDims(params: GearParams): GearResult {
 		const a = (zs * m / 2) * Math.cos(alpha) / Math.cos(alphaW);
 		const contact = (Math.sqrt((g1.da / 2) ** 2 - (g1.db / 2) ** 2) + Math.sqrt((g2.da / 2) ** 2 - (g2.db / 2) ** 2) - a * Math.sin(alphaW))
 			/ (Math.PI * m * Math.cos(alpha));
-		pair = { a, operatingAngle: alphaW * 180 / Math.PI, ratio: g2.z / g1.z, contactRatio: contact };
+		const clearance: [number, number] = [a - g1.da / 2 - g2.df / 2, a - g2.da / 2 - g1.df / 2];
+		pair = { a, operatingAngle: alphaW * 180 / Math.PI, ratio: g2.z / g1.z, contactRatio: contact, clearance };
 	}
 	return { params, pitch: Math.PI * m, gears, pair, noMesh: false };
 }

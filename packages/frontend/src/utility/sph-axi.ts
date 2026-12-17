@@ -24,11 +24,13 @@
 import { kernelDW, kernelW } from '@/utility/sph-core.js';
 
 /**
- * Tillotson の係数（SI。E0・Es は単位質量あたり [J/kg]、A・B は [Pa]）。
- * 圧縮と冷たい膨張: P = [a + b/(E/(E0 η²) + 1)] ρE + Aμ + Bμ²。
- * 熱い膨張（ρ < ρ0 かつ E > Es）: P = aρE + [bρE/(E/(E0 η²) + 1) + Aμ e^{−β(1/η − 1)}] e^{−α(1/η − 1)²}（η = ρ/ρ0、μ = η − 1）
+ * Tillotson の係数（SI。E0・Es・Ecv は単位質量あたり [J/kg]、A・B は [Pa]）。
+ * 圧縮と冷たい膨張（E ≤ Es）: P_c = [a + b/(E/(E0 η²) + 1)] ρE + Aμ + Bμ²。
+ * 熱い膨張（ρ < ρ0 かつ E ≥ Ecv）: P_e = aρE + [bρE/(E/(E0 η²) + 1) + Aμ e^{−β(1/η − 1)}] e^{−α(1/η − 1)²}（η = ρ/ρ0、μ = η − 1）。
+ * あいだ（ρ < ρ0 かつ Es < E < Ecv）は E について一次で P_c から P_e へつなぐ
+ * （Schäfer ほか 2016、arXiv:1604.03290 の式 14・15 と、WoMa の tillotson.py の同じ形）。Es は文献の E_iv、Ecv は E_cv
  */
-export type TillotsonParams = { a: number; b: number; E0: number; A: number; B: number; Es: number; alpha: number; beta: number };
+export type TillotsonParams = { a: number; b: number; E0: number; A: number; B: number; Es: number; Ecv: number; alpha: number; beta: number };
 
 /** 気化の圧力の形。tillotson は ρ < ρ0 かつ e > Es のすべての粒子に、ideal はばらばらの粒子（破断・溶融）だけに使う */
 export type AxiVapour =
@@ -268,9 +270,13 @@ export function tillotsonPressure(t: TillotsonParams, rho0: number, rho: number,
 	const eta = rho / rho0;
 	const mu = eta - 1;
 	const w = E / (t.E0 * eta * eta) + 1;
-	if (rho >= rho0 || E <= t.Es) return (t.a + t.b / w) * rho * E + t.A * mu + t.B * mu * mu;
+	const pc = (t.a + t.b / w) * rho * E + t.A * mu + t.B * mu * mu;
+	if (rho >= rho0 || E <= t.Es) return pc;
 	const x = 1 / eta - 1;
-	return t.a * rho * E + (t.b * rho * E / w + t.A * mu * Math.exp(-t.beta * x)) * Math.exp(-t.alpha * x * x);
+	const pe = t.a * rho * E + (t.b * rho * E / w + t.A * mu * Math.exp(-t.beta * x)) * Math.exp(-t.alpha * x * x);
+	if (E >= t.Ecv || !(t.Ecv > t.Es)) return pe;
+	// 部分的に気化した所: 2 つの式を E で一次につなぎ、Es と Ecv で圧力が飛ばないようにする
+	return pc + (E - t.Es) / (t.Ecv - t.Es) * (pe - pc);
 }
 
 /**

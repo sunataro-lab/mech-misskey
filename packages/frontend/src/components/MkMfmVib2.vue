@@ -34,7 +34,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<span :class="$style.info">
 			<span v-for="(m, i) in view.modes" :key="i">{{ i18n.tsx._mech._vib2.modeLabel({ n: i + 1 }) }}: ω = {{ fmt(m.w) }} rad/s、x1 : x2 = {{ fmt(m.shape[0], 3) }} : {{ fmt(m.shape[1], 3) }}</span>
 			<span>μ = m2/m1 = {{ fmt(view.dh.mu) }}、{{ i18n.ts._mech._vib2.tuning }} ω2/ω1 = {{ fmt(view.tuning) }}</span>
-			<span>{{ i18n.ts._mech._vib2.optimal }}: k2 = {{ fmt(view.dh.k2Opt) }} N/m、c2 = {{ fmt(view.dh.c2Opt) }} N·s/m（ζ = {{ fmt(view.dh.zetaOpt) }}）</span>
+			<span>{{ i18n.ts._mech._vib2.optimal }}: k2 = {{ fmt(view.dh.k2Opt) }} N/m、c2 = {{ fmt(view.dh.c2Opt) }} N·s/m（ζ2 = c2/(2√(k2·m2)) = {{ fmt(view.dh.zetaOpt) }}）</span>
 			<span :class="$style.note">{{ i18n.ts._mech._vib2.legend }}</span>
 		</span>
 	</template>

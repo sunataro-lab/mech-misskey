@@ -13884,6 +13884,14 @@ export interface Locale extends ILocale {
              */
             "lowContact": string;
             /**
+             * 頂げき c（1 の歯先 / 2 の歯先）
+             */
+            "clearance": string;
+            /**
+             * 頂げきが負で、歯先が相手の歯底に当たります。歯先円直径を小さくする（歯先を短くする）必要があり、かみ合い率はその前の値です
+             */
+            "negativeClearance": string;
+            /**
              * 回す
              */
             "play": string;
@@ -14488,7 +14496,7 @@ export interface Locale extends ILocale {
         };
         "_beam": {
             /**
-             * はりの書き方が読めません（例: simple L=6 w=2 P=10@3、cantilever L=2 P=5@2 EI=2000）
+             * はりの書き方が読めません（例: simple L=6 w=2 P=10@3、cantilever L=2 P=5@2 EI=2000）。@ を省けるのは cantilever の先端だけです
              */
             "invalid": string;
             /**
@@ -14711,6 +14719,10 @@ export interface Locale extends ILocale {
              * 式が読めないか、入力に無い名前を使っています
              */
             "invalidExpr": string;
+            /**
+             * 値が式の使える範囲の端にあるため（sqrt(0) や log(0) のそばなど）、1 次の近似では合成できません
+             */
+            "edge": string;
             /**
              * 入力どうしに相関が無いとして、1 次の近似（感度係数 × 標準不確かさ）で合成しています。棒は合成への寄与の割合です
              */
@@ -15656,6 +15668,10 @@ export interface Locale extends ILocale {
              */
             "lift": string;
             /**
+             * Γ は反時計回りを正とします。揚力の正の向きは、流れの軸（x 軸から α だけ回した向き）を反時計回りに 90° 回した向きです
+             */
+            "liftNote": string;
+            /**
              * 赤い点がよどみ点、塗った丸がわき出し、白い丸が吸い込み、点線の丸が渦です
              */
             "legend": string;
@@ -15830,7 +15846,7 @@ export interface Locale extends ILocale {
              */
             "title": ParameterizedString<"th1" | "th2">;
             /**
-             * エネルギーのずれ（計算の誤差）
+             * エネルギーのずれ（計算の誤差。(m1+m2)·g·(l1+l2) に対する割合）
              */
             "energy": string;
             /**
@@ -16252,7 +16268,7 @@ export interface Locale extends ILocale {
              */
             "title": ParameterizedString<"layup">;
             /**
-             * Nx-Ny の最初の層の破壊の包絡線（Nxy と温度差は書いた値で止めています）
+             * Nx-Ny の最初の層の破壊の包絡線（Nxy・M と温度差は書いた値で止めています）
              */
             "envelope": string;
             /**
@@ -16284,7 +16300,7 @@ export interface Locale extends ILocale {
              */
             "maxstress": string;
             /**
-             * 最初に壊れる層までを見ています（壊れたあとの剛性の低下は入れていません）。温度差は倍にしません。Tsai-Wu の F12 は f12·√(F11·F22) として、デフォルトは f12 = −0.5 です
+             * 最初に壊れる層までを見ています（壊れたあとの剛性の低下は入れていません）。温度差は倍にしません。Tsai-Wu の F12 は f12·√(F11·F22) として、デフォルトは f12 = −0.5 です。倍率は Nx・Ny・Nxy・M をまとめて倍にした値で、包絡線は Nx・Ny だけを動かした線です。Nxy か M があると、点から包絡線までの比は倍率と一致しません
              */
             "note": string;
         };
@@ -16367,6 +16383,14 @@ export interface Locale extends ILocale {
              * 面材は曲げを、心材はせん断だけを受けるとして、曲げとせん断のたわみを足しています。心材の曲げの剛性と、面材のしわ・局部の座屈は見ていません
              */
             "note": string;
+            /**
+             * 面材の弾性率が 500 MPa より小さくなっています。Ef は MPa で入れます（例: アルミは 70000、GPa の 70 ではありません）
+             */
+            "lowEf": string;
+            /**
+             * 心材のせん断弾性係数が 1 MPa より小さくなっています。Gc は MPa で入れます（GPa で入れていないか確かめてください）
+             */
+            "lowGc": string;
         };
         "_sif": {
             /**

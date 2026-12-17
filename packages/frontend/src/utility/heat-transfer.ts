@@ -273,6 +273,11 @@ export type HxResult = {
 	profile: [number, number, number][];
 };
 
+/** ∫_0^z d·exp(−k s) ds（k ≥ 0 で使い、指数があふれない） */
+function integrateExp(d: number, k: number, z: number): number {
+	return Math.abs(k) < 1e-12 ? d * z : d * (1 - Math.exp(-k * z)) / k;
+}
+
 export function solveHx(x: Hx, UA: number = x.UA): HxResult {
 	const cmin = Math.min(x.Ch, x.Cc);
 	const cmax = Math.max(x.Ch, x.Cc);
@@ -286,15 +291,27 @@ export function solveHx(x: Hx, UA: number = x.UA): HxResult {
 	// 温度差 ΔT = Th − Tc は dΔT/dz = −UA(1/Ch ± 1/Cc)ΔT（並流は +、向流は −）で指数関数になる
 	const profile: [number, number, number][] = [];
 	const k = UA * (1 / x.Ch + (x.flow === 'parallel' ? 1 : -1) / x.Cc);
-	const dt0 = x.flow === 'parallel' ? x.Th - x.Tc : x.Th - TcOut;
 	const N = 40;
-	for (let i = 0; i <= N; i++) {
-		const z = i / N;
-		// ∫ΔT dz を使って、高温側の温度 Th(z) = Th − (UA/Ch)∫ΔT
-		const integ = Math.abs(k) < 1e-12 ? dt0 * z : dt0 * (1 - Math.exp(-k * z)) / k;
-		const th = x.Th - UA / x.Ch * integ;
-		const tc = x.flow === 'parallel' ? x.Tc + UA / x.Cc * integ : TcOut - UA / x.Cc * integ;
-		profile.push([z, th, tc]);
+	if (k >= 0) {
+		// ΔT は z とともに減るか一定。z = 0 の端から ∫ΔT dz を積み、高温側の温度 Th(z) = Th − (UA/Ch)∫ΔT
+		const dt0 = x.flow === 'parallel' ? x.Th - x.Tc : x.Th - TcOut;
+		for (let i = 0; i <= N; i++) {
+			const z = i / N;
+			const integ = integrateExp(dt0, k, z);
+			const th = x.Th - UA / x.Ch * integ;
+			const tc = x.flow === 'parallel' ? x.Tc + UA / x.Cc * integ : TcOut - UA / x.Cc * integ;
+			profile.push([z, th, tc]);
+		}
+	} else {
+		// 向流で低温側の熱容量流量が小さいと ΔT は z とともに増える。z = 0 から積むと exp(−kz) があふれて桁が落ちるので、
+		// ΔT の大きい z = 1 の端（高温の出口・低温の入口、ΔT1 = ThOut − Tc）から z の小さい向きへ積む
+		const dt1 = ThOut - x.Tc;
+		for (let i = 0; i <= N; i++) {
+			const z = i / N;
+			// ∫_z^1 ΔT ds。ΔT(s) = ΔT1·exp(−k(s − 1))
+			const integ = integrateExp(dt1, -k, 1 - z);
+			profile.push([z, ThOut + UA / x.Ch * integ, x.Tc + UA / x.Cc * integ]);
+		}
 	}
 	return { ntu, cr, eps, q, ThOut, TcOut, profile };
 }

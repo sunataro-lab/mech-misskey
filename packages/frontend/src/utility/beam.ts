@@ -7,7 +7,7 @@
 // 反力とたわみはオイラー・ベルヌーイのはりの要素の有限要素法で解き（不静定のはりも同じ形で解ける）、
 // せん断力と曲げモーメントは、反力と荷重からつり合いで出す（区間の中でも厳密）
 
-import { finiteNumber, splitKeyValues } from '@/utility/mech-expr.js';
+import { finiteNumber, onlyKeys, splitKeyValues } from '@/utility/mech-expr.js';
 import { SingularError, solveBanded } from '@/utility/mech-linear.js';
 
 export type BeamSupport = 'cantilever' | 'simple' | 'fixed' | 'propped';
@@ -62,16 +62,20 @@ export function parseBeam(src: string): BeamParams | null {
 	if (rest.length > 1) return null;
 	const support = rest.length === 0 ? 'simple' : (Object.hasOwn(SUPPORTS, rest[0].toLowerCase()) ? SUPPORTS[rest[0].toLowerCase()] : undefined);
 	if (support == null) return null;
+	if (!onlyKeys(kv, ['L', 'l', 'P', 'w', 'M', 'at', 'EI'])) return null;
 	const length = finiteNumber(kv.get('L') ?? kv.get('l'));
 	if (length == null || !(length > 0) || length > MAX_LENGTH) return null;
 
 	const inside = (x: number) => x >= 0 && x <= length;
 	const load = (v: number) => Math.abs(v) <= MAX_LOAD;
+	// @ を省いた P= と M= は片持ちの先端（x = L）。ほかの支え方では x = L が支点に当たり、
+	// 荷重が梁に効かないので、@ を必須にする（読めないとして原文を出す）
+	const tipDefault = support === 'cantilever' ? length : null;
 
 	const points = parseList(kv.get('P') ?? '', (s) => {
 		const [pv, xv] = s.split('@');
 		const p = finiteNumber(pv);
-		const x = xv == null ? length : finiteNumber(xv);
+		const x = xv == null ? tipDefault : finiteNumber(xv);
 		if (p == null || x == null || !load(p) || !inside(x)) return null;
 		return { p, x };
 	});
@@ -90,7 +94,7 @@ export function parseBeam(src: string): BeamParams | null {
 	const moments = parseList(kv.get('M') ?? '', (s) => {
 		const [mv, xv] = s.split('@');
 		const m = finiteNumber(mv);
-		const x = xv == null ? length : finiteNumber(xv);
+		const x = xv == null ? tipDefault : finiteNumber(xv);
 		if (m == null || x == null || !load(m) || !inside(x)) return null;
 		return { m, x };
 	});

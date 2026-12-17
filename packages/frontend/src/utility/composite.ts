@@ -496,14 +496,15 @@ export function firstPlyFailure(lam: Laminate, r: Abd, load: LaminateLoad, crit:
 }
 
 /**
- * Nx-Ny の面の、最初の層の破壊の包絡線（向きを step° 刻み）。Nxy・温度差は与えた値で止める。
+ * Nx-Ny の面の、最初の層の破壊の包絡線（向きを step° 刻み）。Nxy・モーメント M・温度差は与えた値で止める
+ * （書いた荷重の点と同じ M の面で切る。M を 0 にすると、M のある点が包絡線の内か外かが合わなくなる）。
  * 向きごとに壊れる荷重 [N/mm] の点。壊れない向きは入れない
  */
-export function failureEnvelope(lam: Laminate, r: Abd, crit: Criterion, f12: number, Nxy: number, dT: number, step = 2): [number, number][] {
+export function failureEnvelope(lam: Laminate, r: Abd, crit: Criterion, f12: number, Nxy: number, dT: number, step = 2, M: V3 = [0, 0, 0]): [number, number][] {
 	const pts: [number, number][] = [];
 	for (let deg = 0; deg < 360; deg += step) {
 		const t = deg * Math.PI / 180;
-		const fp = firstPlyFailure(lam, r, { N: [Math.cos(t), Math.sin(t), 0], M: [0, 0, 0], dT }, crit, f12, { N: [0, 0, Nxy], M: [0, 0, 0] });
+		const fp = firstPlyFailure(lam, r, { N: [Math.cos(t), Math.sin(t), 0], M: [0, 0, 0], dT }, crit, f12, { N: [0, 0, Nxy], M });
 		if (fp == null || !Number.isFinite(fp.factor)) continue;
 		pts.push([fp.factor * Math.cos(t), fp.factor * Math.sin(t)]);
 	}
@@ -710,6 +711,17 @@ export function parseSandwich(src: string): SandwichInput | null {
 	}, ['support']);
 	if (v == null) return null;
 	return { ...v, support };
+}
+
+/**
+ * 単位の取り違え（GPa で入れた）を疑う値。面材の弾性率が 500 MPa 未満、心材のせん断弾性係数が 1 MPa 未満なら、
+ * 'ef'・'gc' を返す（計算はそのまま続ける。面材にもっと軟らかい材料を使う場合もあるので止めない）
+ */
+export function sandwichUnitWarnings(s: Pick<SandwichInput, 'Ef' | 'Gc'>): ('ef' | 'gc')[] {
+	const out: ('ef' | 'gc')[] = [];
+	if (s.Ef < 500) out.push('ef');
+	if (s.Gc < 1) out.push('gc');
+	return out;
 }
 
 /** 面材の厚さを考えた曲げ剛性 D = Ef·b·tf³/6 + Ef·b·tf·d²/2、せん断剛性 S = Gc·b·d²/tc。荷重は単純支持の中央か片持ちの先端の集中荷重 */

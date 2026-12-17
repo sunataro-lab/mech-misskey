@@ -35,6 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span>{{ i18n.ts._mech._gear.centerDistance }}: {{ formatMm(result.pair.a) }} mm</span>
 				<span>{{ i18n.ts._mech._gear.ratio }}: {{ formatMm(result.pair.ratio) }}</span>
 				<span>{{ i18n.ts._mech._gear.contactRatio }}: {{ result.pair.contactRatio.toFixed(2) }}</span>
+				<span>{{ i18n.ts._mech._gear.clearance }}: {{ formatMm(result.pair.clearance[0]) }} / {{ formatMm(result.pair.clearance[1]) }} mm</span>
 				<span v-if="Math.abs(result.pair.operatingAngle - result.params.pressureAngle) > 1e-6">{{ i18n.ts._mech._gear.operatingAngle }}: {{ result.pair.operatingAngle.toFixed(2) }}°</span>
 			</template>
 			<span v-for="(w, i) in warnings" :key="`w${i}`" :class="$style.warn"><i class="ti ti-alert-triangle"></i> {{ w }}</span>
@@ -199,6 +200,8 @@ const warnings = computed(() => {
 	}
 	if (r.noMesh) list.push(i18n.ts._mech._gear.noMesh);
 	if (r.pair != null && r.pair.contactRatio < 1) list.push(i18n.ts._mech._gear.lowContact);
+	// 頂げきが負なら歯先が相手の歯底に当たる。その組でのかみ合い率は歯先を短くする前の値
+	if (r.pair != null && Math.min(...r.pair.clearance) < 0) list.push(i18n.ts._mech._gear.negativeClearance);
 	return list;
 });
 </script>

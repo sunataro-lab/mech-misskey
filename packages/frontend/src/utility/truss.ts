@@ -6,7 +6,7 @@
 // MFM の $[truss …]: 平面トラス（Mech-Misskey で追加。mech.5）。
 // 棒要素の有限要素法（剛性マトリクス法）で、節点の変位・部材の軸力・反力を解く。2 次元の CAE の芯の第 1 段
 
-import { finiteNumber, splitKeyValues } from '@/utility/mech-expr.js';
+import { finiteNumber, onlyKeys, splitKeyValues } from '@/utility/mech-expr.js';
 import { SingularError, solveDense } from '@/utility/mech-linear.js';
 
 export const TRUSS_MAX_NODES = 40;
@@ -85,6 +85,7 @@ export function parseTruss(src: string): TrussModel | null {
 	const { kv, rest } = splitKeyValues(src);
 	let model: TrussModel;
 	if (rest.length === 1 && ['warren', 'pratt', 'howe'].includes(rest[0].toLowerCase())) {
+		if (!onlyKeys(kv, ['panels', 'span', 'h', 'P', 'EA'])) return null;
 		const panels = finiteNumber(kv.get('panels') ?? '4');
 		const span = finiteNumber(kv.get('span') ?? '12');
 		const h = finiteNumber(kv.get('h') ?? '3');
@@ -95,6 +96,7 @@ export function parseTruss(src: string): TrussModel | null {
 		model = preset(rest[0].toLowerCase() as 'warren' | 'pratt' | 'howe', panels, span, h, p);
 	} else {
 		if (rest.length > 0) return null;
+		if (!onlyKeys(kv, ['n', 'm', 'pin', 'roll', 'rollx', 'load', 'EA'])) return null;
 		const nodeSrc = kv.get('n');
 		if (nodeSrc == null) return null;
 		const nodes: [number, number][] = [];

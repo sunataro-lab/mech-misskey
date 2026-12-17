@@ -278,6 +278,14 @@ export function splitKeyValues(src: string): { kv: Map<string, string>; rest: st
 	return { kv, rest, dup };
 }
 
+/** kv の名前が allowed の中だけなら true（知らない名前を黙って捨てないため） */
+export function onlyKeys(kv: Map<string, string>, allowed: readonly string[]): boolean {
+	for (const key of kv.keys()) {
+		if (!allowed.includes(key)) return false;
+	}
+	return true;
+}
+
 /** 数として読む（有限の値だけ）。読めなければ null */
 export function finiteNumber(s: string | undefined): number | null {
 	if (s == null || s === '') return null;

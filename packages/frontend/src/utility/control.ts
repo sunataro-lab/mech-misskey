@@ -496,12 +496,19 @@ export function autoTimeSpan(tf: TransferFunction): number {
 	const poles = polyRoots(tf.den);
 	if (poles.length === 0) return 1;
 	const stable = poles.every(([re]) => re < 0);
+	const fastest = Math.max(...poles.map(([re, im]) => Math.hypot(re, im)), 1e-3);
 	if (stable) {
 		const slowest = Math.min(...poles.map(([re]) => -re));
-		return clampSpan(6 / slowest);
+		// 遅い極と速い極が離れていると、6/遅い極 の時間を速い極に合わせた刻みで解くと計算の上限を超える。
+		// 上限に収まる長さまで縮める（整定しきらなければ「見ている時間の中では整定しない」と出る）
+		return Math.min(clampSpan(6 / slowest), maxAutoSpan(fastest));
 	}
-	const fastest = Math.max(...poles.map(([re, im]) => Math.hypot(re, im)), 1e-3);
-	return clampSpan(10 / fastest);
+	return Math.min(clampSpan(10 / fastest), maxAutoSpan(fastest));
+}
+
+/** stepResponse の刻み（0.5/|λ|max）で MAX_STEPS に収まる長さ */
+function maxAutoSpan(fastest: number): number {
+	return 0.99 * MAX_STEPS * 0.5 / Math.max(fastest, 1e-9);
 }
 
 function clampSpan(t: number): number {
@@ -556,7 +563,20 @@ export function stepResponse(tf: TransferFunction, tEnd: number, maxPoints = 600
 	const tmp = new Array<number>(n).fill(0);
 	const every = Math.max(1, Math.floor(steps / maxPoints));
 	const points: [number, number][] = [[0, output(x)]];
+	// 最終値（安定なら T(0)）。指標は間引く前の全ての刻みで数える（間引いた点では行き過ぎの山を外す）
+	const fv = stable && Math.abs(tf.den[0]) > 0 ? tf.num[0] / tf.den[0] : null;
+	const metric = fv != null && Math.abs(fv) > 1e-12;
+	// 発散の判定は大きさの目安との比で（ゲインの大きい系を発散と見ない）
+	const yRef = Math.max(1, Math.abs(feed), Math.abs(tf.den[0]) > 0 ? Math.abs(tf.num[0] / tf.den[0]) : 0);
 	let diverged = false;
+	let prevT = 0;
+	let prevR = metric ? output(x) / fv! : 0;
+	let peak = prevR;
+	let t10: number | null = metric && prevR >= 0.1 ? 0 : null;
+	let t90: number | null = metric && prevR >= 0.9 ? 0 : null;
+	// ±2% の外にいた最後の刻みの次の時刻（最後の刻みで外なら null）
+	let lastOut: number | null = metric && Math.abs(prevR - 1) > 0.02 ? 0 : -1;
+	let lastOutIsEnd = false;
 	for (let s = 1; s <= steps; s++) {
 		deriv(x, k1);
 		for (let i = 0; i < n; i++) tmp[i] = x[i] + 0.5 * dt * k1[i];
@@ -566,14 +586,25 @@ export function stepResponse(tf: TransferFunction, tEnd: number, maxPoints = 600
 		for (let i = 0; i < n; i++) tmp[i] = x[i] + dt * k3[i];
 		deriv(tmp, k4);
 		for (let i = 0; i < n; i++) x[i] += (dt / 6) * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]);
-		if (s % every === 0 || s === steps) {
-			const y = output(x);
-			if (!Number.isFinite(y) || Math.abs(y) > 1e6) {
-				diverged = true;
-				break;
-			}
-			points.push([s * dt, y]);
+		const t = s * dt;
+		const y = output(x);
+		if (!Number.isFinite(y) || Math.abs(y) > 1e6 * yRef) {
+			diverged = true;
+			break;
 		}
+		if (metric) {
+			const r = y / fv!;
+			if (r > peak) peak = r;
+			if (t10 == null && prevR < 0.1 && r >= 0.1) t10 = prevT + (0.1 - prevR) / (r - prevR) * dt;
+			if (t90 == null && prevR < 0.9 && r >= 0.9) t90 = prevT + (0.9 - prevR) / (r - prevR) * dt;
+			if (Math.abs(r - 1) > 0.02) {
+				lastOut = t;
+				lastOutIsEnd = s === steps;
+			}
+			prevR = r;
+			prevT = t;
+		}
+		if (s % every === 0 || s === steps) points.push([t, y]);
 	}
 
 	let finalValue: number | null = null;
@@ -581,32 +612,15 @@ export function stepResponse(tf: TransferFunction, tEnd: number, maxPoints = 600
 	let overshoot: number | null = null;
 	let settlingTime: number | null = null;
 	if (stable && Math.abs(tf.den[0]) > 0) {
-		finalValue = tf.num[0] / tf.den[0];
-		if (Math.abs(finalValue) > 1e-12) {
-			const ys = points.map(([, y]) => y / finalValue!);
-			const t10 = crossTime(points, ys, 0.1);
-			const t90 = crossTime(points, ys, 0.9);
+		finalValue = fv;
+		if (metric) {
 			riseTime = t10 != null && t90 != null ? t90 - t10 : null;
-			overshoot = Math.max(0, (Math.max(...ys) - 1) * 100);
-			let last = -1;
-			ys.forEach((y, i) => {
-				if (Math.abs(y - 1) > 0.02) last = i;
-			});
-			// 最後まで ±2% に入らなければ、見ている時間の中では整定していない
-			settlingTime = last === ys.length - 1 ? null : last < 0 ? 0 : points[last + 1][0];
+			overshoot = Math.max(0, (peak - 1) * 100);
+			// 最後まで ±2% に入らなければ、見ている時間の中では整定していない。外にいた最後の刻みの次の刻みの時刻
+			settlingTime = diverged || lastOutIsEnd ? null : lastOut! < 0 ? 0 : Math.min(lastOut! + dt, steps * dt);
 		}
 	}
 	return { points, stable, finalValue, riseTime, overshoot, settlingTime, diverged };
-}
-
-function crossTime(points: [number, number][], ys: number[], level: number): number | null {
-	for (let i = 1; i < ys.length; i++) {
-		if (ys[i - 1] < level && ys[i] >= level) {
-			const t = (level - ys[i - 1]) / (ys[i] - ys[i - 1]);
-			return points[i - 1][0] + t * (points[i][0] - points[i - 1][0]);
-		}
-	}
-	return ys[0] >= level ? 0 : null;
 }
 
 /**

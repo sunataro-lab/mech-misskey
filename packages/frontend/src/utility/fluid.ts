@@ -123,6 +123,15 @@ export function complexVelocity(f: PotentialFlow, x: number, y: number): { u: nu
 	return { u: re, v: -im, d: [dre, dim] };
 }
 
+/**
+ * 循環のある円柱の揚力（単位長さ・密度あたり）L′/ρ = −U·Γ。
+ * ここの渦は反時計回りの Γ を正にしている（複素速度 −iΓ/(2πz)）。クッタ・ジューコフスキーの定理 L′ = ρV∞Γ は
+ * 時計回りの循環を正にした形なので、符号が逆になる。正の値は流れの軸（x 軸から α）を反時計回りに 90° 回した向き
+ */
+export function cylinderLift(U: number, gamma: number): number {
+	return -U * gamma;
+}
+
 /** 円柱の中（cylinder の物体の内側）か。中の流れは描かない */
 function insideBody(f: PotentialFlow, x: number, y: number): boolean {
 	return f.preset === 'cylinder' && f.R != null && Math.hypot(x, y) < f.R * 0.999;

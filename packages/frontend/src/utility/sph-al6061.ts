@@ -20,7 +20,10 @@ export const AL6061 = {
 	pFrac: -1200e6,
 } as const;
 
-/** アルミの Tillotson の係数（Walsh ほか 1964、GA-5119 の表 1）。E0・Es は J/kg、A・B は Pa */
+/**
+ * アルミの Tillotson の係数（Walsh ほか 1964、GA-5119 の表 1）。E0・Es・Ecv は J/kg、A・B は Pa。
+ * Ecv（13.9 MJ/kg）は Schäfer ほか 2016（arXiv:1604.03290）の Al 6061 の表で確かめた（GA-5119 とは照らし合わせていない）
+ */
 export const AL_TILLOTSON: TillotsonParams = {
 	a: 0.5,
 	b: 1.63,
@@ -28,6 +31,7 @@ export const AL_TILLOTSON: TillotsonParams = {
 	A: 75.2e9,
 	B: 65e9,
 	Es: 3.0e6,
+	Ecv: 13.9e6,
 	alpha: 5,
 	beta: 5,
 };

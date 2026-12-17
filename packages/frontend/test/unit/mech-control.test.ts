@@ -168,7 +168,10 @@ describe('ステップ応答', () => {
 	test('プロパーでないもの、重すぎるもの', () => {
 		assertCode(() => stepResponse(parseTransferFunction('s^2/(s+1)'), 1), 'improper');
 		const stiff = parseTransferFunction('1/((s+1000)(s+0.001))');
-		assertCode(() => stepResponse(stiff, autoTimeSpan(stiff)), 'tooHeavy');
+		// 時間を書けば重すぎるときは止める。自動の時間は上限に収まるよう縮め、整定していないと出す
+		assertCode(() => stepResponse(stiff, 6000), 'tooHeavy');
+		const r = stepResponse(stiff, autoTimeSpan(stiff));
+		assert.isNull(r.settlingTime);
 	});
 
 	test('見る時間の長さ', () => {

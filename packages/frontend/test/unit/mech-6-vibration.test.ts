@@ -80,7 +80,11 @@ describe('2 自由度と動吸振器', () => {
 		const d = denHartog(p);
 		expect(d.mu).toBeCloseTo(0.1, 9);
 		expect(d.fOpt).toBeCloseTo(1 / 1.1, 9);
-		expect(d.zetaOpt).toBeCloseTo(Math.sqrt(3 * 0.1 / (8 * 1.1 ** 3)), 9);
+		// ζ2 は吸振器の臨界減衰 2√(k2·m2) が基準（Štěpánek–Máca 2021 の表 1）
+		expect(d.zetaOpt).toBeCloseTo(Math.sqrt(3 * 0.1 / (8 * 1.1)), 9);
+		expect(d.zetaOpt).toBeCloseTo(d.c2Opt / (2 * Math.sqrt(d.k2Opt * p.m2)), 9);
+		// 主系の ω1 を基準にした形 c2 = 2·m2·ω1·√(3μ/(8(1+μ)³)) と同じ c2
+		expect(d.c2Opt).toBeCloseTo(2 * 0.1 * 10 * Math.sqrt(3 * 0.1 / (8 * 1.1 ** 3)), 9);
 	});
 });
 

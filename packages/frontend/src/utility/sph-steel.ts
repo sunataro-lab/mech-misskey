@@ -20,7 +20,7 @@ const MARSH_FE = { C0: 3574, S: 1.920, Q: -0.068e-3, gamma: 1.69, upLo: 573, upH
 const FE_C0 = MARSH_FE.C0 - MARSH_FE.Q * (MARSH_FE.upLo ** 2 + 4 * MARSH_FE.upLo * MARSH_FE.upHi + MARSH_FE.upHi ** 2) / 6;
 const FE_S = MARSH_FE.S + MARSH_FE.Q * (MARSH_FE.upLo + MARSH_FE.upHi);
 
-/** 鉄の Tillotson の係数（Tillotson 1962、GA-3216。WoMa の tillotson.py の鉄の行で確かめた）。E0・Es は J/kg、A・B は Pa */
+/** 鉄の Tillotson の係数（Tillotson 1962、GA-3216。WoMa の tillotson.py の鉄の行で確かめた。Ecv も同じ行）。E0・Es・Ecv は J/kg、A・B は Pa */
 export const FE_TILLOTSON: TillotsonParams = {
 	a: 0.5,
 	b: 1.5,
@@ -28,6 +28,7 @@ export const FE_TILLOTSON: TillotsonParams = {
 	A: 128e9,
 	B: 105e9,
 	Es: 2.4e6,
+	Ecv: 8.67e6,
 	alpha: 5,
 	beta: 5,
 };

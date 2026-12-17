@@ -5,7 +5,7 @@
 
 // MFM の $[mohr sx=80 sy=-20 txy=30]: 平面応力のモールの応力円（Mech-Misskey で追加。mech.5）
 
-import { finiteNumber, splitKeyValues } from '@/utility/mech-expr.js';
+import { finiteNumber, onlyKeys, splitKeyValues } from '@/utility/mech-expr.js';
 
 export type MohrParams = { sx: number; sy: number; txy: number; unit: string };
 
@@ -29,6 +29,7 @@ const UNITS = ['MPa', 'kPa', 'Pa', 'GPa', 'psi', 'ksi', 'N/mm2', 'kgf/mm2'];
 /** `sx=80 sy=-20 txy=30`（並べるだけの `80 -20 30` も）。単位は `unit=` で、既定 MPa */
 export function parseMohr(src: string): MohrParams | null {
 	const { kv, rest } = splitKeyValues(src);
+	if (!onlyKeys(kv, ['sx', 'sy', 'txy', 't', 'unit'])) return null;
 	let sx = finiteNumber(kv.get('sx'));
 	let sy = finiteNumber(kv.get('sy'));
 	let txy = finiteNumber(kv.get('txy') ?? kv.get('t'));
