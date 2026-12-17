@@ -17734,6 +17734,192 @@ export interface Locale extends ILocale {
              */
             "noteArrange": string;
         };
+        "_cam": {
+            /**
+             * 板カムの書き方が読めません（例: cycloid h=20 rise=120 top=60 fall=120 rb=40 rr=10。曲線は uniform（等速度）・harmonic（単弦運動）・cycloid（サイクロイド、デフォルト）・poly5（5 次多項式）のどれか。h はリフト mm、rise・top・fall は上がる角・上で止まる角・下がる角 °で、和は 360 まで（残りは下で止まる）。rb は基礎円の半径 mm、rr はローラーの半径 mm（0 でとがり従節）、e は偏心量 mm。rpm= を書くと速度と加速度を時間あたりで出します）
+             */
+            "invalid": string;
+            "_curve": {
+                /**
+                 * 板カム（等速度）
+                 */
+                "uniform": string;
+                /**
+                 * 板カム（単弦運動）
+                 */
+                "harmonic": string;
+                /**
+                 * 板カム（サイクロイド）
+                 */
+                "cycloid": string;
+                /**
+                 * 板カム（5 次多項式）
+                 */
+                "poly5": string;
+            };
+            /**
+             * カムとローラー従節。押すとカムが反時計回りに回ります
+             */
+            "sceneLabel": string;
+            /**
+             * カムの回転角（横）と従節の変位 s（縦）
+             */
+            "plotS": string;
+            /**
+             * カムの回転角（横）と、速度（薄い線）・加速度（濃い線）をそれぞれの最大で割った値（縦）
+             */
+            "plotVA": string;
+            /**
+             * 最大で割った値
+             */
+            "normalized": string;
+            /**
+             * 最大の圧力角
+             */
+            "pressureAngle": string;
+            /**
+             * ピッチ曲線の凸の所の最小の曲率半径
+             */
+            "rhoMin": string;
+            /**
+             * 圧力角が 30° を超えています。基礎円を大きくするか、上がる角・下がる角を広げると小さくなります
+             */
+            "steep": string;
+            /**
+             * ピッチ曲線の曲率半径がローラーの半径以下の所があり、カムの形にアンダーカットができます
+             */
+            "undercut": string;
+            /**
+             * 等速度の曲線は両端で速度が跳ぶので、加速度が無限大になり衝撃が出ます
+             */
+            "infiniteAccel": string;
+            /**
+             * 直動のローラー従節で、カムは一定の速さで反時計回りに回るとしています。圧力角は、従節の動く向きと接点の法線のなす角です。rpm を書かないときの速度と加速度は、カムの角度あたりの値（mm/rad、mm/rad²）です
+             */
+            "legend": string;
+        };
+        "_arm2": {
+            /**
+             * 2 リンクのアームの書き方が読めません（例: L1=1 L2=0.8 x=1.2 y=0.6。L1・L2 はリンクの長さ、x・y は手先の目標の位置で、同じ長さの単位です。長さの比は 1000 倍まで）
+             */
+            "invalid": string;
+            /**
+             * 2 リンクのアームの逆運動学
+             */
+            "title": string;
+            /**
+             * 2 リンクのアームと届く範囲（点線の円）。押した所か矢印のキーで手先の目標を動かします
+             */
+            "sceneLabel": string;
+            /**
+             * 解 A に切り替える
+             */
+            "toA": string;
+            /**
+             * 解 B に切り替える
+             */
+            "toB": string;
+            /**
+             * 解 A（θ2 > 0）
+             */
+            "solA": string;
+            /**
+             * 解 B（θ2 < 0）
+             */
+            "solB": string;
+            /**
+             * ヤコビアンの行列式
+             */
+            "det": string;
+            /**
+             * 届く範囲の境界の上で、解は 1 つです（特異姿勢）
+             */
+            "edge": string;
+            /**
+             * 根元の上です（L1 = L2）。θ1 が決まらない特異姿勢です
+             */
+            "origin": string;
+            /**
+             * 届きません（L1 + L2 より遠い）。伸ばしきった姿勢を描いています
+             */
+            "tooFar": string;
+            /**
+             * 届きません（|L1 − L2| より近い）。たたみきった姿勢を描いています
+             */
+            "tooNear": string;
+            /**
+             * θ1 は x 軸から 1 本目のリンクまで、θ2 は 1 本目から 2 本目までの角で、反時計回りが正です。動きは関節の角を補間しています。ヤコビアンの行列式が 0 に近いほど特異姿勢に近く、手先を動かすのに大きな関節の速さが要ります
+             */
+            "legend": string;
+        };
+        "_planet": {
+            /**
+             * 遊星歯車の書き方が読めません（例: Zs=24 Zr=72 N=3 fix=ring in=sun n=1000。Zs は太陽歯車、Zr は内歯車、Zp は遊星歯車の歯数で、Zp を書かなければ (Zr − Zs)/2。N は遊星歯車の数 1〜12、fix は固定する部材、in は入力の部材で、どちらも sun・ring・carrier のどれか。n は入力の回転数 rpm）
+             */
+            "invalid": string;
+            /**
+             * 遊星歯車
+             */
+            "title": string;
+            /**
+             * 遊星歯車 {n} 個の遊星歯車列のピッチ円。押すと回ります
+             */
+            "sceneLabel": ParameterizedString<"n">;
+            /**
+             * 速度比
+             */
+            "ratio": string;
+            /**
+             * 固定
+             */
+            "fixed": string;
+            /**
+             * 入力
+             */
+            "input": string;
+            /**
+             * 出力
+             */
+            "output": string;
+            /**
+             * キャリアに対して
+             */
+            "relative": string;
+            /**
+             * 同軸の条件 Zr = Zs + 2Zp を満たしていません（この Zp なら Zr = {zr}）。遊星歯車が内歯車とかみ合いません
+             */
+            "notCoaxial": ParameterizedString<"zr">;
+            /**
+             * 組立の条件を満たしていません。(Zs + Zr)/N が整数にならず、遊星歯車を等間隔に置けません
+             */
+            "notAssembly": string;
+            /**
+             * 隣接の条件を満たしていません。隣り合う遊星歯車の歯先がぶつかります
+             */
+            "notAdjacent": string;
+            /**
+             * Willis の式 (ns − nc)/(nr − nc) = −Zr/Zs で出しています。速度比 i は入力の回転数を出力の回転数で割った値で、負なら向きが逆です。隣接の条件は歯末のたけを 1 モジュールとした目安です。図はピッチ円で、本当の回転数より遅く見せています
+             */
+            "legend": string;
+            "_member": {
+                /**
+                 * 太陽歯車
+                 */
+                "sun": string;
+                /**
+                 * 内歯車
+                 */
+                "ring": string;
+                /**
+                 * キャリア
+                 */
+                "carrier": string;
+                /**
+                 * 遊星歯車
+                 */
+                "planet": string;
+            };
+        };
         "_sandglass": {
             /**
              * 残り {time}
@@ -19045,6 +19231,18 @@ export interface Locale extends ILocale {
                  * MTBF と稼働率
                  */
                 "mtbf": string;
+                /**
+                 * 板カム
+                 */
+                "cam": string;
+                /**
+                 * 2 リンクのアーム
+                 */
+                "arm2": string;
+                /**
+                 * 遊星歯車
+                 */
+                "planet": string;
             };
             /**
              * 名前で絞り込む

@@ -80,6 +80,9 @@ import MkMfmMasslaw from '@/components/MkMfmMasslaw.vue';
 import MkMfmWeibull from '@/components/MkMfmWeibull.vue';
 import MkMfmRbd from '@/components/MkMfmRbd.vue';
 import MkMfmMtbf from '@/components/MkMfmMtbf.vue';
+import MkMfmCam from '@/components/MkMfmCam.vue';
+import MkMfmArm2 from '@/components/MkMfmArm2.vue';
+import MkMfmPlanet from '@/components/MkMfmPlanet.vue';
 import MkA from '@/components/global/MkA.vue';
 import { prefer } from '@/preferences.js';
 
@@ -167,6 +170,9 @@ export default createMfmRenderer<MfmProps>({
 		Weibull: MkMfmWeibull,
 		Rbd: MkMfmRbd,
 		Mtbf: MkMfmMtbf,
+		Cam: MkMfmCam,
+		Arm2: MkMfmArm2,
+		Planet: MkMfmPlanet,
 	}),
 	getOptions: () => ({
 		advancedMfm: prefer.s.advancedMfm,

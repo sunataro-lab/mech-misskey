@@ -223,6 +223,9 @@ export const MECH_MFM_LIMITS: Readonly<Record<string, number>> = {
 	tube: 4,
 	// 信頼性工学（mech.10）
 	weibull: 4,
+	// 機構（mech.11）
+	cam: 4,
+	arm2: 4,
 	step: 4,
 	pid: 4,
 	truss: 4,
@@ -269,6 +272,7 @@ export const MECH_MFM_LIMITS: Readonly<Record<string, number>> = {
 	hertz: 8,
 	spl: 8,
 	mtbf: 8,
+	planet: 8,
 	unit: 16,
 	ra: 16,
 	gdt: 16,
