@@ -120,7 +120,7 @@ describe('計算の芯', () => {
 		expect(vmax).toBeLessThan(0.02 * Math.sqrt(2 * g * h0));
 	}, 60_000);
 
-	test('刻みが大きすぎて壊れたら diverged を返す', () => {
+	test('ステップが大きすぎて壊れたら diverged を返す', () => {
 		const run = createPoiseuille(parsePoiseuille('H=1 nu=1 dpdx=-10')!)!;
 		run.sys.params.dt *= 200;
 		expect(runToEnd(run)).toBe('diverged');

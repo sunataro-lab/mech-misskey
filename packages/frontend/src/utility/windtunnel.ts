@@ -71,7 +71,7 @@ export class WindtunnelFlow {
 
 /**
  * 流線。左の端の高さ y0 から、流れに沿って右の端まで（または翼に当たるまで）たどる。
- * 刻みは長さ ds で、2 次のルンゲ・クッタ法。最大 maxSteps 刻み。
+ * ステップは長さ ds で、2 次のルンゲ・クッタ法。最大 maxSteps ステップ。
  */
 export function streamline(flow: WindtunnelFlow, alpha: number, y0: number, ds = 0.012, maxSteps = 400): Point[] {
 	const pts: Point[] = [[VIEW.x0, y0]];

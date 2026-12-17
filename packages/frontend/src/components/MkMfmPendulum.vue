@@ -95,7 +95,7 @@ const GROUND_Y = 128;
 const CART_W = 44;
 const CART_H = 16;
 const PIVOT_Y = GROUND_Y - CART_H - 6;
-/** 計算の刻み [s] */
+/** 計算のステップ [s] */
 const DT = 1 / 240;
 /** 見せるグラフの時間の幅 [s] */
 const WINDOW = 10;

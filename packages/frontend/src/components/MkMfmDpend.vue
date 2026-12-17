@@ -49,7 +49,7 @@ const CX = W / 2;
 const CY = SCENE_H / 2;
 /** 腕 2 本の長さの和を何 px にするか */
 const REACH = 90;
-/** 計算の刻み [s] と、止める時間 [s]、軌跡に残す点の数 */
+/** 計算のステップ [s] と、止める時間 [s]、軌跡に残す点の数 */
 const DT = 1 / 480;
 const MAX_TIME = 60;
 const TRAIL = 240;

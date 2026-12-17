@@ -26,7 +26,7 @@ describe('1 自由度の振動', () => {
 		for (const [t, x] of pts.filter((_, i) => i % 50 === 0)) expect(x).toBeCloseTo(0.01 * Math.cos(10 * t), 5);
 	});
 
-	test('極端な引数は読まず、刻みの総数にも上限がある', () => {
+	test('極端な引数は読まず、ステップの総数にも上限がある', () => {
 		// ω/ωn が大きすぎる・ωn が小さすぎる・大きすぎるものは、原文のまま出す
 		expect(parseVib('m=1 k=1 w=1000000')).toBeNull();
 		expect(parseVib('k=1e-300')).toBeNull();
@@ -40,7 +40,7 @@ describe('1 自由度の振動', () => {
 		const over = parseVib('c=200')!;
 		expect(vibProps(over).zeta).toBeCloseTo(10, 9);
 		for (const [, x] of vibResponse(over, 5)) expect(Number.isFinite(x)).toBe(true);
-		// 範囲の端でも、刻みは上限の中に収まる
+		// 範囲の端でも、ステップは上限の中に収まる
 		const p = parseVib('m=1 k=1e-6 w=0.1')!;
 		expect(p).not.toBeNull();
 		const t0 = performance.now();

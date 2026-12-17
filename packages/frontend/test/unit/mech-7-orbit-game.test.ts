@@ -64,7 +64,7 @@ describe('軌道に乗せるゲーム', () => {
 		expect(altitude(s)).toBeGreaterThan(100);
 	});
 
-	test('エンジンを止めた円軌道は 1 周しても高さとエネルギーがほとんど変わらない（RK4、刻み 0.1 s）', () => {
+	test('エンジンを止めた円軌道は 1 周しても高さとエネルギーがほとんど変わらない（RK4、ステップ 0.1 s）', () => {
 		const s0 = circular(GAME.target);
 		const e0 = energy(s0);
 		const el0 = elements(s0);
@@ -132,7 +132,7 @@ describe('軌道に乗せるゲーム', () => {
 		expect(score(s).stars).toBe(0);
 	});
 
-	test('1 コマで積むのは maxSubsteps 回まで、刻みは maxDt まで', () => {
+	test('1 コマで積むのは maxSubsteps 回まで、ステップは maxDt まで', () => {
 		const s0 = circular(GAME.target);
 		const s1 = advance(s0, { throttle: 0, turn: 0 }, 100);
 		expect(s1.t - s0.t).toBeCloseTo(GAME.maxSubsteps * GAME.maxDt, 9);

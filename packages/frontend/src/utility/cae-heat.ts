@@ -6,7 +6,7 @@
 // 2 次元の CAE の熱伝導（Mech-Misskey で追加。mech.6）。
 // 応力と同じ 6 節点の三角形で、板の面内の熱伝導（定常・非定常）を解く。板の面の向きの熱の出入りは無いものとする。
 // 長さは mm のまま、熱伝導率は W/(m·K)、熱流束は W/m²、熱伝達率は W/(m²·K)、密度は kg/m³、比熱は J/(kg·K) で受け取り、ここで換算する。
-// 非定常は後退オイラー法（刻みを決めて 1 回だけ分解し、何度も解く）。
+// 非定常は後退オイラー法（ステップを決めて 1 回だけ分解し、何度も解く）。
 // 熱容量は HRZ（行列の対角の比で要素の熱容量を節点に配る）で対角にする。2 次の三角形の一貫した行列のままだと、
 // 温度を急に与えた直後に、初めの温度を下回る・境界の温度を超える揺れが出るため（2026-12-15 の見直し）
 
@@ -16,7 +16,7 @@ import type { CaeMesh } from '@/utility/cae-mesh.js';
 import type { CaeHeat, CaeModel, CaeTarget } from '@/utility/cae-model.js';
 import { densityOf } from '@/utility/cae-model.js';
 
-/** 非定常の刻みの数と、残す絵の数 */
+/** 非定常のステップの数と、残す絵の数 */
 export const HEAT_STEPS = 40;
 export const HEAT_FRAMES = 20;
 
@@ -259,7 +259,7 @@ export function solveHeat(model: CaeModel, mesh: CaeMesh, onProgress?: (p: numbe
 			// 0 s の絵は初めの状態（全体が T0、熱流束は 0）。温度を決めた節点を 0 s から決めた温度で描くと、
 			// その縁の 1 層の要素だけに大きな段差の「熱流束」が出る（2026-12-15 に穴の縁で見えた）
 			frames = [{ t: 0, T: new Float64Array(nn).fill(heat.T0), q: new Float64Array(nn) }];
-			// 計算は、温度を決めた節点を 1 刻み目から決めた温度にして進める
+			// 計算は、温度を決めた節点を 1 ステップ目から決めた温度にして進める
 			for (let i = 0; i < nn; i++) if (map[i] >= 0) T[i] = heat.T0;
 			const every = HEAT_STEPS / HEAT_FRAMES;
 			for (let step = 1; step <= HEAT_STEPS; step++) {

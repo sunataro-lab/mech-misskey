@@ -75,7 +75,7 @@ export function frameOf(sys: AxiSystem, kindOf: (i: number) => number, ref: Impa
 export type Advance = (budgetMs: number, now: () => number) => 'running' | 'end' | 'diverged';
 
 /**
- * 刻みを進める関数を作る。tEnd に着いたら end。刻みごとに record を呼び、
+ * ステップを進める関数を作る。tEnd に着いたら end。ステップごとに record を呼び、
  * tEnd / FRAME_MAX ごとにコマを frames に足す（取り出すのは takeFrames）
  */
 export function makeAdvance(sys: AxiSystem, tEnd: number, record: () => void, frame: () => ImpactFrame): { advance: Advance; takeFrames: () => ImpactFrame[] } {

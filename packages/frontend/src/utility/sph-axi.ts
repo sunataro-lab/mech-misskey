@@ -150,7 +150,7 @@ export type AxiMaterial = {
 	G: number;
 	/** 降伏応力 [Pa] */
 	Y: number;
-	/** 人工粘性と刻みに使う縦波の速さ [m/s] */
+	/** 人工粘性とステップに使う縦波の速さ [m/s] */
 	cWave: number;
 	/** 圧力の下限 [Pa]（液体は 0、固体は −∞） */
 	pMin: number;
@@ -317,7 +317,7 @@ export function eosPressure(m: AxiMaterial, rho: number, e: number): number {
 		const dh = Math.max(0.05, 1 - (hi.s - 1) * mu);
 		return kh * mu * (1 + (1 - eos.gamma0 / 2) * mu - eos.a / 2 * mu * mu) / (dh * dh) + (eos.gamma0 + eos.a * mu) * E;
 	}
-	// 分母が 0 に近づく（とても強い圧縮）ところは止めておく（そこまで行く前に刻みの確かめで止まる）
+	// 分母が 0 に近づく（とても強い圧縮）ところは止めておく（そこまで行く前にステップの確かめで止まる）
 	const den = Math.max(0.05, 1 - (eos.s - 1) * mu);
 	return k * mu * (1 + (1 - eos.gamma0 / 2) * mu - eos.a / 2 * mu * mu) / (den * den) + (eos.gamma0 + eos.a * mu) * E;
 }
@@ -390,9 +390,9 @@ export type AxiSystem = {
 	rxx: Float64Array;
 	ryy: Float64Array;
 	rxy: Float64Array;
-	/** 直前の刻みで、体ごとにほかの体から受けた力の z 成分 [N]（リングを合わせた全体） */
+	/** 直前のステップで、体ごとにほかの体から受けた力の z 成分 [N]（リングを合わせた全体） */
 	contactFz: Float64Array;
-	/** 直前の刻みで、粒子ごとにほかの体から受けた加速度の z 成分 [m/s²] */
+	/** 直前のステップで、粒子ごとにほかの体から受けた加速度の z 成分 [m/s²] */
 	contactAz: Float64Array;
 	t: number;
 	steps: number;
@@ -579,7 +579,7 @@ function rEff(sys: AxiSystem, i: number): number {
 }
 
 /**
- * 1 刻み進める。順番は平面の固体と同じ（密度・内部エネルギー・応力を今の速さで進め → 加速度 → 速さ → 位置）。
+ * 1 ステップ進める。順番は平面の固体と同じ（密度・内部エネルギー・応力を今の速さで進め → 加速度 → 速さ → 位置）。
  * 押さえの粒子は動かさないが、応力は進める
  */
 export function stepAxi(sys: AxiSystem): AxiStep {
@@ -641,7 +641,7 @@ export function stepAxi(sys: AxiSystem): AxiStep {
 			// 運動エネルギー + 内部エネルギーが保たれる。連続の式の 3 次元の発散（相手の体積 m_j / η_j）をそのまま使うと、
 			// η の大きく違う組（大きく膨らんだ破片と壁など）でエネルギーが増える。別の体との組は、運動の式と同じく押す向きの圧力だけ
 			// 映した粒子の組の r の速さの差は v_j − v_i（自分の像では 0）。全体の和は保つが、軸のそば（r < 2h）の粒子ごとの加熱は σ:D と少しずれる。
-			// 残るのは時間の進め方の誤差で、刻みに比例して少し減る
+			// 残るのは時間の進め方の誤差で、ステップに比例して少し減る
 			const etaI = TWO_PI * ri * sys.rho[i];
 			const work = (sys.sxx[i] * mxx + sys.syy[i] * myy + sys.sxy[i] * (mxy + myx)) / etaI + sys.stt[i] * ett;
 			const pv = -sys.p[i] * (ett - wSame / etaI) - Math.max(0, sys.p[i]) * (-wCross / etaI);
@@ -697,7 +697,7 @@ export function stepAxi(sys: AxiSystem): AxiStep {
 			const tr3 = (exx + eyy + ett) / 3;
 			const dxx = exx - tr3; const dyy = eyy - tr3; const dtt = ett - tr3;
 			const rate = Math.sqrt(2 / 3 * (dxx * dxx + dyy * dyy + dtt * dtt + 2 * exy * exy));
-			// Steinberg–Guinan はせん断弾性係数も圧力と温度で変える（刻みの初めの値。融点を越えたら 0）
+			// Steinberg–Guinan はせん断弾性係数も圧力と温度で変える（ステップの初めの値。融点を越えたら 0）
 			const gFac = sg != null ? sgShearFactor(sg, sys.p[i], rho / m.rho0, sys.e[i]) : 1;
 			const G = m.G * gFac;
 			const sxx = sys.sxx[i]; const syy = sys.syy[i]; const sxy = sys.sxy[i];
@@ -720,7 +720,7 @@ export function stepAxi(sys: AxiSystem): AxiStep {
 				rateStar = Math.max(rate / jh.rate0, 1);
 				Y = jh2Yield(jh, sys.p[i], rateStar, sys.D[i]);
 			} else if (jc != null) {
-				// 降伏応力は刻みの初めの ε_p・ひずみ速度・温度で決める（陽的。硬化の接線は使わない）。
+				// 降伏応力はステップの初めの ε_p・ひずみ速度・温度で決める（陽的。硬化の接線は使わない）。
 				// 圧縮のあいだの T* は、その時だけ軟化に使う値（相は戻さないが、ここは戻る）
 				rateStar = Math.max(rate / jc.rate0, 1);
 				tStar = jcTStar(jc, sys.e[i]);

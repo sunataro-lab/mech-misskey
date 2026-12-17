@@ -55,14 +55,14 @@ describe('読み取りと上限', () => {
 });
 
 describe('抵抗の項（半陰的）', () => {
-	test('一様な体積力と抵抗だけなら、速さは G/λ に落ち着き、刻みが λ より粗くても壊れない', () => {
+	test('一様な体積力と抵抗だけなら、速さは G/λ に落ち着き、ステップが λ より粗くても壊れない', () => {
 		const lam = 50;
 		const G = 3;
 		const dx = 0.1;
 		const params: SphParams = {
 			dx, h: 1.5 * dx, rho0: 1, c0: 10, nu: 0, alpha: 0, gx: G, gy: 0,
 			periodicX: [0, 1], bounds: { x0: -1, x1: 2, y0: -10, y1: 10 }, sinkY: null,
-			// λ·dt = 2.5（陽的なら壊れる刻み）
+			// λ·dt = 2.5（陽的なら壊れるステップ）
 			dt: 0.05,
 		};
 		const xs: number[] = []; const ys: number[] = [];

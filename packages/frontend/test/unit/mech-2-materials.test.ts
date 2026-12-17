@@ -71,7 +71,7 @@ describe('Steinberg–Guinan（6061-T6 の値）', () => {
 			if (sg == null) continue;
 			if (sys.ep[i] > 0) yielded++;
 			const f = sgShearFactor(sg, sys.p[i], sys.rho[i] / sys.params.materials[sys.mat[i]].rho0, sys.e[i]);
-			// 降伏応力は刻みの初めの圧力・密度・内部エネルギーで決めるので、刻みの終わりの値とは少しずれる（5 % まで許す）
+			// 降伏応力はステップの初めの圧力・密度・内部エネルギーで決めるので、ステップの終わりの値とは少しずれる（5 % まで許す）
 			expect(vonMises(sys.sxx[i], sys.syy[i], sys.stt[i], sys.sxy[i])).toBeLessThanOrEqual(sgYield(sg, sys.ep[i], f) * 1.05 + 1e3);
 			checked++;
 		}

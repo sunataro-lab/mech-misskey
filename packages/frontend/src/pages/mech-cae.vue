@@ -413,7 +413,7 @@ function setMaterial(mat: CaeMaterial): void {
 
 //#region 材料の定数を自分で入れる（mech.6）
 
-/** 入れる欄。単位の倍率は CAE_MATERIAL_INPUT_SCALE。step は上下のボタンの刻み（ν は 0.01、α は 0.1。無いものはブラウザの 1）。MkInput は badInput だけを見るので、刻みに合わない値も入れられる */
+/** 入れる欄。単位の倍率は CAE_MATERIAL_INPUT_SCALE。step は上下のボタンのステップ（ν は 0.01、α は 0.1。無いものはブラウザの 1）。MkInput は badInput だけを見るので、ステップに合わない値も入れられる */
 const MAT_FIELDS: { key: CaeMaterialKey; unit: string; step?: number }[] = [
 	{ key: 'E', unit: 'MPa' },
 	{ key: 'nu', unit: '', step: 0.01 },

@@ -72,8 +72,8 @@ function add(s: PendulumState, d: Deriv, h: number): PendulumState {
 }
 
 /**
- * dt [s] だけ進める（4 次のルンゲ・クッタ）。力は刻みの初めの値で一定とする（制御の周期 = dt）。
- * 返す force は、その刻みでかけた力。
+ * dt [s] だけ進める（4 次のルンゲ・クッタ）。力はステップの初めの値で一定とする（制御の周期 = dt）。
+ * 返す force は、そのステップでかけた力。
  */
 export function stepPendulum(s: PendulumState, gains: PendulumGains, fmax: number, dt: number, p: PendulumPlant = DEFAULT_PLANT): { state: PendulumState; force: number } {
 	const force = controlForce(s, gains, fmax);

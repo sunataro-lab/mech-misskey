@@ -69,7 +69,7 @@ export function combineUncertainty(p: UncertaintyParams): UncertaintyResult {
 	const value = f(env);
 	if (!Number.isFinite(value)) throw new ExprError('syntax');
 	const parts = p.inputs.map((inp) => {
-		// 刻みは不確かさの 1/1000（不確かさが 0 なら値の 1e-6）
+		// ステップは不確かさの 1/1000（不確かさが 0 なら値の 1e-6）
 		const h = inp.u > 0 ? inp.u * 1e-3 : Math.max(Math.abs(inp.value) * 1e-6, 1e-12);
 		const plus = f({ ...env, [inp.name]: inp.value + h });
 		const minus = f({ ...env, [inp.name]: inp.value - h });

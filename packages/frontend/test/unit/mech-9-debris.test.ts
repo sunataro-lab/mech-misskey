@@ -123,7 +123,7 @@ describe('デブリの題材', () => {
 
 describe('軸のそばのエネルギー', () => {
 	// 軸に接するアルミの塊を軸へ向けて潰す。映した粒子の組が入るので、その組の仕事が打ち消し合うかを見る。
-	// 時間の進め方の誤差（刻みに比例）は残るので、刻みを半分にした 2 つの計算から刻み 0 の値を見積もる（Richardson）
+	// 時間の進め方の誤差（ステップに比例）は残るので、ステップを半分にした 2 つの計算からステップ 0 の値を見積もる（Richardson）
 	function energyRatio(dtScale: number): number {
 		const dx = 1e-3;
 		const r: number[] = [], z: number[] = [], mat: number[] = [], vr: number[] = [], vz: number[] = [];
@@ -146,7 +146,7 @@ describe('軸のそばのエネルギー', () => {
 		return total() / e0;
 	}
 
-	test('刻み 0 に見積もると、運動エネルギー + 内部エネルギーが保たれる', () => {
+	test('ステップ 0 に見積もると、運動エネルギー + 内部エネルギーが保たれる', () => {
 		const a = energyRatio(1);
 		const b = energyRatio(0.5);
 		expect(b).toBeGreaterThan(a);

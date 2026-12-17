@@ -51,7 +51,7 @@ export const GAME = {
 	reserveDv: 900,
 	/** 1 回の飛行の長さの上限（ゲームの中の時間）[s] */
 	maxTime: 3600,
-	/** 1 回の刻みの上限 [s] と、1 コマで積む回数の上限 */
+	/** 1 回のステップの上限 [s] と、1 コマで積む回数の上限 */
 	maxDt: 0.1,
 	maxSubsteps: 8,
 	/** 向きを変える速さ [rad/s] */
@@ -152,7 +152,7 @@ function deriv(p: Vec4, m: number, thrust: number, dir: [number, number]): Vec4 
 	];
 }
 
-/** 刻み dt だけ進める（RK4。刻みの間は質量と推力の向きを一定とみなす）。新しい状態を返す */
+/** ステップ dt だけ進める（RK4。ステップの間は質量と推力の向きを一定とみなす）。新しい状態を返す */
 export function step(s0: GameState, input: GameInput, dt: number): GameState {
 	if (s0.status === 'crashed' || s0.status === 'escaped' || s0.status === 'timeout') return s0;
 	const s: GameState = { ...s0, prop: [...s0.prop] };
@@ -218,8 +218,8 @@ function burn(s: GameState, thrust: number, dt: number) {
 }
 
 /**
- * 1 コマぶん進める。ゲームの中の時間 gameDt を、刻み maxDt 以下・回数 maxSubsteps 以下に分ける
- * （回数の上限で足りない分は、刻みを maxDt より大きくせず、捨てる＝ゆっくりになる）
+ * 1 コマぶん進める。ゲームの中の時間 gameDt を、ステップ maxDt 以下・回数 maxSubsteps 以下に分ける
+ * （回数の上限で足りない分は、ステップを maxDt より大きくせず、捨てる＝ゆっくりになる）
  */
 export function advance(s: GameState, input: GameInput, gameDt: number): GameState {
 	const n = Math.min(GAME.maxSubsteps, Math.max(1, Math.ceil(gameDt / GAME.maxDt)));

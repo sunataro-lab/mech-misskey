@@ -19,7 +19,7 @@ const rho0 = AL6061.rho0;
 const base = { G: AL6061.G, Y: AL6061.Y, pFrac: AL6061.pFrac, body: 0 };
 const mie = { ...base, rho0, c0: AL6061.c0, s: AL6061.s, gamma0: AL6061.gamma0, a: AL6061.a };
 
-/** 粗い条件（res 8）で n 刻み進める */
+/** 粗い条件（res 8）で n ステップ進める */
 function debrisSteps(a: Partial<DebrisInput>, steps: number): AxiSystem {
 	const run = createDebris({ ...DEBRIS_DEFAULTS, res: 8, ...a });
 	if (run == null) throw new Error('plan');
@@ -307,7 +307,7 @@ describe('計算', () => {
 		}
 	}, 30_000);
 
-	test('15 km/s の Mie–Grüneisen＋Tillotson で、出会った状態の音速は刻みの見込みの速さより小さい', () => {
+	test('15 km/s の Mie–Grüneisen＋Tillotson で、出会った状態の音速はステップの見込みの速さより小さい', () => {
 		const run = createDebris({ ...DEBRIS_DEFAULTS, res: 8, v: 15000 });
 		if (run == null) throw new Error('plan');
 		const m = run.sys.params.materials[0];

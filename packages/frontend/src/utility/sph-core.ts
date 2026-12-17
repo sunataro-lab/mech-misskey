@@ -8,7 +8,7 @@
 // 粘性は Morris ほか（1997）の層流の項。自由表面の流れには Monaghan の人工粘性を足せる。
 // 壁は 3 層の粒子で、壁の粒子の圧力と速さを近くの流体から外挿する（Adami ほか 2012 の形）。
 // Hele-Shaw のセル（厚さ方向に平均した式）では、粒子ごとの抵抗 −λv を半陰的に足す。
-// 時間は半陰的 Euler（密度を今の速さで進めてから圧力と加速度を求め、新しい速さで位置を進める）。刻みは決まった値（数える前に決める）。
+// 時間は半陰的 Euler（密度を今の速さで進めてから圧力と加速度を求め、新しい速さで位置を進める）。ステップは決まった値（数える前に決める）。
 // 単位は SI（m・s・kg）。描く側・読み取りの側で mm などに直す
 
 /** 2 次元の Wendland C2 の係数 7/(4π)（h² で割って使う） */
@@ -53,7 +53,7 @@ export type SphParams = {
 	bounds: { x0: number; x1: number; y0: number; y1: number };
 	/** この高さより下に落ちた流体の粒子は消す（null なら消さない） */
 	sinkY: number | null;
-	/** 時間の刻み [s] */
+	/** 時間のステップ [s] */
 	dt: number;
 	/** 運動の式だけに足す背景の圧力 [Pa]（負の圧力で粒子が寄り集まるのを防ぐ。省略は 0） */
 	pBack?: number;
@@ -84,7 +84,7 @@ export type SphSystem = {
 	drho: Float64Array;
 	/**
 	 * 流体の粒子ごとの抵抗の係数 λ [1/s]（Hele-Shaw のセルの 12ν/b²）。加速度に −λv を足す。
-	 * 刻みを縛らないよう半陰的に（v ← (v + dt·a)/(1 + dt·λ)）。null なら抵抗なし
+	 * ステップを縛らないよう半陰的に（v ← (v + dt·a)/(1 + dt·λ)）。null なら抵抗なし
 	 */
 	drag: Float64Array | null;
 	t: number;
@@ -379,9 +379,9 @@ export function computeAccel(sys: SphSystem): void {
 export type StepResult = 'ok' | 'diverged';
 
 /**
- * 1 刻み進める。値が有限でなくなるか、粒子が箱の外に出たら 'diverged'。
+ * 1 ステップ進める。値が有限でなくなるか、粒子が箱の外に出たら 'diverged'。
  * 順番は「密度（今の速さで）→ 圧力 → 壁の外挿 → 加速度（新しい圧力で）→ 速さ → 位置（新しい速さで）」。
- * 密度と速さを同じ古い値から進めると（前進 Euler）、音の揺れが刻みごとに育つ
+ * 密度と速さを同じ古い値から進めると（前進 Euler）、音の揺れがステップごとに育つ
  */
 export function stepSystem(sys: SphSystem): StepResult {
 	const { params, nFluid } = sys;
@@ -437,7 +437,7 @@ export function activeFluid(sys: SphSystem): number {
 	return c;
 }
 
-/** 時間の刻みの上限（音速・粘性・体積力の 3 つ）。cfl は 0.25 より小さめに */
+/** 時間のステップの上限（音速・粘性・体積力の 3 つ）。cfl は 0.25 より小さめに */
 export function stableDt(h: number, c0: number, nu: number, g: number, cfl = 0.2): number {
 	let dt = cfl * h / c0;
 	if (nu > 0) dt = Math.min(dt, 0.125 * h * h / nu);

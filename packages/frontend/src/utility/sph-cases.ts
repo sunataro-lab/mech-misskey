@@ -7,7 +7,7 @@
 // $[orifice h=100 d=10 W=60]: 水槽の底の細いすき間（2 次元）からの流出。水位の下がり方と噴流の速さを、トリチェリの式と比べる
 // $[poiseuille H=1 nu=1 dpdx=-10]: 2 枚の板のあいだの流れ（周期の向きに体積力で駆動）。速さの分布の育ち方を、級数の解と比べる
 // $[hele ratio=10]: Hele-Shaw のセルの粘性フィンガリング（厚さ方向に平均した式。抵抗 −12νv/b² を足す）。定性の様子だけ
-// 粒子の数・刻みの数・計算の量は、粒子を並べる前に数える（上限を超えたら読めない扱いにして原文を出す）
+// 粒子の数・ステップの数・計算の量は、粒子を並べる前に数える（上限を超えたら読めない扱いにして原文を出す）
 
 import { finiteNumber, splitKeyValues } from '@/utility/mech-expr.js';
 import { activeFluid, createSystem, densityOf, stableDt, stepSystem, TAIT_GAMMA } from '@/utility/sph-core.js';
@@ -15,7 +15,7 @@ import type { SphParams, SphSystem } from '@/utility/sph-core.js';
 
 /** 粒子の数（流体 + 壁）の上限 */
 export const SPH_MAX_PARTICLES = 2000;
-/** 計算の量（粒子の数 × 刻みの数）の上限。1 回の計算が 30 秒ほどに収まる大きさ */
+/** 計算の量（粒子の数 × ステップの数）の上限。1 回の計算が 30 秒ほどに収まる大きさ */
 export const SPH_MAX_WORK = 3e7;
 /** 1 回の計算の時間の上限 [ms]（Worker でも画面の側でも） */
 export const SPH_MAX_MS = 30_000;

@@ -79,7 +79,7 @@ onUnmounted(() => {
 	if (timer != null) window.clearTimeout(timer);
 });
 
-/** 見本の値の桁に合わせた刻み */
+/** 見本の値の桁に合わせたステップ */
 function stepOf(v: number): number {
 	const s = v.toString();
 	const dot = s.indexOf('.');

@@ -24,12 +24,12 @@ export type Vib1 = {
 	x0: number;
 };
 
-/** ωn [rad/s] の範囲と、加振の角振動数の上限（ωn の倍数）。1 つの図の刻みの総数の上限 */
+/** ωn [rad/s] の範囲と、加振の角振動数の上限（ωn の倍数）。1 つの図のステップの総数の上限 */
 export const VIB_WN_MIN = 1e-3;
 export const VIB_WN_MAX = 1e6;
 export const VIB_MAX_RATIO = 100;
 export const VIB_MAX_STEPS = 200_000;
-/** 減衰比の上限（c= から出すものも）。刻みは固有周期で決めるので、これを超えると 4 次のルンゲ・クッタが安定しない */
+/** 減衰比の上限（c= から出すものも）。ステップは固有周期で決めるので、これを超えると 4 次のルンゲ・クッタが安定しない */
 export const VIB_ZETA_MAX = 10;
 
 /** `m=1 c=0.4 k=100 F=1 w=8 x0=0`（c の代わりに減衰比 zeta=。どちらも書かなければ減衰比 0.02） */
@@ -49,7 +49,7 @@ export function parseVib(src: string): Vib1 | null {
 	});
 	if (v == null) return null;
 	const wn = Math.sqrt(v.k / v.m);
-	// 時間の応答の刻みは固有周期と加振の周期で決まるので、ωn と ω/ωn の範囲を絞って計算の量を抑える
+	// 時間の応答のステップは固有周期と加振の周期で決まるので、ωn と ω/ωn の範囲を絞って計算の量を抑える
 	if (!(wn >= VIB_WN_MIN && wn <= VIB_WN_MAX)) return null;
 	// どちらも書かなければ減衰比 0.02（m=1 k=100 なら c=0.4。k や m を変えても減衰比が飛ばないように）
 	const c = a.kv.has('zeta') ? 2 * v.zeta * Math.sqrt(v.k * v.m) : a.kv.has('c') ? v.c : 2 * 0.02 * Math.sqrt(v.k * v.m);
@@ -77,7 +77,7 @@ export function magnification(r: number, zeta: number): number {
 	return 1 / Math.hypot(1 - r * r, 2 * zeta * r);
 }
 
-/** 時間の応答（4 次のルンゲ・クッタ）。points 個の [t, x]。刻みの総数は VIB_MAX_STEPS まで（超えるときは刻みを粗くする） */
+/** 時間の応答（4 次のルンゲ・クッタ）。points 個の [t, x]。ステップの総数は VIB_MAX_STEPS まで（超えるときはステップを粗くする） */
 export function vibResponse(p: Vib1, duration: number, points = 400): [number, number][] {
 	const wn = Math.sqrt(p.k / p.m);
 	const periodMin = 2 * Math.PI / Math.max(wn, p.w);

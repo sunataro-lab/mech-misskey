@@ -104,7 +104,7 @@ export function solveTridiagonal(a: number[], b: number[], c: number[], d: numbe
 }
 
 /**
- * 1 刻み dt [s] 進める（後退オイラーの陰解法。刻みが大きくても発散しない）。
+ * 1 ステップ dt [s] 進める（後退オイラーの陰解法。ステップが大きくても発散しない）。
  * 節点は両端を含めて n + 1 個、dt が null なら定常の解
  */
 export function stepHeat(p: Heat1d, T: number[], dt: number | null): number[] {

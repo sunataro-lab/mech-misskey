@@ -18,7 +18,7 @@ import type { Advance, ImpactFrame, ImpactView } from '@/utility/sph-impact-comm
 
 /** 粒子の数の上限（工房だけなので MFM より大きい） */
 export const BIRD_MAX_PARTICLES = 4000;
-/** 計算の量（粒子の数 × 刻みの数）の上限 */
+/** 計算の量（粒子の数 × ステップの数）の上限 */
 export const BIRD_MAX_WORK = 8e7;
 /** 1 回の計算の時間の上限 [ms] */
 export const BIRD_MAX_MS = 180_000;
@@ -225,7 +225,7 @@ export type BirdInfo = {
 /** 時間の記録の点の数 */
 export const BIRD_HISTORY = 240;
 
-/** 時間の記録（刻みをまとめた区間ごとの平均）。圧力は Pa、時間は s、たわみは m */
+/** 時間の記録（ステップをまとめた区間ごとの平均）。圧力は Pa、時間は s、たわみは m */
 export type BirdHistory = {
 	t: number[];
 	pc: number[];
@@ -266,7 +266,7 @@ export type BirdRun = {
 
 /**
  * 試験のための選び方（画面とファイルには出さない）。P_H は平らな面が当たったときの値なので、
- * 計算そのものを P_H と比べるときは、先の平らな鳥を、いちばん内側の粒子のリングで、刻みごとに測る
+ * 計算そのものを P_H と比べるときは、先の平らな鳥を、いちばん内側の粒子のリングで、ステップごとに測る
  */
 export type BirdProbe = {
 	flatNose?: boolean;

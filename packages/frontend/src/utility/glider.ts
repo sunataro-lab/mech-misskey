@@ -28,7 +28,7 @@ export const GLIDER = {
 	maxAoa: 18,
 	minSpeed: 4,
 	maxSpeed: 25,
-	/** 計算する時間の上限 [s] と刻み [s] */
+	/** 計算する時間の上限 [s] とステップ [s] */
 	maxTime: 300,
 	dt: 0.01,
 } as const;

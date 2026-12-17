@@ -25,7 +25,7 @@ import type { Advance, ImpactFrame, ImpactView } from '@/utility/sph-impact-comm
 
 /** 粒子の数の上限 */
 export const DEBRIS_MAX_PARTICLES = 6000;
-/** 計算の量（粒子の数 × 刻みの数）の上限 */
+/** 計算の量（粒子の数 × ステップの数）の上限 */
 export const DEBRIS_MAX_WORK = 8e7;
 /** 1 回の計算の時間の上限 [ms] */
 export const DEBRIS_MAX_MS = 180_000;

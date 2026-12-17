@@ -15,7 +15,7 @@ export type Complex = [number, number];
 export const MAX_DEGREE = 10;
 /** 式の長さの上限 */
 export const MAX_SOURCE_LENGTH = 300;
-/** 時間の応答の刻みの数の上限（計算の重さの上限） */
+/** 時間の応答のステップの数の上限（計算の重さの上限） */
 const MAX_STEPS = 100000;
 /** 途中の計算での次数の上限（展開の途中で大きくなりすぎないように） */
 const MAX_WORK_DEGREE = 2 * MAX_DEGREE;
@@ -528,7 +528,7 @@ export function stepResponse(tf: TransferFunction, tEnd: number, maxPoints = 600
 	const poles = polyRoots(tf.den);
 	const stable = poles.every(([re, im]) => re < -1e-9 * Math.max(1, Math.hypot(re, im)));
 	const fastest = Math.max(...poles.map(([re, im]) => Math.hypot(re, im)), 1e-9);
-	// RK4 が安定に回る刻み（|λ|·dt が小さい）と、点の数の両方を満たす
+	// RK4 が安定に回るステップ（|λ|·dt が小さい）と、点の数の両方を満たす
 	const dt = Math.min(tEnd / 2000, 0.5 / fastest);
 	const steps = Math.ceil(tEnd / dt);
 	if (steps > MAX_STEPS) throw new ControlError('tooHeavy');
