@@ -5112,3 +5112,16 @@ _mech:
       env: "Environments (align, equation, gather, cases, pmatrix and more). Equations are numbered from (1)"
       dollar: "A price with $ does not become math. Write a literal $ with a backslash before it"
     mathNote: "Inside math, @, # and * are not read as MFM. Links (such as href) and formulas over 2,000 characters are not allowed. Mistakes show in red"
+    todayTitle: "Today's sample"
+    todayDesc: "Changes every day. Copy it and paste it into a note"
+  _tutorial:
+    title: "Mechanical calculations and drawings"
+    description: "On {name}, you can use MFM for mechanical calculations and drawings. Write one in a note and it shows a figure and the values"
+    mfm: "For example, writing the following shows the shear force and bending moment diagrams of a simply supported beam"
+    lab: "Samples and a builder for each MFM, the gear sandbox, CAE and puzzles are all in {link}"
+    hashtag: "In the hashtag field of the posting form, you can pick field hashtags such as #材料力学 from the suggestions"
+  _captionPrompt:
+    setting: "Ask before posting images without alt text"
+    settingCaption: "This setting applies to this device only. Alt text lets people who cannot see an image know what it shows"
+    confirm: "{n} image(s) have no alt text. Post anyway?"
+    post: "Post anyway"

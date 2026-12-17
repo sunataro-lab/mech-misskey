@@ -13,6 +13,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div :class="$style.heroDesc">{{ i18n.ts._mech._lab.description }}</div>
 			</div>
 
+			<div v-if="today" class="_panel" :class="$style.panel">
+				<div :class="$style.mfmRow">
+					<div :class="[$style.subtitle, $style.todayHead]" role="heading" aria-level="2"><i class="ti ti-calendar-star"></i> {{ i18n.ts._mech._lab.todayTitle }}<span :class="$style.todayName">{{ mfmName(today.name) }}</span></div>
+					<button v-tooltip="i18n.ts._mech._lab.copy" class="_button" :class="$style.copy" :aria-label="i18n.ts._mech._lab.copy" @click="copyToClipboard(today.example)"><i class="ti ti-copy"></i></button>
+				</div>
+				<div :class="$style.note">{{ i18n.ts._mech._lab.todayDesc }}</div>
+				<code :class="[$style.code, $style.todayCode]">{{ today.example }}</code>
+				<div :class="$style.mfmBody"><Mfm :text="today.example"/></div>
+			</div>
+
 			<div :class="$style.cards">
 				<MkA to="/mech-sandbox" class="_panel" :class="$style.card">
 					<div :class="$style.cardIcon"><i class="ti ti-settings"></i></div>
@@ -106,7 +116,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, ref, watch } from 'vue';
 import MkInput from '@/components/MkInput.vue';
 import MkMechMfmBuilder from '@/components/MkMechMfmBuilder.vue';
-import { MFM_CATALOG, MFM_FIELDS, filterCatalog } from '@/utility/mech-mfm-catalog.js';
+import { MFM_CATALOG, MFM_FIELDS, filterCatalog, todaysSample } from '@/utility/mech-mfm-catalog.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
@@ -118,6 +128,9 @@ const MATH_EXAMPLES = [
 	{ name: 'env', example: '\\begin{align}\nF &= ma \\\\\n\\tau &= I\\alpha \\tag{A}\n\\end{align}' },
 	{ name: 'dollar', example: '\\$5' },
 ] as const;
+
+/** 今日のサンプル（開いたときの日付で決める。開いたまま日付が変わっても替えない） */
+const today = todaysSample();
 
 const expanded = ref<string | null>(null);
 const query = ref('');
@@ -248,6 +261,21 @@ definePage(() => ({
 
 .groupChevron {
 	opacity: 0.7;
+}
+
+.todayHead {
+	flex: 1;
+}
+
+.todayName {
+	margin-left: 0.6em;
+	font-weight: normal;
+	opacity: 0.8;
+}
+
+.todayCode {
+	display: block;
+	margin-top: 8px;
 }
 
 .groupCount {

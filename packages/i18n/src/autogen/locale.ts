@@ -19630,6 +19630,54 @@ export interface Locale extends ILocale {
              * 数式の中では、@ や # や * は MFM として読まれません。リンク（href など）と 2,000 字を超える式は使えません。書き間違いは赤い字で出ます
              */
             "mathNote": string;
+            /**
+             * 今日のサンプル
+             */
+            "todayTitle": string;
+            /**
+             * 日付で変わります。コピーしてノートに貼れます
+             */
+            "todayDesc": string;
+        };
+        "_tutorial": {
+            /**
+             * 機械の計算と製図
+             */
+            "title": string;
+            /**
+             * {name} では、ノートに書くと図と値が出る、機械の計算と製図の MFM が使えます
+             */
+            "description": ParameterizedString<"name">;
+            /**
+             * たとえば次のように書くと、単純支持はりのせん断力図と曲げモーメント図が出ます
+             */
+            "mfm": string;
+            /**
+             * MFM のサンプルとビルダー、歯車の砂場、CAE、パズルは {link} にまとめてあります
+             */
+            "lab": ParameterizedString<"link">;
+            /**
+             * 投稿フォームのハッシュタグの欄では、#材料力学 などの分野のハッシュタグを候補から選べます
+             */
+            "hashtag": string;
+        };
+        "_captionPrompt": {
+            /**
+             * キャプションの無い画像を投稿する前に確認する
+             */
+            "setting": string;
+            /**
+             * この端末だけの設定です。キャプションがあると、画像を見られない人にも中身が伝わります
+             */
+            "settingCaption": string;
+            /**
+             * キャプションの無い画像が {n} 枚あります。このまま投稿しますか？
+             */
+            "confirm": ParameterizedString<"n">;
+            /**
+             * このまま投稿
+             */
+            "post": string;
         };
     };
 }

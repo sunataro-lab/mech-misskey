@@ -108,7 +108,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</footer>
 	<datalist id="hashtags">
-		<option v-for="hashtag in recentHashtags" :key="hashtag" :value="hashtag"></option>
+		<option v-for="hashtag in withFieldHashtags(recentHashtags)" :key="hashtag" :value="hashtag"></option>
 	</datalist>
 </div>
 </template>
@@ -147,6 +147,8 @@ import { getAccounts, getAccountMenu } from '@/accounts.js';
 import { deepClone } from '@/utility/clone.js';
 import MkRippleEffect from '@/components/MkRippleEffect.vue';
 import { miLocalStorage } from '@/local-storage.js';
+import { withFieldHashtags } from '@/utility/mech-community.js';
+import { confirmMechCaptions } from '@/utility/mech-caption-prompt.js';
 import { claimAchievement } from '@/utility/achievements.js';
 import { emojiPicker } from '@/utility/emoji-picker.js';
 import { mfmFunctionPicker } from '@/utility/mfm-function-picker.js';
@@ -967,6 +969,8 @@ async function post(ev?: PointerEvent) {
 			});
 		}
 	}
+
+	if (!props.mock && !(await confirmMechCaptions(files.value, uploader.items.value))) return; // Mech-Misskey: キャプションの確認（設定でオンのときだけ）
 
 	if (scheduledAt.value != null) {
 		if (uploader.items.value.some(x => x.uploaded == null)) {

@@ -137,3 +137,21 @@ export function filterCatalog(entries: readonly MfmCatalogEntry[], query: string
 	if (q === '') return [...entries];
 	return entries.filter(e => e.name.toLowerCase().includes(q) || label(e).toLowerCase().includes(q));
 }
+
+/**
+ * 今日のサンプル（Mech Lab. の上に出す。mech.11 の画面の改善 B5）。端末の日付（その地の暦）から選ぶので、サーバーは要らない。
+ * 毎日 stride ずつ進めて、続く日に同じ分野が並びにくくする（stride と数が互いに素なら、数の日数で全部を 1 回ずつ通る）
+ */
+export function todaysSample(date: Date = new Date(), entries: readonly MfmCatalogEntry[] = MFM_CATALOG): MfmCatalogEntry | null {
+	const n = entries.length;
+	if (n === 0 || !Number.isFinite(date.getTime())) return null;
+	const day = Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000);
+	const stride = gcd(37, n) === 1 ? 37 : 1;
+	const i = ((day * stride) % n + n) % n;
+	return entries[i] ?? null;
+}
+
+function gcd(a: number, b: number): number {
+	while (b !== 0) [a, b] = [b, a % b];
+	return Math.abs(a);
+}
