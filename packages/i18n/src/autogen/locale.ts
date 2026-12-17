@@ -17436,6 +17436,174 @@ export interface Locale extends ILocale {
              */
             "note": string;
         };
+        "_spl": {
+            /**
+             * dB の合成の書き方が読めません（例: L=80,85,90 src=point r=1 to=10。L は音源ごとの値 dB をコンマで 16 個まで、src は point（点音源）か line（線音源）、r は測った距離 m（デフォルトは 1）、to は求める距離 m、bg は暗騒音 dB で、合わせた値より小さい値だけ）
+             */
+            "invalid": string;
+            /**
+             * dB の合成と距離の減衰
+             */
+            "title": string;
+            /**
+             * 距離（横、対数）と音源だけの値（縦）。点音源は距離が 10 倍で 20 dB 下がる
+             */
+            "plotPoint": string;
+            /**
+             * 距離（横、対数）と音源だけの値（縦）。線音源は距離が 10 倍で 10 dB 下がる
+             */
+            "plotLine": string;
+            /**
+             * 合わせた値
+             */
+            "total": string;
+            /**
+             * 暗騒音 {bg} dB を引いた音源だけの値 {source} dB（差 {margin} dB）
+             */
+            "corrected": ParameterizedString<"bg" | "source" | "margin">;
+            /**
+             * 暗騒音との差が 3 dB 未満です。音源だけの値は信頼できません
+             */
+            "unreliable": string;
+            /**
+             * 暗騒音との差が 10 dB を超えるので、補正はほとんど要りません
+             */
+            "noCorrection": string;
+            /**
+             * {to} m での値 {value} dB
+             */
+            "at": ParameterizedString<"to" | "value">;
+            /**
+             * 音源 {n} 個
+             */
+            "sources": ParameterizedString<"n">;
+            /**
+             * 点音源
+             */
+            "point": string;
+            /**
+             * 線音源
+             */
+            "line": string;
+            /**
+             * 音源どうしは干渉しないとして、エネルギーで足しています。距離の減衰は幾何の広がりだけで、空気の吸収・地面の反射・回折は入れていません
+             */
+            "note": string;
+        };
+        "_tube": {
+            /**
+             * 管の共鳴の書き方が読めません（例: open L=0.5 n=3 T=20。open は両端が開いた管、closed は片側（左）を閉じた管。L は長さ m、n は見るモードの番号 1〜20、T は空気の温度 ℃（デフォルトは 20）、d は内径 m で管端補正に使います）
+             */
+            "invalid": string;
+            /**
+             * 管の共鳴（開管）
+             */
+            "titleOpen": string;
+            /**
+             * 管の共鳴（閉管）
+             */
+            "titleClosed": string;
+            /**
+             * {n} 番目のモードの定在波。線が圧力、点が空気の粒子の動き
+             */
+            "sceneLabel": ParameterizedString<"n">;
+            /**
+             * 振幅
+             */
+            "amplitude": string;
+            /**
+             * 管の中の位置（横）と、圧力（濃い線）・粒子の変位（薄い線）の振幅の形
+             */
+            "plot": string;
+            /**
+             * 共鳴周波数
+             */
+            "series": string;
+            /**
+             * 管端補正（片側）
+             */
+            "endCorrection": string;
+            /**
+             * 波長に比べて管が太く、管端補正の目安が崩れます
+             */
+            "thick": string;
+            /**
+             * 管端補正は片側あたり 0.6 × 半径の目安です。動きは本当の周波数よりずっと遅く見せています。圧力が大きく振れる所で粒子はほとんど動かず、粒子が大きく動く所で圧力はほとんど変わりません
+             */
+            "legend": string;
+        };
+        "_aweight": {
+            /**
+             * A 特性の書き方が読めません（例: 63:70 125:72 250:75 500:73 1k:70 2k:65 4k:60 8k:55。帯の中心周波数の名前 31.5〜16k と値 dB をコロンでつなぎ、28 個まで並べます。c を書くと C 特性も重ねます）
+             */
+            "invalid": string;
+            /**
+             * A 特性
+             */
+            "title": string;
+            /**
+             * 周波数（横、対数）と A 特性の補正（縦）。点は書いた帯
+             */
+            "plotWeight": string;
+            /**
+             * 周波数（横、対数）と A 特性の補正（濃い線）・C 特性の補正（薄い線）。点は書いた帯
+             */
+            "plotWeightC": string;
+            /**
+             * 帯ごとの値（薄い線）と、A 特性で補正した値（濃い線と点）
+             */
+            "plotLevels": string;
+            /**
+             * {kind} {n} 個
+             */
+            "bands": ParameterizedString<"kind" | "n">;
+            /**
+             * オクターブ帯
+             */
+            "octave": string;
+            /**
+             * 1/3 オクターブ帯
+             */
+            "third": string;
+            /**
+             * 補正は IEC 61672-1 の式を、帯の正確な中心周波数（1000 × 10 の k/10 乗）で計算しています。帯の中の値は中心周波数の補正で代表させているので、帯の中で音が偏っていると実際の値とずれます
+             */
+            "note": string;
+        };
+        "_masslaw": {
+            /**
+             * 質量則の書き方が読めません（例: m=20 f=500。m は面密度 kg/m²。m の代わりに t=（厚さ mm）と rho=（密度 kg/m³）でも書けます。E=（ヤング率 GPa）と nu=（ポアソン比、デフォルトは 0.3）を書くとコインシデンスの周波数を出します。f は見る周波数 Hz）
+             */
+            "invalid": string;
+            /**
+             * 遮音の質量則
+             */
+            "title": string;
+            /**
+             * 周波数（横、対数）と透過損失（縦）。薄い線が垂直入射、濃い線が音場入射
+             */
+            "plot": string;
+            /**
+             * 音場入射
+             */
+            "field": string;
+            /**
+             * 垂直入射
+             */
+            "normal": string;
+            /**
+             * コインシデンスの周波数
+             */
+            "coincidence": string;
+            /**
+             * コインシデンスの周波数の近く（帯）では透過損失が大きく落ち込みますが、この図では計算していません
+             */
+            "dipNote": string;
+            /**
+             * 質量則は壁を質量だけの板として扱い、周波数か面密度が 2 倍で約 6 dB 上がります。音場入射は垂直入射から 5 dB 引いた目安です。剛さ・共振・すき間からの漏れは入れていません
+             */
+            "note": string;
+        };
         "_sandglass": {
             /**
              * 残り {time}
@@ -18719,6 +18887,22 @@ export interface Locale extends ILocale {
                  * すべり軸受（短軸受の近似）
                  */
                 "jbearing": string;
+                /**
+                 * dB の合成と距離の減衰
+                 */
+                "spl": string;
+                /**
+                 * 管の共鳴
+                 */
+                "tube": string;
+                /**
+                 * A 特性
+                 */
+                "aweight": string;
+                /**
+                 * 遮音の質量則
+                 */
+                "masslaw": string;
             };
             /**
              * 名前で絞り込む
@@ -18813,6 +18997,10 @@ export interface Locale extends ILocale {
                  * トライボロジー
                  */
                 "tribology": string;
+                /**
+                 * 音響・騒音
+                 */
+                "acoustics": string;
                 /**
                  * 計測・信号処理
                  */

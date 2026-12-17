@@ -9,7 +9,7 @@
 import { finiteNumber, splitKeyValues } from '@/utility/mech-expr.js';
 
 /** 分野（並べる順） */
-export const MFM_FIELDS = ['common', 'structure', 'composite', 'fracture', 'dynamics', 'thermo', 'heat', 'fluid', 'sph', 'mechanism', 'control', 'design', 'tribology', 'measure', 'aerospace'] as const;
+export const MFM_FIELDS = ['common', 'structure', 'composite', 'fracture', 'dynamics', 'thermo', 'heat', 'fluid', 'sph', 'mechanism', 'control', 'design', 'tribology', 'acoustics', 'measure', 'aerospace'] as const;
 export type MfmField = typeof MFM_FIELDS[number];
 
 export type MfmCatalogEntry = {
@@ -68,6 +68,10 @@ export const MFM_CATALOG: readonly MfmCatalogEntry[] = [
 	{ name: 'hertz', field: 'tribology', example: '$[hertz sphere R1=10 F=100]' },
 	{ name: 'stribeck', field: 'tribology', example: '$[stribeck mub=0.12 mumin=0.005 hersey=1e-6]' },
 	{ name: 'jbearing', field: 'tribology', example: '$[jbearing D=50 L=25 c=0.025 W=2000 n=3000 eta=20]' },
+	{ name: 'spl', field: 'acoustics', example: '$[spl L=80,85,90 src=point r=1 to=10]' },
+	{ name: 'tube', field: 'acoustics', example: '$[tube open L=0.5 n=3 T=20]' },
+	{ name: 'aweight', field: 'acoustics', example: '$[aweight 63:70 125:72 250:75 500:73 1k:70 2k:65 4k:60 8k:55]' },
+	{ name: 'masslaw', field: 'acoustics', example: '$[masslaw m=20 f=500]' },
 	{ name: 'fft', field: 'measure', example: '$[fft sin(2*pi*50*t)+0.5*sin(2*pi*120*t) fs=1000 n=1024]' },
 	{ name: 'uncertainty', field: 'measure', example: '$[uncertainty R=V/I V=5±0.01 I=0.1±0.001]' },
 	{ name: 'bridge', field: 'measure', example: '$[bridge half V=5 K=2.1 e=500]' },

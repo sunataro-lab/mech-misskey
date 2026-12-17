@@ -73,6 +73,10 @@ import MkMfmHele from '@/components/MkMfmHele.vue';
 import MkMfmHertz from '@/components/MkMfmHertz.vue';
 import MkMfmStribeck from '@/components/MkMfmStribeck.vue';
 import MkMfmJbearing from '@/components/MkMfmJbearing.vue';
+import MkMfmSpl from '@/components/MkMfmSpl.vue';
+import MkMfmTube from '@/components/MkMfmTube.vue';
+import MkMfmAweight from '@/components/MkMfmAweight.vue';
+import MkMfmMasslaw from '@/components/MkMfmMasslaw.vue';
 import MkA from '@/components/global/MkA.vue';
 import { prefer } from '@/preferences.js';
 
@@ -153,6 +157,10 @@ export default createMfmRenderer<MfmProps>({
 		Hertz: MkMfmHertz,
 		Stribeck: MkMfmStribeck,
 		Jbearing: MkMfmJbearing,
+		Spl: MkMfmSpl,
+		Tube: MkMfmTube,
+		Aweight: MkMfmAweight,
+		Masslaw: MkMfmMasslaw,
 	}),
 	getOptions: () => ({
 		advancedMfm: prefer.s.advancedMfm,

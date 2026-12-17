@@ -159,6 +159,11 @@ export type MfmRendererConfig = {
 		Hertz?: Component;
 		Stribeck?: Component;
 		Jbearing?: Component;
+		/** mech.10 の音響・騒音: spl（dB の合成と距離の減衰）・tube（管の共鳴）・aweight（A 特性）・masslaw（遮音の質量則） */
+		Spl?: Component;
+		Tube?: Component;
+		Aweight?: Component;
+		Masslaw?: Component;
 	};
 	/** 描画のたびに呼ばれる (設定の変更をリアクティブに反映するため) 。省略時はすべて有効 */
 	getOptions?: () => {
@@ -183,7 +188,7 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 		//provide('linkNavigationBehavior', props.linkNavigationBehavior);
 
 		const props = _props as P & MfmOptionalProps;
-		const { Url, Link, Mention, A, Time, Emoji, CustomEmoji, Code, CodeInline, Search, Sparkle, Math: MathFormula, Naca, Countdown, Sandglass, Linkage, Bode, Step, Pid, Windtunnel, Unit, Gear, Ra, Gdt, Nyquist, Pzmap, Pendulum, Beam, Mohr, Truss, Buckling, Fft, Uncertainty, Bridge, Cae, Cycle, Heat, Fin, Hx, Flow, Pipe, Pump, Vib, Vib2, Dpend, Critspeed, Balance, Atm, Orbit, Rocket, Nozzle, Aircraft, Wing, Mixrule, Laminate, Plyfail, Epolar, Sandwich, Sif, Crackgrowth, Goodman, Miner, Orifice, Poiseuille, Hele, Hertz, Stribeck, Jbearing } = config.components();
+		const { Url, Link, Mention, A, Time, Emoji, CustomEmoji, Code, CodeInline, Search, Sparkle, Math: MathFormula, Naca, Countdown, Sandglass, Linkage, Bode, Step, Pid, Windtunnel, Unit, Gear, Ra, Gdt, Nyquist, Pzmap, Pendulum, Beam, Mohr, Truss, Buckling, Fft, Uncertainty, Bridge, Cae, Cycle, Heat, Fin, Hx, Flow, Pipe, Pump, Vib, Vib2, Dpend, Critspeed, Balance, Atm, Orbit, Rocket, Nozzle, Aircraft, Wing, Mixrule, Laminate, Plyfail, Epolar, Sandwich, Sif, Crackgrowth, Goodman, Miner, Orifice, Poiseuille, Hele, Hertz, Stribeck, Jbearing, Spl, Tube, Aweight, Masslaw } = config.components();
 
 		const isNote = props.isNote ?? true;
 		const shouldNyaize = props.nyaize ? props.nyaize === 'respect' ? props.author?.isCat : false : false;
@@ -571,6 +576,15 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 						case 'jbearing': {
 							// Mech-Misskey（mech.10）: 中身は部品の中で読む
 							const component = { hertz: Hertz, stribeck: Stribeck, jbearing: Jbearing }[token.props.name];
+							if (component == null) break;
+							return h(component, { source: fnChildText(token) });
+						}
+						case 'spl':
+						case 'tube':
+						case 'aweight':
+						case 'masslaw': {
+							// Mech-Misskey（mech.10）: 中身は部品の中で読む
+							const component = { spl: Spl, tube: Tube, aweight: Aweight, masslaw: Masslaw }[token.props.name];
 							if (component == null) break;
 							return h(component, { source: fnChildText(token) });
 						}
