@@ -221,6 +221,8 @@ export const MECH_MFM_LIMITS: Readonly<Record<string, number>> = {
 	jbearing: 4,
 	// 音響・騒音（mech.10）
 	tube: 4,
+	// 信頼性工学（mech.10）
+	weibull: 4,
 	step: 4,
 	pid: 4,
 	truss: 4,
@@ -247,6 +249,7 @@ export const MECH_MFM_LIMITS: Readonly<Record<string, number>> = {
 	stribeck: 6,
 	aweight: 6,
 	masslaw: 6,
+	rbd: 6,
 	naca: 8,
 	mohr: 8,
 	uncertainty: 8,
@@ -265,6 +268,7 @@ export const MECH_MFM_LIMITS: Readonly<Record<string, number>> = {
 	miner: 8,
 	hertz: 8,
 	spl: 8,
+	mtbf: 8,
 	unit: 16,
 	ra: 16,
 	gdt: 16,

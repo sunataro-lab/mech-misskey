@@ -77,6 +77,9 @@ import MkMfmSpl from '@/components/MkMfmSpl.vue';
 import MkMfmTube from '@/components/MkMfmTube.vue';
 import MkMfmAweight from '@/components/MkMfmAweight.vue';
 import MkMfmMasslaw from '@/components/MkMfmMasslaw.vue';
+import MkMfmWeibull from '@/components/MkMfmWeibull.vue';
+import MkMfmRbd from '@/components/MkMfmRbd.vue';
+import MkMfmMtbf from '@/components/MkMfmMtbf.vue';
 import MkA from '@/components/global/MkA.vue';
 import { prefer } from '@/preferences.js';
 
@@ -161,6 +164,9 @@ export default createMfmRenderer<MfmProps>({
 		Tube: MkMfmTube,
 		Aweight: MkMfmAweight,
 		Masslaw: MkMfmMasslaw,
+		Weibull: MkMfmWeibull,
+		Rbd: MkMfmRbd,
+		Mtbf: MkMfmMtbf,
 	}),
 	getOptions: () => ({
 		advancedMfm: prefer.s.advancedMfm,

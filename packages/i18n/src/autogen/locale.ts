@@ -17604,6 +17604,136 @@ export interface Locale extends ILocale {
              */
             "note": string;
         };
+        "_weibull": {
+            /**
+             * ワイブル分布の書き方が読めません（例: 120,190,250,300,410+,500。寿命のデータを 40 個まで、+ を付けたものは打ち切り（故障していない）。故障は 2 個以上。または beta=（形状パラメータ 0.1〜20）と eta=（尺度パラメータ）で分布の形。t= でその時間の信頼度）
+             */
+            "invalid": string;
+            /**
+             * このデータからは β・η を推定できません（故障の時間がどれも同じ、または β が 0.1〜20 の外）
+             */
+            "noFit": string;
+            /**
+             * ワイブル分布
+             */
+            "title": string;
+            /**
+             * ワイブル確率紙。寿命（横、対数）と累積の故障の割合（縦）。点がデータ、直線が当てはめた分布
+             */
+            "paper": string;
+            /**
+             * 時間（横、対数）と信頼度 R(t)（縦）
+             */
+            "plotR": string;
+            /**
+             * 時間（横、対数）と故障率 h(t) に η を掛けた値（縦、対数）
+             */
+            "plotH": string;
+            /**
+             * 故障 {failures} 個・打ち切り {suspensions} 個、相関係数 r = {r}
+             */
+            "data": ParameterizedString<"failures" | "suspensions" | "r">;
+            /**
+             * β < 1: 故障率が時間とともに下がる（初期故障の形）
+             */
+            "early": string;
+            /**
+             * β ≈ 1: 故障率がほぼ一定（偶発故障の形。指数分布）
+             */
+            "random": string;
+            /**
+             * β > 1: 故障率が時間とともに上がる（摩耗故障の形）
+             */
+            "wearout": string;
+            /**
+             * 累積の故障の割合はメジアンランク（Bernard の近似、打ち切りは Johnson の調整した順位）、β と η は ln t を ln(−ln(1 − F)) に回帰する最小二乗で出しています。データが少ないと推定の幅は大きくなります
+             */
+            "noteData": string;
+            /**
+             * MTTF = η Γ(1 + 1/β)、B10 は 10% が故障するまでの時間。バスタブ曲線は、初期故障・偶発故障・摩耗故障の 3 つの時期を β の違う分布でつないだ考え方です
+             */
+            "noteDist": string;
+        };
+        "_rbd": {
+            /**
+             * 系の信頼度の書き方が読めません（例: series(0.95,parallel(0.9,0.9),kofn(2,3,0.98))。series（直列）・parallel（並列）は 4 段まで入れ子にでき、中に信頼度（0〜1）・kofn(k,n,R)（同じ部品 n 個のうち k 個が働けばよい）・standby(n,λt)（待機冗長）を書きます。ブロックは合わせて 24 個まで）
+             */
+            "invalid": string;
+            /**
+             * 系の信頼度
+             */
+            "title": string;
+            /**
+             * ブロック {n} 個の信頼性ブロック図。系の信頼度は {R}
+             */
+            "sceneLabel": ParameterizedString<"n" | "R">;
+            /**
+             * 系の信頼度
+             */
+            "system": string;
+            /**
+             * ブロック {n} 個（kofn・standby は n 個に数える）
+             */
+            "count": ParameterizedString<"n">;
+            /**
+             * 部品
+             */
+            "block": string;
+            /**
+             * 待機 {n} 個（λt {lt}）
+             */
+            "standby": ParameterizedString<"n" | "lt">;
+            /**
+             * 部品は互いに独立に壊れるとしています。kofn は同じ信頼度の部品、standby は同じ部品で、切り替えは確実・待機中は壊れないとしています
+             */
+            "note": string;
+        };
+        "_mtbf": {
+            /**
+             * MTBF の書き方が読めません（例: MTBF=2000 MTTR=8 t=100。MTBF と MTTR は同じ時間の単位で、どちらも必要です。t= でその時間の信頼度、n=（1〜24）と series か parallel で同じものを並べた系）
+             */
+            "invalid": string;
+            /**
+             * MTBF と稼働率
+             */
+            "title": string;
+            /**
+             * 時間（横）と信頼度 R(t)（縦）。並べたときは薄い線が 1 つ、濃い線が系
+             */
+            "plot": string;
+            /**
+             * 稼働率
+             */
+            "availability": string;
+            /**
+             * {n} 個を{arrange}に並べた系の稼働率
+             */
+            "system": ParameterizedString<"n" | "arrange">;
+            /**
+             * 直列
+             */
+            "series": string;
+            /**
+             * 並列
+             */
+            "parallel": string;
+            /**
+             * 系
+             */
+            "systemShort": string;
+            /**
+             * 止まっている時間: 1 年あたり {h}（時間の単位が h のとき）
+             */
+            "down": ParameterizedString<"h">;
+            /**
+             * 稼働率 A = MTBF/(MTBF + MTTR)。信頼度は故障率が一定（指数分布）として R(t) = exp(−t/MTBF) で出しています
+             */
+            "note": string;
+            /**
+             * 並べた系は、どれも独立に壊れ、修理が並行に進むとしています
+             */
+            "noteArrange": string;
+        };
         "_sandglass": {
             /**
              * 残り {time}
@@ -18903,6 +19033,18 @@ export interface Locale extends ILocale {
                  * 遮音の質量則
                  */
                 "masslaw": string;
+                /**
+                 * ワイブル分布
+                 */
+                "weibull": string;
+                /**
+                 * 系の信頼度
+                 */
+                "rbd": string;
+                /**
+                 * MTBF と稼働率
+                 */
+                "mtbf": string;
             };
             /**
              * 名前で絞り込む
@@ -19001,6 +19143,10 @@ export interface Locale extends ILocale {
                  * 音響・騒音
                  */
                 "acoustics": string;
+                /**
+                 * 信頼性工学
+                 */
+                "reliability": string;
                 /**
                  * 計測・信号処理
                  */
