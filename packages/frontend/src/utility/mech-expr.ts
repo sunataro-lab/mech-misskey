@@ -281,8 +281,9 @@ export function splitKeyValues(src: string): { kv: Map<string, string>; rest: st
 /** 数として読む（有限の値だけ）。読めなければ null */
 export function finiteNumber(s: string | undefined): number | null {
 	if (s == null || s === '') return null;
-	if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(s.replace('−', '-'))) return null;
-	const v = Number(s.replace('−', '-'));
+	const t = s.replace(/−/g, '-');
+	if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(t)) return null;
+	const v = Number(t);
 	return Number.isFinite(v) ? v : null;
 }
 

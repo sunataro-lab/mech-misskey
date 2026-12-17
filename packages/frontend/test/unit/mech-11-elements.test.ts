@@ -174,6 +174,15 @@ describe('関数のグラフ', () => {
 	});
 });
 
+describe('縦の範囲の自動決め', () => {
+	test('幅が有限でなければ null（空の注記を出す）', () => {
+		expect(autoRange([-1e308, 1e308])).toBeNull();
+		expect(autoRange([1.7e308, 1.7e308, -1e308])).toBeNull();
+		const r = autoRange([1, 2, 3])!;
+		expect(r[0] < 1 && r[1] > 3).toBe(true);
+	});
+});
+
 describe('表のグラフ', () => {
 	test('見出し・列・語を読む', () => {
 		const c = parseCsv('scatter logy t,v,w;1,1,2;2,4,5\n3,9,10')!;
@@ -191,6 +200,16 @@ describe('表のグラフ', () => {
 		expect(c.header).toBeNull();
 		expect(c.mode).toBe('line');
 		expect(c.ys).toEqual([[-1, 2]]);
+		// − が 2 つある値（指数の側も）
+		expect(parseCsv('0, −1e−3\n1, 2')!.ys).toEqual([[-0.001, 2]]);
+	});
+
+	test('大きすぎる値は読まない（描く範囲が有限にならない）', () => {
+		expect(parseCsv('0,1e300;1,-1e300')).toBeNull();
+		expect(parseCsv('0,1;1e13,2')).toBeNull();
+		const c = parseCsv('0,1e12;1,-1e12')!;
+		const v = csvView(c);
+		expect(v.yRange.every(Number.isFinite)).toBe(true);
 	});
 
 	test('解けない入力は null', () => {

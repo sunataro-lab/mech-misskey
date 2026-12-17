@@ -94,6 +94,8 @@ export function autoRange(values: number[]): [number, number] | null {
 	const lo = quantile(finite, 0.01);
 	const hi = quantile(finite, 0.99);
 	const span = hi - lo;
+	// 値が大きすぎて幅が有限でないときは描かない（空の注記を出す）
+	if (!Number.isFinite(span) || !Number.isFinite(lo - span * 0.1) || !Number.isFinite(hi + span * 0.1)) return null;
 	if (span < 1e-12 * Math.max(1, Math.abs(lo))) {
 		const pad = Math.max(Math.abs(lo) * 0.1, 1);
 		return [lo - pad, hi + pad];
@@ -188,8 +190,9 @@ export function parseCsv(src: string): CsvInput | null {
 		if (header.some(c => c.length > CSV_HEADER_MAX)) return null;
 	}
 	if (rows.length === 0 || rows.length > CSV_MAX_ROWS) return null;
-	const nums = rows.map(r => r.map(c => finiteNumber(c.replace('−', '-'))));
-	if (nums.some(r => r.some(v => v == null))) return null;
+	const nums = rows.map(r => r.map(c => finiteNumber(c)));
+	// 横軸と同じ大きさの上限（これを超える値は描く範囲が有限にならない）
+	if (nums.some(r => r.some(v => v == null || Math.abs(v) > AXIS_ABS_MAX))) return null;
 	const table = nums as number[][];
 	const logx = opts.has('logx');
 	const logy = opts.has('logy');

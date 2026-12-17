@@ -179,6 +179,12 @@ describe('遊星歯車', () => {
 		expect(close(1 / planetRatio(30, 90, 'carrier', 'ring'), -1 / 3)).toBe(true);
 	});
 
+	test('回転数 0 でも速度比は出る（n に依らない）', () => {
+		const p = parsePlanet('Zs=24 Zr=72 fix=ring in=sun n=0')!;
+		expect(p.n).toBe(0);
+		expect(close(1 / planetRatio(p.Zs, p.Zr, p.fix, p.inp), 4)).toBe(true);
+	});
+
 	test('6 通りの組み合わせは、逆の組と逆数になる', () => {
 		const rows = planetTable(20, 80);
 		expect(rows.length).toBe(6);

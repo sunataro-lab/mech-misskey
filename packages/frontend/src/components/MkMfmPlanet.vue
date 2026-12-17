@@ -20,7 +20,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</svg>
 		<MkMfmPlayBar :playing="playing" :disabled="elapsed >= MAX_TIME" @toggle="toggle" @reset="reset"/>
 		<span :class="$style.info">
-			<span><b>{{ i18n.ts._mech._planet.ratio }} i = {{ fmt(input.n / view.sp[view.out], 4) }}（{{ member(input.inp) }} → {{ member(view.out) }}、{{ member(input.fix) }} {{ i18n.ts._mech._planet.fixed }}）</b></span>
+			<span><b>{{ i18n.ts._mech._planet.ratio }} i = {{ fmt(view.ratio, 4) }}（{{ member(input.inp) }} → {{ member(view.out) }}、{{ member(input.fix) }} {{ i18n.ts._mech._planet.fixed }}）</b></span>
 			<span>{{ member('sun') }} {{ fmt(view.sp.sun) }}、{{ member('ring') }} {{ fmt(view.sp.ring) }}、{{ member('carrier') }} {{ fmt(view.sp.carrier) }} rpm</span>
 			<span>{{ member('planet') }} {{ fmt(view.sp.planet) }} rpm（{{ i18n.ts._mech._planet.relative }} {{ fmt(view.sp.planetRel) }} rpm）</span>
 			<span v-if="!view.checks.coaxial" :class="$style.warn">{{ i18n.tsx._mech._planet.notCoaxial({ zr: input.Zs + 2 * input.Zp }) }}</span>
@@ -46,7 +46,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, ref, useTemplateRef } from 'vue';
 import MkMfmMechCard from '@/components/MkMfmMechCard.vue';
 import MkMfmPlayBar from '@/components/MkMfmPlayBar.vue';
-import { outputMember, parsePlanet, planetChecks, planetSpeeds, planetTable } from '@/utility/planet.js';
+import { outputMember, parsePlanet, planetChecks, planetRatio, planetSpeeds, planetTable } from '@/utility/planet.js';
 import type { PlanetMember } from '@/utility/planet.js';
 import { usePlayLoop } from '@/utility/mech-anim.js';
 import { fmt } from '@/utility/mech-expr.js';
@@ -79,6 +79,8 @@ const view = computed(() => {
 		error: null,
 		sp,
 		out: outputMember(input.fix, input.inp),
+		// 入力 ÷ 出力。回転数 n に依らない（n = 0 でも出す）
+		ratio: 1 / planetRatio(input.Zs, input.Zr, input.fix, input.inp),
 		checks: planetChecks(input.Zs, input.Zr, input.Zp, input.N),
 		table: planetTable(input.Zs, input.Zr),
 	};
