@@ -5,7 +5,7 @@
 
 // 2 次元の CAE の有限要素法（Mech-Misskey で追加。mech.5）。
 // 6 節点の三角形（2 次のアイソパラメトリック要素）で、平面応力・平面ひずみの線形弾性を解く。
-// 熱応力（一様な温度変化）、固有振動（部分空間法）、トポロジー最適化（SIMP 法・密度フィルタ・最適性規準法）も扱う。
+// 熱応力（一様な温度変化。mech.11 から熱伝導の温度の分布も）、固有振動（部分空間法）、トポロジー最適化（SIMP 法・密度フィルタ・最適性規準法）も扱う。
 // 単位は mm・N・MPa。質量は t（= 1000 kg）にして、振動数が Hz で出るようにする
 
 import { PIVOT_TOL_LOOSE, SingularError, SparseSolver, SparseSym, symmetricEigen } from '@/utility/mech-linear.js';
@@ -16,7 +16,7 @@ import { loadFactor, toMaterial } from '@/utility/composite.js';
 import type { V3 } from '@/utility/composite.js';
 
 export class CaeSolveError extends Error {
-	constructor(public code: 'unstable' | 'noSupport' | 'noLoad') {
+	constructor(public code: 'unstable' | 'noSupport' | 'noLoad' | 'tempMismatch') {
 		super(code);
 	}
 }
@@ -87,19 +87,25 @@ function bMatrix(xy: Float64Array, nodes: ArrayLike<number>, xi: number, eta: nu
 
 /**
  * 要素の剛性の行列（12 × 12、厚さ t、弾性の行列 D）と、熱のひずみ ε0 による節点の力。
- * ε0 は等方なら 1 つの数（εx = εy = ε0、γxy = 0）、直交異方性なら [εx, εy, γxy]（mech.8）
+ * ε0 は等方なら 1 つの数（εx = εy = ε0、γxy = 0）、直交異方性なら [εx, εy, γxy]（mech.8）。
+ * dTn（要素の 6 つの節点の温度の変化 [K]。mech.11）があれば、ε0 は 1 K あたりの熱のひずみとして読み、
+ * 積分の点ごとに形状関数で補間した温度の変化を掛ける
  */
-export function elementStiffness(xy: Float64Array, nodes: ArrayLike<number>, d: number[], t: number, eps0: number | readonly number[]): { k: Float64Array; fth: Float64Array; area: number } {
+export function elementStiffness(xy: Float64Array, nodes: ArrayLike<number>, d: number[], t: number, eps0: number | readonly number[], dTn?: ArrayLike<number>): { k: Float64Array; fth: Float64Array; area: number } {
 	const k = new Float64Array(144);
 	const fth = new Float64Array(12);
 	let area = 0;
 	const [e0x, e0y, e0xy] = typeof eps0 === 'number' ? [eps0, eps0, 0] : eps0;
-	const hasTh = e0x !== 0 || e0y !== 0 || e0xy !== 0;
+	let hasTh = e0x !== 0 || e0y !== 0 || e0xy !== 0;
+	if (hasTh && dTn != null) {
+		hasTh = false;
+		for (let i = 0; i < 6; i++) if (dTn[i] !== 0) hasTh = true;
+	}
 	const sig0x = d[0] * e0x + d[1] * e0y + d[2] * e0xy;
 	const sig0y = d[3] * e0x + d[4] * e0y + d[5] * e0xy;
 	const sig0xy = d[6] * e0x + d[7] * e0y + d[8] * e0xy;
 	for (const [xi, eta, w] of GAUSS3) {
-		const { b, det } = bMatrix(xy, nodes, xi, eta);
+		const { b, det, n } = bMatrix(xy, nodes, xi, eta);
 		const f = w * det * t;
 		area += w * det;
 		// DB（3 × 12）
@@ -110,7 +116,15 @@ export function elementStiffness(xy: Float64Array, nodes: ArrayLike<number>, d: 
 			const db2 = d[6] * b0 + d[7] * b1 + d[8] * b2;
 			for (let i = 0; i < 12; i++) k[i * 12 + j] += f * (b[i] * db0 + b[12 + i] * db1 + b[24 + i] * db2);
 		}
-		if (hasTh) for (let i = 0; i < 12; i++) fth[i] += f * (b[i] * sig0x + b[12 + i] * sig0y + b[24 + i] * sig0xy);
+		if (hasTh) {
+			let g = 1;
+			if (dTn != null) {
+				g = 0;
+				for (let a = 0; a < 6; a++) g += n[a] * dTn[a];
+			}
+			const fg = f * g;
+			for (let i = 0; i < 12; i++) fth[i] += fg * (b[i] * sig0x + b[12 + i] * sig0y + b[24 + i] * sig0xy);
+		}
 	}
 	return { k, fth, area };
 }
@@ -132,20 +146,29 @@ function elementMass(xy: Float64Array, nodes: ArrayLike<number>, rhoT: number): 
 	return m;
 }
 
-/** 弾性の行列 D と、熱のひずみ [εx, εy, γxy]。直交異方性（mech.8）は繊維の向きに回した Q̄ と ᾱ·ΔT（平面応力だけ） */
-function materialParams(m: CaeModel): { d: number[]; eps0: [number, number, number] } {
+/**
+ * 弾性の行列 D と、熱のひずみ [εx, εy, γxy]（eps1 は 1 K あたり、eps0 は一様な ΔT のとき）。
+ * 直交異方性（mech.8）は繊維の向きに回した Q̄ と ᾱ·ΔT（平面応力だけ）
+ */
+function materialParams(m: CaeModel): { d: number[]; eps1: V3; eps0: V3 } {
 	if (m.ortho != null) {
 		// 一方向材は 1 枚の積層と同じ（A/h = Q̄、A⁻¹·N_T = ᾱ）。積層（mech.2）は面内の剛性 A/h と、A⁻¹·N_T·ΔT
 		const L = orthoLaminate(m.ortho);
 		if (L == null) throw new Error('ortho');
 		const eT = mulM3(L.AhInv, [L.r.NT1[0] / L.r.h, L.r.NT1[1] / L.r.h, L.r.NT1[2] / L.r.h]);
-		return { d: L.Ah, eps0: [eT[0] * m.dT, eT[1] * m.dT, eT[2] * m.dT] };
+		return { d: L.Ah, eps1: eT, eps0: [eT[0] * m.dT, eT[1] * m.dT, eT[2] * m.dT] };
 	}
 	const { E, nu, alpha } = m.material;
 	const d = elasticity(E, nu, m.plane);
 	// 平面ひずみでは、厚さの向きの伸びが拘束されるぶん、面内の熱ひずみが (1 + ν) 倍になる
-	const e = alpha * m.dT * (m.plane === 'strain' ? 1 + nu : 1);
-	return { d, eps0: [e, e, 0] };
+	const e1 = alpha * (m.plane === 'strain' ? 1 + nu : 1);
+	return { d, eps1: [e1, e1, 0], eps0: [e1 * m.dT, e1 * m.dT, 0] };
+}
+
+/** 要素の 6 つの節点の温度の変化（温度の分布が無ければ undefined） */
+function elementDT(temp: Float64Array | null | undefined, nodes: ArrayLike<number>): number[] | undefined {
+	if (temp == null) return undefined;
+	return [temp[nodes[0]], temp[nodes[1]], temp[nodes[2]], temp[nodes[3]], temp[nodes[4]], temp[nodes[5]]];
 }
 
 function mulM3(m: readonly number[], v: readonly number[]): V3 {
@@ -280,7 +303,7 @@ type Assembled = {
 };
 
 /** 剛性（と質量）を組み立てる。density があれば要素の剛性に density^p を掛ける（トポロジー最適化） */
-function assemble(model: CaeModel, mesh: CaeMesh, bc: CaeBc, opts: { mass?: boolean; density?: Float64Array; penal?: number; ke?: Float64Array[] } = {}): Assembled {
+function assemble(model: CaeModel, mesh: CaeMesh, bc: CaeBc, opts: { mass?: boolean; density?: Float64Array; penal?: number; ke?: Float64Array[]; temp?: Float64Array | null } = {}): Assembled {
 	const nn = mesh.xy.length / 2;
 	const ne = mesh.tri.length / 6;
 	const map = new Int32Array(nn * 2).fill(-1);
@@ -289,7 +312,7 @@ function assemble(model: CaeModel, mesh: CaeMesh, bc: CaeBc, opts: { mass?: bool
 	const k = new SparseSym(nFree);
 	const m = opts.mass ? new SparseSym(nFree) : null;
 	const fth = new Float64Array(nn * 2);
-	const { d, eps0 } = materialParams(model);
+	const { d, eps0, eps1 } = materialParams(model);
 	// 質量は t/mm³（kg/m³ × 1e-12）
 	const rhoT = densityOf(model) * 1e-12 * model.thickness;
 	const keList: Float64Array[] = opts.ke ?? [];
@@ -298,7 +321,7 @@ function assemble(model: CaeModel, mesh: CaeMesh, bc: CaeBc, opts: { mass?: bool
 		const nodes = mesh.tri.subarray(e * 6, e * 6 + 6);
 		let ke = keList[e] as Float64Array | undefined;
 		if (ke == null) {
-			const r = elementStiffness(mesh.xy, nodes, d, model.thickness, eps0);
+			const r = opts.temp != null ? elementStiffness(mesh.xy, nodes, d, model.thickness, eps1, elementDT(opts.temp, nodes)) : elementStiffness(mesh.xy, nodes, d, model.thickness, eps0);
 			ke = r.k;
 			keList[e] = ke;
 			for (let i = 0; i < 12; i++) fth[nodes[i >> 1] * 2 + (i & 1)] += r.fth[i];
@@ -335,11 +358,15 @@ function expand(x: Float64Array, map: Int32Array): Float64Array {
 	return u;
 }
 
-/** 変位から応力を出す（要素の節点で求め、節点で平均） */
-export function stresses(model: CaeModel, mesh: CaeMesh, u: Float64Array): Omit<CaeField, 'u' | 'maxDisp' | 'reaction'> {
+/**
+ * 変位から応力を出す（要素の節点で求め、節点で平均）。
+ * temp（節点の温度の変化 [K]。mech.11）があれば、一様な model.dT の代わりにそれを使う
+ */
+export function stresses(model: CaeModel, mesh: CaeMesh, u: Float64Array, temp: Float64Array | null = null): Omit<CaeField, 'u' | 'maxDisp' | 'reaction'> {
 	const nn = mesh.xy.length / 2;
 	const ne = mesh.tri.length / 6;
-	const { d, eps0 } = materialParams(model);
+	const { d, eps1 } = materialParams(model);
+	const dTof = (n: number) => (temp != null ? temp[n] : model.dT);
 	const sx = new Float64Array(nn);
 	const sy = new Float64Array(nn);
 	const txy = new Float64Array(nn);
@@ -349,12 +376,13 @@ export function stresses(model: CaeModel, mesh: CaeMesh, u: Float64Array): Omit<
 		const nodes = mesh.tri.subarray(e * 6, e * 6 + 6);
 		for (let a = 0; a < 6; a++) {
 			const { b } = bMatrix(mesh.xy, nodes, natural[a][0], natural[a][1]);
-			let ex = -eps0[0]; let ey = -eps0[1]; let gxy = -eps0[2];
+			const n = nodes[a];
+			const dt = dTof(n);
+			let ex = -eps1[0] * dt; let ey = -eps1[1] * dt; let gxy = -eps1[2] * dt;
 			for (let i = 0; i < 12; i++) {
 				const ui = u[nodes[i >> 1] * 2 + (i & 1)];
 				ex += b[i] * ui; ey += b[12 + i] * ui; gxy += b[24 + i] * ui;
 			}
-			const n = nodes[a];
 			sx[n] += d[0] * ex + d[1] * ey + d[2] * gxy;
 			sy[n] += d[3] * ex + d[4] * ey + d[5] * gxy;
 			txy[n] += d[6] * ex + d[7] * ey + d[8] * gxy;
@@ -369,7 +397,7 @@ export function stresses(model: CaeModel, mesh: CaeMesh, u: Float64Array): Omit<
 		if (cnt[n] === 0) continue;
 		sx[n] /= cnt[n]; sy[n] /= cnt[n]; txy[n] /= cnt[n];
 		// 平面ひずみでは厚さの向きの応力 σz = ν(σx + σy) − EαΔT もミーゼスに入れる
-		const sz = model.plane === 'strain' ? nu * (sx[n] + sy[n]) - E * alpha * model.dT : 0;
+		const sz = model.plane === 'strain' ? nu * (sx[n] + sy[n]) - E * alpha * dTof(n) : 0;
 		const v = Math.sqrt(((sx[n] - sy[n]) ** 2 + (sy[n] - sz) ** 2 + (sz - sx[n]) ** 2) / 2 + 3 * txy[n] ** 2);
 		mises[n] = v;
 		if (v > maxMises) { maxMises = v; maxMisesNode = n; }
@@ -380,17 +408,19 @@ export function stresses(model: CaeModel, mesh: CaeMesh, u: Float64Array): Omit<
 	const lam = orthoLamina(model.ortho);
 	const L = orthoLaminate(model.ortho)!;
 	const h = L.r.h;
-	const eT = mulM3(L.AhInv, [L.r.NT1[0] / h * model.dT, L.r.NT1[1] / h * model.dT, L.r.NT1[2] / h * model.dT]);
+	const eT1 = mulM3(L.AhInv, [L.r.NT1[0] / h, L.r.NT1[1] / h, L.r.NT1[2] / h]);
 	const strength = new Float64Array(nn);
 	let maxStrength = 0;
 	let maxStrengthNode = 0;
 	for (let n = 0; n < nn; n++) {
 		if (cnt[n] === 0) continue;
 		const e = mulM3(L.AhInv, [sx[n], sy[n], txy[n]]);
+		const dt = dTof(n);
+		const eT = [eT1[0] * dt, eT1[1] * dt, eT1[2] * dt];
 		let v = 0;
 		for (let k = 0; k < L.plies.length; k++) {
 			const al = L.r.alphas[k];
-			const sk = mulM3(L.r.qbars[k], [e[0] + eT[0] - al[0] * model.dT, e[1] + eT[1] - al[1] * model.dT, e[2] + eT[2] - al[2] * model.dT]);
+			const sk = mulM3(L.r.qbars[k], [e[0] + eT[0] - al[0] * dt, e[1] + eT[1] - al[1] * dt, e[2] + eT[2] - al[2] * dt]);
 			const r = loadFactor([0, 0, 0], toMaterial(sk, L.plies[k]), lam, 'tsaiwu');
 			v = Math.max(v, r === Infinity ? 0 : 1 / r);
 		}
@@ -433,12 +463,20 @@ export function supportsHoldRigid(mesh: CaeMesh, fixed: Uint8Array): boolean {
 	return xSpread || ySpread;
 }
 
-/** 静解析 */
-export function solveStatic(model: CaeModel, mesh: CaeMesh, bc: CaeBc = applyBoundary(model, mesh)): CaeField {
+/**
+ * 静解析。temp（節点ごとの温度の変化 [K]。熱伝導の温度 − 基準温度。mech.11）があれば、一様な model.dT は使わず、
+ * その分布を熱のひずみにする（片方だけ。両方を足さない）。temp の長さが節点の数と合わなければ解かない
+ */
+export function solveStatic(model: CaeModel, mesh: CaeMesh, bc: CaeBc = applyBoundary(model, mesh), temp: Float64Array | null = null): CaeField {
+	if (temp != null) {
+		if (temp.length !== mesh.xy.length / 2 || !temp.every(Number.isFinite)) throw new CaeSolveError('tempMismatch');
+		model = { ...model, dT: 0 };
+	}
+	const thermal = temp != null ? temp.some(v => v !== 0) : model.dT !== 0;
 	if (!bc.fixed.some(v => v === 1)) throw new CaeSolveError('noSupport');
-	if (!bc.force.some(v => v !== 0) && model.dT === 0) throw new CaeSolveError('noLoad');
+	if (!bc.force.some(v => v !== 0) && !thermal) throw new CaeSolveError('noLoad');
 	if (!supportsHoldRigid(mesh, bc.fixed)) throw new CaeSolveError('unstable');
-	const asm = assemble(model, mesh, bc);
+	const asm = assemble(model, mesh, bc, { temp });
 	const f = new Float64Array(asm.nFree);
 	for (let i = 0; i < asm.map.length; i++) if (asm.map[i] >= 0) f[asm.map[i]] = bc.force[i] + asm.fth[i];
 	let x: Float64Array;
@@ -453,14 +491,14 @@ export function solveStatic(model: CaeModel, mesh: CaeMesh, bc: CaeBc = applyBou
 	for (let n = 0; n < u.length / 2; n++) maxDisp = Math.max(maxDisp, Math.hypot(u[n * 2], u[n * 2 + 1]));
 	// 反力 = 拘束した自由度での K u − F（組み立て直さず、要素ごとに）
 	const reaction: [number, number] = [0, 0];
-	const { d, eps0 } = materialParams(model);
+	const { d, eps0, eps1 } = materialParams(model);
 	const ne = mesh.tri.length / 6;
 	for (let e = 0; e < ne; e++) {
 		const nodes = mesh.tri.subarray(e * 6, e * 6 + 6);
 		let touches = false;
 		for (let i = 0; i < 12; i++) if (bc.fixed[nodes[i >> 1] * 2 + (i & 1)]) touches = true;
 		if (!touches) continue;
-		const { k, fth } = elementStiffness(mesh.xy, nodes, d, model.thickness, eps0);
+		const { k, fth } = temp != null ? elementStiffness(mesh.xy, nodes, d, model.thickness, eps1, elementDT(temp, nodes)) : elementStiffness(mesh.xy, nodes, d, model.thickness, eps0);
 		for (let i = 0; i < 12; i++) {
 			const gi = nodes[i >> 1] * 2 + (i & 1);
 			if (!bc.fixed[gi]) continue;
@@ -470,8 +508,9 @@ export function solveStatic(model: CaeModel, mesh: CaeMesh, bc: CaeBc = applyBou
 		}
 	}
 	for (let i = 0; i < bc.fixed.length; i++) if (bc.fixed[i]) reaction[i & 1] -= bc.force[i];
-	return { u, ...stresses(model, mesh, u), maxDisp, reaction };
+	return { u, ...stresses(model, mesh, u, temp), maxDisp, reaction };
 }
+
 
 export type CaeMode = {
 	/** 固有振動数 [Hz] */
@@ -606,7 +645,7 @@ export function optimizeTopology(model: CaeModel, mesh: CaeMesh, opts: { volFrac
 	if (!bc.fixed.some(v => v === 1)) throw new CaeSolveError('noSupport');
 	if (!bc.force.some(v => v !== 0)) throw new CaeSolveError('noLoad');
 	if (!supportsHoldRigid(mesh, bc.fixed)) throw new CaeSolveError('unstable');
-	// 熱は使わないので、ΔT を 0 にした形で解く
+	// 熱は使わないので、ΔT を 0 にした形で解く（熱伝導の温度の分布（mech.11）も渡さない）
 	const m0: CaeModel = { ...model, dT: 0 };
 	// 要素の中心と面積
 	const cx = new Float64Array(ne);

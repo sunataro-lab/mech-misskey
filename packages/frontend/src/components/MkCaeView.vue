@@ -3,29 +3,30 @@ SPDX-FileCopyrightText: syuilo and misskey-project
 SPDX-License-Identifier: AGPL-3.0-only
 -->
 
-<!-- 2 次元の CAE の結果の図（応力の色分け・変形・固有振動のモード・トポロジー最適化の密度・温度と熱流束（mech.6））。$[cae] と /mech-cae で使う（Mech-Misskey で追加。mech.5） -->
+<!-- 2 次元の CAE の結果の図（応力の色分け・変形・固有振動のモード・トポロジー最適化の密度・温度と熱流束（mech.6）・安全率と読み取りの点（mech.11））。$[cae] と /mech-cae で使う（Mech-Misskey で追加。mech.5） -->
 <template>
 <div ref="rootEl" :class="$style.root">
-	<canvas ref="canvasEl" :class="$style.canvas" role="img" :aria-label="ariaLabel" @pointerdown="pick"></canvas>
+	<!-- 結果があるときは、矢印のキーで読み取りの点を動かせる（Esc で消す。mech.11） -->
+	<canvas ref="canvasEl" :class="$style.canvas" role="img" :aria-label="ariaLabel" :tabindex="probeable ? 0 : undefined" :aria-keyshortcuts="probeable ? 'ArrowUp ArrowDown ArrowLeft ArrowRight Escape' : undefined" @pointerdown="pick" @keydown="onKey"></canvas>
 	<div v-if="legend != null" :class="$style.legend">
 		<span :class="$style.legendLabel">{{ legend.min }}</span>
 		<!-- mech.2: 色の帯に途中の目盛りを付ける（2026-12-16 のユーザーの要望） -->
 		<span :class="$style.barWrap">
-			<span :class="$style.bar"></span>
+			<span :class="[$style.bar, reversed ? $style.reversed : null]"></span>
 			<span v-for="t in legend.ticks" :key="t.at" :class="$style.tick" :style="{ left: `${t.at * 100}%` }">{{ t.label }}</span>
 		</span>
 		<span :class="$style.legendLabel">{{ legend.max }} {{ legend.unit }}</span>
 	</div>
-	<div v-if="picked != null" :class="$style.picked">{{ picked }}</div>
 </div>
 </template>
 
 <script lang="ts" setup>
-import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue';
+import { computed, onMounted, onUnmounted, useTemplateRef, watch } from 'vue';
 import type { CaeMesh } from '@/utility/cae-mesh.js';
 import type { CaeField, CaeMode } from '@/utility/cae-fem.js';
 import type { CaeModel } from '@/utility/cae-model.js';
 import type { CaeQuantity } from '@/utility/cae-presets.js';
+import { SAFETY_MAX, nearestNode, safetyFactor } from '@/utility/cae-export.js';
 import { fmt } from '@/utility/mech-expr.js';
 import { niceLength, rangeTicks } from '@/utility/scale-bar.js';
 
@@ -49,17 +50,19 @@ const props = defineProps<{
 	heatBc?: boolean;
 	/** 選んでいる辺・穴（編集ページ） */
 	highlight?: { kind: 'edge' | 'hole' | 'vertex'; i: number } | null;
+	/** 読み取りの点（節点の番号。mech.11） */
+	probe?: number | null;
 	ariaLabel?: string;
 }>();
 
 const emit = defineEmits<{
 	(ev: 'pick', p: { x: number; y: number }): void;
 	(ev: 'stopped'): void;
+	(ev: 'probe', node: number | null): void;
 }>();
 
 const rootEl = useTemplateRef('rootEl');
 const canvasEl = useTemplateRef('canvasEl');
-const picked = ref<string | null>(null);
 
 /** 値の色（青 → 水色 → 緑 → 黄 → 赤） */
 function colorOf(t: number): string {
@@ -81,6 +84,12 @@ const values = computed((): Float64Array | null => {
 		case 'sx': return f.sx;
 		case 'sy': return f.sy;
 		case 'txy': return f.txy;
+		case 'safety': {
+			// 色は 0〜SAFETY_MAX。それより大きい所（応力が 0 の所を含む）は同じ色
+			const sf = safetyFactor(props.model, f);
+			for (let i = 0; i < sf.length; i++) sf[i] = Math.min(SAFETY_MAX, sf[i]);
+			return sf;
+		}
 		case 'disp': {
 			const n = f.u.length / 2;
 			const out = new Float64Array(n);
@@ -107,6 +116,7 @@ const range = computed((): [number, number] | null => {
 		const [a, b] = props.scalar.range;
 		return flatten(a, b, 1);
 	}
+	if (props.scalar == null && props.show === 'safety') return [0, SAFETY_MAX];
 	let lo = Infinity;
 	let hi = -Infinity;
 	for (const x of v) { lo = Math.min(lo, x); hi = Math.max(hi, x); }
@@ -124,7 +134,13 @@ const legend = computed(() => {
 	return { min: fmt(r[0], 3), max: fmt(r[1], 3), unit: unit.value, ticks };
 });
 
-const unit = computed(() => props.scalar?.unit ?? (props.show === 'disp' ? 'mm' : props.show === 'strength' ? '' : 'MPa'));
+const unit = computed(() => props.scalar?.unit ?? (props.show === 'disp' ? 'mm' : props.show === 'strength' || props.show === 'safety' ? '' : 'MPa'));
+
+/** 安全率は小さいほど危ないので、色を逆にする（小さいと赤） */
+const reversed = computed(() => props.scalar == null && props.show === 'safety');
+
+/** 読み取りの点を置けるか（色の付いた結果があるとき） */
+const probeable = computed(() => props.mesh != null && values.value != null && props.density == null && props.mode == null);
 
 /** 形の大きさ（変形の倍率の自動の値に使う） */
 const extent = computed(() => {
@@ -225,7 +241,7 @@ function draw() {
 				} else if (v != null && r != null) {
 					// 幅が 0（一様）なら、0（熱流束が無い）はいちばん低い色、ほかは真ん中の色
 					const t = r[1] > r[0] ? ((v[nodes[a]] + v[nodes[b]] + v[nodes[c]]) / 3 - r[0]) / (r[1] - r[0]) : r[0] === 0 ? 0 : 0.5;
-					ctx.fillStyle = colorOf(t);
+					ctx.fillStyle = colorOf(reversed.value ? 1 - t : t);
 				} else {
 					ctx.fillStyle = 'rgba(128,128,128,0.18)';
 				}
@@ -342,15 +358,33 @@ function draw() {
 		ctx.closePath();
 		ctx.fill();
 	}
-	// 最大の点
+	// 最大の点（安全率は最小の点）
 	if (props.field != null && mesh != null && props.mode == null && props.density == null) {
 		const v = values.value!;
 		let best = 0;
-		for (let n = 1; n < v.length; n++) if (Math.abs(v[n]) > Math.abs(v[best])) best = n;
+		if (props.show === 'safety') {
+			for (let n = 1; n < v.length; n++) if (v[n] < v[best]) best = n;
+		} else {
+			for (let n = 1; n < v.length; n++) if (Math.abs(v[n]) > Math.abs(v[best])) best = n;
+		}
 		const [mx, my] = pos(best);
 		ctx.strokeStyle = fg;
 		ctx.lineWidth = 1.5;
 		ctx.beginPath(); ctx.arc(mx, my, 5, 0, 2 * Math.PI); ctx.stroke();
+	}
+	// 読み取りの点（十字）
+	if (props.probe != null && mesh != null && props.probe >= 0 && props.probe < mesh.xy.length / 2) {
+		const [px, py] = pos(props.probe);
+		ctx.save();
+		ctx.strokeStyle = fg;
+		ctx.lineWidth = 1.5;
+		ctx.beginPath();
+		ctx.moveTo(px - 9, py); ctx.lineTo(px - 3, py);
+		ctx.moveTo(px + 3, py); ctx.lineTo(px + 9, py);
+		ctx.moveTo(px, py - 9); ctx.lineTo(px, py - 3);
+		ctx.moveTo(px, py + 3); ctx.lineTo(px, py + 9);
+		ctx.stroke();
+		ctx.restore();
 	}
 	// 長さの物差し（左下。絵の横幅の 1/4 まで。mech.2、2026-12-16 のユーザーの要望）。形の座標は mm
 	const bar = niceLength(cssW / 4 / s / 1000);
@@ -380,22 +414,47 @@ function pick(ev: PointerEvent) {
 	const [x, y] = fromScreen(ev.clientX - rect.left, ev.clientY - rect.top);
 	emit('pick', { x, y });
 	const mesh = props.mesh;
-	const v = values.value;
-	if (mesh == null || v == null) {
-		picked.value = null;
+	if (mesh == null || !probeable.value) {
+		emit('probe', null);
 		return;
 	}
-	let best = -1;
-	let bestD = Infinity;
-	for (let n = 0; n < v.length; n++) {
-		const d = Math.hypot(mesh.xy[n * 2] - x, mesh.xy[n * 2 + 1] - y);
-		if (d < bestD) { bestD = d; best = n; }
-	}
-	if (best < 0 || bestD > 0.1 * extent.value.size) {
-		picked.value = null;
+	const best = nearestNode(mesh, x, y);
+	if (best < 0 || Math.hypot(mesh.xy[best * 2] - x, mesh.xy[best * 2 + 1] - y) > 0.1 * extent.value.size) {
+		emit('probe', null);
 		return;
 	}
-	picked.value = `(${fmt(mesh.xy[best * 2], 4)}, ${fmt(mesh.xy[best * 2 + 1], 4)}) mm: ${fmt(v[best], 4)} ${unit.value}`;
+	emit('probe', best);
+}
+
+/** 矢印のキーで読み取りの点を動かす（節点の間隔ほど。Shift で 5 倍）。Esc で消す */
+function onKey(ev: KeyboardEvent) {
+	const mesh = props.mesh;
+	if (mesh == null || !probeable.value) return;
+	if (ev.key === 'Escape') {
+		if (props.probe == null) return;
+		ev.preventDefault();
+		emit('probe', null);
+		return;
+	}
+	const dir = ev.key === 'ArrowLeft' ? [-1, 0] : ev.key === 'ArrowRight' ? [1, 0] : ev.key === 'ArrowUp' ? [0, 1] : ev.key === 'ArrowDown' ? [0, -1] : null;
+	if (dir == null) return;
+	ev.preventDefault();
+	const e = extent.value;
+	const cur = props.probe;
+	// 点が無ければ形の真ん中から
+	const [x0, y0] = cur != null && cur >= 0 && cur < mesh.xy.length / 2 ? [mesh.xy[cur * 2], mesh.xy[cur * 2 + 1]] : [(e.minX + e.maxX) / 2, (e.minY + e.maxY) / 2];
+	const step = (ev.shiftKey ? 5 : 1) * Math.max(mesh.size / 2, 1e-3 * e.size);
+	// 今の点に戻らないよう、少しずつ伸ばして別の節点に届くまで進める（形の外に出たら止める）
+	for (let k = 1; k <= 8; k++) {
+		const x = Math.min(e.maxX, Math.max(e.minX, x0 + dir[0] * step * k));
+		const y = Math.min(e.maxY, Math.max(e.minY, y0 + dir[1] * step * k));
+		const n = nearestNode(mesh, x, y);
+		if (n >= 0 && n !== cur) {
+			emit('probe', n);
+			return;
+		}
+	}
+	if (cur == null) emit('probe', nearestNode(mesh, x0, y0));
 }
 
 function frame(now: number) {
@@ -425,8 +484,7 @@ watch(() => props.playing, (p) => {
 	}
 });
 
-watch(() => [props.model, props.mesh, props.field, props.show, props.scale, props.mode, props.density, props.showMesh, props.highlight, props.scalar, props.heatBc], () => {
-	picked.value = null;
+watch(() => [props.model, props.mesh, props.field, props.show, props.scale, props.mode, props.density, props.showMesh, props.highlight, props.scalar, props.heatBc, props.probe], () => {
 	draw();
 }, { deep: true });
 
@@ -464,6 +522,11 @@ onUnmounted(() => {
 .canvas {
 	width: 100%;
 	touch-action: manipulation;
+
+	&:focus-visible {
+		outline: 2px solid var(--MI_THEME-focus);
+		outline-offset: 2px;
+	}
 }
 
 .legend {
@@ -511,9 +574,7 @@ onUnmounted(() => {
 	background: linear-gradient(to right, rgb(48, 18, 200), rgb(30, 150, 230), rgb(60, 200, 100), rgb(240, 210, 40), rgb(220, 40, 30));
 }
 
-.picked {
-	font-size: 80%;
-	font-family: monospace;
-	opacity: 0.8;
+.reversed {
+	background: linear-gradient(to left, rgb(48, 18, 200), rgb(30, 150, 230), rgb(60, 200, 100), rgb(240, 210, 40), rgb(220, 40, 30));
 }
 </style>

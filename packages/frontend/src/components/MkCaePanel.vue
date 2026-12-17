@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: syuilo and misskey-project
 SPDX-License-Identifier: AGPL-3.0-only
 -->
 
-<!-- 2 次元 CAE の「解く」ボタンと結果（MFM の $[cae] と編集ページで共有。Mech-Misskey で追加。mech.5。熱伝導は mech.6）。計算はボタンを押したときだけ、Web Worker で -->
+<!-- 2 次元 CAE の「解く」ボタンと結果（MFM の $[cae] と編集ページで共有。Mech-Misskey で追加。mech.5。熱伝導は mech.6、読み取り・安全率・CSV・熱応力の連成は mech.11）。計算はボタンを押したときだけ、Web Worker で -->
 <template>
 <div :class="$style.root">
 	<MkCaeView
@@ -18,8 +18,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		:heatBc="analysis === 'heat'"
 		:showMesh="showMesh"
 		:highlight="highlight ?? null"
+		:probe="probeNode"
 		:ariaLabel="ariaLabel"
 		@pick="p => emit('pick', p)"
+		@probe="n => probeNode = n"
 		@stopped="playing = false"
 	/>
 	<div :class="$style.buttons">
@@ -45,7 +47,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</button>
 		</template>
 		<label :class="$style.check"><input v-model="showMesh" type="checkbox"/> {{ i18n.ts._mech._cae.showMesh }}</label>
+		<button v-if="csvReady" class="_button" :class="$style.button" type="button" @click="downloadCsv"><i class="ti ti-download"></i> {{ i18n.ts._mech._cae.csv }}</button>
+		<button v-if="canCouple && heatResult != null" class="_button" :class="$style.button" type="button" @click="couple"><i class="ti ti-temperature"></i> {{ i18n.ts._mech._cae.couple }}</button>
 	</div>
+	<div v-if="probeLines != null" :class="$style.probe" aria-live="polite">
+		<span v-for="(l, i) in probeLines" :key="i">{{ l }}</span>
+		<span :class="$style.probeNote">{{ i18n.ts._mech._cae.probeNote }}</span>
+	</div>
+	<div v-else-if="probeHint" :class="$style.note">{{ i18n.ts._mech._cae.probeHint }}</div>
+	<div v-if="show === 'safety' && result?.ok && result.analysis === 'static'" :class="$style.note">{{ i18n.ts._mech._cae.safetyNote }}</div>
 	<div v-if="heatResult != null && heatResult.frames == null" :class="$style.info"><span><i class="ti ti-info-circle"></i> {{ i18n.ts._mech._cae.heatSteadyHint }}</span></div>
 	<div v-if="heatResult?.frames != null" :class="$style.time">
 		<input v-model.number="frameIndex" type="range" min="0" :max="heatResult.frames.length - 1" step="1" :aria-label="i18n.ts._mech._cae.heatTimeLabel" @input="stopHeatPlay"/>
@@ -87,7 +97,9 @@ import type { CaeModel } from '@/utility/cae-model.js';
 import type { CaeMesh } from '@/utility/cae-mesh.js';
 import { HEAT_QUANTITIES } from '@/utility/cae-presets.js';
 import type { CaeAnalysis, CaeQuantity } from '@/utility/cae-presets.js';
-import type { CaeErrorCode, CaeResult } from '@/utility/cae-run.js';
+import type { CaeErrorCode, CaeRequest, CaeResult } from '@/utility/cae-run.js';
+import { caeCsv, meshFingerprint, safetyFactor, splitDisp } from '@/utility/cae-export.js';
+import type { CaeCsvColumn } from '@/utility/cae-export.js';
 import { startCae } from '@/utility/cae-client.js';
 import type { CaeJob } from '@/utility/cae-client.js';
 import { fmt } from '@/utility/mech-expr.js';
@@ -101,14 +113,23 @@ const props = defineProps<{
 	volFrac?: number;
 	highlight?: { kind: 'edge' | 'hole' | 'vertex'; i: number } | null;
 	ariaLabel?: string;
+	/**
+	 * 静解析で、一様な ΔT の代わりに使う節点ごとの温度の変化 [K]（mech.11。編集ページだけ）。
+	 * fingerprint は熱伝導を解いたときのメッシュの印（作り直したメッシュと違えば解かない）
+	 */
+	temperature?: { dT: Float64Array; fingerprint: string } | null;
+	/** 熱伝導の結果に「この温度で熱応力を解く」を出す（編集ページだけ） */
+	canCouple?: boolean;
 }>();
 
 const emit = defineEmits<{
 	(ev: 'pick', p: { x: number; y: number }): void;
+	/** 見ている温度（非定常は見ている時刻の値）を、熱応力に使う（mech.11） */
+	(ev: 'couple', t: { T: Float64Array; time: number | null; fingerprint: string }): void;
 }>();
 
-// 直交異方性の材料（mech.8）では、ミーゼスの代わりに Tsai-Wu の強度比を出す
-const quantities = computed((): CaeQuantity[] => (props.model.ortho != null ? ['strength', 'sx', 'sy', 'txy', 'disp'] : ['mises', 'sx', 'sy', 'txy', 'disp']));
+// 直交異方性の材料（mech.8）では、ミーゼスの代わりに Tsai-Wu の強度比を出す。安全率は mech.11
+const quantities = computed((): CaeQuantity[] => (props.model.ortho != null ? ['strength', 'safety', 'sx', 'sy', 'txy', 'disp'] : ['mises', 'safety', 'sx', 'sy', 'txy', 'disp']));
 
 function defaultShow(a: CaeAnalysis, ortho: boolean, want?: CaeQuantity): CaeQuantity {
 	const isHeat = a === 'heat';
@@ -130,6 +151,8 @@ const liveMesh = shallowRef<CaeMesh | null>(null);
 const liveDensity = shallowRef<Float64Array | null>(null);
 const modeIndex = ref(0);
 const playing = ref(false);
+/** 読み取りの点（節点の番号。mech.11） */
+const probeNode = ref<number | null>(null);
 let job: CaeJob | null = null;
 
 const geometry = computed(() => checkGeometry(props.model));
@@ -192,10 +215,11 @@ function clear(): void {
 	modeIndex.value = 0;
 	stopHeatPlay();
 	frameIndex.value = 0;
+	probeNode.value = null;
 }
 
-// 形や条件が変わったら、古い結果は捨てる
-watch(() => [props.model, props.analysis, props.volFrac], clear, { deep: true });
+// 形や条件が変わったら、古い結果は捨てる（熱応力に使う温度の分布が替わったときも。mech.11）
+watch(() => [props.model, props.analysis, props.volFrac, props.temperature], clear, { deep: true });
 // 解析の種類が替わったら、その種類で出せる量にする
 watch(() => [props.analysis, props.model.ortho != null] as const, ([a, ortho]) => {
 	show.value = defaultShow(a, ortho, show.value);
@@ -205,7 +229,10 @@ async function run(): Promise<void> {
 	clear();
 	running.value = true;
 	progress.value = 0;
-	const current = startCae({ analysis: props.analysis, model: props.model, modes: 4, volFrac: props.volFrac ?? 0.5 }, (p) => {
+	const req: CaeRequest = { analysis: props.analysis, model: props.model, modes: 4, volFrac: props.volFrac ?? 0.5 };
+	// 熱応力の連成（mech.11）は静解析だけ。Worker へは素の配列で送る
+	if (props.analysis === 'static' && props.temperature != null) req.temp = { dT: Array.from(props.temperature.dT), fingerprint: props.temperature.fingerprint };
+	const current = startCae(req, (p) => {
 		progress.value = p.p;
 		if (p.mesh != null) liveMesh.value = p.mesh;
 		if (p.density != null) liveDensity.value = p.density;
@@ -228,6 +255,99 @@ async function run(): Promise<void> {
 function cancel(): void {
 	job?.cancel();
 }
+
+//#region 読み取り・CSV・熱応力の連成（mech.11）
+
+const staticField = computed(() => (result.value?.ok && result.value.analysis === 'static' ? result.value.field : null));
+/** 静解析の結果に使った温度の変化（解いたときのもの。解いたあとで替わると結果は捨てる） */
+const usedTemp = computed(() => (staticField.value != null && props.temperature != null && props.temperature.dT.length === staticField.value.mises.length ? props.temperature.dT : null));
+
+const probeHint = computed(() => staticField.value != null || heatResult.value != null);
+
+const probeLines = computed((): string[] | null => {
+	const n = probeNode.value;
+	const r = result.value;
+	if (n == null || r == null || !r.ok || n < 0 || n >= r.mesh.xy.length / 2) return null;
+	const at = i18n.tsx._mech._cae.probeAt({ x: fmt(r.mesh.xy[n * 2], 4), y: fmt(r.mesh.xy[n * 2 + 1], 4) });
+	if (r.analysis === 'static') {
+		const f = r.field;
+		const sf = safetyFactor(props.model, f)[n];
+		const sfText = Number.isFinite(sf) ? fmt(sf, 3) : '∞';
+		const lines = [
+			at,
+			`ux = ${fmt(f.u[n * 2], 4)}, uy = ${fmt(f.u[n * 2 + 1], 4)} mm`,
+			`σx = ${fmt(f.sx[n], 4)}, σy = ${fmt(f.sy[n], 4)}, τxy = ${fmt(f.txy[n], 4)} MPa`,
+			props.model.ortho != null && f.strength != null
+				? `Tsai-Wu 1/R = ${fmt(f.strength[n], 3)}, ${i18n.ts._mech._cae.quantity.safety} R = ${sfText}`
+				: `σ_Mises = ${fmt(f.mises[n], 4)} MPa, ${i18n.ts._mech._cae.quantity.safety} = ${sfText}`,
+		];
+		const t = usedTemp.value;
+		if (t != null) lines.push(`ΔT = ${fmt(t[n], 4)} K`);
+		return lines;
+	}
+	if (r.analysis === 'heat') {
+		const h = r.heat;
+		const fr = h.frames?.[Math.min(frameIndex.value, h.frames.length - 1)] ?? null;
+		const lines = [at, `T = ${fmt((fr?.T ?? h.T)[n], 4)} °C`, `|q| = ${fmt((fr?.q ?? h.qmag)[n], 4)} W/m²`];
+		if (fr != null) lines.push(i18n.tsx._mech._cae.heatTime({ t: fmt(fr.t, 3) }));
+		return lines;
+	}
+	return null;
+});
+
+const csvReady = computed(() => staticField.value != null || heatResult.value != null);
+
+/** 節点ごとの結果を CSV にして保存する（静解析は変位・応力・安全率、熱伝導は見ている時刻の温度と熱流束） */
+function downloadCsv(): void {
+	const r = result.value;
+	if (r == null || !r.ok) return;
+	let cols: CaeCsvColumn[];
+	let name: string;
+	if (r.analysis === 'static') {
+		const f = r.field;
+		const { ux, uy } = splitDisp(f.u);
+		cols = [
+			{ name: 'ux_mm', values: ux },
+			{ name: 'uy_mm', values: uy },
+			{ name: 'sx_MPa', values: f.sx },
+			{ name: 'sy_MPa', values: f.sy },
+			{ name: 'txy_MPa', values: f.txy },
+			{ name: 'mises_MPa', values: f.mises },
+		];
+		if (props.model.ortho != null && f.strength != null) cols.push({ name: 'tsaiwu_inv_R', values: f.strength });
+		cols.push({ name: 'safety', values: safetyFactor(props.model, f) });
+		const t = usedTemp.value;
+		if (t != null) cols.push({ name: 'dT_K', values: t });
+		name = 'mech-cae-static.csv';
+	} else if (r.analysis === 'heat') {
+		const h = r.heat;
+		const fr = h.frames?.[Math.min(frameIndex.value, h.frames.length - 1)] ?? null;
+		cols = fr != null
+			? [{ name: 'T_C', values: fr.T }, { name: 'q_W_m2', values: fr.q }]
+			: [{ name: 'T_C', values: h.T }, { name: 'qx_W_m2', values: h.qx }, { name: 'qy_W_m2', values: h.qy }, { name: 'q_W_m2', values: h.qmag }];
+		name = fr != null ? `mech-cae-heat-t${Number(fr.t.toPrecision(4))}s.csv` : 'mech-cae-heat.csv';
+	} else {
+		return;
+	}
+	const text = caeCsv(r.mesh, cols);
+	if (text == null) return;
+	const url = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
+	const a = window.document.createElement('a');
+	a.href = url;
+	a.download = name;
+	a.click();
+	window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** 見ている温度を熱応力に使う（編集ページが静解析に切り替える） */
+function couple(): void {
+	const r = result.value;
+	if (r == null || !r.ok || r.analysis !== 'heat') return;
+	const h = r.heat;
+	const fr = h.frames?.[Math.min(frameIndex.value, h.frames.length - 1)] ?? null;
+	emit('couple', { T: Float64Array.from(fr?.T ?? h.T), time: fr?.t ?? null, fingerprint: meshFingerprint(r.mesh) });
+}
+//#endregion
 
 onUnmounted(() => {
 	stopHeatPlay();
@@ -314,6 +434,20 @@ defineExpose({ run, result });
 
 .note {
 	font-size: 75%;
+	opacity: 0.7;
+}
+
+.probe {
+	display: flex;
+	flex-direction: column;
+	font-size: 80%;
+	font-family: monospace;
+	padding: 4px 6px;
+	border-left: solid 2px var(--MI_THEME-accent);
+}
+
+.probeNote {
+	font-size: 90%;
 	opacity: 0.7;
 }
 </style>

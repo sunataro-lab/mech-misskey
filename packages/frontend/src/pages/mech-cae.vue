@@ -12,7 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div :class="$style.tabs">
 					<button v-for="a in ANALYSES" :key="a" class="_button" :class="[$style.tab, analysis === a ? $style.active : null]" type="button" @click="analysis = a">{{ i18n.ts._mech._cae.analysis[a] }}</button>
 				</div>
-				<MkCaePanel :model="model" :analysis="analysis" :volFrac="volFrac" :highlight="selected" :ariaLabel="i18n.ts._mech._caeEditor.title" @pick="onPick"/>
+				<MkCaePanel :model="model" :analysis="analysis" :volFrac="volFrac" :highlight="selected" :ariaLabel="i18n.ts._mech._caeEditor.title" :temperature="temperature" canCouple @pick="onPick" @couple="onCouple"/>
 				<div :class="$style.hint">{{ i18n.ts._mech._caeEditor.pickHint }}</div>
 			</div>
 
@@ -146,7 +146,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<template #label>{{ i18n.ts._mech._caeEditor.thickness }}</template>
 							<template #suffix>mm</template>
 						</MkInput>
-						<MkInput :modelValue="model.dT" type="number" small :class="$style.num" @update:modelValue="v => setNumber('dT', v, -2000, 2000)">
+						<MkInput :modelValue="model.dT" type="number" small :class="$style.num" :disabled="temperature != null" @update:modelValue="v => setNumber('dT', v, -2000, 2000)">
 							<template #label>ΔT</template>
 							<template #suffix>K</template>
 						</MkInput>
@@ -156,6 +156,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</MkInput>
 					</div>
 					<div :class="$style.note">{{ i18n.ts._mech._caeEditor.meshSizeNote }}</div>
+					<!-- 熱伝導の温度を熱応力に使う（mech.11）。画面の中だけで、*.mechcae.json には保存しない -->
+					<div v-if="thermal != null && analysis === 'static'" :class="$style.coupled">
+						<div>{{ thermal.time == null ? i18n.ts._mech._caeEditor.coupledSteady : i18n.tsx._mech._caeEditor.coupledTime({ t: fmt(thermal.time, 3) }) }}</div>
+						<div :class="$style.row">
+							<MkInput :modelValue="tRef" type="number" small :class="$style.num" @update:modelValue="v => setTRef(v)">
+								<template #label>{{ i18n.ts._mech._caeEditor.tRef }}</template>
+								<template #suffix>°C</template>
+							</MkInput>
+							<MkButton small @click="thermal = null"><i class="ti ti-x"></i> {{ i18n.ts._mech._caeEditor.uncouple }}</MkButton>
+						</div>
+						<div :class="$style.note">{{ i18n.ts._mech._caeEditor.coupledNote }}</div>
+					</div>
 					<div :class="$style.row">
 						<span :class="$style.label">{{ i18n.ts._mech._caeEditor.plane }}</span>
 						<button v-for="p in PLANES" :key="p" class="_button" :class="[$style.chip, model.plane === p ? $style.active : null]" type="button" :disabled="p === 'strain' && model.ortho != null" @click="change(m => ({ ...m, plane: p }))">{{ i18n.ts._mech._caeEditor.planes[p] }}</button>
@@ -237,12 +249,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, useTemplateRef, watch } from 'vue';
+import { computed, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkSelect from '@/components/MkSelect.vue';
 import MkCaePanel from '@/components/MkCaePanel.vue';
-import { CAE_FILE_SUFFIX, CAE_HANDOFF_KEY, CAE_LIMITS, CAE_MATERIAL_EDITED, CAE_MATERIAL_INPUT_SCALE, CAE_MATERIAL_RANGE, CAE_MATERIALS, checkGeometry, draftToMaterial, heatDefaults, materialProblem, materialToDraft, orthoLaminate, orthoPreset, validateCaeModel, withOrtho } from '@/utility/cae-model.js';
+import { CAE_FILE_SUFFIX, CAE_HANDOFF_KEY, CAE_LIMITS, CAE_MATERIAL_EDITED, CAE_MATERIAL_INPUT_SCALE, CAE_MATERIAL_RANGE, CAE_MATERIALS, checkGeometry, densityOf, draftToMaterial, heatDefaults, materialProblem, materialToDraft, orthoLaminate, orthoPreset, validateCaeModel, withOrtho } from '@/utility/cae-model.js';
 import { LAMINA_PRESETS, isSymmetric } from '@/utility/composite.js';
 import type { LaminaKey } from '@/utility/composite.js';
 import type { CaeHeat, CaeHeatBc, CaeHeatBcSpec, CaeMaterial, CaeMaterialKey, CaeModel, CaeOrtho, CaeTarget } from '@/utility/cae-model.js';
@@ -363,6 +375,41 @@ function setNumber(key: 'thickness' | 'dT', v: unknown, lo: number, hi: number):
 //#region 熱の条件（mech.6）
 
 const heat = computed(() => heatOf(model.value));
+
+//#region 熱応力の連成（mech.11）
+
+/** 熱伝導の結果から受け取った温度（画面の中だけ。保存しない）。key は受け取ったときの、温度を決める条件 */
+const thermal = shallowRef<{ T: Float64Array; time: number | null; fingerprint: string; key: string } | null>(null);
+/** 基準温度（応力が 0 になる温度）[°C]。受け取ったときは熱の初めの温度 */
+const tRef = ref(20);
+
+/** 温度の分布を決める条件（形・穴・メッシュの大きさ・熱の条件・密度）。替わったら受け取った温度を捨てる。支えと荷重は温度にもメッシュにも効かない */
+const thermalKey = computed(() => JSON.stringify([model.value.outline, model.value.holes, model.value.meshSize, model.value.heat ?? null, densityOf(model.value)]));
+watch(thermalKey, (k) => {
+	if (thermal.value != null && thermal.value.key !== k) thermal.value = null;
+});
+
+function onCouple(t: { T: Float64Array; time: number | null; fingerprint: string }): void {
+	thermal.value = { ...t, key: thermalKey.value };
+	tRef.value = heat.value.T0;
+	analysis.value = 'static';
+}
+
+function setTRef(v: unknown): void {
+	const n = toNumber(v);
+	if (n == null || n < -273 || n > 1e4) return;
+	tRef.value = n;
+}
+
+/** 静解析に渡す温度の変化（熱伝導の温度 − 基準温度）。一様な ΔT とは足さない */
+const temperature = computed(() => {
+	const t = thermal.value;
+	if (t == null || analysis.value !== 'static') return null;
+	const dT = new Float64Array(t.T.length);
+	for (let i = 0; i < dT.length; i++) dT[i] = t.T[i] - tRef.value;
+	return { dT, fingerprint: t.fingerprint };
+});
+//#endregion
 const selectedHeat = computed(() => (selected.value == null ? null : heatBcOf(model.value, selected.value)));
 
 function heatKindsFor(t: CaeTarget): (CaeHeatBc['kind'] | null)[] {
@@ -732,6 +779,16 @@ definePage(() => ({
 
 .layup {
 	width: 14em;
+}
+
+.coupled {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 6px 8px;
+	border: solid 1px var(--MI_THEME-accent);
+	border-radius: 6px;
+	font-size: 85%;
 }
 
 .note,

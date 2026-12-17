@@ -13,7 +13,8 @@ export const CAE_PRESETS = ['plate-hole', 'cantilever', 'l-bracket', 'notch'] as
 export type CaePreset = typeof CAE_PRESETS[number];
 
 export type CaeAnalysis = 'static' | 'modal' | 'topology' | 'heat';
-export type CaeQuantity = 'mises' | 'sx' | 'sy' | 'txy' | 'disp' | 'temp' | 'flux' | 'strength';
+/** safety は安全率（mech.11。画面のボタンだけで、$[cae] の show= には無い） */
+export type CaeQuantity = 'mises' | 'sx' | 'sy' | 'txy' | 'disp' | 'temp' | 'flux' | 'strength' | 'safety';
 
 /** 熱の解析で使う量（mech.6） */
 export const HEAT_QUANTITIES = ['temp', 'flux'] as const;

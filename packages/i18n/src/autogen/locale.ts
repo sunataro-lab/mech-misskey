@@ -14866,6 +14866,10 @@ export interface Locale extends ILocale {
                  * Tsai-Wu
                  */
                 "strength": string;
+                /**
+                 * 安全率
+                 */
+                "safety": string;
             };
             /**
              * 節点 {nodes}・要素 {elements}（2 次の三角形、大きさ {size} mm）
@@ -14923,6 +14927,30 @@ export interface Locale extends ILocale {
              * 定常
              */
             "steady": string;
+            /**
+             * ({x}, {y}) mm の節点
+             */
+            "probeAt": ParameterizedString<"x" | "y">;
+            /**
+             * 図を押すと、その点に一番近い節点の値を出します。図を選んで矢印のキーでも動かせます（Shift で大きく、Esc で消す）
+             */
+            "probeHint": string;
+            /**
+             * 押した点に一番近い節点の値です。応力と熱流束は、まわりの要素で求めた値をその節点で平均したもので、要素の境目で値がとぶ所では平均になります
+             */
+            "probeNote": string;
+            /**
+             * 安全率は、等方の材料では σy ÷ ミーゼス応力（降伏まで）、直交異方性の材料では Tsai-Wu の強度比 R（層ごとの最小）です。熱による応力も含めた応力全体を何倍にすると降伏（破壊）するかを表します。色の範囲は 0〜3 で、3 以上は同じ色です
+             */
+            "safetyNote": string;
+            /**
+             * CSV に書き出す
+             */
+            "csv": string;
+            /**
+             * この温度で熱応力を解く
+             */
+            "couple": string;
             "geometry": {
                 /**
                  * 形に問題はありません
@@ -14970,6 +14998,10 @@ export interface Locale extends ILocale {
                  * 荷重も温度の変化もありません
                  */
                 "noLoad": string;
+                /**
+                 * 熱伝導を解いたときとメッシュが違います。熱伝導から解き直してください
+                 */
+                "tempMismatch": string;
                 /**
                  * 計算に失敗しました
                  */
@@ -15325,6 +15357,26 @@ export interface Locale extends ILocale {
              * *.mechcae.json（64 KB まで）。計算は画面の中だけで行い、サーバーには送りません
              */
             "fileNote": string;
+            /**
+             * 熱伝導の定常の温度を、熱応力の温度の変化に使っています
+             */
+            "coupledSteady": string;
+            /**
+             * 熱伝導の時刻 {t} s の温度を、熱応力の温度の変化に使っています
+             */
+            "coupledTime": ParameterizedString<"t">;
+            /**
+             * 基準温度
+             */
+            "tRef": string;
+            /**
+             * 使うのをやめる
+             */
+            "uncouple": string;
+            /**
+             * 温度の変化は、節点ごとの温度から基準温度を引いた値です。一様な ΔT は使いません。この画面の中だけの設定で、ファイルには保存しません。形・穴・メッシュ・熱の条件を変えると外れます
+             */
+            "coupledNote": string;
         };
         "_caeFile": {
             /**
