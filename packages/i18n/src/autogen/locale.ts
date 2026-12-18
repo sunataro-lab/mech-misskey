@@ -14264,7 +14264,7 @@ export interface Locale extends ILocale {
              */
             "tooMany": string;
             /**
-             * この形は保存できないので、前に保存した形が残ります
+             * この形は保存できません。前に保存した形があれば、それが残ります
              */
             "notSaved": string;
             /**

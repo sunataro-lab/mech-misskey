@@ -3697,7 +3697,7 @@ _mech:
     invalidSize: "Teeth (6–200) or diameter (5–1000 mm) is out of range"
     noStock: "No more of this part is left"
     tooMany: "Too many parts (up to 60 shafts and 120 parts)"
-    notSaved: "This layout can't be saved, so the previously saved layout is kept"
+    notSaved: "This layout can't be saved. If there is a previously saved layout, it is kept"
     beltNeedsPulley: "Belts go only on pulleys on ground shafts"
     beltSameShaft: "Pulleys on the same shaft cannot be belted"
     saveFile: "Save to file"
