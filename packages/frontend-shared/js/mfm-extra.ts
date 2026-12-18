@@ -234,6 +234,8 @@ export const MECH_MFM_LIMITS: Readonly<Record<string, number>> = {
 	matrix: 8,
 	// 常微分方程式（mech.12）。主スレッドで 1 つ 200 ms まで解くので 4
 	ode: 4,
+	// 立体の骨組み（mech.12）。節点 60・部材 120 まで、帯行列で解くが表示の部品が重いので 2
+	frame3d: 2,
 	step: 4,
 	pid: 4,
 	truss: 4,

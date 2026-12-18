@@ -29,6 +29,7 @@ export const MFM_CATALOG: readonly MfmCatalogEntry[] = [
 	{ name: 'truss', field: 'structure', example: '$[truss warren panels=4 span=12 h=3 P=10]' },
 	{ name: 'buckling', field: 'structure', example: '$[buckling L=1000 d=20 end=pinned]' },
 	{ name: 'cae', field: 'structure', example: '$[cae plate-hole w=200 h=100 r=10 load=10kN]' },
+	{ name: 'frame3d', field: 'structure', example: '$[frame3d tower levels=4 P=20]' },
 	{ name: 'mixrule', field: 'composite', example: '$[mixrule Vf=0.6 fiber=cf matrix=ep]' },
 	{ name: 'laminate', field: 'composite', example: '$[laminate (0/±45/90)s mat=cfrp Nx=100 dT=-150]' },
 	{ name: 'plyfail', field: 'composite', example: '$[plyfail (0/90)s mat=cfrp crit=tsaiwu Nx=100 Ny=50]' },

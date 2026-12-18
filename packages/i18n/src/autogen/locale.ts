@@ -19541,6 +19541,10 @@ export interface Locale extends ILocale {
                  * 常微分方程式
                  */
                 "ode": string;
+                /**
+                 * 立体の骨組み（3D のはり）
+                 */
+                "frame3d": string;
             };
             /**
              * 名前で絞り込む
@@ -19970,6 +19974,124 @@ export interface Locale extends ILocale {
              * 縦と横は同じ縮尺です。● は初期値
              */
             "phaseNote": string;
+        };
+        "_frame3d": {
+            /**
+             * 立体の骨組み
+             */
+            "title": string;
+            /**
+             * 読めません（例: tower P=20、または nodes=0,0,0;3,0,0 members=1-2 fix=1 load=2:0,0,-10）
+             */
+            "invalid": string;
+            /**
+             * {name} が読めないか、範囲の外です
+             */
+            "syntax": ParameterizedString<"name">;
+            /**
+             * 長すぎます（{max} 文字まで）
+             */
+            "tooLong": ParameterizedString<"max">;
+            /**
+             * 節点は {max} 個までです
+             */
+            "tooManyNodes": ParameterizedString<"max">;
+            /**
+             * 部材は {max} 本までです
+             */
+            "tooManyMembers": ParameterizedString<"max">;
+            /**
+             * 断面が読めません（sec=circle:D、pipe:D×t、rect:B×H、box:B×H×t、または A・Iy・Iz・J の 4 つを mm で）
+             */
+            "section": string;
+            /**
+             * E（GPa）は 0 より大きく、nu は -1 より大きく 0.5 より小さくしてください
+             */
+            "material": string;
+            /**
+             * 部材 {name} の番号がおかしいか、長さが 0 か、同じ部材が 2 本あります
+             */
+            "member": ParameterizedString<"name">;
+            /**
+             * 支点がありません（fix= か pin= で節点を書いてください）
+             */
+            "noSupport": string;
+            /**
+             * 荷重がありません（load=節点:Fx,Fy,Fz の形）
+             */
+            "noLoad": string;
+            /**
+             * 形が定まりません（支えが足りないか、動く仕組みになっています。どの部材にもつながらない節点も同じです）
+             */
+            "mechanism": string;
+            /**
+             * 骨組みの 3D 図（節点 {nodes}、部材 {members}）。ドラッグか矢印のキーで回し、Home かダブルクリックで戻します
+             */
+            "view": ParameterizedString<"nodes" | "members">;
+            /**
+             * 応力
+             */
+            "modeStress": string;
+            /**
+             * 軸力
+             */
+            "modeAxial": string;
+            /**
+             * 曲げ
+             */
+            "modeBending": string;
+            /**
+             * 色は最大に対する割合（25% 未満・50%・75%・それ以上）。点線は変形前の形
+             */
+            "legendBins": string;
+            /**
+             * アクセントの色が引張、赤が圧縮。太さが軸力の大きさ。点線は変形前の形
+             */
+            "legendAxial": string;
+            /**
+             * 変形
+             */
+            "scale": string;
+            /**
+             * 最大の変位 {d} mm（節点 {node}）
+             */
+            "maxDisp": ParameterizedString<"d" | "node">;
+            /**
+             * 最大の垂直応力 {s} MPa（部材 {member}、軸力と曲げの和）
+             */
+            "maxSigma": ParameterizedString<"s" | "member">;
+            /**
+             * 最大のねじりのせん断応力 {t} MPa（部材 {member}）
+             */
+            "maxTau": ParameterizedString<"t" | "member">;
+            /**
+             * |N| 最大 {n} kN、|M| 最大 {m} kN·m、|T| 最大 {t} kN·m
+             */
+            "maxForces": ParameterizedString<"n" | "m" | "t">;
+            /**
+             * 変形は {k} 倍で描いています
+             */
+            "scaleInfo": ParameterizedString<"k">;
+            /**
+             * 支点の反力 [kN, kN·m]
+             */
+            "reactions": string;
+            /**
+             * ほか {n} 点
+             */
+            "reactionsMore": ParameterizedString<"n">;
+            /**
+             * 座標は m、荷重は kN と kN·m、断面は mm、E は GPa
+             */
+            "units": string;
+            /**
+             * 断面を A・Iy・Iz・J で書いたときは、寸法が分からないので応力を出しません
+             */
+            "propsNote": string;
+            /**
+             * 線形弾性・微小変形の 3D のはり要素（せん断変形を入れない）。座屈・自重・接合部の大きさは入れていません。節点は剛に接合し、pin は並進だけを止める支点です
+             */
+            "note": string;
         };
     };
 }

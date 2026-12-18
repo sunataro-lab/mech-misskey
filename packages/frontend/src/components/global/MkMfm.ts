@@ -96,6 +96,7 @@ type MfmProps = MfmBaseProps & {
 // 行列は KaTeX で組むので、使うときだけ読み込む（mech.12）
 const MkMfmMatrix = defineAsyncComponent(() => import('@/components/MkMfmMatrix.vue'));
 const MkMfmOde = defineAsyncComponent(() => import('@/components/MkMfmOde.vue'));
+const MkMfmFrame3d = defineAsyncComponent(() => import('@/components/MkMfmFrame3d.vue'));
 const MkMfmWindtunnel = defineAsyncComponent(() => import('@/components/MkMfmWindtunnel.vue'));
 const MkMfmFft = defineAsyncComponent(() => import('@/components/MkMfmFft.vue'));
 const MkMfmCae = defineAsyncComponent(() => import('@/components/MkMfmCae.vue'));
@@ -193,6 +194,7 @@ export default createMfmRenderer<MfmProps>({
 		Calc: MkMfmCalc,
 		Matrix: MkMfmMatrix,
 		Ode: MkMfmOde,
+		Frame3d: MkMfmFrame3d,
 	}),
 	getOptions: () => ({
 		advancedMfm: prefer.s.advancedMfm,

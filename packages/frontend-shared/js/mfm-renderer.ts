@@ -182,6 +182,8 @@ export type MfmRendererConfig = {
 		Calc?: Component;
 		Matrix?: Component;
 		Ode?: Component;
+		/** `$[frame3d …]` の立体の骨組み（props: source = 原文）。省略時は関数の原文のまま（Mech-Misskey で追加。mech.12） */
+		Frame3d?: Component;
 	};
 	/** 描画のたびに呼ばれる (設定の変更をリアクティブに反映するため) 。省略時はすべて有効 */
 	getOptions?: () => {
@@ -209,7 +211,7 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 		//provide('linkNavigationBehavior', props.linkNavigationBehavior);
 
 		const props = _props as P & MfmOptionalProps;
-		const { Url, Link, Mention, A, Time, Emoji, CustomEmoji, Code, CodeInline, Search, Sparkle, Math: MathFormula, Naca, Countdown, Sandglass, Linkage, Bode, Step, Pid, Windtunnel, Unit, Gear, Ra, Gdt, Nyquist, Pzmap, Pendulum, Beam, Mohr, Truss, Buckling, Fft, Uncertainty, Bridge, Cae, Cycle, Heat, Fin, Hx, Flow, Pipe, Pump, Vib, Vib2, Dpend, Critspeed, Balance, Atm, Orbit, Rocket, Nozzle, Aircraft, Wing, Mixrule, Laminate, Plyfail, Epolar, Sandwich, Sif, Crackgrowth, Goodman, Miner, Orifice, Poiseuille, Hele, Hertz, Stribeck, Jbearing, Spl, Tube, Aweight, Masslaw, Weibull, Rbd, Mtbf, Cam, Arm2, Planet, Rbearing, Spring, Shaft, Fnplot, Csv, Calc, Matrix, Ode } = config.components();
+		const { Url, Link, Mention, A, Time, Emoji, CustomEmoji, Code, CodeInline, Search, Sparkle, Math: MathFormula, Naca, Countdown, Sandglass, Linkage, Bode, Step, Pid, Windtunnel, Unit, Gear, Ra, Gdt, Nyquist, Pzmap, Pendulum, Beam, Mohr, Truss, Buckling, Fft, Uncertainty, Bridge, Cae, Cycle, Heat, Fin, Hx, Flow, Pipe, Pump, Vib, Vib2, Dpend, Critspeed, Balance, Atm, Orbit, Rocket, Nozzle, Aircraft, Wing, Mixrule, Laminate, Plyfail, Epolar, Sandwich, Sif, Crackgrowth, Goodman, Miner, Orifice, Poiseuille, Hele, Hertz, Stribeck, Jbearing, Spl, Tube, Aweight, Masslaw, Weibull, Rbd, Mtbf, Cam, Arm2, Planet, Rbearing, Spring, Shaft, Fnplot, Csv, Calc, Matrix, Ode, Frame3d } = config.components();
 
 		const isNote = props.isNote ?? true;
 		const shouldNyaize = props.nyaize ? props.nyaize === 'respect' ? props.author?.isCat : false : false;
@@ -640,9 +642,10 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 						}
 						case 'calc':
 						case 'matrix':
-						case 'ode': {
+						case 'ode':
+						case 'frame3d': {
 							// Mech-Misskey（mech.12）: 中身は部品の中で読む
-							const component = { calc: Calc, matrix: Matrix, ode: Ode }[token.props.name];
+							const component = { calc: Calc, matrix: Matrix, ode: Ode, frame3d: Frame3d }[token.props.name];
 							if (component == null) break;
 							return h(component, { source: fnChildText(token) });
 						}
