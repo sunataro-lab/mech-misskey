@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</span>
 	<template v-else>
 	<span :class="$style.title">{{ i18n.tsx._mech._windtunnel.title({ code }) }}</span>
-	<span :class="$style.tunnel" @click="toggle">
+	<span :class="$style.tunnel" role="button" tabindex="0" :aria-pressed="playing" @click="toggle" @keydown.enter.prevent="toggle" @keydown.space.prevent="toggle">
 		<canvas ref="canvasEl" :class="$style.canvas" role="img" :aria-label="`NACA ${code} α=${angle}°`"></canvas>
 		<span v-if="!playing" :class="$style.overlay">
 			<i class="ti ti-player-play"></i> {{ i18n.ts._mech._windtunnel.play }}
@@ -333,6 +333,10 @@ function prepareIfNeeded() {
 watch(flow, () => {
 	particles = [];
 	if (flow.value == null) playing.value = false;
+	// 前の翼型の格子づくりが残っていると、新しい翼型の格子が作られないので打ち切る
+	if (prepareTimer != null) window.clearTimeout(prepareTimer);
+	prepareTimer = null;
+	if (playing.value) prepareGrid();
 	prepareIfNeeded();
 });
 
