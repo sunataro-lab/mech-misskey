@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</span>
 	<template v-else>
 	<span :class="$style.title">{{ i18n.tsx._mech._windtunnel.title({ code }) }}</span>
-	<span :class="$style.tunnel" role="button" tabindex="0" :aria-pressed="playing" @click="toggle" @keydown.enter.prevent="toggle" @keydown.space.prevent="toggle">
+	<span :class="$style.tunnel" role="button" tabindex="0" :aria-pressed="playing" :aria-label="i18n.tsx._mech._windtunnel.title({ code })" @click="toggle" @keydown.enter.prevent.stop="onKey" @keydown.space.prevent.stop="onKey">
 		<canvas ref="canvasEl" :class="$style.canvas" role="img" :aria-label="`NACA ${code} α=${angle}°`"></canvas>
 		<span v-if="!playing" :class="$style.overlay">
 			<i class="ti ti-player-play"></i> {{ i18n.ts._mech._windtunnel.play }}
@@ -278,6 +278,12 @@ function prepareGrid() {
 	run();
 }
 
+// ノートのホットキー（Enter で CW や長いノートを開閉する）に届かないよう、伝わりを止める（テンプレートの .stop）。押しっぱなしでは切り替えない
+function onKey(ev: KeyboardEvent) {
+	if (ev.repeat) return;
+	toggle();
+}
+
 function toggle() {
 	if (flow.value == null) return;
 	playing.value = !playing.value;
@@ -336,7 +342,11 @@ watch(flow, () => {
 	// 前の翼型の格子づくりが残っていると、新しい翼型の格子が作られないので打ち切る
 	if (prepareTimer != null) window.clearTimeout(prepareTimer);
 	prepareTimer = null;
-	if (playing.value) prepareGrid();
+	if (playing.value) {
+		// 流している最中に翼型が変わったら、格子を作り直し、粒子も出し直す
+		prepareGrid();
+		particles = Array.from({ length: PARTICLES }, () => spawnParticle(rand, true));
+	}
 	prepareIfNeeded();
 });
 
