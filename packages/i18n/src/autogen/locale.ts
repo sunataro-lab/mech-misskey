@@ -14264,6 +14264,10 @@ export interface Locale extends ILocale {
              */
             "tooMany": string;
             /**
+             * この形は保存できないので、前に保存した形が残ります
+             */
+            "notSaved": string;
+            /**
              * ベルトはベルト車（地面の軸のもの）にだけ掛けられます
              */
             "beltNeedsPulley": string;

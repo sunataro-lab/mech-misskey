@@ -396,10 +396,20 @@ function change(fn: (d: SandboxDoc) => void) {
 	afterChange();
 }
 
+let notSavedShown = false;
+
 function afterChange() {
 	time.value = 0;
-	// 読み直せない形（範囲の外など）は保存しない。前の保存が残る
-	if (puzzleDef.value == null && validateDoc(doc.value) != null) miLocalStorage.setItem(STORAGE_KEY, JSON.stringify(doc.value));
+	// 読み直せない形（範囲の外など）は保存しない。前の保存が残る（知らせは、保存できる形に戻るまで 1 回だけ）
+	if (puzzleDef.value == null) {
+		if (validateDoc(doc.value) != null) {
+			miLocalStorage.setItem(STORAGE_KEY, JSON.stringify(doc.value));
+			notSavedShown = false;
+		} else if (!notSavedShown) {
+			notSavedShown = true;
+			os.toast(i18n.ts._mech._sandbox.notSaved);
+		}
+	}
 	if (selected.value != null && !exists(selected.value)) selected.value = null;
 }
 

@@ -294,8 +294,14 @@ function toggle() {
 
 // つまみを動かしたとき・翼型が変わったとき（ノートの編集など）は、流線を引き直す（止まっているときは描き直しもする）
 let pending = false;
+/** 見えない間につまみを動かした印。見えるようになったら引き直す */
+let stale = false;
 watch([alpha, flow], () => {
-	if (!visible.value || flow.value == null || pending) return;
+	if (flow.value == null || pending) return;
+	if (!visible.value) {
+		stale = true;
+		return;
+	}
 	pending = true;
 	window.requestAnimationFrame(() => {
 		pending = false;
@@ -315,6 +321,7 @@ function prepareIfNeeded() {
 	const f = flow.value;
 	if (!visible.value || f == null || prepared === f) return;
 	prepared = f;
+	stale = false;
 	// キャンバスは flow ができたときに出るので、描くのは出たあと
 	window.requestAnimationFrame(() => {
 		if (flow.value !== f) return;
@@ -335,6 +342,11 @@ onMounted(() => {
 	observer = new IntersectionObserver((entries) => {
 		visible.value = entries.some(entry => entry.isIntersecting);
 		prepareIfNeeded();
+		if (visible.value && stale && prepared != null && prepared === flow.value) {
+			stale = false;
+			updateStreamlines();
+			if (!playing.value) draw();
+		}
 		schedule();
 	});
 	observer.observe(rootEl.value);
@@ -343,7 +355,14 @@ onMounted(() => {
 // キャンバスは解けたあとに出るので、出てきたときに大きさを見る
 watch(canvasEl, (canvas, old) => {
 	if (old != null) resizeObserver?.unobserve(old);
-	if (canvas == null) return;
+	if (canvas == null) {
+		// キャンバスが消えたら（読めない番号になったときなど）、全体で見る形に戻す
+		if (observer != null && rootEl.value != null) {
+			if (old != null) observer.unobserve(old);
+			observer.observe(rootEl.value);
+		}
+		return;
+	}
 	// 見えるかは、キャンバスが出たあとはキャンバスで見る（下の Cp の図だけが見えているときは粒子を止める）
 	if (observer != null && rootEl.value != null) {
 		observer.unobserve(rootEl.value);
