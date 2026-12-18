@@ -97,6 +97,8 @@ type MfmProps = MfmBaseProps & {
 const MkMfmMatrix = defineAsyncComponent(() => import('@/components/MkMfmMatrix.vue'));
 const MkMfmOde = defineAsyncComponent(() => import('@/components/MkMfmOde.vue'));
 const MkMfmFrame3d = defineAsyncComponent(() => import('@/components/MkMfmFrame3d.vue'));
+const MkMfmArm6 = defineAsyncComponent(() => import('@/components/MkMfmArm6.vue'));
+const MkMfmChladni = defineAsyncComponent(() => import('@/components/MkMfmChladni.vue'));
 const MkMfmWindtunnel = defineAsyncComponent(() => import('@/components/MkMfmWindtunnel.vue'));
 const MkMfmFft = defineAsyncComponent(() => import('@/components/MkMfmFft.vue'));
 const MkMfmCae = defineAsyncComponent(() => import('@/components/MkMfmCae.vue'));
@@ -195,6 +197,8 @@ export default createMfmRenderer<MfmProps>({
 		Matrix: MkMfmMatrix,
 		Ode: MkMfmOde,
 		Frame3d: MkMfmFrame3d,
+		Arm6: MkMfmArm6,
+		Chladni: MkMfmChladni,
 	}),
 	getOptions: () => ({
 		advancedMfm: prefer.s.advancedMfm,

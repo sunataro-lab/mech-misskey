@@ -19545,6 +19545,14 @@ export interface Locale extends ILocale {
                  * 立体の骨組み（3D のはり）
                  */
                 "frame3d": string;
+                /**
+                 * 6 軸のアーム
+                 */
+                "arm6": string;
+                /**
+                 * クラドニ図形（板の固有振動）
+                 */
+                "chladni": string;
             };
             /**
              * 名前で絞り込む
@@ -20092,6 +20100,114 @@ export interface Locale extends ILocale {
              * 線形弾性・微小変形の 3D のはり要素（せん断変形を入れない）。座屈・自重・接合部の大きさは入れていません。節点は剛に接合し、pin は並進だけを止める支点です
              */
             "note": string;
+        };
+        "_arm6": {
+            /**
+             * 6 軸のアームの逆運動学
+             */
+            "title": string;
+            /**
+             * 6 軸のアームの書き方が読めません（例: x=0.5 y=0.2 z=0.6 pitch=90。x・y・z は手先の目標の位置 m、yaw・pitch・roll は手先の向き °（ZYX のオイラー角）。寸法は d1・a2・a3・d4・d6 m で書けます。長さの比は 1000 倍まで）
+             */
+            "invalid": string;
+            /**
+             * 6 軸のアームの立体図。ドラッグか矢印のキーで回し、Home で戻します
+             */
+            "viewLabel": string;
+            /**
+             * 肩
+             */
+            "shoulder": string;
+            /**
+             * 肘
+             */
+            "elbow": string;
+            /**
+             * 手首
+             */
+            "wrist": string;
+            /**
+             * 解 {n}／{count}
+             */
+            "solution": ParameterizedString<"n" | "count">;
+            /**
+             * 届きません（手首の中心が遠すぎます）。前の姿勢のままです
+             */
+            "tooFar": string;
+            /**
+             * 届きません（手首の中心が根元に近すぎます）。前の姿勢のままです
+             */
+            "tooNear": string;
+            /**
+             * 肩の特異姿勢の近くです。手首の中心が 1 軸の上にあり、θ1 が決まりません
+             */
+            "singularShoulder": string;
+            /**
+             * 肘の特異姿勢の近くです。腕が伸びきっているか、たたみきっています
+             */
+            "singularElbow": string;
+            /**
+             * 手首の特異姿勢の近くです。θ5 が 0 に近く、θ4 と θ6 が分けられません
+             */
+            "singularWrist": string;
+            /**
+             * 寸法 d1 {d1}・a2 {a2}・a3 {a3}・d4 {d4}・d6 {d6} m
+             */
+            "dims": ParameterizedString<"d1" | "a2" | "a3" | "d4" | "d6">;
+            /**
+             * Denavit–Hartenberg の表で寸法を決め、Pieper の分け方（手首の中心から θ1〜θ3、残りの向きから θ4〜θ6）で解いています。肩・肘・手首のボタンで 8 つの解を切り替えます。関節の制限と干渉は入れていません。動きは関節の角を補間しています
+             */
+            "legend": string;
+        };
+        "_chladni": {
+            /**
+             * クラドニ図形（自由な長方形の板）
+             */
+            "title": string;
+            /**
+             * クラドニ図形の書き方が読めません（例: a=1 b=1 mode=5。a・b は板の辺の長さ m で、比は 10 倍まで。nu はポアソン比 0〜0.49、mode はモードの番号 1〜20。E（GPa）・h（mm）・rho（kg/m³）を 3 つとも書くと Hz を出し、f=振動数 Hz で近いモードを選べます。mode と f は同時に書けません）
+             */
+            "invalid": string;
+            /**
+             * 板の上面図とモード {n} の節線
+             */
+            "plateLabel": ParameterizedString<"n">;
+            /**
+             * モード
+             */
+            "modeLabel": string;
+            /**
+             * 砂をまく
+             */
+            "sand": string;
+            /**
+             * モード {n}: λ = ωa²√(ρh/D) = {lam}
+             */
+            "mode": ParameterizedString<"n" | "lam">;
+            /**
+             * 固有振動数 {hz} Hz
+             */
+            "hz": ParameterizedString<"hz">;
+            /**
+             * f = {f} Hz にいちばん近いモードを出しています
+             */
+            "nearest": ParameterizedString<"f">;
+            /**
+             * a = {a} m（横）、b = {b} m（縦）、ν = {nu}
+             */
+            "size": ParameterizedString<"a" | "b" | "nu">;
+            /**
+             * E = {E} GPa、h = {h} mm、ρ = {rho} kg/m³
+             */
+            "material": ParameterizedString<"E" | "h" | "rho">;
+            /**
+             * 4 辺とも自由の薄い板（Kirchhoff の板）を、両端自由のはりの固有関数の積で Rayleigh–Ritz 法により解いています（各向き 10 項）。D = Eh³/12(1 − ν²)。剛体の 3 つのモードは番号に入れていません。正方形の板で同じ振動数の 2 つのモードは、対角について対称・反対称の組み合わせで描いています。線が節線（振幅 0 の線）です
+             */
+            "legend": string;
+            /**
+             * 砂の動きは見た目のためのもので、振幅の大きい所ほど大きく揺らしています。粒どうしの当たりや板の傾きは入れていません
+             */
+            "sandNote": string;
         };
     };
 }

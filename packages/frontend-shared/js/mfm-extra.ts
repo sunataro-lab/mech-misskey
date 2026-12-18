@@ -236,6 +236,9 @@ export const MECH_MFM_LIMITS: Readonly<Record<string, number>> = {
 	ode: 4,
 	// 立体の骨組み（mech.12）。節点 60・部材 120 まで、帯行列で解くが表示の部品が重いので 2
 	frame3d: 2,
+	// 6 軸アーム・クラドニ図形（mech.12）。3D の図と固有値の計算で重いので 2
+	arm6: 2,
+	chladni: 2,
 	step: 4,
 	pid: 4,
 	truss: 4,
