@@ -116,6 +116,27 @@ describe('calc の計算', () => {
 	test('深い入れ子は止める', () => {
 		expect(calcCode('('.repeat(100) + '1' + ')'.repeat(100))).not.toBe('ok');
 	});
+	test('かっこの入れ子は文言どおり 40 段まで通る', () => {
+		expect(last('('.repeat(40) + '1+1' + ')'.repeat(40)).value).toBe(2);
+		expect(calcCode('('.repeat(41) + '1' + ')'.repeat(41))).toBe('tooLong');
+		// 関数の呼び出しも 1 段に数える
+		expect(last('abs('.repeat(40) + '-3' + ')'.repeat(40)).value).toBe(3);
+		expect(calcCode('abs('.repeat(41) + '-3' + ')'.repeat(41))).toBe('tooLong');
+	});
+});
+
+describe('単位のあとの掛け算', () => {
+	test('単位の後ろに * と数を続けられる', () => {
+		const a = last('3 m*1.5');
+		expect(a.value).toBeCloseTo(4.5, 12);
+		expect(a.unit).toBe(last('4.5 m').unit);
+		const b = last('2 kg*1 m');
+		expect(b.value).toBeCloseTo(2, 12);
+		expect(b.unit).toBe(last('2 kg*m').unit);
+		expect(last('2 m/4').value).toBeCloseTo(0.5, 12);
+		// 単位どうしの積と指数はこれまでどおり
+		expect(last('2 kg*m/s^2').unit).toBe(last('2 N').unit);
+	});
 });
 
 describe('unit.ts の直し', () => {

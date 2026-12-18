@@ -25,8 +25,10 @@ export const CALC_MAX_LINES = 16;
 const LINE_MAX_LENGTH = 300;
 /** 1 行の木の節の数の上限 */
 const MAX_NODES = 300;
-/** 入れ子の深さの上限 */
-const MAX_DEPTH = 40;
+/** かっこ（関数の呼び出しを含む）の入れ子の上限 */
+const MAX_NEST = 40;
+/** 読むときの再帰の深さの上限（かっこ 1 段で 5 つほど深くなる） */
+const MAX_DEPTH = 400;
 /** 値の大きさの上限（これを超えたら範囲の外として止める） */
 const ABS_MAX = 1e300;
 
@@ -134,6 +136,8 @@ function readUnit(src: string, start: number, flags: CalcFlags): { q: { scale: n
 		const text = src.slice(start, e);
 		// 末尾の演算子・開きかっこで終わるものは取らない
 		if (/[·⋅•.×*/^(\-]$/.test(text)) continue;
+		// 掛け算・割り算の記号のあとに数が来るものは単位でなく式（`3 m*1.5` は 3 m と 1.5 の積）
+		if (/[·⋅•×*/][0-9.]/.test(text)) continue;
 		// かっこの数がそろわないもの（`2 m)` の閉じかっこは式のもの）
 		let depth = 0;
 		let ok = true;
@@ -224,7 +228,9 @@ function evaluate(src: string, env: ReadonlyMap<string, Quantity>, flags: CalcFl
 	let nodes = 0;
 	const peek = () => toks[pos] as Tok | undefined;
 	const isOp = (v: string) => { const t = peek(); return t != null && t.t === 'op' && t.v === v; };
+	let nest = 0;
 	const count = () => { if (++nodes > MAX_NODES) throw new CalcError('tooLong'); };
+	const enter = () => { if (++nest > MAX_NEST) throw new CalcError('tooLong'); };
 
 	function expr(depth: number): Quantity {
 		if (depth > MAX_DEPTH) throw new CalcError('tooLong');
@@ -290,9 +296,11 @@ function evaluate(src: string, env: ReadonlyMap<string, Quantity>, flags: CalcFl
 		count();
 		if (t.t === 'num') return t.v;
 		if (t.t === 'op' && t.v === '(') {
+			enter();
 			const inner = expr(depth + 1);
 			if (!isOp(')')) throw new CalcError('syntax');
 			pos++;
+			nest--;
 			return inner;
 		}
 		if (t.t !== 'id') throw new CalcError('syntax');
@@ -301,6 +309,7 @@ function evaluate(src: string, env: ReadonlyMap<string, Quantity>, flags: CalcFl
 			if (!Object.hasOwn(FUNCTIONS, name)) throw new CalcError('unknownName', name);
 			const fn = FUNCTIONS[name];
 			pos++;
+			enter();
 			const args: Quantity[] = [];
 			if (!isOp(')')) {
 				for (;;) {
@@ -311,6 +320,7 @@ function evaluate(src: string, env: ReadonlyMap<string, Quantity>, flags: CalcFl
 			}
 			if (!isOp(')')) throw new CalcError('syntax');
 			pos++;
+			nest--;
 			const [lo, hi] = typeof fn.n === 'number' ? [fn.n, fn.n] : fn.n;
 			if (args.length < lo || args.length > hi) throw new CalcError('syntax');
 			return checkRange(callFn(name, fn.kind, fn.f, args));

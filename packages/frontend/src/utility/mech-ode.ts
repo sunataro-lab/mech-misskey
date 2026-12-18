@@ -7,7 +7,7 @@
 // （Mech-Misskey で追加。mech.12）。
 // 解き方は Dormand–Prince 5(4) の埋め込み Runge–Kutta 法（FSAL）で、刻み幅を誤差 atol + rtol·|y| に合わせて自動で変える
 // （Hairer・Nørsett・Wanner の DOPRI5 と同じ係数と、硬さの判定 h·λ ≥ 3.25 が 15 回続いたら止める流れ）。
-// 主スレッドで動くので、時間（既定 200 ms）・段数（2 万）・刻みの下限（区間の 1e-12 倍）で止め、そこまでを描く。
+// 主スレッドで動くので、時間（既定 100 ms）・ステップ数（2 万）・刻みの下限（区間の 1e-12 倍）で止め、そこまでを描く。
 // 描く点は刻みの間を Hermite の 3 次式でつないで、等間隔に 600 点まで取る。
 
 import { compileExpr, ExprError, finiteNumber, parseExpr, restoreAsterisks } from '@/utility/mech-expr.js';
@@ -19,10 +19,10 @@ export const ODE_MAX_STATES = 4;
 export const ODE_MAX_LENGTH = 1300;
 /** 式 1 つの長さの上限（文字） */
 export const ODE_EXPR_MAX_LENGTH = 300;
-/** 受け入れた段の数の上限 */
+/** 受け入れたステップの数の上限 */
 export const ODE_MAX_STEPS = 20000;
 /** 1 回の計算の時間の上限（ms） */
-export const ODE_TIME_LIMIT_MS = 200;
+export const ODE_TIME_LIMIT_MS = 100;
 /** 描く点の数 */
 export const ODE_SAMPLES = 600;
 
@@ -89,11 +89,12 @@ export function parseOde(src: string): OdeInput {
 	const text = restoreAsterisks(src).replace(/[’′]/g, '\'').replace(/−/g, '-').trim();
 	if (text === '') throw new OdeError('syntax');
 	if (text.length > ODE_MAX_LENGTH) throw new OdeError('tooLong');
-	const words = text.split(/[ \t]+/);
-	let split = words.findIndex(w => /^[A-Za-z_][A-Za-z0-9_]*=/.test(w));
-	if (split < 0) split = words.length;
-	const eqText = words.slice(0, split).join(' ');
-	const optWords = words.slice(split).filter(w => w !== '');
+	// 改行も語の区切りにする。式の側は区切りの空白・改行をそのまま残す（改行は式の区切りになる）
+	const parts = text.split(/(\s+)/);
+	let split = parts.findIndex((w, i) => i % 2 === 0 && /^[A-Za-z_][A-Za-z0-9_]*=/.test(w));
+	if (split < 0) split = parts.length;
+	const eqText = parts.slice(0, split).join('');
+	const optWords = parts.slice(split).filter((w, i) => i % 2 === 0 && w !== '');
 
 	const eqs = eqText.split(/[;\n]/).map(s => s.trim()).filter(s => s !== '');
 	if (eqs.length === 0) throw new OdeError('noEquation');

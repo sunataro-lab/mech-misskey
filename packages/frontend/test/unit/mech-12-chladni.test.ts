@@ -128,13 +128,16 @@ describe('読み取り', () => {
 
 	test('読めない書き方', () => {
 		for (const s of [
-			'mode=0', 'mode=21', 'mode=2.5', 'nu=0.5', 'a=0', 'b=-1', 'a=1 b=11', 'a=1 b=0.09',
+			'mode=0', 'mode=21', 'mode=2.5', 'nu=0.5', 'a=0', 'b=-1', 'a=1 b=5.1', 'a=1 b=0.19',
 			'E=200', 'E=200 h=1', 'f=100', 'E=200 h=1 rho=7850 f=100 mode=3', 'E=0 h=1 rho=7850',
 			'foo=1', 'a=1 a=2', 'square', 'a=x',
 		]) {
 			expect(parseChladni(s)).toBeNull();
 		}
 		expect(parseChladni('a=1 '.repeat(200))).toBeNull();
+		// 縦横比は 5 倍まで（それより細長いと、10 項では高い次のモードの精度が保てない）
+		expect(parseChladni('a=1 b=5')?.b).toBe(5);
+		expect(parseChladni('a=0.2 b=1')?.a).toBe(0.2);
 	});
 });
 

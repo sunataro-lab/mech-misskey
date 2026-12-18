@@ -20,7 +20,7 @@ export const CHLADNI_TERMS = 10;
 /** 選べるモードの番号の上限（項の数に対して精度が保てる範囲） */
 export const CHLADNI_MAX_MODE = 20;
 /** 辺の長さの比の上限 */
-export const CHLADNI_MAX_RATIO = 10;
+export const CHLADNI_MAX_RATIO = 5;
 
 export const CHLADNI_RANGES = {
 	a: { def: 1, min: 0, max: 100, open: true },

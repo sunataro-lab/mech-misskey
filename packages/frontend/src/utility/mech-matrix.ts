@@ -125,7 +125,11 @@ export function singularValues(a: number[][]): number[] {
 	const t = m >= n ? a : a[0].map((_, j) => a.map(r => r[j]));
 	const rows = t.length;
 	const cols = t[0].length;
-	const u: number[][] = Array.from({ length: cols }, (_, j) => t.map(r => r[j]));
+	// 2 乗の和があふれないよう、一番大きな成分で割ってから回し、最後に掛け戻す
+	let scale = 0;
+	for (const r of t) for (const x of r) scale = Math.max(scale, Math.abs(x));
+	if (scale === 0) return Array.from({ length: cols }, () => 0);
+	const u: number[][] = Array.from({ length: cols }, (_, j) => t.map(r => r[j] / scale));
 	for (let sweep = 0; sweep < 60; sweep++) {
 		let rotated = false;
 		for (let p = 0; p < cols - 1; p++) {
@@ -154,7 +158,7 @@ export function singularValues(a: number[][]): number[] {
 		}
 		if (!rotated) break;
 	}
-	return u.map(col => Math.hypot(...col)).sort((x, y) => y - x);
+	return u.map(col => Math.hypot(...col) * scale).sort((x, y) => y - x);
 }
 
 /** 階数を数えるしきい値（max(m, n)·ε·σmax） */

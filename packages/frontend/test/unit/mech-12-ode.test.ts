@@ -48,6 +48,16 @@ describe('$[ode] の読み方', () => {
 		expect([p.t0, p.t1]).toEqual([0, 10]);
 	});
 
+	test('引数を改行で区切ってもよい', () => {
+		const p = parseOde('x\'=v\nv\'=-x\nx0=1\nt=0,20');
+		expect(p.names).toEqual(['x', 'v']);
+		expect(p.y0).toEqual([1, 0]);
+		expect([p.t0, p.t1]).toEqual([0, 20]);
+		const q = parseOde('x\'=v\nv\'=-x\nx0=1 t=0,20');
+		expect(q.exprs).toEqual(['v', '-x']);
+		expect([q.t0, q.t1]).toEqual([0, 20]);
+	});
+
 	test('MFM の斜体になった * を掛け算に戻す', () => {
 		const p = parseOde('y\'=-2<i>y</i>t y0=1');
 		expect(p.exprs[0]).toBe('-2*y*t');

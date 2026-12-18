@@ -19943,7 +19943,7 @@ export interface Locale extends ILocale {
              */
             "range": string;
             /**
-             * 段数の上限（{max}）に達したので、t = {t} までを描いています。硬い方程式かもしれません
+             * ステップ数の上限（{max}）に達したので、t = {t} までを描いています。硬い方程式かもしれません
              */
             "stopSteps": ParameterizedString<"max" | "t">;
             /**
@@ -19975,7 +19975,7 @@ export interface Locale extends ILocale {
              */
             "plot": string;
             /**
-             * Dormand–Prince 5(4)、{steps} 段（やり直し {rejected}）、rtol {rtol}、atol {atol}
+             * Dormand–Prince 5(4)、{steps} ステップ（やり直し {rejected}）、rtol {rtol}、atol {atol}
              */
             "info": ParameterizedString<"steps" | "rejected" | "rtol" | "atol">;
             /**
@@ -20029,7 +20029,7 @@ export interface Locale extends ILocale {
              */
             "noLoad": string;
             /**
-             * 形が定まりません（支えが足りないか、動く仕組みになっています。どの部材にもつながらない節点も同じです）
+             * 形が定まりません（支えが足りないか、骨組みが不安定構造（機構）になっています。どの部材にもつながらない節点も同じです）
              */
             "mechanism": string;
             /**
@@ -20165,7 +20165,7 @@ export interface Locale extends ILocale {
              */
             "title": string;
             /**
-             * クラドニ図形の書き方が読めません（例: a=1 b=1 mode=5。a・b は板の辺の長さ m で、比は 10 倍まで。nu はポアソン比 0〜0.49、mode はモードの番号 1〜20。E（GPa）・h（mm）・rho（kg/m³）を 3 つとも書くと Hz を出し、f=振動数 Hz で近いモードを選べます。mode と f は同時に書けません）
+             * クラドニ図形の書き方が読めません（例: a=1 b=1 mode=5。a・b は板の辺の長さ m で、比は 5 倍まで。nu はポアソン比 0〜0.49、mode はモードの番号 1〜20。E（GPa）・h（mm）・rho（kg/m³）を 3 つとも書くと Hz を出し、f=振動数 Hz で近いモードを選べます。mode と f は同時に書けません）
              */
             "invalid": string;
             /**

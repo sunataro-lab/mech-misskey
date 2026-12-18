@@ -24,6 +24,20 @@ function errCode(src: string): string {
 
 const E = 200e3; // N/mm²
 
+/** 反力と荷重の、原点まわりのモーメントの合計 [kN·m]（節点の座標は m） */
+function momentSum(model: ReturnType<typeof parseFrame3d>, res: ReturnType<typeof solveFrame3d>): number[] {
+	const sum = [0, 0, 0];
+	const add = (node: number, f: number[]) => {
+		const [x, y, z] = model.nodes[node];
+		sum[0] += f[3] + y * f[2] - z * f[1];
+		sum[1] += f[4] + z * f[0] - x * f[2];
+		sum[2] += f[5] + x * f[1] - y * f[0];
+	};
+	for (const r of res.reactions) add(r.node, r.r);
+	for (const l of model.loads) add(l.node, l.f);
+	return sum;
+}
+
 describe('断面', () => {
 	test('円・鋼管・長方形・箱の値', () => {
 		const pipe = parseSection('pipe:114.3x4.5')!;
@@ -107,6 +121,27 @@ describe('片持ちはり', () => {
 	});
 });
 
+describe('L 形の格子ばり', () => {
+	test('先端の鉛直のたわみは Pa³/3EI + Pb³/3EI + Pab²/GJ', () => {
+		// 根元を固定した長さ a の腕（x 向き）の先に、長さ b の腕（y 向き）。先端に下向きの P。
+		// a の腕は曲げのほかに T = Pb でねじられ、その回転 Pb·a/GJ が b の腕の先で b 倍になる
+		const a = 3000;
+		const b = 2000;
+		const P = 10e3; // N
+		const model = parseFrame3d('nodes=0,0,0;3,0,0;3,2,0 members=1-2,2-3 fix=1 load=3:0,0,-10');
+		const res = solveFrame3d(model);
+		const I = model.section.Iy;
+		const G = E / (2 * 1.3);
+		const J = model.section.J;
+		const delta = P * a ** 3 / (3 * E * I) + P * b ** 3 / (3 * E * I) + P * a * b ** 2 / (G * J);
+		expect(res.disp[2][2] / -delta).toBeCloseTo(1, 9);
+		// a の腕のねじりモーメントは Pb = 20 kN·m、根元の曲げは Pa = 30 kN·m
+		expect(Math.abs(res.members[0].T)).toBeCloseTo(20, 6);
+		expect(res.members[0].Mmax).toBeCloseTo(30, 6);
+		expect(momentSum(model, res).every(v => Math.abs(v) < 1e-9)).toBe(true);
+	});
+});
+
 describe('門形ラーメン', () => {
 	test('柱脚固定の門形の水平変位は、たわみ角法の値に合う', () => {
 		// 柱 h = 4 m、はり L = 6 m、EI は同じ。軸の伸びを小さくするため A を大きく
@@ -130,6 +165,12 @@ describe('門形ラーメン', () => {
 		expect(sum[0]).toBeCloseTo(-10, 6);
 		expect(sum[1]).toBeCloseTo(0, 6);
 		expect(sum[2]).toBeCloseTo(0, 6);
+	});
+
+	test('塔のプリセットで、原点まわりのモーメントも釣り合う', () => {
+		const model = parseFrame3d('tower P=10');
+		const res = solveFrame3d(model);
+		expect(momentSum(model, res).every(v => Math.abs(v) < 1e-6)).toBe(true);
 	});
 
 	test('4 本柱の門形は解けて、変形図の点は有限', () => {
@@ -177,8 +218,11 @@ describe('読めない入力と機構', () => {
 		const nodes = Array.from({ length: 61 }, (_, i) => `${i},0,0`).join(';');
 		expect(errCode(`nodes=${nodes} members=1-2 fix=1 load=2:0,0,-1`)).toBe('tooManyNodes');
 		const pts = Array.from({ length: 60 }, (_, i) => `${i % 10},${Math.floor(i / 10)},0`).join(';');
-		const mem = Array.from({ length: 121 }, (_, i) => `${(i % 59) + 1}-${((i + Math.floor(i / 59) + 1) % 60) + 1}`).join(',');
-		expect(['tooManyMembers', 'member', 'tooLong']).toContain(errCode(`nodes=${pts} members=${mem} fix=1 load=2:0,0,-1`));
+		// 重ならない組を順に 121 本（1-2, 1-3, …）。120 本までは上限に当たらない
+		const pairs: string[] = [];
+		for (let a = 1; a <= 60 && pairs.length < 121; a++) for (let b = a + 1; b <= 60 && pairs.length < 121; b++) pairs.push(`${a}-${b}`);
+		expect(errCode(`nodes=${pts} members=${pairs.join(',')} fix=1 load=2:0,0,-1`)).toBe('tooManyMembers');
+		expect(errCode(`nodes=${pts} members=${pairs.slice(0, 120).join(',')} fix=1 load=2:0,0,-1`)).not.toBe('tooManyMembers');
 		expect(errCode(`cantilever ${'E=1 '.repeat(FRAME3D_MAX_LENGTH / 4)}`)).toBe('tooLong');
 	});
 });

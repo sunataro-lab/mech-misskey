@@ -122,6 +122,15 @@ describe('計算', () => {
 		expect(sv[0]).toBeCloseTo(4, 12);
 		expect(sv[1]).toBeCloseTo(3, 12);
 	});
+	test('大きな値・小さな値でも特異値があふれない', () => {
+		const big = singularValues([[1e200, 1e200], [1e200, -1e200]]);
+		expect(big[0] / (Math.SQRT2 * 1e200)).toBeCloseTo(1, 12);
+		expect(big[1] / (Math.SQRT2 * 1e200)).toBeCloseTo(1, 12);
+		const small = singularValues([[3e-200, 0], [0, -4e-200]]);
+		expect(small[0] / 4e-200).toBeCloseTo(1, 12);
+		expect(small[1] / 3e-200).toBeCloseTo(1, 12);
+		expect(singularValues([[0, 0], [0, 0]])).toEqual([0, 0]);
+	});
 });
 
 describe('固有値', () => {
