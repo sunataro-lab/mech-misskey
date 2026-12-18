@@ -19537,6 +19537,10 @@ export interface Locale extends ILocale {
                  * 行列の計算
                  */
                 "matrix": string;
+                /**
+                 * 常微分方程式
+                 */
+                "ode": string;
             };
             /**
              * 名前で絞り込む
@@ -19884,6 +19888,88 @@ export interface Locale extends ILocale {
                  */
                 "tr": string;
             };
+        };
+        "_ode": {
+            /**
+             * 常微分方程式
+             */
+            "title": string;
+            /**
+             * 読めません（例: x'=v; v'=-x x0=1 t=0,10）
+             */
+            "invalid": string;
+            /**
+             * 長すぎます（全体で {max} 文字、式 1 つで {exprMax} 文字まで）
+             */
+            "tooLong": ParameterizedString<"max" | "exprMax">;
+            /**
+             * 状態は {max} つまでです
+             */
+            "tooMany": ParameterizedString<"max">;
+            /**
+             * 式がありません。x'=… の形で、; か改行で区切って書いてください
+             */
+            "noEquation": string;
+            /**
+             * {name}' の式が 2 つあります
+             */
+            "duplicate": ParameterizedString<"name">;
+            /**
+             * {name} は t・定数・関数の名前なので、状態には使えません
+             */
+            "reserved": ParameterizedString<"name">;
+            /**
+             * {name}' の式が読めません（使える名前は状態と t、定数と関数です）
+             */
+            "expr": ParameterizedString<"name">;
+            /**
+             * 引数 {name} が読めません（使えるのは 状態0=・t=始め,終わり・rtol=・atol=）
+             */
+            "option": ParameterizedString<"name">;
+            /**
+             * t= は始め < 終わり、rtol は 1e-12〜0.1、atol は 1e-15〜1 にしてください
+             */
+            "range": string;
+            /**
+             * 段数の上限（{max}）に達したので、t = {t} までを描いています。硬い方程式かもしれません
+             */
+            "stopSteps": ParameterizedString<"max" | "t">;
+            /**
+             * 計算時間の上限（{ms} ms）に達したので、t = {t} までを描いています
+             */
+            "stopTime": ParameterizedString<"ms" | "t">;
+            /**
+             * 硬い方程式と判定したので、t = {t} までを描いています（陽解法では刻みが安定の限界で止まります）
+             */
+            "stopStiff": ParameterizedString<"t">;
+            /**
+             * 刻みが小さくなりすぎたので、t = {t} までを描いています（解が急に変わるか、発散しています）
+             */
+            "stopHmin": ParameterizedString<"t">;
+            /**
+             * 値が発散したか計算できなくなったので、t = {t} までを描いています
+             */
+            "stopDiverged": ParameterizedString<"t">;
+            /**
+             * 時刻歴
+             */
+            "time": string;
+            /**
+             * 相平面
+             */
+            "phase": string;
+            /**
+             * 常微分方程式の解のグラフ
+             */
+            "plot": string;
+            /**
+             * Dormand–Prince 5(4)、{steps} 段（やり直し {rejected}）、rtol {rtol}、atol {atol}
+             */
+            "info": ParameterizedString<"steps" | "rejected" | "rtol" | "atol">;
+            /**
+             * 縦と横は同じ縮尺です。● は初期値
+             */
+            "phaseNote": string;
         };
     };
 }

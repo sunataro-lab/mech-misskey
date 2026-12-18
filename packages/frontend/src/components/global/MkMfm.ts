@@ -95,6 +95,7 @@ type MfmProps = MfmBaseProps & {
 // 計算や描画の重い MFM は、使うノートが出たときに読む（ノートの一覧を開くたびに読まない）
 // 行列は KaTeX で組むので、使うときだけ読み込む（mech.12）
 const MkMfmMatrix = defineAsyncComponent(() => import('@/components/MkMfmMatrix.vue'));
+const MkMfmOde = defineAsyncComponent(() => import('@/components/MkMfmOde.vue'));
 const MkMfmWindtunnel = defineAsyncComponent(() => import('@/components/MkMfmWindtunnel.vue'));
 const MkMfmFft = defineAsyncComponent(() => import('@/components/MkMfmFft.vue'));
 const MkMfmCae = defineAsyncComponent(() => import('@/components/MkMfmCae.vue'));
@@ -191,6 +192,7 @@ export default createMfmRenderer<MfmProps>({
 		Csv: MkMfmCsv,
 		Calc: MkMfmCalc,
 		Matrix: MkMfmMatrix,
+		Ode: MkMfmOde,
 	}),
 	getOptions: () => ({
 		advancedMfm: prefer.s.advancedMfm,

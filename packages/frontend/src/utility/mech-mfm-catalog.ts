@@ -94,6 +94,7 @@ export const MFM_CATALOG: readonly MfmCatalogEntry[] = [
 	{ name: 'wing', field: 'aerospace', example: '$[wing AR=8 taper=0.5 aoa=5]' },
 	{ name: 'calc', field: 'common', example: '$[calc mass=2 kg; v=3 m/s; 0.5*mass*v^2 to=J]' },
 	{ name: 'matrix', field: 'common', example: '$[matrix 4,1;1,3 op=eig]' },
+	{ name: 'ode', field: 'common', example: '$[ode x\'=v; v\'=-x-0.2*v x0=1 t=0,20]' },
 ];
 
 /** 見本の `$[名前 中身]` から中身を取り出す。形が違えば null */
@@ -148,7 +149,9 @@ export function todaysSample(date: Date = new Date(), entries: readonly MfmCatal
 	const n = entries.length;
 	if (n === 0 || !Number.isFinite(date.getTime())) return null;
 	const day = Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000);
-	const stride = gcd(37, n) === 1 ? 37 : 1;
+	// 数が 37 の倍数（74 など）のときも 1 ずつ進めず、37 から上で互いに素なものを使う（1 ずつだと同じ分野が続く）
+	let stride = 37;
+	while (gcd(stride, n) !== 1) stride++;
 	const i = ((day * stride) % n + n) % n;
 	return entries[i] ?? null;
 }

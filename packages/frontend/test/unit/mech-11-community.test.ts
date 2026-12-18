@@ -102,6 +102,16 @@ describe('今日のサンプル', () => {
 		expect(same).toBeLessThan(days * 0.2);
 	});
 
+	test('数が 37 の倍数でも、続く日に同じ分野が並ぶのは少ない', () => {
+		// 前半と後半で 2 分野に分けた 74 個。1 ずつ進めると、ほとんど毎日同じ分野が続く
+		const list = Array.from({ length: 74 }, (_, i) => ({ name: `m${i}`, field: (i < 37 ? 'common' : 'structure') as 'common' | 'structure', example: `$[m${i} a]` }));
+		let same = 0;
+		for (let d = 0; d < 74; d++) {
+			if (todaysSample(new Date(2027, 0, 1 + d), list)!.field === todaysSample(new Date(2027, 0, 2 + d), list)!.field) same++;
+		}
+		expect(same).toBeLessThan(74 * 0.6);
+	});
+
 	test('空の一覧・不正な日付は null。数が 37 の倍数でも全部を通る', () => {
 		expect(todaysSample(new Date(), [])).toBeNull();
 		expect(todaysSample(new Date(Number.NaN))).toBeNull();

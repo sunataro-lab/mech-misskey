@@ -232,6 +232,8 @@ export const MECH_MFM_LIMITS: Readonly<Record<string, number>> = {
 	// 計算（mech.12）。calc は軽いので 16、matrix は KaTeX で組むので 8
 	calc: 16,
 	matrix: 8,
+	// 常微分方程式（mech.12）。主スレッドで 1 つ 200 ms まで解くので 4
+	ode: 4,
 	step: 4,
 	pid: 4,
 	truss: 4,
