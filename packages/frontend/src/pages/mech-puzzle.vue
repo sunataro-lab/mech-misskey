@@ -69,7 +69,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref } from 'vue';
+import { onActivated, ref } from 'vue';
 import MkMechPuzzleLogo from '@/components/MkMechPuzzleLogo.vue';
 import { GEAR_PUZZLES } from '@/utility/gear-puzzles.js';
 import { ORBIT_PUZZLES } from '@/utility/orbit-puzzles.js';
@@ -96,6 +96,18 @@ const laminateSolvedKeys = ref(loadKeys('miux:mechLaminatePuzzle'));
 const laminateStarKeys = ref(loadKeys('miux:mechLaminatePuzzleStar'));
 const bridgeSolvedKeys = ref(loadKeys('miux:mechBridgePuzzle'));
 const bridgeStarKeys = ref(loadKeys('miux:mechBridgePuzzleStar'));
+
+// 課題を解いて戻ってきたとき（KeepAlive でページが残っている）にも、解いた印と ★ を読み直す
+onActivated(() => {
+	solvedKeys.value = loadKeys('miux:mechGearPuzzle');
+	starKeys.value = loadKeys('miux:mechGearPuzzleStar');
+	orbitSolvedKeys.value = loadKeys('miux:mechOrbitPuzzle');
+	orbitStarKeys.value = loadKeys('miux:mechOrbitPuzzleStar');
+	laminateSolvedKeys.value = loadKeys('miux:mechLaminatePuzzle');
+	laminateStarKeys.value = loadKeys('miux:mechLaminatePuzzleStar');
+	bridgeSolvedKeys.value = loadKeys('miux:mechBridgePuzzle');
+	bridgeStarKeys.value = loadKeys('miux:mechBridgePuzzleStar');
+});
 
 function puzzleTitle(key: string): string {
 	return (i18n.ts._mech._gearPuzzle as unknown as Record<string, { title: string } | undefined>)[key]?.title ?? key;

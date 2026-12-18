@@ -3905,8 +3905,8 @@ _mech:
       heatNoBc: "A steady temperature needs at least one fixed temperature or convection condition"
       heatNoLoad: "There are no thermal conditions. Select an edge or hole and set a temperature, heat flux or convection"
     openEditor: "Open in the editor"
-    noteStatic: "Linear elastic, small deformations only. Plasticity, contact, buckling and large deformation are not computed. Values are estimates; do not use them to verify a design"
-    noteModal: "Natural frequencies under the given supports (0 Hz modes are rigid-body motions in unsupported directions). Damping is not considered"
+    noteStatic: "Linear elastic, small deformations only. Plasticity, contact, buckling and large deformation are not computed. At sharp re-entrant corners and support corners the stress is theoretically unbounded, so the maximum von Mises stress and the minimum safety factor there change as the mesh is refined. Values are estimates; do not use them to verify a design"
+    noteModal: "In-plane natural frequencies under the given supports. Out-of-plane bending (plate or beam deflection) is not computed, so for a cantilever and similar shapes the first mode shown can be much higher than the true first mode. 0 Hz modes are rigid-body motions in unsupported directions. Damping is not considered"
     noteTopology: "Material layout that is stiffest for the reduced volume (SIMP). A hint for shaping ideas, not a shape to build as is"
     noteHeat: "Only in-plane conduction is modeled. Heat exchange through the faces, radiation and temperature-dependent properties are ignored. Edges and holes without a condition are insulated. Transient runs use 40 backward Euler steps. Values are rough estimates"
   _caeEditor:

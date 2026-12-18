@@ -117,8 +117,21 @@ describe('ストライベック曲線', () => {
 
 	test('横軸は今の点を含むよう広げる（最小の点から 8 桁下・4 桁上まで）', () => {
 		expect(stribeckRange(s)).toEqual([-11, -5]);
-		expect(stribeckRange(parseStribeck('hersey=1e-14')!)).toEqual([-15, -5]);
+		const far = stribeckRange(parseStribeck('hersey=1e-14')!);
+		expect(far[0]).toBe(-15);
+		expect(far[1]).toBeCloseTo(-7 + Math.log10(0.12 / 0.005), 12);
 		expect(stribeckRange(parseStribeck('hersey=1e-3')!)).toEqual([-11, -3]);
+	});
+
+	test('今の点が無ければ、図の右端の μ は μb を超えない（0.5〜2 桁上）', () => {
+		for (const src of ['', 'mub=0.12 mumin=0.005', 'mub=0.3 mumin=0.001', 'mub=0.02 mumin=0.015']) {
+			const t = parseStribeck(src)!;
+			const [lo, hi] = stribeckRange(t);
+			expect(lo).toBe(Math.log10(t.hmin) - 4);
+			expect(hi - Math.log10(t.hmin)).toBeGreaterThanOrEqual(0.5);
+			expect(hi - Math.log10(t.hmin)).toBeLessThanOrEqual(2);
+			if (t.mub / t.mumin >= 10 ** 0.5) expect(stribeckMu(t, 10 ** hi)).toBeLessThanOrEqual(t.mub * (1 + 1e-6));
+		}
 	});
 
 	test('今の点は最小の点の 8 桁下〜4 桁上だけ読み、図の外に出さない', () => {

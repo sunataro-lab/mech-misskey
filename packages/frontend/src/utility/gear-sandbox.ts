@@ -63,6 +63,12 @@ export type SandboxDoc = {
 	belts: Belt[];
 };
 
+/** 座標を砂場の範囲（±SANDBOX_LIMITS.coord [mm]）に収める。margin は部品の広がりのぶん内側に寄せる */
+export function clampCoord(v: number, margin = 0): number {
+	const lim = Math.max(0, SANDBOX_LIMITS.coord - margin);
+	return Math.max(-lim, Math.min(lim, v));
+}
+
 export function emptyDoc(): SandboxDoc {
 	return { format: SANDBOX_FORMAT, version: SANDBOX_VERSION, shafts: [], parts: [], belts: [] };
 }

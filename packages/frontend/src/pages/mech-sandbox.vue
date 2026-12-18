@@ -314,7 +314,7 @@ import type { PuzzleStock } from '@/utility/gear-puzzles.js';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
-import { SANDBOX_LIMITS, emptyDoc, outputTorque, pitchRadius, ratioPath, snapShaftToMesh, snapToMesh, solveSandbox, validateDoc } from '@/utility/gear-sandbox.js';
+import { SANDBOX_LIMITS, clampCoord, emptyDoc, outputTorque, pitchRadius, ratioPath, snapShaftToMesh, snapToMesh, solveSandbox, validateDoc } from '@/utility/gear-sandbox.js';
 import { beltLines, meshPhases, outerRadius, rackPath, ringOutlinePath } from '@/utility/gear-sandbox-view.js';
 import { GEAR_PUZZLES, puzzleSolved, remainingStock, usedParts } from '@/utility/gear-puzzles.js';
 import { gearOutlinePath } from '@/utility/gear.js';
@@ -342,6 +342,8 @@ const LAYER_COLORS = ['#f0a830', '#4ca3f0', '#62c462', '#d27ce0'] as const;
 const MODULES = [0.5, 1, 1.5, 2, 3, 4, 5] as const;
 const RPM_TO_RAD = 2 * Math.PI / 60;
 const STORAGE_KEY = 'miux:mechSandbox';
+/** 読めなかった保存の退避先（空の砂場で上書きして消さないため。次に読めないものが来たら置き換わる） */
+const UNREADABLE_KEY = 'miux:mechSandboxUnreadable';
 const SOLVED_KEY = 'miux:mechGearPuzzle';
 /** 目安の数以内で解いた課題（星） */
 const STAR_KEY = 'miux:mechGearPuzzleStar';
@@ -357,12 +359,17 @@ const puzzleDef = computed(() => puzzleIndex.value >= 0 ? GEAR_PUZZLES[puzzleInd
 
 function loadInitial(): SandboxDoc {
 	if (puzzleDef.value != null) return puzzleDef.value.start();
+	const saved = miLocalStorage.getItem(STORAGE_KEY);
+	if (saved == null) return emptyDoc();
+	let loaded: SandboxDoc | null = null;
 	try {
-		const saved = miLocalStorage.getItem(STORAGE_KEY);
-		if (saved != null) return validateDoc(JSON.parse(saved)) ?? emptyDoc();
+		loaded = validateDoc(JSON.parse(saved));
 	} catch {
-		// 読めなければ空から
+		loaded = null;
 	}
+	if (loaded != null) return loaded;
+	// 読めなければ、元の文を別のキーに移してから空で始める
+	miLocalStorage.setItem(UNREADABLE_KEY, saved);
 	return emptyDoc();
 }
 
@@ -391,7 +398,8 @@ function change(fn: (d: SandboxDoc) => void) {
 
 function afterChange() {
 	time.value = 0;
-	if (puzzleDef.value == null) miLocalStorage.setItem(STORAGE_KEY, JSON.stringify(doc.value));
+	// 読み直せない形（範囲の外など）は保存しない。前の保存が残る
+	if (puzzleDef.value == null && validateDoc(doc.value) != null) miLocalStorage.setItem(STORAGE_KEY, JSON.stringify(doc.value));
 	if (selected.value != null && !exists(selected.value)) selected.value = null;
 }
 
@@ -455,11 +463,12 @@ const statusNow = computed<StatusState>(() => {
 	return par == null ? 'done' : partsUsed.value <= par ? 'star' : 'hint';
 });
 const partsUsed = computed(() => puzzleDef.value == null ? 0 : usedParts(puzzleDef.value, doc.value));
-watch(solved, v => {
+// 解いたあとに余分な部品を外して目安の数に収めた場合も ★ を記録するよう、状態も見る
+watch([solved, statusNow], ([v, st]) => {
 	const p = puzzleDef.value;
 	if (!v || p == null) return;
 	rememberKey(SOLVED_KEY, p.key);
-	if (p.par != null && partsUsed.value <= p.par) rememberKey(STAR_KEY, p.key);
+	if (st === 'star') rememberKey(STAR_KEY, p.key);
 });
 
 const targetText = computed(() => {
@@ -1105,9 +1114,9 @@ function placement(x: number, y: number): { x: number; y: number; shaft: string 
 	}
 	if (tool.value === 'gear' && 'z' in size) {
 		const snap = snapToMesh(doc.value, x, y, size.z, size.m, layer.value);
-		if (snap != null) return { x: snap.x, y: snap.y, shaft: null };
+		if (snap != null) return { x: clampCoord(snap.x), y: clampCoord(snap.y), shaft: null };
 	}
-	return { x: Math.round(x / 5) * 5, y: Math.round(y / 5) * 5, shaft: null };
+	return { x: clampCoord(Math.round(x / 5) * 5), y: clampCoord(Math.round(y / 5) * 5), shaft: null };
 }
 
 const ghost = computed(() => {
@@ -1159,7 +1168,7 @@ function placeRack(x: number, y: number) {
 	if (doc.value.parts.length >= SANDBOX_LIMITS.parts) return;
 	const id = newId('p');
 	change(d => {
-		d.parts.push({ id, kind: 'rack', x: Math.round(x / 5) * 5 - 100, y: Math.round(y / 5) * 5, angle: 0, length: 200, layer: layer.value, m: newM.value });
+		d.parts.push({ id, kind: 'rack', x: clampCoord(Math.round(x / 5) * 5 - 100), y: clampCoord(Math.round(y / 5) * 5), angle: 0, length: 200, layer: layer.value, m: newM.value });
 	});
 	selected.value = { type: 'part', id };
 }
@@ -1171,12 +1180,13 @@ function placePlanetary(x: number, y: number) {
 		return;
 	}
 	const m = newM.value;
-	const cx = Math.round(x / 5) * 5;
-	const cy = Math.round(y / 5) * 5;
+	const a = m * (24 + 18) / 2;
+	// 遊星の軸も範囲に入るよう、腕の長さぶん内側に寄せる
+	const cx = clampCoord(Math.round(x / 5) * 5, a);
+	const cy = clampCoord(Math.round(y / 5) * 5, a);
 	const l = layer.value;
 	const carrierLayer = Math.min(SANDBOX_LIMITS.layers - 1, l + 1) === l ? Math.max(0, l - 1) : l + 1;
 	const ids = { sun: newId('s'), arm: newId('s'), ring: newId('s'), k: newId('p') };
-	const a = m * (24 + 18) / 2;
 	change(d => {
 		d.shafts.push(
 			{ id: ids.sun, x: cx, y: cy, mount: null, motor: { rpm: 100, torque: 1 }, brake: false, output: false },
@@ -1326,8 +1336,8 @@ function onPointerMove(ev: PointerEvent) {
 		const rd = drag;
 		const r = doc.value.parts.find(p => p.id === rd.id);
 		if (r?.kind === 'rack') {
-			r.x = Math.round(rd.x + dx);
-			r.y = Math.round(rd.y + dy);
+			r.x = clampCoord(Math.round(rd.x + dx));
+			r.y = clampCoord(Math.round(rd.y + dy));
 		}
 		time.value = 0;
 		return;
@@ -1351,11 +1361,17 @@ function onPointerMove(ev: PointerEvent) {
 		dx = tx - lead.x;
 		dy = ty - lead.y;
 	}
+	// まとめて動かす軸（遊星のひとそろいなど）の形を崩さないよう、ずらす量のほうを範囲に収める
+	const lim = SANDBOX_LIMITS.coord;
+	for (const m of drag.shafts) {
+		dx = Math.max(-lim - m.x, Math.min(lim - m.x, dx));
+		dy = Math.max(-lim - m.y, Math.min(lim - m.y, dy));
+	}
 	for (const m of drag.shafts) {
 		const s = shaftById(m.id);
 		if (s == null) continue;
-		s.x = Math.max(-SANDBOX_LIMITS.coord, Math.min(SANDBOX_LIMITS.coord, m.x + dx));
-		s.y = Math.max(-SANDBOX_LIMITS.coord, Math.min(SANDBOX_LIMITS.coord, m.y + dy));
+		s.x = clampCoord(m.x + dx);
+		s.y = clampCoord(m.y + dy);
 	}
 	time.value = 0;
 }

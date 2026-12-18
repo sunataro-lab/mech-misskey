@@ -279,10 +279,14 @@ export function stribeckRegime(s: StribeckInput, H: number): LubricationRegime {
 	return 'hydrodynamic';
 }
 
-/** 横軸（log10 H）の範囲: 最小の点の 4 桁下〜2 桁上を、今の点を含むよう広げる（10 桁まで） */
+/**
+ * 横軸（log10 H）の範囲: 最小の点の 4 桁下から、流体潤滑の域で μ が μb に戻るあたり（log10(μb/μmin) 桁上。0.5〜2 桁）まで。
+ * 今の点があれば、それを含むよう広げる（最小の点の 8 桁下〜4 桁上まで）
+ */
 export function stribeckRange(s: StribeckInput): [number, number] {
 	const c = Math.log10(s.hmin);
-	let lo = c - 4; let hi = c + 2;
+	let lo = c - 4;
+	let hi = c + Math.max(0.5, Math.min(2, Math.log10(s.mub / s.mumin)));
 	if (s.hersey != null) {
 		const x = Math.log10(s.hersey);
 		lo = Math.max(Math.min(lo, Math.floor(x - 0.5)), c - STRIBECK_POINT_DECADES[0]);
