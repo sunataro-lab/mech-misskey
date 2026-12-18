@@ -5358,6 +5358,7 @@ _mech:
     elbow: "肘"
     wrist: "手首"
     solution: "解 {n}／{count}"
+    angleSeparator: "、"
     tooFar: "届きません（手首の中心が遠すぎます）。前の姿勢のままです"
     tooNear: "届きません（手首の中心が根元に近すぎます）。前の姿勢のままです"
     singularShoulder: "肩の特異姿勢の近くです。手首の中心が 1 軸の上にあり、θ1 が決まりません"

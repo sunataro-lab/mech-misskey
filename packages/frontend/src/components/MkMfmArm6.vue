@@ -11,10 +11,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkMech3dView :frame="frame" :lines="lines" :points="points" :ariaLabel="i18n.ts._mech._arm6.viewLabel"/>
 		</span>
 		<span :class="$style.buttons">
-			<button class="_button" :class="[$style.button, branch.shoulder === 1 ? $style.active : null]" type="button" :aria-pressed="branch.shoulder === 1" @click="flip('shoulder')">{{ i18n.ts._mech._arm6.shoulder }}</button>
-			<button class="_button" :class="[$style.button, branch.elbow === 1 ? $style.active : null]" type="button" :aria-pressed="branch.elbow === 1" @click="flip('elbow')">{{ i18n.ts._mech._arm6.elbow }}</button>
-			<button class="_button" :class="[$style.button, branch.wrist === 1 ? $style.active : null]" type="button" :aria-pressed="branch.wrist === 1" @click="flip('wrist')">{{ i18n.ts._mech._arm6.wrist }}</button>
-			<button class="_button" :class="$style.button" type="button" @click="resetTarget">
+			<button class="_button" :class="[$style.button, branch.shoulder === 1 ? $style.active : null]" type="button" @keydown.enter.stop :aria-pressed="branch.shoulder === 1" @click="flip('shoulder')">{{ i18n.ts._mech._arm6.shoulder }}</button>
+			<button class="_button" :class="[$style.button, branch.elbow === 1 ? $style.active : null]" type="button" @keydown.enter.stop :aria-pressed="branch.elbow === 1" @click="flip('elbow')">{{ i18n.ts._mech._arm6.elbow }}</button>
+			<button class="_button" :class="[$style.button, branch.wrist === 1 ? $style.active : null]" type="button" @keydown.enter.stop :aria-pressed="branch.wrist === 1" @click="flip('wrist')">{{ i18n.ts._mech._arm6.wrist }}</button>
+			<button class="_button" :class="$style.button" type="button" @keydown.enter.stop @click="resetTarget">
 				<i class="ti ti-refresh"></i> {{ i18n.ts._mech._play.reset }}
 			</button>
 		</span>
@@ -116,10 +116,16 @@ const solutionIndex = computed(() => {
 	return v.ok ? solutionOf(v.res)?.index ?? 0 : 0;
 });
 
-const pose = ref<Arm6Pose>(solutionOf(solve())?.pose ?? [0, Math.PI / 2, 0, 0, 0, 0]);
+// 逆運動学は見えてから解く（初めて見えたときに、選んだ解の姿勢へすぐ移す）
+const pose = ref<Arm6Pose>([0, Math.PI / 2, 0, 0, 0, 0]);
 let from: Arm6Pose = pose.value;
 let to: Arm6Pose = pose.value;
 let k = 1;
+const stopSeen = watch(seen, (v) => {
+	if (!v) return;
+	pose.value = solutionOf(solve())?.pose ?? pose.value;
+	stopSeen();
+});
 
 const sceneEl = useTemplateRef('sceneEl');
 const { pause, play } = usePlayLoop(sceneEl, (dt) => {
@@ -166,7 +172,7 @@ function deg(a: number): string {
 	return fmt(a * 180 / Math.PI, 4);
 }
 
-const angles = computed(() => pose.value.map((a, i) => `θ${i + 1} = ${deg(a)}°`).join('、'));
+const angles = computed(() => pose.value.map((a, i) => `θ${i + 1} = ${deg(a)}°`).join(i18n.ts._mech._arm6.angleSeparator));
 
 /** 小さい座標軸（x' と z'）を点 p に R の向きで */
 function axisLines(p: Vec3, R: Mat3, len: number, approach: View3dLine['cls']): View3dLine[] {

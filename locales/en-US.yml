@@ -5241,6 +5241,7 @@ _mech:
     elbow: "Elbow"
     wrist: "Wrist"
     solution: "Solution {n} of {count}"
+    angleSeparator: ", "
     tooFar: "Out of reach (wrist center too far). Keeping the previous pose"
     tooNear: "Out of reach (wrist center too close to the base). Keeping the previous pose"
     singularShoulder: "Near a shoulder singularity. The wrist center is on axis 1, so θ1 is undetermined"

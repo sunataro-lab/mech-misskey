@@ -8,9 +8,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 <MkMfmMechCard v-model:seen="seen" :source="source" name="frame3d" :pendingHeight="model != null ? 420 : undefined" :error="seen ? view.error : null" :title="seen ? i18n.ts._mech._frame3d.title : ''">
 	<template v-if="model != null && view.res != null">
 		<span :class="$style.modes">
-			<button v-if="hasStress" class="_button" :class="[$style.modeButton, mode === 'stress' ? $style.active : null]" type="button" :aria-pressed="mode === 'stress'" @click="mode = 'stress'">{{ i18n.ts._mech._frame3d.modeStress }}</button>
-			<button class="_button" :class="[$style.modeButton, mode === 'axial' ? $style.active : null]" type="button" :aria-pressed="mode === 'axial'" @click="mode = 'axial'">{{ i18n.ts._mech._frame3d.modeAxial }}</button>
-			<button class="_button" :class="[$style.modeButton, mode === 'bending' ? $style.active : null]" type="button" :aria-pressed="mode === 'bending'" @click="mode = 'bending'">{{ i18n.ts._mech._frame3d.modeBending }}</button>
+			<button v-if="hasStress" class="_button" :class="[$style.modeButton, mode === 'stress' ? $style.active : null]" type="button" @keydown.enter.stop :aria-pressed="mode === 'stress'" @click="mode = 'stress'">{{ i18n.ts._mech._frame3d.modeStress }}</button>
+			<button class="_button" :class="[$style.modeButton, mode === 'axial' ? $style.active : null]" type="button" @keydown.enter.stop :aria-pressed="mode === 'axial'" @click="mode = 'axial'">{{ i18n.ts._mech._frame3d.modeAxial }}</button>
+			<button class="_button" :class="[$style.modeButton, mode === 'bending' ? $style.active : null]" type="button" @keydown.enter.stop :aria-pressed="mode === 'bending'" @click="mode = 'bending'">{{ i18n.ts._mech._frame3d.modeBending }}</button>
 		</span>
 		<MkMech3dView :frame="model.nodes" :lines="lines" :points="points" :arrows="arrows" :ariaLabel="ariaLabel"/>
 		<span :class="$style.note">{{ mode === 'axial' ? i18n.ts._mech._frame3d.legendAxial : i18n.ts._mech._frame3d.legendBins }}</span>

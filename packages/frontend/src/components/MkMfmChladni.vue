@@ -15,10 +15,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</svg>
 		</span>
 		<span :class="$style.buttons">
-			<button class="_button" :class="$style.button" type="button" @click="onSand">
+			<button class="_button" :class="$style.button" type="button" @keydown.enter.stop @click="onSand">
 				<i :class="playing ? 'ti ti-player-pause' : 'ti ti-player-play'"></i> {{ playing ? i18n.ts._mech._play.pause : i18n.ts._mech._chladni.sand }}
 			</button>
-			<button class="_button" :class="$style.button" type="button" :disabled="sandPath === ''" @click="clearSand">
+			<button class="_button" :class="$style.button" type="button" @keydown.enter.stop :disabled="sandPath === ''" @click="clearSand">
 				<i class="ti ti-refresh"></i> {{ i18n.ts._mech._play.reset }}
 			</button>
 		</span>

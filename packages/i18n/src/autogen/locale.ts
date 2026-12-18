@@ -20131,6 +20131,10 @@ export interface Locale extends ILocale {
              */
             "solution": ParameterizedString<"n" | "count">;
             /**
+             * 、
+             */
+            "angleSeparator": string;
+            /**
              * 届きません（手首の中心が遠すぎます）。前の姿勢のままです
              */
             "tooFar": string;
