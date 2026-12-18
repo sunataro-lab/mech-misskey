@@ -92,6 +92,8 @@ export const MFM_CATALOG: readonly MfmCatalogEntry[] = [
 	{ name: 'nozzle', field: 'aerospace', example: '$[nozzle area=4 gamma=1.4 shock=2]' },
 	{ name: 'aircraft', field: 'aerospace', example: '$[aircraft W=50000 S=30 CD0=0.025 AR=8 e=0.8]' },
 	{ name: 'wing', field: 'aerospace', example: '$[wing AR=8 taper=0.5 aoa=5]' },
+	{ name: 'calc', field: 'common', example: '$[calc mass=2 kg; v=3 m/s; 0.5*mass*v^2 to=J]' },
+	{ name: 'matrix', field: 'common', example: '$[matrix 4,1;1,3 op=eig]' },
 ];
 
 /** 見本の `$[名前 中身]` から中身を取り出す。形が違えば null */

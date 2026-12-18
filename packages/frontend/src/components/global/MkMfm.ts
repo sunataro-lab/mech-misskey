@@ -82,6 +82,7 @@ import MkMfmRbearing from '@/components/MkMfmRbearing.vue';
 import MkMfmSpring from '@/components/MkMfmSpring.vue';
 import MkMfmShaft from '@/components/MkMfmShaft.vue';
 import MkMfmCsv from '@/components/MkMfmCsv.vue';
+import MkMfmCalc from '@/components/MkMfmCalc.vue';
 import MkA from '@/components/global/MkA.vue';
 import { prefer } from '@/preferences.js';
 
@@ -92,6 +93,8 @@ type MfmProps = MfmBaseProps & {
 };
 
 // 計算や描画の重い MFM は、使うノートが出たときに読む（ノートの一覧を開くたびに読まない）
+// 行列は KaTeX で組むので、使うときだけ読み込む（mech.12）
+const MkMfmMatrix = defineAsyncComponent(() => import('@/components/MkMfmMatrix.vue'));
 const MkMfmWindtunnel = defineAsyncComponent(() => import('@/components/MkMfmWindtunnel.vue'));
 const MkMfmFft = defineAsyncComponent(() => import('@/components/MkMfmFft.vue'));
 const MkMfmCae = defineAsyncComponent(() => import('@/components/MkMfmCae.vue'));
@@ -186,6 +189,8 @@ export default createMfmRenderer<MfmProps>({
 		Shaft: MkMfmShaft,
 		Fnplot: MkMfmFnplot,
 		Csv: MkMfmCsv,
+		Calc: MkMfmCalc,
+		Matrix: MkMfmMatrix,
 	}),
 	getOptions: () => ({
 		advancedMfm: prefer.s.advancedMfm,

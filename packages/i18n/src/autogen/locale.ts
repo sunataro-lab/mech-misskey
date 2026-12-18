@@ -13825,6 +13825,14 @@ export interface Locale extends ILocale {
              * 数値のあとに単位を書いてください
              */
             "noUnit": string;
+            /**
+             * 角度の次元だけが違うので換算できません。$[unit] では Hz と rpm を回転として扱うので、rad/s か rpm に換算してください
+             */
+            "angleMismatch": string;
+            /**
+             * 結果が大きすぎるか、数になりません
+             */
+            "range": string;
         };
         "_gear": {
             /**
@@ -19521,6 +19529,14 @@ export interface Locale extends ILocale {
                  * 表のグラフ
                  */
                 "csv": string;
+                /**
+                 * 単位つきの計算
+                 */
+                "calc": string;
+                /**
+                 * 行列の計算
+                 */
+                "matrix": string;
             };
             /**
              * 名前で絞り込む
@@ -19710,6 +19726,164 @@ export interface Locale extends ILocale {
              * このまま投稿
              */
             "post": string;
+        };
+        "_calc": {
+            /**
+             * {n} 行目
+             */
+            "line": ParameterizedString<"n">;
+            /**
+             * 式が読めません（例: mass=2 kg; v=3 m/s; 0.5*mass*v^2 to=J）
+             */
+            "syntax": string;
+            /**
+             * 長すぎます（{max} 文字・{lines} 行まで。1 行は 300 文字、かっこの入れ子は 40 段まで）
+             */
+            "tooLong": ParameterizedString<"max" | "lines">;
+            /**
+             * 「{name}」という名前は分かりません。変数は使う前の行で 名前=式 と決めてください
+             */
+            "unknownName": ParameterizedString<"name">;
+            /**
+             * 「{unit}」という単位は分かりません。単位は数のすぐ後ろに書き、変数とは * でつないでください
+             */
+            "unknownUnit": ParameterizedString<"unit">;
+            /**
+             * 「{name}」は単位・関数・定数の名前なので、変数の名前には使えません（m・t・L・h なども単位です）
+             */
+            "reserved": ParameterizedString<"name">;
+            /**
+             * 次元の違うものは足し引きできません（{dims}）
+             */
+            "dimAdd": ParameterizedString<"dims">;
+            /**
+             * {name} に渡した量の次元が合いません
+             */
+            "dimFunc": ParameterizedString<"name">;
+            /**
+             * 累乗の指数は無次元の数にし、結果の次元の指数が整数になるようにしてください
+             */
+            "dimPow": string;
+            /**
+             * to= の単位と結果の次元が合いません（{dims}）
+             */
+            "dimTo": ParameterizedString<"dims">;
+            /**
+             * 値が大きすぎるか、数になりません（0 で割った、など）
+             */
+            "range": string;
+            /**
+             * 角度は無次元として扱います（rad = 1、° = π/180、rpm = 2π/60 1/s）
+             */
+            "angle": string;
+            /**
+             * Hz は 1/s として扱います
+             */
+            "hz": string;
+            /**
+             * to=Hz の値は 1/s と同じ数です。回転数（rpm・rad/s）を周波数にするときは 2π で割ってください（3000 rpm は 50 Hz）
+             */
+            "hzAngle": string;
+            /**
+             * °C・°F は温度の差として扱います（20 °C + 5 K = 25 K）
+             */
+            "temperature": string;
+        };
+        "_matrix": {
+            /**
+             * 行列の書き方が読めません（例: 4,1;1,3 op=eig、2,1;1,3 b=3,5）
+             */
+            "invalid": string;
+            /**
+             * 長すぎます（{max} 文字まで）
+             */
+            "tooLong": ParameterizedString<"max">;
+            /**
+             * {n}×{n} までの行列にしてください
+             */
+            "tooLarge": ParameterizedString<"n" | "n">;
+            /**
+             * 行ごとに列の数がそろっていません（行は ;、列は , で区切ります）
+             */
+            "ragged": string;
+            /**
+             * 成分「{cell}」が数になりません（1 つの成分は 40 文字まで）
+             */
+            "cell": ParameterizedString<"cell">;
+            /**
+             * 「{op}」という計算は分かりません（det・inv・rank・solve・eig・lu・tr）
+             */
+            "unknownOp": ParameterizedString<"op">;
+            /**
+             * この計算は正方行列にしか使えません
+             */
+            "notSquare": string;
+            /**
+             * b= の数を行の数とそろえてください
+             */
+            "bSize": string;
+            /**
+             * op=solve には右辺 b= を書いてください（例: 2,1;1,3 b=3,5）
+             */
+            "noB": string;
+            /**
+             * 特異な行列（階数が足りない）なので、逆行列や解はありません
+             */
+            "singular": string;
+            /**
+             * 固有値の反復が収まりませんでした（1 つの固有値あたり 30 回まで）
+             */
+            "noConverge": string;
+            /**
+             * 特異な行列です（階数 < 行の数）
+             */
+            "singularNote": string;
+            /**
+             * 条件数が大きく（悪条件）、結果の数字は丸めの誤差で大きく変わりえます
+             */
+            "illConditioned": string;
+            /**
+             * 対称でない行列なので、固有値だけを出します（Francis の二重シフト QR 法）
+             */
+            "nonSymmetric": string;
+            /**
+             * {rows}×{cols}、階数 {rank}、条件数 {cond}
+             */
+            "info": ParameterizedString<"rows" | "cols" | "rank" | "cond">;
+            "ops": {
+                /**
+                 * 行列
+                 */
+                "summary": string;
+                /**
+                 * 行列式
+                 */
+                "det": string;
+                /**
+                 * 逆行列
+                 */
+                "inv": string;
+                /**
+                 * 階数
+                 */
+                "rank": string;
+                /**
+                 * 連立 1 次方程式
+                 */
+                "solve": string;
+                /**
+                 * 固有値
+                 */
+                "eig": string;
+                /**
+                 * LU 分解
+                 */
+                "lu": string;
+                /**
+                 * トレース
+                 */
+                "tr": string;
+            };
         };
     };
 }

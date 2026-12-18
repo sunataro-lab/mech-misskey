@@ -34,6 +34,8 @@ const view = computed(() => {
 			if (err.code === 'unknownUnit') error = i18n.tsx._mech._unit.unknownUnit({ unit: err.detail });
 			else if (err.code === 'mismatch') error = i18n.ts._mech._unit.mismatch;
 			else if (err.code === 'noUnit') error = i18n.ts._mech._unit.noUnit;
+			else if (err.code === 'angleMismatch') error = i18n.ts._mech._unit.angleMismatch;
+			else if (err.code === 'range') error = i18n.ts._mech._unit.range;
 		}
 		return { error, value: '', unit: '', results: [] };
 	}

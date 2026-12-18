@@ -90,8 +90,8 @@ describe('単位の読み取り', () => {
 		assert.equal(code(() => parseUnit('kin')), 'unknownUnit');
 		assert.equal(code(() => parseUnit('k°C')), 'unknownUnit');
 		assert.equal(code(() => conv(1, 'm', 's')), 'mismatch');
-		// トルクと回転数（角度の次元が違う）
-		assert.equal(code(() => conv(1, '1/s', 'Hz')), 'mismatch');
+		// 角度の次元だけが違う（1/s と Hz）。理由を分けて知らせる（mech.12）
+		assert.equal(code(() => conv(1, '1/s', 'Hz')), 'angleMismatch');
 	});
 });
 

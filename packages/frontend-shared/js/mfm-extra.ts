@@ -229,6 +229,9 @@ export const MECH_MFM_LIMITS: Readonly<Record<string, number>> = {
 	// グラフ（mech.11）。式を 4 つまで重ねる・表は 200 行まで
 	plot: 4,
 	csv: 4,
+	// 計算（mech.12）。calc は軽いので 16、matrix は KaTeX で組むので 8
+	calc: 16,
+	matrix: 8,
 	step: 4,
 	pid: 4,
 	truss: 4,

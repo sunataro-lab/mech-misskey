@@ -43,6 +43,8 @@ const UNITS: Record<string, UnitDef> = {
 	// 電流・電圧
 	A: { scale: 1, dim: D(0, 0, 0, 1), prefix: true },
 	V: { scale: 1, dim: D(2, 1, -3, -1), prefix: true },
+	// 電気量（電池の容量。mAh と書く。mech.12）
+	Ah: { scale: 3600, dim: D(0, 0, 1, 1), prefix: true },
 	// 温度
 	K: { scale: 1, dim: D(0, 0, 0, 0, 1), prefix: true, offset: 0 },
 	'°C': { scale: 1, dim: D(0, 0, 0, 0, 1), offset: 273.15 },
@@ -114,7 +116,8 @@ export type ParsedUnit = {
 	hasForce: boolean;
 };
 
-export type UnitErrorCode = 'syntax' | 'unknownUnit' | 'mismatch' | 'noUnit';
+/** range は結果が有限の値にならないとき、angleMismatch は角度（回転）の有無だけが違うとき（Hz と 1/s など） */
+export type UnitErrorCode = 'syntax' | 'unknownUnit' | 'mismatch' | 'noUnit' | 'range' | 'angleMismatch';
 
 export class UnitError extends Error {
 	constructor(public code: UnitErrorCode, public detail = '') {
@@ -166,11 +169,14 @@ function tokenize(src: string): Token[] {
 }
 
 function lookup(name: string): UnitDef | null {
-	const exact = UNITS[name] as UnitDef | undefined;
-	if (exact != null) return exact;
-	const p = PREFIXES[name[0]] as number | undefined;
-	const base = UNITS[name.slice(1)] as UnitDef | undefined;
-	if (p != null && base != null && base.prefix === true) {
+	// constructor・toString などを単位として引かないよう、自分の持つ名前だけを見る
+	if (Object.hasOwn(UNITS, name)) return UNITS[name];
+	const head = name[0];
+	const baseName = name.slice(1);
+	if (head == null || !Object.hasOwn(PREFIXES, head) || !Object.hasOwn(UNITS, baseName)) return null;
+	const p = PREFIXES[head];
+	const base = UNITS[baseName];
+	if (base.prefix === true) {
 		return { ...base, scale: base.scale * p, offset: base.offset != null ? 0 : undefined };
 	}
 	return null;
@@ -190,15 +196,39 @@ function mulUnit(a: Partial, b: Partial, sign: 1 | -1): Partial {
 	};
 }
 
+/** calc（単位つきの電卓）で読んだ単位の、注記に使う印 */
+export type CalcUnitInfo = {
+	unit: ParsedUnit;
+	/** 角度・回転の単位（rad・°・rev・rpm）を使ったか */
+	angle: boolean;
+	/** Hz を使ったか */
+	hz: boolean;
+	/** °C・°F を使ったか（calc では温度差として扱う） */
+	tempOffset: boolean;
+};
+
 /**
  * 単位の式（`m/s^2`、`kgf/cm^2`、`W/(m·K)`、`N·m`）を読む。読めなければ UnitError。
  * `/` のあとは、次の `/` までの積をまとめて分母にする（`J/kg·K` は J/(kg·K)。工学の書き方に合わせる）。
  */
 export function parseUnit(src: string): ParsedUnit {
+	return parseUnitCore(src, false).unit;
+}
+
+/**
+ * calc（単位つきの電卓。mech.12）の取り決めで単位を読む。角度は次元から外し（rad = 1、° = π/180、rev = 2π）、
+ * Hz は 1/s とする（$[unit] の 1 Hz = 2π rad/s とは違う）。温度の単位は温度差として読む（零点のずれは使わない）
+ */
+export function parseUnitCalc(src: string): CalcUnitInfo {
+	return parseUnitCore(src, true);
+}
+
+function parseUnitCore(src: string, calc: boolean): CalcUnitInfo {
 	const tokens = tokenize(src);
 	if (tokens.length === 0) throw new UnitError('noUnit');
 	let pos = 0;
 	let names = 0;
+	const flags = { angle: false, hz: false, tempOffset: false };
 	// 1 つだけ書いた単位（温度の零点のずれを使うかの判定に使う）
 	const last: { def: UnitDef | null; powered: boolean } = { def: null, powered: false };
 
@@ -234,7 +264,14 @@ export function parseUnit(src: string): ParsedUnit {
 		last.def = def;
 		const n = readPower();
 		if (n !== 1) last.powered = true;
-		return powUnit({ scale: def.scale, dim: def.dim, hasForce: def.force === true }, n);
+		let scale = def.scale;
+		const isHz = t.text.endsWith('Hz');
+		if (isHz) flags.hz = true;
+		else if (def.dim[5] !== 0) flags.angle = true;
+		if (def.offset != null && def.offset !== 0) flags.tempOffset = true;
+		// calc では Hz を 1/s とする（$[unit] の表では 1 Hz = 2π rad/s）
+		if (calc && isHz) scale /= 2 * Math.PI;
+		return powUnit({ scale, dim: def.dim, hasForce: def.force === true }, n);
 	}
 
 	function product(): Partial {
@@ -258,8 +295,11 @@ export function parseUnit(src: string): ParsedUnit {
 	const result = expr();
 	if (pos !== tokens.length) throw new UnitError('syntax');
 	if (names === 0) throw new UnitError('noUnit');
+	if (calc) {
+		return { unit: { ...result, dim: [result.dim[0], result.dim[1], result.dim[2], result.dim[3], result.dim[4], 0], offset: null }, ...flags };
+	}
 	const offset = names === 1 && !last.powered && tokens.length === 1 ? last.def?.offset ?? null : null;
-	return { ...result, offset };
+	return { unit: { ...result, offset }, ...flags };
 }
 
 function sameDim(a: Dim, b: Dim): boolean {
@@ -268,7 +308,11 @@ function sameDim(a: Dim, b: Dim): boolean {
 
 /** from の単位の値 v を、to の単位に直す（温度は、両方とも単独の温度の単位のときだけ零点をずらす） */
 export function convertUnit(v: number, from: ParsedUnit, to: ParsedUnit): number {
-	if (!sameDim(from.dim, to.dim)) throw new UnitError('mismatch');
+	if (!sameDim(from.dim, to.dim)) {
+		// 角度の指数だけが違う（50 Hz を 1/s に、など）。$[unit] では Hz・rpm・rad/s を回転として換算する
+		const noAngle = (d: Dim): Dim => [d[0], d[1], d[2], d[3], d[4], 0];
+		throw new UnitError(sameDim(noAngle(from.dim), noAngle(to.dim)) ? 'angleMismatch' : 'mismatch');
+	}
 	if (from.offset != null && to.offset != null) {
 		return (v * from.scale + from.offset - to.offset) / to.scale;
 	}
@@ -298,6 +342,7 @@ const CANDIDATES: { dim: Dim; torque?: boolean; units: string[] }[] = [
 	{ dim: D(-3, 1), units: ['kg/m³', 'g/cm³', 'lb/in³'] },
 	{ dim: D(3, 0, -1), units: ['L/min', 'm³/s', 'm³/h'] },
 	{ dim: D(0, 0, 0, 1), units: ['A', 'mA'] },
+	{ dim: D(0, 0, 1, 1), units: ['mAh', 'Ah', 'A·s'] },
 	{ dim: D(2, 1, -3, -1), units: ['V', 'mV', 'kV'] },
 	{ dim: D(0, 1, -2), units: ['N/mm', 'N/m', 'kgf/mm', 'lbf/in'] },
 	{ dim: D(2, 1), units: ['kg·m²', 'kg·cm²', 'g·cm²'] },
@@ -329,6 +374,7 @@ export type UnitConversion = {
 
 /** 換算の結果の値の表示。有効数字 4 桁。大きすぎ・小さすぎは ×10ⁿ */
 export function formatUnitValue(v: number): string {
+	if (!Number.isFinite(v)) return '—';
 	if (v === 0) return '0';
 	const abs = Math.abs(v);
 	if (abs >= 1e6 || abs < 1e-3) {
@@ -373,10 +419,15 @@ export function convertUnitSource(text: string): UnitConversion {
 	if (targets != null) {
 		results = targets.map(t => {
 			const parsed = parseUnit(t);
-			return { value: formatUnitValue(convertUnit(value, from, parsed)), unit: prettyUnit(t) };
+			const v = convertUnit(value, from, parsed);
+			// 大きすぎて Infinity になったものは出さない（1e308 km を mm に、など）
+			if (!Number.isFinite(v)) throw new UnitError('range');
+			return { value: formatUnitValue(v), unit: prettyUnit(t) };
 		});
 	} else {
-		results = pickCandidates(value, from, unit);
+		const all = pickCandidates(value, from, unit);
+		results = all.filter(r => r.value !== '—');
+		if (all.length > 0 && results.length === 0) throw new UnitError('range');
 	}
 	return { value: m[0], unit, results };
 }
