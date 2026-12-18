@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</span>
 	<template v-else>
 	<span :class="$style.title">{{ i18n.tsx._mech._windtunnel.title({ code }) }}</span>
-	<span :class="$style.tunnel" role="button" tabindex="0" :aria-pressed="playing" :aria-label="i18n.tsx._mech._windtunnel.title({ code })" @click="toggle" @keydown.enter.prevent.stop="onKey" @keydown.space.prevent.stop="onKey">
+	<span :class="$style.tunnel" role="button" tabindex="0" :aria-pressed="playing" :aria-label="i18n.ts._mech._windtunnel.play" @click="toggle" @keydown.enter.prevent.stop="onKey" @keydown.space.prevent.stop="onKey">
 		<canvas ref="canvasEl" :class="$style.canvas" role="img" :aria-label="`NACA ${code} α=${angle}°`"></canvas>
 		<span v-if="!playing" :class="$style.overlay">
 			<i class="ti ti-player-play"></i> {{ i18n.ts._mech._windtunnel.play }}
