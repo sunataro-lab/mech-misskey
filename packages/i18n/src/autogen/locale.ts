@@ -20097,7 +20097,7 @@ export interface Locale extends ILocale {
              */
             "propsNote": string;
             /**
-             * 線形弾性・微小変形の 3D のはり要素（せん断変形を入れない）。座屈・自重・接合部の大きさは入れていません。節点は剛に接合し、pin は並進だけを止める支点です
+             * 線形弾性・微小変形の 3D のはり要素（せん断変形を入れない）。座屈・自重・接合部の大きさは入れていません。節点は剛に接合し、pin は並進だけを止める支点です。鉛直から約 0.06° 以内の部材は、断面の y' を全体の X の向きに取ります（beta= で回せます）
              */
             "note": string;
             /**
@@ -20131,15 +20131,15 @@ export interface Locale extends ILocale {
              */
             "flipWrist": string;
             /**
-             * ヨー（yaw）
+             * ヨー
              */
             "yaw": string;
             /**
-             * ピッチ（pitch）
+             * ピッチ
              */
             "pitch": string;
             /**
-             * ロール（roll）
+             * ロール
              */
             "roll": string;
             /**
@@ -20147,7 +20147,7 @@ export interface Locale extends ILocale {
              */
             "solution": ParameterizedString<"n" | "count">;
             /**
-             * この組み合わせの解はありません
+             * この組み合わせの解はありません。前の姿勢のままです
              */
             "noSolution": string;
             /**

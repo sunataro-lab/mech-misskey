@@ -161,8 +161,13 @@ export function solveBeam(p: BeamParams): BeamResult {
 	const keyPoints = [...supports.map(s => s.x), ...p.points.map(q => q.x), ...p.moments.map(q => q.x), ...p.distributed.flatMap(d => [d.x0, d.x1])];
 	const grid = Array.from({ length: ELEMENTS + 1 }, (_, i) => L * i / ELEMENTS);
 	const nodes: number[] = [];
-	for (const x of [0, L, ...keyPoints, ...grid]) {
-		if (!nodes.some(n => Math.abs(n - x) <= minGap)) nodes.push(x);
+	// 両端・支点・荷重の点は残す（重なりは L·1e-9 で 1 つに）。等分の点は、それらに近すぎるものだけ外す
+	for (const x of [0, L, ...keyPoints]) {
+		if (!nodes.some(n => Math.abs(n - x) <= L * 1e-9)) nodes.push(x);
+	}
+	const keys = [...nodes];
+	for (const x of grid) {
+		if (!keys.some(n => Math.abs(n - x) <= minGap)) nodes.push(x);
 	}
 	nodes.sort((a, b) => a - b);
 	const nearest = (x: number) => {

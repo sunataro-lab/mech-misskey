@@ -5232,7 +5232,7 @@ _mech:
     reactionsMore: "and {n} more"
     units: "Coordinates in m, loads in kN and kN·m, sections in mm, E in GPa"
     propsNote: "When the section is given as A, Iy, Iz and J, stresses are not shown because the dimensions are unknown"
-    note: "Linear elastic, small-deformation 3D beam elements without shear deformation. Buckling, self-weight and joint size are not included. Joints are rigid; pin supports fix translations only"
+    note: "Linear elastic, small-deformation 3D beam elements without shear deformation. Buckling, self-weight and joint size are not included. Joints are rigid; pin supports fix translations only. For members within about 0.06° of vertical, the section y' axis is taken along global X (rotate with beta=)"
     nodeHeader: "Node"
   _arm6:
     title: "6-axis arm inverse kinematics"
@@ -5245,7 +5245,7 @@ _mech:
     pitch: "Pitch"
     roll: "Roll"
     solution: "Solution {n} of {count}"
-    noSolution: "No solution for this branch"
+    noSolution: "No solution for this branch. Keeping the previous pose"
     angleSeparator: ", "
     tooFar: "Out of reach (wrist center too far). Keeping the previous pose"
     tooNear: "Out of reach (wrist center too close to the base). Keeping the previous pose"

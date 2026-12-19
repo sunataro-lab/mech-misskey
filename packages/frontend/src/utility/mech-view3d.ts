@@ -49,7 +49,10 @@ export function boundingSphere(pts: Vec3[]): { c: Vec3; r: number } {
 	return { c, r: r > 0 ? r : 1 };
 }
 
-/** yaw を -180〜180 に回し、pitch を ±89 に収める */
+/** 上下に回せる角の上限 [°]（真上・真下の手前） */
+export const VIEW3D_PITCH_MAX = 89;
+
+/** yaw を -180〜180 に回し、pitch を ±VIEW3D_PITCH_MAX に収める */
 export function clampAngles(yawDeg: number, pitchDeg: number): [number, number] {
-	return [((yawDeg + 180) % 360 + 360) % 360 - 180, Math.max(-89, Math.min(89, pitchDeg))];
+	return [((yawDeg + 180) % 360 + 360) % 360 - 180, Math.max(-VIEW3D_PITCH_MAX, Math.min(VIEW3D_PITCH_MAX, pitchDeg))];
 }

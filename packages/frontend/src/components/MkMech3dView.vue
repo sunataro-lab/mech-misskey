@@ -42,15 +42,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</g>
 </svg>
 <span :class="$style.tilt">
-	<button class="_button" :class="$style.tiltButton" type="button" :aria-label="i18n.ts._mech._view3d.tiltUp" :title="i18n.ts._mech._view3d.tiltUp" @keydown.enter.stop @click="tilt(1)"><i class="ti ti-chevron-up"></i></button>
-	<button class="_button" :class="$style.tiltButton" type="button" :aria-label="i18n.ts._mech._view3d.tiltDown" :title="i18n.ts._mech._view3d.tiltDown" @keydown.enter.stop @click="tilt(-1)"><i class="ti ti-chevron-down"></i></button>
+	<button class="_button" :class="$style.tiltButton" type="button" :aria-label="i18n.ts._mech._view3d.tiltUp" :title="i18n.ts._mech._view3d.tiltUp" :disabled="pitch >= PITCH_MAX" @keydown.enter.stop @click="tilt(1)"><i class="ti ti-chevron-up"></i></button>
+	<button class="_button" :class="$style.tiltButton" type="button" :aria-label="i18n.ts._mech._view3d.tiltDown" :title="i18n.ts._mech._view3d.tiltDown" :disabled="pitch <= -PITCH_MAX" @keydown.enter.stop @click="tilt(-1)"><i class="ti ti-chevron-down"></i></button>
 </span>
 </span>
 </template>
 
 <script lang="ts" setup>
 import { computed, onDeactivated, onUnmounted, ref, useTemplateRef } from 'vue';
-import { boundingSphere, clampAngles, rotateView } from '@/utility/mech-view3d.js';
+import { boundingSphere, clampAngles, rotateView, VIEW3D_PITCH_MAX as PITCH_MAX } from '@/utility/mech-view3d.js';
 import type { Vec3, View3dArrow, View3dLine, View3dPoint } from '@/utility/mech-view3d.js';
 import { i18n } from '@/i18n.js';
 
@@ -243,6 +243,7 @@ onDeactivated(stopFrame);
 .tiltButton {
 	width: 28px;
 	height: 28px;
+	touch-action: manipulation;
 	border: solid 1px var(--MI_THEME-divider);
 	border-radius: 6px;
 	background: var(--MI_THEME-buttonBg);

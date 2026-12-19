@@ -232,3 +232,14 @@ describe('式: かっこの入れ子', () => {
 		expect(exprCode('t+'.repeat(150) + 't')).toBe('tooLong');
 	});
 });
+
+describe('matrix の改行（2 回目の審査）', () => {
+	test('演算子のあとの改行は行の続き、長い入力も一度で読む', () => {
+		expect(parseMatrix('1 +\n2, 3').a).toEqual([[3, 3]]);
+		expect(parseMatrix('1,2\n\n3,4').a).toEqual([[1, 2], [3, 4]]);
+		expect(parseMatrix('1,2\n\n,3').a.length).toBe(1);
+		const t0 = performance.now();
+		expect(() => parseMatrix('1\n'.repeat(290) + '1')).toThrow();
+		expect(performance.now() - t0).toBeLessThan(200);
+	});
+});

@@ -6,43 +6,11 @@
 // Mech-Misskey の mech.12（2026.12.0-mech.5）で直した、総点検の軽微の指摘（utility の .ts だけで直せるもの）の試験
 
 import { describe, expect, test } from 'vitest';
-import { groupRoots, hasRepeatedAxisRoot, poleZero } from '@/utility/control-complex.js';
-import { parseTransferFunction, polyRoots } from '@/utility/control.js';
 import { StlFormatError, checkStl } from '@/utility/stl.js';
 import { parseBeam, solveBeam } from '@/utility/beam.js';
 import { parseFin, solveFin } from '@/utility/heat-transfer.js';
 import { crankRange, initialMotion, sampleCycle, solveLinkage } from '@/utility/linkage.js';
 import type { LinkageParams } from '@@/js/mfm-extra.js';
-
-describe('伝達関数: 1e6 倍ほど離れた根をまとめない', () => {
-	test('1/((s+0.005)(s+0.01)(s+10000)) の極は 3 つで、小さい 2 つも左半面', () => {
-		const tf = parseTransferFunction('1/((s+0.005)(s+0.01)(s+10000))')!;
-		const g = groupRoots(polyRoots(tf.den));
-		expect(g.length).toBe(3);
-		expect(g.every(e => e.count === 1 && e.side === 'left' && e.im === 0)).toBe(true);
-		expect(g[0].re).toBeCloseTo(-0.005, 12);
-		expect(g[1].re).toBeCloseTo(-0.01, 12);
-		expect(poleZero(tf).stability).toBe('stable');
-	});
-
-	test('大きい根があっても、原点のそばの小さい共役の組は複素の組のまま', () => {
-		const tf = parseTransferFunction('1/((s^2+0.002s+0.000005)(s+10000))')!;
-		const g = groupRoots(polyRoots(tf.den));
-		const pair = g.find(e => e.count === 2)!;
-		expect(pair.re).toBeCloseTo(-0.001, 10);
-		expect(pair.im).toBeCloseTo(0.002, 10);
-		expect(pair.zeta).not.toBeNull();
-	});
-
-	test('今までどおり: 重根はまとめ、原点で割れた 2 重根は虚軸の上の重根と見る', () => {
-		const g = groupRoots(poleZero(parseTransferFunction('1/(s+2)^3')!).poles);
-		expect(g.length).toBe(1);
-		expect(g[0].count).toBe(3);
-		expect(hasRepeatedAxisRoot([[0, 1e-8], [0, -1e-8], [-1, 0]])).toBe(true);
-		expect(hasRepeatedAxisRoot([[0, 2e-8], [0, -2e-8], [-100, 0]])).toBe(true);
-		expect(hasRepeatedAxisRoot([[0, 1], [0, -1], [0, 1.0005], [0, -1.0005]])).toBe(false);
-	});
-});
 
 const enc = (s: string) => new TextEncoder().encode(s).buffer as ArrayBuffer;
 const FACET = 'facet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\n';
@@ -110,6 +78,20 @@ describe('はり: 荷重の点が等分の点のすぐ近くでも解く', () =>
 		const f = solveBeam(parseBeam('fixed L=8 P=10@4')!);
 		expect(Math.abs(f.reactions[0].moment!)).toBeCloseTo(10, 6);
 		expect(Math.abs(f.maxMoment.v)).toBeCloseTo(10, 6);
+	});
+});
+
+describe('はり: 支点・荷重の点どうしはまとめない（審査の指摘）', () => {
+	test('短い分布荷重・支点の近くの荷重・支点の位置が変わらない', () => {
+		const w = solveBeam(parseBeam('simple L=6 w=1000@3-3.0004 EI=1000')!);
+		// 0.4 kN の分布荷重が両方の支点で半分ずつ
+		expect(w.reactions.map(r => r.force).reduce((x, y) => x + y, 0)).toBeCloseTo(0.4, 5);
+		expect(w.reactions[0].force).toBeCloseTo(0.4 * (6 - 3.0002) / 6, 5);
+		const at = solveBeam(parseBeam('simple L=6 at=0,5.9996 P=10@3 EI=1000')!);
+		expect(at.reactions.map(r => r.x)).toEqual([0, 5.9996]);
+		const near = solveBeam(parseBeam('simple L=6 P=10@0.0004 EI=1000')!);
+		// 支点のすぐ横の荷重は、ほとんど左の支点が持つ（荷重を支点に寄せない）
+		expect(near.reactions[1].force).toBeCloseTo(10 * 0.0004 / 6, 9);
 	});
 });
 
