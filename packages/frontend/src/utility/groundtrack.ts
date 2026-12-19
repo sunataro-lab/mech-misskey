@@ -45,9 +45,10 @@ export const GROUNDTRACK_POINTS_PER_ORBIT = 180;
 export const GROUNDTRACK_MAX_POINTS = GROUNDTRACK_MAX_ORBITS * GROUNDTRACK_POINTS_PER_ORBIT + 1;
 /**
  * 極のそばで足す間の点の取り置き。等間隔の点の残りに加えて使う。
- * 周の数によらず足せるようにして、図の中で周ごとに描き方が変わらないようにする
+ * 周の数によらず足せるようにして、図の中で周ごとに描き方が変わらないようにする。
+ * orbits=30 で a・e・ω・i を振ったとき、足した点の最大は約 800 だった
  */
-export const GROUNDTRACK_REFINE_RESERVE = 1000;
+export const GROUNDTRACK_REFINE_RESERVE = 1500;
 /** 近地点の高度の下限 [km] */
 export const GROUNDTRACK_MIN_PERIGEE = 150;
 /** 長半径の上限 [km] */
@@ -299,7 +300,7 @@ export type GroundtrackResult = {
 	segments: number[][];
 	/** 開始点 [経度, 緯度]（°） */
 	start: [number, number];
-	/** 計算した点の数（極のそばで足した間の点を含む。切るときに足した端の点は数えない）。GROUNDTRACK_MAX_POINTS + GROUNDTRACK_REFINE_RESERVE まで */
+	/** 計算した点の数（極のそばで足した間の点を含む。切るときに足した端の点と、極のすぐそばを回るときに足した頂点の点は数えない）。GROUNDTRACK_MAX_POINTS + GROUNDTRACK_REFINE_RESERVE まで */
 	points: number;
 	/** 計算した時間の長さ [s] */
 	duration: number;

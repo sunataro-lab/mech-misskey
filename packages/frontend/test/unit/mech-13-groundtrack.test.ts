@@ -340,6 +340,45 @@ describe('軌跡', () => {
 		}
 	});
 
+	/** 線の中の最大の緯度と、隣り合う点の経度の差の最大 */
+	function lineStats(src: string): { maxLat: number; maxJump: number } {
+		const res = computeGroundtrack(parseGroundtrack(src));
+		let maxLat = 0;
+		let maxJump = 0;
+		for (const seg of res.segments) {
+			for (let k = 1; k < seg.length; k += 2) maxLat = Math.max(maxLat, Math.abs(seg[k]));
+			for (let k = 2; k < seg.length; k += 2) maxJump = Math.max(maxJump, Math.abs(seg[k] - seg[k - 2]));
+		}
+		return { maxLat, maxJump };
+	}
+
+	test('極のすぐそばを回る軌道は、頂点の点を足してつなぎ、極まで伸ばさない', () => {
+		// 細かくしても経度が 90° より跳ぶが、極の真上は通らない（地心緯度の最大 89.999°）
+		for (const orbits of [1, 25, 29, 30]) {
+			const st = lineStats(`a=26600 e=0.7 argp=90 i=89.999 M0=1 orbits=${orbits}`);
+			expect(st.maxLat).toBeLessThanOrEqual(89.999 + 1e-6);
+			expect(st.maxJump).toBeLessThanOrEqual(90 + 1e-9);
+		}
+	});
+
+	test('極を通る軌道とみなす境（90° との差 1e-3）の両側で、欠けや横線を出さない', () => {
+		for (const i of [89.999, 89.9991, 90.0005, 90.001]) {
+			const st = lineStats(`alt=800 i=${i} M0=1 orbits=3`);
+			expect(st.maxJump).toBeLessThanOrEqual(90 + 1e-9);
+			expect(st.maxLat).toBeLessThanOrEqual(90);
+			const j = joints(`alt=800 i=${i} M0=1 orbits=3`);
+			expect(j.other).toBe(0);
+		}
+	});
+
+	test('取り置きは、間の点をいちばん多く足す入力でも足りる', () => {
+		// orbits=30 で a・e・ω・i を振ったときの最悪（足した点 約 800）
+		const res = computeGroundtrack(parseGroundtrack('a=50000 e=0.3 argp=0 i=90.12 orbits=30'));
+		const extra = res.points - (30 * 180 + 1);
+		expect(extra).toBeGreaterThan(0);
+		expect(extra).toBeLessThan(GROUNDTRACK_REFINE_RESERVE);
+	});
+
 	test('wrapLon は −180 以上 180 未満', () => {
 		expect(wrapLon(180)).toBe(-180);
 		expect(wrapLon(-180)).toBe(-180);
