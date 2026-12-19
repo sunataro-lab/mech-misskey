@@ -4,17 +4,20 @@
  */
 
 // 衛星の地上軌跡 $[groundtrack]（Mech-Misskey で追加。mech.13）。
-// 2 体問題の楕円軌道に、J2 による Ω と ω の永年変化だけを加える（平均近点角への J2 の補正と短周期項は入れない）。
+// 2 体問題の楕円軌道に、J2 による Ω・ω・M の永年変化だけを加える（短周期項は入れない）。
 //
 //   n = √(μ/a³)、p = a(1 − e²)
 //   Ω̇ = −(3/2) n J2 (R/p)² cos i
 //   ω̇ = (3/4) n J2 (R/p)² (5 cos²i − 1)
-//   M(t) = M0 + n t、M = E − e sin E（ニュートン法）
+//   n̄ = n [1 + (3/4) J2 (R/p)² √(1 − e²) (3 cos²i − 1)]（平均近点角の進み。j2=off なら n̄ = n）
+//   M(t) = M0 + n̄ t、M = E − e sin E
+//   点は離心近点角 E を等間隔に取り、時刻は t = (E − e sin E − M0)/n̄ で出す（近地点のそばでも線が粗くならない）
 //   近点座標 (a(cos E − e), a√(1 − e²) sin E, 0) → R3(−Ω) R1(−i) R3(−ω) で慣性系
 //   θG(t) = θG0 + ω⊕ t、経度 = atan2(Y, X) − θG、緯度 = atan2(Z, √(X² + Y²))（球の地球の地心緯度）
 //
 // θG0 は date=（UTC）を書けば USNO の略式の GMST、書かなければ 0（t = 0 でグリニッジの真上から）。
-// 軌跡の長さと 1 周ごとの西へのずれ Δλ = (ω⊕ − Ω̇) T_N は、節の周期 T_N = 2π/(n + ω̇) で数える
+// 軌跡の長さと 1 周ごとの西へのずれ Δλ = (ω⊕ − Ω̇) T_N は、節の周期 T_N = 2π/(n̄ + ω̇) で数える。
+// 表示するずれは Δλ を −180〜180° に畳んだもの（静止軌道の 359.99° は東へ 0.01°）
 
 import { finiteNumber } from '@/utility/mech-expr.js';
 import { splitArgs } from '@/utility/mech-args.js';
@@ -46,6 +49,12 @@ export const GROUNDTRACK_MAX_A = 50000;
 export const GROUNDTRACK_MAX_E = 0.9;
 /** date= で書ける年 */
 export const GROUNDTRACK_YEAR_RANGE = [1950, 2100] as const;
+/** 極のそばとみなす緯度 [°]（ここより極に近い所で経度が大きく跳んだら、端の点を足さずに線を切る） */
+export const GROUNDTRACK_POLAR_LAT = 80;
+/** 極のそばで線を切る経度の跳び [°] */
+export const GROUNDTRACK_POLAR_JUMP = 90;
+/** 極の真上とみなす緯度の差 [°] */
+const GROUNDTRACK_POLE_EPS = 1e-6;
 /** ケプラー方程式のニュートン法の回数の上限 */
 export const KEPLER_MAX_ITER = 50;
 
@@ -200,17 +209,25 @@ export function solveKepler(M: number, e: number): number {
 	return E;
 }
 
+/** ケプラー方程式を、M を畳まずに解く（M − (E − e sin E) = 0 を満たす、M と同じ周の E） */
+export function solveKeplerUnwrapped(M: number, e: number): number {
+	const m = Math.atan2(Math.sin(M), Math.cos(M));
+	return solveKepler(M, e) + (M - m);
+}
+
 export type GroundtrackRates = {
-	/** 平均運動 [rad/s] */
+	/** 平均運動 √(μ/a³) [rad/s] */
 	n: number;
+	/** J2 の補正を入れた平均近点角の進み n̄ [rad/s]（j2=off なら n） */
+	nBar: number;
 	/** Ω̇・ω̇ [rad/s]（j2=off なら 0） */
 	raanDot: number;
 	argpDot: number;
 	/** ケプラーの周期 2π/n [s] */
 	T: number;
-	/** 節の周期 2π/(n + ω̇) [s] */
+	/** 節の周期 2π/(n̄ + ω̇) [s] */
 	TN: number;
-	/** 1 周（T_N）ごとの西へのずれ (ω⊕ − Ω̇) T_N [rad] */
+	/** 1 周（T_N）ごとの西へのずれ (ω⊕ − Ω̇) T_N [rad]（畳んでいない値） */
 	dLon: number;
 };
 
@@ -228,9 +245,10 @@ export function groundtrackRates(a: number, e: number, iDeg: number, j2 = true):
 	// j2=off は符号つきの 0（−0）にしない
 	const raanDot = j2 ? -1.5 * k * ci : 0;
 	const argpDot = j2 ? 0.75 * k * (5 * ci * ci - 1) : 0;
+	const nBar = j2 ? n + 0.75 * k * Math.sqrt(1 - e * e) * (3 * ci * ci - 1) : n;
 	const T = 2 * Math.PI / n;
-	const TN = 2 * Math.PI / (n + argpDot);
-	return { n, raanDot, argpDot, T, TN, dLon: (GT_OMEGA_EARTH - raanDot) * TN };
+	const TN = 2 * Math.PI / (nBar + argpDot);
+	return { n, nBar, raanDot, argpDot, T, TN, dLon: (GT_OMEGA_EARTH - raanDot) * TN };
 }
 
 /** 太陽同期（Ω̇ = 360°/1 太陽年）になる傾斜角 [°]。解けなければ null */
@@ -249,6 +267,8 @@ export function wrapLon(deg: number): number {
 
 export type GroundtrackResult = {
 	rates: GroundtrackRates;
+	/** 1 周ごとの経度のずれ [°]。西を正にして −180 以上 180 未満に畳んだもの（負なら東へ） */
+	shiftWest: number;
 	/** 日付変更線で切った線。各要素は [経度, 緯度, 経度, 緯度, …]（°） */
 	segments: number[][];
 	/** 開始点 [経度, 緯度]（°） */
@@ -267,9 +287,13 @@ export type GroundtrackResult = {
 
 /** 時刻 t [s] の地心の [経度, 緯度]（°） */
 export function subSatellite(input: GroundtrackInput, rates: GroundtrackRates, theta0: number, t: number): [number, number] {
+	const M = input.M0 * Math.PI / 180 + rates.nBar * t;
+	return subSatelliteAt(input, rates, theta0, t, solveKepler(M, input.e));
+}
+
+/** 時刻 t [s]・離心近点角 E [rad] の地心の [経度, 緯度]（°）。E は t の M から解いたものを渡す */
+function subSatelliteAt(input: GroundtrackInput, rates: GroundtrackRates, theta0: number, t: number, E: number): [number, number] {
 	const k = Math.PI / 180;
-	const M = input.M0 * k + rates.n * t;
-	const E = solveKepler(M, input.e);
 	const xp = input.a * (Math.cos(E) - input.e);
 	const yp = input.a * Math.sqrt(1 - input.e * input.e) * Math.sin(E);
 	const W = input.raan * k + rates.raanDot * t;
@@ -295,21 +319,43 @@ export function computeGroundtrack(input: GroundtrackInput): GroundtrackResult {
 	const theta0 = gmst0 != null ? gmst0 / 24 * 2 * Math.PI : 0;
 	const steps = Math.min(GROUNDTRACK_MAX_POINTS - 1, Math.round(input.orbits * GROUNDTRACK_POINTS_PER_ORBIT));
 	const duration = input.orbits * rates.TN;
-	const dt = duration / steps;
+	// 離心近点角 E を等間隔に取る。始めは M0、終わりは M0 + n̄ × duration（周の数は時刻で取ったときと同じ）
+	const e = input.e;
+	const M0 = input.M0 * Math.PI / 180;
+	const E0 = solveKeplerUnwrapped(M0, e);
+	const E1 = solveKeplerUnwrapped(M0 + rates.nBar * duration, e);
+	const dE = (E1 - E0) / steps;
 
 	const segments: number[][] = [];
 	let cur: number[] = [];
 	let prev: [number, number] | null = null;
 	let start: [number, number] = [0, 0];
 	for (let s = 0; s <= steps; s++) {
-		const p = subSatellite(input, rates, theta0, s * dt);
+		// 両端は E と時刻をそのまま使う（丸めの誤差で 0 や duration からずれないように）
+		const E = s === steps ? E1 : E0 + s * dE;
+		const t = s === 0 ? 0 : s === steps ? duration : (E - e * Math.sin(E) - M0) / rates.nBar;
+		const p = subSatelliteAt(input, rates, theta0, t, E);
+		// 極の真上では経度が決まらない（atan2 が丸めの誤差を拾う）ので、前の点の経度を使う。
+		// 始めの点が極の真上なら、次の点の経度を使う
+		if (prev != null && Math.abs(p[1]) > 90 - GROUNDTRACK_POLE_EPS) p[0] = prev[0];
+		if (s === 1 && Math.abs(start[1]) > 90 - GROUNDTRACK_POLE_EPS) {
+			start = [p[0], start[1]];
+			prev = start;
+			cur[0] = p[0];
+		}
 		if (prev == null) {
 			start = p;
 		} else {
-			// 前の点からの経度の差を −180〜180 で見て、±180 を越えたら線を切り、端の点を足す
+			// 前の点からの経度の差を −180〜180 で見る
 			const d = wrapLon(p[0] - prev[0]);
 			const raw = prev[0] + d;
-			if (raw >= 180 || raw < -180) {
+			if (Math.abs(d) > GROUNDTRACK_POLAR_JUMP && Math.max(Math.abs(p[1]), Math.abs(prev[1])) > GROUNDTRACK_POLAR_LAT) {
+				// 極のそばを通って経度が大きく跳んだ。日付変更線のまたぎとは違うので、端の点は足さずに線を切るだけにする
+				// （足すと地図の上下の端に沿って横線が出る）
+				if (cur.length >= 4) segments.push(cur);
+				cur = [];
+			} else if (raw >= 180 || raw < -180) {
+				// 日付変更線をまたいだ。線を切り、±180 の端の点を足す
 				const edge = raw >= 180 ? 180 : -180;
 				const f = (edge - prev[0]) / d;
 				const latEdge = prev[1] + f * (p[1] - prev[1]);
@@ -323,8 +369,11 @@ export function computeGroundtrack(input: GroundtrackInput): GroundtrackResult {
 	}
 	if (cur.length >= 4) segments.push(cur);
 
+	const dLonDeg = rates.dLon * 180 / Math.PI;
 	return {
 		rates,
+		// 西を正にして畳む（wrapLon は −180 以上 180 未満）
+		shiftWest: wrapLon(dLonDeg),
 		segments,
 		start,
 		points: steps + 1,

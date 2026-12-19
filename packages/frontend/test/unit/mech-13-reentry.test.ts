@@ -10,11 +10,13 @@ import { ATM_MAX_ALTITUDE, G0 } from '@/utility/aerospace.js';
 import {
 	REENTRY_EXT_SCALE,
 	REENTRY_HEAT_K,
+	REENTRY_RANGES,
 	REENTRY_RHO0,
 	REENTRY_SAMPLES,
 	ReentryError,
 	SUTTON_GRAVES_K,
 	allenEggers,
+	analyticPeakAbove,
 	parseReentry,
 	reentryDensity,
 	reentryGravity,
@@ -79,6 +81,25 @@ describe('$[reentry] の読み方', () => {
 		expect(errCode('v=12 gamma=1 beta=10')).toBe('ok');
 		expect(errCode('gamma=90 beta=10000')).toBe('ok');
 	});
+
+	test('ノーズ半径 rn は 0.01 m 以上（閉区間）', () => {
+		// 0 に近いと √(ρ/r_n) があふれて加熱率が Infinity になるので、範囲の外にする
+		expect(errCode('rn=1e-320')).toBe('range');
+		expect(errCode('rn=0.005')).toBe('range');
+		expect(errCode('rn=0.01')).toBe('ok');
+		expect(errCode('rn=100')).toBe('ok');
+		expect(errCode('rn=100.1')).toBe('range');
+		// 閉区間なので、文は rangeOpen ではなく range で出る
+		const rn: { min: number; open?: boolean } = REENTRY_RANGES.rn;
+		expect(rn.min).toBe(0.01);
+		expect(rn.open).not.toBe(true);
+		// 下限ちょうどで最大加熱率が有限
+		const r = solveReentry(parseReentry('rn=0.01'), { timeLimitMs: 10000 });
+		expect(Number.isFinite(r.maxHeat.q)).toBe(true);
+		expect(r.maxHeat.q).toBeGreaterThan(0);
+		const ae = allenEggers(7800, 5 * DEG, 300, 7200, 0.01);
+		expect(Number.isFinite(ae.maxHeat)).toBe(true);
+	});
 });
 
 describe('解析解（Allen–Eggers）', () => {
@@ -117,6 +138,27 @@ describe('解析解（Allen–Eggers）', () => {
 		expect(ae.vMaxHeat).toBeCloseTo(7000 * Math.exp(-1 / 6), 6);
 		expect(ae.at(ae.yMaxHeat + 300).q).toBeLessThan(ae.maxHeat);
 		expect(ae.at(ae.yMaxHeat - 300).q).toBeLessThan(ae.maxHeat);
+	});
+
+	test('最大点が入口の高度より上なら、値は文に出さない', () => {
+		// β が小さく H が大きいと y_m = 237 km・最大加熱の高度 259 km で、h0 = 120 km より上
+		const p = parseReentry('v=7.8 gamma=1 beta=10 H=20');
+		const ae = allenEggers(p.v, p.gamma, p.beta, p.H, p.rn);
+		expect(Math.abs(ae.yMaxDecel / 1000 - 237)).toBeLessThanOrEqual(1);
+		expect(Math.abs(ae.yMaxHeat / 1000 - 259)).toBeLessThanOrEqual(1);
+		expect(analyticPeakAbove(ae, p.h0)).toBe(true);
+		// どちらか 1 つが上でも出さない
+		expect(analyticPeakAbove({ yMaxDecel: 50000, yMaxHeat: 130000 }, 120000)).toBe(true);
+		expect(analyticPeakAbove({ yMaxDecel: 130000, yMaxHeat: 50000 }, 120000)).toBe(true);
+		// ちょうど h0 は出す
+		expect(analyticPeakAbove({ yMaxDecel: 120000, yMaxHeat: 120000 }, 120000)).toBe(false);
+		// 既定の入力は h0 より下
+		const d = parseReentry('');
+		expect(analyticPeakAbove(allenEggers(d.v, d.gamma, d.beta, d.H, d.rn), d.h0)).toBe(false);
+		// y_m ≤ 0（海面で最大）のときも出す
+		const sea = allenEggers(7000, 90 * DEG, 10000, 7200, 1);
+		expect(sea.yMaxDecel).toBe(0);
+		expect(analyticPeakAbove(sea, 120000)).toBe(false);
 	});
 });
 
@@ -240,5 +282,37 @@ describe('数値解', () => {
 		expect(r.stop).toBe('stopped');
 		expect(r.end.v).toBeLessThan(1);
 		expect(r.end.h).toBeGreaterThan(0);
+	});
+
+	test('間引いても最大値と終わりは全部の点から取る', () => {
+		for (const src of ['', 'v=11 gamma=6 ld=0.3 beta=400', 'v=7 gamma=30 beta=500']) {
+			const input = parseReentry(src);
+			const r = solveReentry(input, { timeLimitMs: 10000 });
+			// samples を刻みの数より大きくすると、全部の点が返る
+			const all = solveReentry(input, { timeLimitMs: 10000, samples: 1e9 });
+			expect(all.points.length).toBe(all.steps + 1);
+			expect(r.points.length).toBeLessThanOrEqual(REENTRY_SAMPLES);
+			let aMax = 0; let qMax = 0;
+			for (const p of all.points) { aMax = Math.max(aMax, p.a); qMax = Math.max(qMax, p.q); }
+			expect(r.maxDecel.a).toBe(aMax);
+			expect(r.maxHeat.q).toBe(qMax);
+			expect(r.maxDecel.h).toBe(all.maxDecel.h);
+			expect(r.maxHeat.h).toBe(all.maxHeat.h);
+			expect(r.end.t).toBe(all.end.t);
+			expect(r.end.s).toBe(all.end.s);
+			expect(r.points).toContain(r.maxDecel);
+			expect(r.points).toContain(r.maxHeat);
+			expect(r.points[r.points.length - 1]).toBe(r.end);
+		}
+	});
+
+	test('既定の入力の値（間引きの持ち方を変える前の値と 0.01 % 以内）', () => {
+		const r = solveReentry(parseReentry(''), { timeLimitMs: 10000 });
+		const near = (x: number, ref: number): boolean => Math.abs(x - ref) / ref <= 1e-4;
+		expect(r.stop).toBe('ground');
+		expect(near(r.maxDecel.a / G0, 15.30081)).toBe(true);
+		expect(near(r.maxHeat.q, 1736349.3)).toBe(true);
+		expect(near(r.end.t, 354.58228)).toBe(true);
+		expect(near(r.end.s, 993534.39)).toBe(true);
 	});
 });

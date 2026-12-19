@@ -81,8 +81,8 @@ export const REENTRY_RANGES = {
 	m: { def: 0, min: 0, max: 1e7, open: true },
 	cd: { def: 0, min: 0, max: 10, open: true },
 	A: { def: 0, min: 0, max: 1e4, open: true },
-	/** よどみ点の曲率半径 [m] */
-	rn: { def: 1, min: 0, max: 100, open: true },
+	/** よどみ点の曲率半径 [m]（閉区間。0 に近いと √(ρ/r_n) があふれて加熱率が出ないので、0.01 m を下限にする） */
+	rn: { def: 1, min: 0.01, max: 100 },
 	/** 入口の高度 [km] */
 	h0: { def: 120, min: 10, max: 200 },
 	/** 揚抗比 */
@@ -217,6 +217,14 @@ export function allenEggers(vE: number, theta: number, beta: number, H: number, 
 	return { maxDecel, yMaxDecel, vMaxDecel, maxHeat, yMaxHeat, vMaxHeat, at };
 }
 
+/**
+ * 解析解の最大点（最大減速度か最大加熱率の高度）が入口の高度 h0 [m] より上か。
+ * 上なら、その値は突入を始める前の高度の値になるので文には出さない（図の線はそのまま描く）
+ */
+export function analyticPeakAbove(ae: Pick<AllenEggers, 'yMaxDecel' | 'yMaxHeat'>, h0: number): boolean {
+	return ae.yMaxDecel > h0 || ae.yMaxHeat > h0;
+}
+
 // ---- 数値解の大気（US76 と 86 km より上の延長） ----
 
 const RHO_86 = atmosphere(ATM_MAX_ALTITUDE)!.rho;
@@ -243,7 +251,10 @@ export function reentryGravity(h: number): number {
 export type ReentryStop = 'ground' | 'stopped' | 'skip' | 'steps' | 'time' | 'diverged';
 
 export type ReentryPoint = {
-	/** 時刻 [s]・高度 [m]・速度 [m/s]・経路角 [rad]・地表の距離 [m]・減速度 [m/s²]・加熱率 [W/m²] */
+	/**
+	 * 時刻 [s]・高度 [m]・速度 [m/s]・経路角 [rad]・地表の距離 [m]・減速度 [m/s²]・加熱率 [W/m²]。
+	 * a は抗力と揚力を合わせた空力の加速度の大きさ（D/m·√(1+(L/D)²)）。L/D = 0 のときは抗力の減速度と同じ
+	 */
 	t: number;
 	h: number;
 	v: number;
@@ -317,11 +328,32 @@ export function solveReentry(input: Pick<ReentryInput, 'v' | 'gamma' | 'beta' | 
 		return { t, h: y[2], v, gamma: y[1], s: y[3], a: aeroFactor * rho * v * v / (2 * beta), q: k * Math.sqrt(rho / rn) * v ** 3 };
 	};
 
+	// 刻みごとの状態は数値の配列（1 点 5 つ: t・V・γ・h・s）に持ち、オブジェクトは間引いたあとの点だけ作る。
+	// 最大値は全部の点から取る（減速度と加熱率は刻みごとに計算して比べる）
+	const W = 5;
+	let buf = new Float64Array(W * Math.min(1024, maxSteps + 1));
+	let n = 0;
+	const record = (tt: number, yy: number[]): void => {
+		if ((n + 1) * W > buf.length) {
+			const grown = new Float64Array(Math.min(buf.length * 2, W * (maxSteps + 1)));
+			grown.set(buf);
+			buf = grown;
+		}
+		const o = n * W;
+		buf[o] = tt; buf[o + 1] = yy[0]; buf[o + 2] = yy[1]; buf[o + 3] = yy[2]; buf[o + 4] = yy[3];
+		n++;
+	};
+	const pointAt = (i: number): ReentryPoint => {
+		const o = i * W;
+		return pointOf(buf[o], [buf[o + 1], buf[o + 2], buf[o + 3], buf[o + 4]]);
+	};
+
 	let t = 0;
 	let y = [input.v, input.gamma, h0, 0];
-	const all: ReentryPoint[] = [pointOf(0, y)];
-	let maxDecel = all[0];
-	let maxHeat = all[0];
+	record(t, y);
+	const p0 = pointOf(0, y);
+	let maxA = p0.a;
+	let maxQ = p0.q;
 	let iMaxDecel = 0;
 	let iMaxHeat = 0;
 	let stop: ReentryStop | null = null;
@@ -364,20 +396,25 @@ export function solveReentry(input: Pick<ReentryInput, 'v' | 'gamma' | 'beta' | 
 		}
 		t = tn;
 		y = yn;
+		record(t, y);
 		const p = pointOf(t, y);
-		all.push(p);
-		if (p.a > maxDecel.a) { maxDecel = p; iMaxDecel = all.length - 1; }
-		if (p.q > maxHeat.q) { maxHeat = p; iMaxHeat = all.length - 1; }
+		if (p.a > maxA) { maxA = p.a; iMaxDecel = n - 1; }
+		if (p.q > maxQ) { maxQ = p.q; iMaxHeat = n - 1; }
 	}
 
 	// 描く点を間引く（刻みは変化の速いところで細かいので、番号で等間隔に取れば山は残る）。最大の点と最後の点は残す
-	const last = all.length - 1;
+	const last = n - 1;
 	const keep = new Set<number>([0, last, iMaxDecel, iMaxHeat]);
-	if (all.length > samples) {
+	if (n > samples) {
 		for (let j = 0; j < samples - 4; j++) keep.add(Math.round(j * last / (samples - 5)));
 	} else {
 		for (let i = 0; i <= last; i++) keep.add(i);
 	}
-	const points = [...keep].sort((p, q) => p - q).map(i => all[i]);
-	return { points, end: all[last], maxDecel, maxHeat, steps, stop: stop ?? 'steps' };
+	const made = new Map<number, ReentryPoint>();
+	const points = [...keep].sort((p, q) => p - q).map(i => {
+		const pt = pointAt(i);
+		made.set(i, pt);
+		return pt;
+	});
+	return { points, end: made.get(last)!, maxDecel: made.get(iMaxDecel)!, maxHeat: made.get(iMaxHeat)!, steps, stop: stop ?? 'steps' };
 }

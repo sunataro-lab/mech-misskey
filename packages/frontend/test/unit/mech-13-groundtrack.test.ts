@@ -9,6 +9,8 @@ import { describe, expect, test } from 'vitest';
 import {
 	GROUNDTRACK_MAX_LENGTH,
 	GROUNDTRACK_MAX_POINTS,
+	GT_J2,
+	GT_MU,
 	GT_RE,
 	GroundtrackError,
 	computeGroundtrack,
@@ -17,6 +19,7 @@ import {
 	parseGroundtrack,
 	parseUtc,
 	solveKepler,
+	subSatellite,
 	sunSyncInclination,
 	wrapLon,
 } from '@/utility/groundtrack.js';
@@ -62,6 +65,50 @@ describe('J2 の永年変化と周期', () => {
 
 	test('太陽同期にできない高い軌道は null', () => {
 		expect(sunSyncInclination(45000, 0)).toBeNull();
+	});
+});
+
+describe('平均近点角への J2 の補正（n̄）', () => {
+	// 自己整合の試験: 教科書の式 n̄ = n[1 + (3/4) J2 (R/p)² √(1 − e²)(3cos²i − 1)] をここで書き直して、
+	// 実装の T_N = 2π/(n̄ + ω̇) と、補正を入れない 2π/(n + ω̇) との差を照らす（外の資料の値との照合ではない）
+	function tnWithoutMdot(a: number, e: number, iDeg: number): number {
+		const r = groundtrackRates(a, e, iDeg);
+		return 2 * Math.PI / (r.n + r.argpDot);
+	}
+	function nBarFormula(a: number, e: number, iDeg: number): number {
+		const n = Math.sqrt(GT_MU / a ** 3);
+		const p = a * (1 - e * e);
+		const c = Math.cos(iDeg * Math.PI / 180);
+		return n * (1 + 0.75 * GT_J2 * (GT_RE / p) ** 2 * Math.sqrt(1 - e * e) * (3 * c * c - 1));
+	}
+
+	test('ISS（高度 420 km・i = 51.6°）: T_N は補正なしより約 0.6 s 短い', () => {
+		const a = GT_RE + 420;
+		const r = groundtrackRates(a, 0, 51.6);
+		expect(r.nBar).toBeCloseTo(nBarFormula(a, 0, 51.6), 15);
+		expect(r.TN).toBeCloseTo(2 * Math.PI / (nBarFormula(a, 0, 51.6) + r.argpDot), 9);
+		const diff = tnWithoutMdot(a, 0, 51.6) - r.TN;
+		expect(diff).toBeGreaterThan(0.55);
+		expect(diff).toBeLessThan(0.7);
+	});
+
+	test('i = 0 の低軌道（高度 420 km）では約 8 s 短い', () => {
+		const a = GT_RE + 420;
+		const diff = tnWithoutMdot(a, 0, 0) - groundtrackRates(a, 0, 0).TN;
+		expect(diff).toBeGreaterThan(7);
+		expect(diff).toBeLessThan(9);
+	});
+
+	test('離心率があると √(1 − e²) が掛かる', () => {
+		const a = 26600;
+		const r = groundtrackRates(a, 0.74, 30);
+		expect(r.nBar).toBeCloseTo(nBarFormula(a, 0.74, 30), 15);
+	});
+
+	test('j2=off なら n̄ = n で、T_N も今までと同じ', () => {
+		const r = groundtrackRates(GT_RE + 420, 0, 51.6, false);
+		expect(r.nBar).toBe(r.n);
+		expect(r.TN).toBe(2 * Math.PI / r.n);
 	});
 });
 
@@ -127,6 +174,76 @@ describe('軌跡', () => {
 		expect(res.points).toBe(GROUNDTRACK_MAX_POINTS);
 	});
 
+	/** 同じ線の中の隣り合う点の経度の差の最大 [°]（日付変更線や極のそばで切った所は線が別なので入らない） */
+	function maxLonStep(src: string): number {
+		const res = computeGroundtrack(parseGroundtrack(src));
+		let mx = 0;
+		for (const seg of res.segments) {
+			for (let k = 2; k < seg.length; k += 2) mx = Math.max(mx, Math.abs(seg[k] - seg[k - 2]));
+		}
+		return mx;
+	}
+
+	test('離心率が大きくても近地点のそばで線が粗くならない（隣の点の経度の差が 30° 未満）', () => {
+		// E を等間隔に取る前は、a=50000 e=0.869 で 1 歩 38° 跳んでいた
+		for (const src of [
+			'a=26600 e=0.74 argp=270 i=63.4 orbits=2',
+			'a=26600 e=0.74 argp=270 i=63.4 orbits=30',
+			'a=50000 e=0.869 i=63.4 orbits=1',
+			'a=50000 e=0.869 i=63.4 orbits=30',
+			'a=50000 e=0.869 i=0 M0=-100 orbits=2',
+		]) {
+			expect(maxLonStep(src)).toBeLessThan(30);
+		}
+	});
+
+	test('E を等間隔に取っても、開始は M0 で、長さは orbits × T_N', () => {
+		const input = parseGroundtrack('a=26600 e=0.74 argp=270 i=63.4 M0=40 orbits=2');
+		const res = computeGroundtrack(input);
+		expect(res.duration).toBeCloseTo(2 * res.rates.TN, 6);
+		expect(res.points).toBe(2 * 180 + 1);
+		const p0 = subSatellite(input, res.rates, 0, 0);
+		expect(res.start[0]).toBeCloseTo(p0[0], 9);
+		expect(res.start[1]).toBeCloseTo(p0[1], 9);
+		// 終わりの点も時刻 duration の位置と一致する
+		const last = res.segments[res.segments.length - 1];
+		const p1 = subSatellite(input, res.rates, 0, res.duration);
+		expect(last[last.length - 2]).toBeCloseTo(p1[0], 6);
+		expect(last[last.length - 1]).toBeCloseTo(p1[1], 6);
+	});
+
+	test('e = 0 なら、時刻を等間隔に取ったときと同じ点になる', () => {
+		const input = parseGroundtrack('alt=420 i=51.6 M0=30 orbits=1');
+		const res = computeGroundtrack(input);
+		const dt = res.duration / (res.points - 1);
+		// 日付変更線で足した点を除いて並べ直す
+		const pts: number[] = [];
+		for (const seg of res.segments) {
+			for (let k = 0; k < seg.length; k += 2) if (Math.abs(seg[k]) !== 180) pts.push(seg[k], seg[k + 1]);
+		}
+		expect(pts.length).toBe(res.points * 2);
+		for (let s = 0; s < res.points; s++) {
+			const p = subSatellite(input, res.rates, 0, s * dt);
+			expect(Math.abs(wrapLon(pts[2 * s] - p[0]))).toBeLessThan(1e-8);
+			expect(Math.abs(pts[2 * s + 1] - p[1])).toBeLessThan(1e-8);
+		}
+	});
+
+	test('極を通る軌道で、地図の上下の端に沿った横線が出ない', () => {
+		for (const src of ['alt=800 i=90 orbits=3', 'i=90 orbits=30', 'alt=800 i=90 argp=90 orbits=3', 'a=26600 e=0.74 i=90 argp=90 orbits=3']) {
+			const res = computeGroundtrack(parseGroundtrack(src));
+			for (const seg of res.segments) {
+				for (let k = 2; k < seg.length; k += 2) {
+					if (Math.abs(seg[k - 1]) > 85 && Math.abs(seg[k + 1]) > 85) {
+						expect(Math.abs(seg[k] - seg[k - 2])).toBeLessThanOrEqual(90);
+					}
+				}
+			}
+			// 極の真上の点の経度は丸めの誤差で決めない（i = 90 は 1 歩の経度の差が 1° 未満）
+			if (src.startsWith('alt=800 i=90') || src.startsWith('i=90')) expect(maxLonStep(src)).toBeLessThan(1);
+		}
+	});
+
 	test('wrapLon は −180 以上 180 未満', () => {
 		expect(wrapLon(180)).toBe(-180);
 		expect(wrapLon(-180)).toBe(-180);
@@ -135,10 +252,48 @@ describe('軌跡', () => {
 	});
 });
 
+describe('1 周ごとのずれ', () => {
+	test('静止軌道（alt=35786 i=0）は −180〜180° に畳むとほぼ 0', () => {
+		const res = computeGroundtrack(parseGroundtrack('alt=35786 i=0'));
+		// 畳まない値は 360° 近く
+		expect(res.rates.dLon * DEG).toBeGreaterThan(359);
+		expect(Math.abs(res.shiftWest)).toBeLessThan(0.05);
+	});
+
+	test('ISS（既定）は西へ約 23.6°', () => {
+		// 直す前の値は 23.610°（n̄ の補正で T_N が約 0.6 s 短くなり、0.003° ほど小さくなる）
+		const res = computeGroundtrack(parseGroundtrack(''));
+		expect(res.shiftWest).toBeGreaterThan(0);
+		expect(Math.abs(res.shiftWest - 23.61)).toBeLessThan(0.01);
+		expect(res.shiftWest).toBeCloseTo(res.rates.dLon * DEG, 12);
+	});
+
+	test('a=50000 の 465° は西へ 105°（畳んだ値）', () => {
+		const res = computeGroundtrack(parseGroundtrack('a=50000'));
+		expect(res.shiftWest).toBeGreaterThanOrEqual(-180);
+		expect(res.shiftWest).toBeLessThan(180);
+		expect(res.shiftWest).toBeCloseTo(wrapLon(res.rates.dLon * DEG), 12);
+		expect(Math.abs(res.shiftWest - 105)).toBeLessThan(0.2);
+	});
+});
+
 describe('GMST', () => {
 	test('2000-01-01T12:00 UT で GMST ≈ 18.697 時（USNO の略式の定数）', () => {
 		const ms = parseUtc('2000-01-01T12:00')!;
 		expect(Math.abs(gmstHours(ms) - 18.697375)).toBeLessThan(1e-6);
+	});
+
+	// Meeus, Astronomical Algorithms 2nd ed., 例 12.a・12.b。USNO の略式は T² の項を省くが、1987 年ではその差は 1 秒より十分小さい
+	test('1987-04-10 0h UT で GMST = 13h10m46.3668s（Meeus 例 12.a）を 1 秒以内', () => {
+		const ms = parseUtc('1987-04-10T00:00')!;
+		const want = 13 + 10 / 60 + 46.3668 / 3600;
+		expect(Math.abs(gmstHours(ms) - want) * 3600).toBeLessThan(1);
+	});
+
+	test('1987-04-10 19:21 UT で GMST = 8h34m57.0896s（Meeus 例 12.b）を 1 秒以内', () => {
+		const ms = parseUtc('1987-04-10T19:21')!;
+		const want = 8 + 34 / 60 + 57.0896 / 3600;
+		expect(Math.abs(gmstHours(ms) - want) * 3600).toBeLessThan(1);
 	});
 
 	test('date= の GMST が開始の経度に効く（恒星時の分だけ西へ）', () => {

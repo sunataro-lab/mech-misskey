@@ -20273,7 +20273,7 @@ export interface Locale extends ILocale {
              */
             "tooLong": ParameterizedString<"max">;
             /**
-             * 知らない引数です: {name}（使えるのは a=・alt=・e=・i=・raan=・argp=・M0=・orbits=・j2=・date=）
+             * 引数 {name} が読めません（使えるのは a=・alt=・e=・i=・raan=・argp=・M0=・orbits=・j2=・date=）
              */
             "unknown": ParameterizedString<"name">;
             /**
@@ -20313,13 +20313,21 @@ export interface Locale extends ILocale {
              */
             "altitudes": ParameterizedString<"hp" | "ha">;
             /**
+             * 1 周ごとに西へ {deg}° ずれます（赤道上で {km} km）
+             */
+            "shiftWest": ParameterizedString<"deg" | "km">;
+            /**
+             * 1 周ごとに東へ {deg}° ずれます（赤道上で {km} km）
+             */
+            "shiftEast": ParameterizedString<"deg" | "km">;
+            /**
+             * 1 周ごとの経度のずれはほぼ 0° です
+             */
+            "shiftNone": string;
+            /**
              * 周期 T = {T} 分（ケプラー）、T_N = {TN} 分（節の周期）
              */
             "period": ParameterizedString<"T" | "TN">;
-            /**
-             * 1 周ごとの西へのずれ Δλ = {deg}°（赤道上で {km} km）
-             */
-            "shift": ParameterizedString<"deg" | "km">;
             /**
              * J2 による変化: Ω̇ = {raan}°/日、ω̇ = {argp}°/日
              */
@@ -20345,7 +20353,7 @@ export interface Locale extends ILocale {
              */
             "legend": string;
             /**
-             * 描く長さ（orbits 周）と Δλ には節の周期 T_N を使っています
+             * 描く長さ（orbits 周）と経度のずれには、J2 を入れた節の周期 T_N を使っています
              */
             "periodNote": string;
             /**
@@ -20353,15 +20361,19 @@ export interface Locale extends ILocale {
              */
             "note": string;
             /**
-             * 海岸線: {source}（{license}）
+             * 海岸線: {source}（パブリックドメイン）
              */
-            "coastSource": ParameterizedString<"source" | "license">;
+            "coastSource": ParameterizedString<"source">;
         };
         "_reentry": {
             /**
              * 再突入 V_E = {v} km/s・γ = {gamma}°・β = {beta} kg/m²
              */
             "title": ParameterizedString<"v" | "gamma" | "beta">;
+            /**
+             * 再突入 V_E = {v} km/s・γ = {gamma}°・β = {beta} kg/m²・L/D = {ld}
+             */
+            "titleLift": ParameterizedString<"v" | "gamma" | "beta" | "ld">;
             /**
              * 速度
              */
@@ -20370,6 +20382,10 @@ export interface Locale extends ILocale {
              * 減速度
              */
             "decel": string;
+            /**
+             * 空力の加速度
+             */
+            "decelAero": string;
             /**
              * 加熱率
              */
@@ -20391,6 +20407,10 @@ export interface Locale extends ILocale {
              */
             "maxDecel": ParameterizedString<"g" | "h">;
             /**
+             * 最大の空力の加速度 {g} g（高度 {h} km）
+             */
+            "maxAero": ParameterizedString<"g" | "h">;
+            /**
              * 最大加熱率 {q} MW/m²（高度 {h} km）
              */
             "maxHeat": ParameterizedString<"q" | "h">;
@@ -20399,7 +20419,11 @@ export interface Locale extends ILocale {
              */
             "analyticMax": ParameterizedString<"g" | "h" | "v" | "q" | "hq">;
             /**
-             * 地表に着きました（{t} s、速度 {v} m/s、飛んだ距離 {s} km）
+             * 解析解の最大点が入口の高度より上になるので、解析解の値は出していません
+             */
+            "analyticAbove": string;
+            /**
+             * 地表に着きました（{t} s、速度 {v} m/s、水平距離 {s} km）
              */
             "endGround": ParameterizedString<"t" | "v" | "s">;
             /**
@@ -20447,7 +20471,7 @@ export interface Locale extends ILocale {
              */
             "tooLong": ParameterizedString<"max">;
             /**
-             * 引数 {name} が読めません
+             * 引数 {name} が読めません（使えるのは v=・gamma=・beta=・m=・cd=・A=・rn=・h0=・ld=・H=）
              */
             "option": ParameterizedString<"name">;
             /**

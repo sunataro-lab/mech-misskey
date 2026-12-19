@@ -19,7 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span>{{ i18n.tsx._mech._groundtrack.elements({ a: fmt(input.a, 5), e: fmt(input.e, 3), i: fmt(input.i, 4), raan: fmt(input.raan, 4), argp: fmt(input.argp, 4), M0: fmt(input.M0, 4) }) }}</span>
 			<span>{{ i18n.tsx._mech._groundtrack.altitudes({ hp: fmt(view.res.perigeeAlt, 4), ha: fmt(view.res.apogeeAlt, 4) }) }}</span>
 			<span><b>{{ i18n.tsx._mech._groundtrack.period({ T: fmt(view.res.rates.T / 60, 5), TN: fmt(view.res.rates.TN / 60, 5) }) }}</b></span>
-			<span><b>{{ i18n.tsx._mech._groundtrack.shift({ deg: fmt(dLonDeg, 4), km: fmt(view.res.rates.dLon * GT_RE, 4) }) }}</b></span>
+			<span><b>{{ shiftText }}</b></span>
 			<span>{{ i18n.tsx._mech._groundtrack.rates({ raan: fmt(perDay(view.res.rates.raanDot), 4), argp: fmt(perDay(view.res.rates.argpDot), 4) }) }}</span>
 			<span>{{ i18n.tsx._mech._groundtrack.sunSync({ i: view.res.sunSync != null ? fmt(view.res.sunSync, 4) : '—' }) }}</span>
 			<span v-if="input.date != null && view.res.gmst0 != null">{{ i18n.tsx._mech._groundtrack.start({ date: utcText(input.date), gmst: fmt(view.res.gmst0, 5) }) }}</span>
@@ -28,11 +28,64 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span :class="$style.note">{{ i18n.ts._mech._groundtrack.legend }}</span>
 			<span :class="$style.note">{{ i18n.ts._mech._groundtrack.periodNote }}</span>
 			<span :class="$style.note">{{ i18n.ts._mech._groundtrack.note }}</span>
-			<span v-if="coast != null" :class="$style.note">{{ i18n.tsx._mech._groundtrack.coastSource({ source: coast.source, license: coast.license }) }}</span>
+			<span v-if="coast != null && coast.source !== ''" :class="$style.note">{{ i18n.tsx._mech._groundtrack.coastSource({ source: coast.source }) }}</span>
 		</span>
 	</template>
 </MkMfmMechCard>
 </template>
+
+<script lang="ts">
+/** 海岸線の数の上限（読み込んだファイルが大きすぎるときは描かない） */
+const COAST_MAX_NUMBERS = 200000;
+
+type Coast = { path: string; source: string };
+
+/** 地図の座標（x = 経度 + 180、y = 90 − 緯度）にした線 */
+function linePath(flat: ArrayLike<number>, digits: number): string {
+	let d = '';
+	for (let k = 0; k + 1 < flat.length; k += 2) {
+		const x = (flat[k] + 180).toFixed(digits);
+		const y = (90 - flat[k + 1]).toFixed(digits);
+		d += `${k === 0 ? 'M' : 'L'}${x} ${y}`;
+	}
+	return d;
+}
+
+function coastOf(data: unknown): Coast | null {
+	if (data == null || typeof data !== 'object') return null;
+	const d = data as { source?: unknown; lines?: unknown };
+	if (!Array.isArray(d.lines)) return null;
+	let count = 0;
+	let path = '';
+	for (const line of d.lines) {
+		if (!Array.isArray(line) || line.length < 4) continue;
+		count += line.length;
+		if (count > COAST_MAX_NUMBERS) return null;
+		if (!line.every(v => typeof v === 'number' && Number.isFinite(v))) continue;
+		path += linePath(line as number[], 1);
+	}
+	if (path === '') return null;
+	return { path, source: typeof d.source === 'string' ? d.source : '' };
+}
+
+// 海岸線のファイルを読んで path にするのは、部品がいくつ並んでも 1 回だけ。
+// 読み込みに失敗したら覚えず、次の部品でやり直す（形が合わないときの null は覚える）
+let coastPromise: Promise<Coast | null> | null = null;
+
+function loadCoast(): Promise<Coast | null> {
+	if (coastPromise == null) {
+		const p = import('@/utility/coastline-110m.json').then(
+			mod => coastOf((mod as { default?: unknown }).default ?? mod),
+			() => {
+				if (coastPromise === p) coastPromise = null;
+				return null;
+			},
+		);
+		coastPromise = p;
+	}
+	return coastPromise;
+}
+</script>
 
 <script lang="ts" setup>
 import { computed, ref, shallowRef, watch } from 'vue';
@@ -46,9 +99,6 @@ const props = defineProps<{
 	/** 関数の中身の原文（a= か alt=、e= i= raan= argp= M0= orbits= j2= date=） */
 	source: string;
 }>();
-
-/** 海岸線の数の上限（読み込んだファイルが大きすぎるときは描かない） */
-const COAST_MAX_NUMBERS = 200000;
 
 /** 緯度経度の格子（30° ごと。赤道と本初子午線は別に描く） */
 const GRID_PATH = (() => {
@@ -93,20 +143,18 @@ const view = computed((): { error: string | null; res: GroundtrackResult | null 
 	return { error: null, res: computeGroundtrack(input) };
 });
 
-/** 地図の座標（x = 経度 + 180、y = 90 − 緯度）にした線 */
-function linePath(flat: ArrayLike<number>, digits: number): string {
-	let d = '';
-	for (let k = 0; k + 1 < flat.length; k += 2) {
-		const x = (flat[k] + 180).toFixed(digits);
-		const y = (90 - flat[k + 1]).toFixed(digits);
-		d += `${k === 0 ? 'M' : 'L'}${x} ${y}`;
-	}
-	return d;
-}
-
 const trackPath = computed(() => view.value.res?.segments.map(seg => linePath(seg, 2)).join('') ?? '');
 
-const dLonDeg = computed(() => (view.value.res?.rates.dLon ?? 0) * 180 / Math.PI);
+/** 1 周ごとのずれ（西を正にして −180〜180° に畳んだ値で、西・東・ほぼ 0 を出し分ける） */
+const shiftText = computed(() => {
+	const res = view.value.res;
+	if (res == null) return '';
+	const w = res.shiftWest;
+	if (Math.abs(w) < 0.005) return i18n.ts._mech._groundtrack.shiftNone;
+	const deg = Math.abs(w);
+	const args = { deg: fmt(deg, 4), km: fmt(deg * Math.PI / 180 * GT_RE, 4) };
+	return w > 0 ? i18n.tsx._mech._groundtrack.shiftWest(args) : i18n.tsx._mech._groundtrack.shiftEast(args);
+});
 
 /** [rad/s] を [°/日] に */
 function perDay(v: number): number {
@@ -117,39 +165,13 @@ function utcText(ms: number): string {
 	return `${new Date(ms).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 }
 
-// 海岸線は見えてから別のファイルを読む。読めなければ格子だけ描く
-const coast = shallowRef<{ path: string; source: string; license: string } | null>(null);
-
-function coastOf(data: unknown): { path: string; source: string; license: string } | null {
-	if (data == null || typeof data !== 'object') return null;
-	const d = data as { source?: unknown; license?: unknown; lines?: unknown };
-	if (!Array.isArray(d.lines)) return null;
-	let count = 0;
-	let path = '';
-	for (const line of d.lines) {
-		if (!Array.isArray(line) || line.length < 4) continue;
-		count += line.length;
-		if (count > COAST_MAX_NUMBERS) return null;
-		if (!line.every(v => typeof v === 'number' && Number.isFinite(v))) continue;
-		path += linePath(line as number[], 1);
-	}
-	if (path === '') return null;
-	return {
-		path,
-		source: typeof d.source === 'string' ? d.source : '',
-		license: typeof d.license === 'string' ? d.license : '',
-	};
-}
+// 海岸線は見えてから別のファイルを読む（読むのと path を作るのはモジュールで 1 回だけ）。読めなければ格子だけ描く
+const coast = shallowRef<Coast | null>(null);
 
 const stopSeen = watch(seen, async (v) => {
 	if (!v || input == null) return;
 	stopSeen();
-	try {
-		const mod = await import('@/utility/coastline-110m.json');
-		coast.value = coastOf((mod as { default?: unknown }).default ?? mod);
-	} catch {
-		coast.value = null;
-	}
+	coast.value = await loadCoast();
 });
 </script>
 

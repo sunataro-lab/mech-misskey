@@ -13,12 +13,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkMfmPlot v-bind="view.axes" :series="view.series" :markers="view.markers" :xLabel="view.xLabel" yLabel="h km" :ariaLabel="i18n.ts._mech._reentry.plot"/>
 		<MkMfmLegend :class="$style.legend" :items="legend"/>
 		<span :class="$style.info">
-			<span>{{ i18n.tsx._mech._reentry.maxDecel({ g: fmt(view.r.maxDecel.a / G0), h: fmt(view.r.maxDecel.h / 1000) }) }}</span>
+			<span>{{ maxDecelText(view.r) }}</span>
 			<span>{{ i18n.tsx._mech._reentry.maxHeat({ q: fmt(view.r.maxHeat.q / 1e6), h: fmt(view.r.maxHeat.h / 1000) }) }}</span>
-			<span v-if="ae != null">{{ i18n.tsx._mech._reentry.analyticMax({ g: fmt(ae.maxDecel / G0), h: fmt(ae.yMaxDecel / 1000), v: fmt(ae.vMaxDecel / 1000), q: fmt(ae.maxHeat / 1e6), hq: fmt(ae.yMaxHeat / 1000) }) }}</span>
+			<span v-if="analytic != null && !analytic.above">{{ i18n.tsx._mech._reentry.analyticMax({ g: fmt(analytic.ae.maxDecel / G0), h: fmt(analytic.ae.yMaxDecel / 1000), v: fmt(analytic.ae.vMaxDecel / 1000), q: fmt(analytic.ae.maxHeat / 1e6), hq: fmt(analytic.ae.yMaxHeat / 1000) }) }}</span>
+			<span v-else-if="analytic != null">{{ i18n.ts._mech._reentry.analyticAbove }}</span>
 		</span>
 		<span :class="view.warn ? $style.warn : $style.end"><i v-if="view.warn" class="ti ti-alert-triangle"></i> {{ view.end }}</span>
-		<span v-if="ae == null" :class="$style.note">{{ i18n.ts._mech._reentry.liftNote }}</span>
+		<span v-if="!hasAnalytic" :class="$style.note">{{ i18n.ts._mech._reentry.liftNote }}</span>
 		<span v-else :class="$style.note">{{ i18n.ts._mech._reentry.noteAnalytic }}</span>
 		<span :class="$style.note">{{ i18n.tsx._mech._reentry.noteNumeric({ H: fmt(REENTRY_EXT_SCALE / 1000, 2) }) }}</span>
 		<span :class="$style.note">{{ i18n.ts._mech._reentry.noteHeat }}</span>
@@ -44,10 +45,11 @@ import {
 	REENTRY_TIME_LIMIT_MS,
 	ReentryError,
 	allenEggers,
+	analyticPeakAbove,
 	parseReentry,
 	solveReentry,
 } from '@/utility/reentry.js';
-import type { ReentryInput, ReentryResult } from '@/utility/reentry.js';
+import type { AllenEggers, ReentryInput, ReentryResult } from '@/utility/reentry.js';
 import { i18n } from '@/i18n.js';
 
 const props = defineProps<{
@@ -93,26 +95,35 @@ function errorText(err: unknown): string {
 
 function modeLabel(m: Mode): string {
 	const t = i18n.ts._mech._reentry;
-	return m === 'velocity' ? t.velocity : m === 'decel' ? t.decel : t.heat;
+	// 揚力があるとき、数値解の a は抗力と揚力を合わせた空力の加速度なので、名前を変える
+	const decel = input != null && input.ld > 0 ? t.decelAero : t.decel;
+	return m === 'velocity' ? t.velocity : m === 'decel' ? decel : t.heat;
+}
+
+function maxDecelText(r: ReentryResult): string {
+	const args = { g: fmt(r.maxDecel.a / G0), h: fmt(r.maxDecel.h / 1000) };
+	return input != null && input.ld > 0 ? i18n.tsx._mech._reentry.maxAero(args) : i18n.tsx._mech._reentry.maxDecel(args);
 }
 
 // 揚力が無いときだけ解析解を重ねる
-const ae = input != null && input.ld === 0 ? allenEggers(input.v, input.gamma, input.beta, input.H, input.rn) : null;
+const hasAnalytic = input != null && input.ld === 0;
 
-const legend = ae != null
+const legend = hasAnalytic
 	? [{ label: i18n.ts._mech._reentry.numeric, style: 0 }, { label: i18n.ts._mech._reentry.analytic, style: 1 }]
 	: [{ label: i18n.ts._mech._reentry.numeric, style: 0 }];
 
-// 解析解の点（高度 0〜h0 を等間隔に）
-const analyticPoints = (() => {
-	if (input == null || ae == null) return null;
-	const out: { h: number; v: number; a: number; q: number }[] = [];
+// 解析解と、その点（高度 0〜h0 を等間隔に）。数値解と同じく見えてから 1 回だけ計算する
+const analytic = computed<{ ae: AllenEggers; above: boolean; points: { h: number; v: number; a: number; q: number }[] } | null>(() => {
+	if (input == null || !hasAnalytic || !seen.value) return null;
+	const ae = allenEggers(input.v, input.gamma, input.beta, input.H, input.rn);
+	const points: { h: number; v: number; a: number; q: number }[] = [];
 	for (let i = 0; i <= REENTRY_ANALYTIC_SAMPLES; i++) {
 		const h = input.h0 * i / REENTRY_ANALYTIC_SAMPLES;
-		out.push({ h, ...ae.at(h) });
+		points.push({ h, ...ae.at(h) });
 	}
-	return out;
-})();
+	// 最大点が入口の高度より上なら、値は文に出さない（線は描く）
+	return { ae, above: analyticPeakAbove(ae, input.h0), points };
+});
 
 // 解くのは見えてから 1 回だけ（表示の切り替えでは解き直さない）
 const solved = computed<ReentryResult | null>(() => {
@@ -148,14 +159,17 @@ const view = computed(() => {
 	if (input == null) return { ...none, error: parseError ?? i18n.ts._mech._reentry.invalid };
 	const r = solved.value;
 	if (r == null) return { ...none, error: null };
-	const title = i18n.tsx._mech._reentry.title({ v: fmt(input.v / 1000), gamma: fmt(input.gammaDeg), beta: fmt(input.beta) }) + (input.ld > 0 ? ` L/D = ${fmt(input.ld)}` : '');
+	const title = input.ld > 0
+		? i18n.tsx._mech._reentry.titleLift({ v: fmt(input.v / 1000), gamma: fmt(input.gammaDeg), beta: fmt(input.beta), ld: fmt(input.ld) })
+		: i18n.tsx._mech._reentry.title({ v: fmt(input.v / 1000), gamma: fmt(input.gammaDeg), beta: fmt(input.beta) });
 	// 横軸の値（速度 km/s・減速度 g・加熱率 MW/m²）
 	const xOf = (p: { v: number; a: number; q: number }): number =>
 		mode.value === 'velocity' ? p.v / 1000 : mode.value === 'decel' ? p.a / G0 : p.q / 1e6;
 	const series: { points: [number, number][]; style: number }[] = [
 		{ points: r.points.map(p => [xOf(p), p.h / 1000] as [number, number]), style: 0 },
 	];
-	if (analyticPoints != null) series.push({ points: analyticPoints.map(p => [xOf(p), p.h / 1000] as [number, number]), style: 1 });
+	const an = analytic.value;
+	if (an != null) series.push({ points: an.points.map(p => [xOf(p), p.h / 1000] as [number, number]), style: 1 });
 	let xMax = 0;
 	for (const s of series) for (const [x] of s.points) if (Number.isFinite(x)) xMax = Math.max(xMax, x);
 	const xRange = niceRange(0, xMax > 0 ? xMax : 1);
@@ -165,7 +179,9 @@ const view = computed(() => {
 	const markers: [number, number][] = mode.value === 'decel'
 		? [[r.maxDecel.a / G0, r.maxDecel.h / 1000]]
 		: mode.value === 'heat' ? [[r.maxHeat.q / 1e6, r.maxHeat.h / 1000]] : [];
-	const xLabel = mode.value === 'velocity' ? 'V km/s' : mode.value === 'decel' ? 'a g' : 'q MW/m²';
+	// 減速度の軸は、揚力があるときは空力の加速度の名前にする（単位は g）
+	const decelLabel = input.ld > 0 ? `${i18n.ts._mech._reentry.decelAero} g` : 'a g';
+	const xLabel = mode.value === 'velocity' ? 'V km/s' : mode.value === 'decel' ? decelLabel : 'q MW/m²';
 	const end = endText(r);
 	return { error: null, title, axes, series, markers, xLabel, end: end.text, warn: end.warn, r };
 });
