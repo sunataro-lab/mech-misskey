@@ -7,7 +7,7 @@
 // （Mech-Misskey で追加。mech.12）。
 // 解き方は Dormand–Prince 5(4) の埋め込み Runge–Kutta 法（FSAL）で、刻み幅を誤差 atol + rtol·|y| に合わせて自動で変える
 // （Hairer・Nørsett・Wanner の DOPRI5 と同じ係数と、硬さの判定 h·λ ≥ 3.25 が 15 回続いたら止める流れ）。
-// 主スレッドで動くので、時間（既定 100 ms）・ステップ数（2 万）・刻みの下限（区間の 1e-12 倍）で止め、そこまでを描く。
+// 主スレッドで動くので、時間（既定 100 ms）・ステップ数（2 万）・刻みの下限（区間の 1e-12 倍か、t の分解能の 4 倍）で止め、そこまでを描く。
 // 描く点は刻みの間を Hermite の 3 次式でつないで、等間隔に 600 点まで取る。
 
 import { compileExpr, ExprError, finiteNumber, parseExpr, restoreAsterisks } from '@/utility/mech-expr.js';
@@ -25,6 +25,13 @@ export const ODE_MAX_STEPS = 20000;
 export const ODE_TIME_LIMIT_MS = 100;
 /** 描く点の数 */
 export const ODE_SAMPLES = 600;
+/** t= の区間は、t の分解能（Number.EPSILON × |t|）のこれ倍より長くする（1e12 では 0.22 ほど） */
+export const ODE_MIN_SPAN_RES = 1000;
+
+/** t の値の分解能のめやす（隣の浮動小数との差は、これの 1/2〜1 倍） */
+export function timeResolution(t0: number, t1: number): number {
+	return Number.EPSILON * Math.max(Math.abs(t0), Math.abs(t1));
+}
 
 export type OdeErrorCode =
 	| 'syntax' // 読めない
@@ -140,6 +147,8 @@ export function parseOde(src: string): OdeInput {
 			const b = parts.length === 2 ? finiteNumber(parts[1]) : null;
 			if (a == null || b == null) throw new OdeError('option', key);
 			if (!(b > a) || b - a > 1e9 || Math.abs(a) > 1e12) throw new OdeError('range');
+			// t の分解能に比べて短すぎる区間（t=1e12,1e12+0.001 など）は、刻みを t に足しても丸めで消えて正しく進めない
+			if (b - a < ODE_MIN_SPAN_RES * timeResolution(a, b)) throw new OdeError('range');
 			t0 = a;
 			t1 = b;
 		} else if (key === 'rtol' || key === 'atol') {
@@ -203,7 +212,8 @@ export function solveOde(input: OdeInput, opts: OdeOptions = {}): OdeResult {
 	const samples = opts.samples ?? ODE_SAMPLES;
 	const now = opts.now ?? (() => performance.now());
 	const span = t1 - t0;
-	const hmin = span * 1e-12;
+	// 刻みの下限は区間の 1e-12 倍。ただし t の分解能の 4 倍より細かくはしない（t + h が t のまま進まなくなるため）
+	const hmin = Math.max(span * 1e-12, 4 * timeResolution(t0, t1));
 	const hmax = span;
 
 	const env: Record<string, number> = {};
@@ -266,6 +276,8 @@ export function solveOde(input: OdeInput, opts: OdeOptions = {}): OdeResult {
 		if ((steps + rejected) % 32 === 0 && now() - start > timeLimit) { stop = 'time'; break; }
 		if (h < hmin) { stop = 'hmin'; break; }
 		if (t + h > t1) h = t1 - t;
+		// 実際に進む幅にそろえる（t が大きいと t + h が丸められ、t と y で進んだ幅が食い違うため）
+		h = (t + h) - t;
 
 		let ok = true;
 		for (let i = 0; i < n; i++) tmp[i] = y[i] + h * A21 * k1[i];

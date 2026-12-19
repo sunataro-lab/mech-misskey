@@ -65,7 +65,6 @@ function splitTop(src: string, sep: string): string[] {
 }
 
 function cellValue(src: string): number {
-	if (src === '' || src.length > MATRIX_CELL_MAX_LENGTH) throw new MatrixError('cell', src.slice(0, MATRIX_CELL_MAX_LENGTH));
 	let v: number;
 	try {
 		v = compileExpr(parseExpr(src.replace(/−/g, '-'), []))({});
@@ -77,12 +76,47 @@ function cellValue(src: string): number {
 	return v;
 }
 
-/** `$[matrix …]` の中身を読む。読めないときは MatrixError */
-export function parseMatrix(src: string): MatrixParams {
+/** 成分の原文の長さだけを確かめる（式の計算は evaluateMatrix で、見えてから） */
+function checkCell(src: string): string {
+	if (src === '' || src.length > MATRIX_CELL_MAX_LENGTH) throw new MatrixError('cell', src.slice(0, MATRIX_CELL_MAX_LENGTH));
+	return src;
+}
+
+/**
+ * 改行を行の区切り（;）にする。ただし次のときは区切りにしない（前の行の続きとして読む）:
+ * かっこの中、改行の前が , か ;、改行の後が , か ;。
+ * 空の行（空白だけの行）は区切りが続くだけなので、;; と同じく無視する
+ */
+function newlinesToRows(src: string): string {
+	const text = src.replace(/\r\n?/g, '\n');
+	let out = '';
+	let depth = 0;
+	for (let i = 0; i < text.length; i++) {
+		const ch = text[i];
+		if (ch === '(') depth++;
+		else if (ch === ')') depth--;
+		if (ch !== '\n') { out += ch; continue; }
+		const before = out.trimEnd().at(-1);
+		const after = text.slice(i + 1).trimStart()[0];
+		const join = depth !== 0 || before === ',' || before === ';' || after === ',' || after === ';';
+		// key=value の語と行がくっつかないよう、区切りの前後に空白を入れる
+		out += join ? ' ' : ' ; ';
+	}
+	return out;
+}
+
+/** 行列の形（成分は原文のまま。計算は evaluateMatrix） */
+export type MatrixShape = { cells: string[][]; op: MatrixOp; b: string[] | null };
+
+/**
+ * `$[matrix …]` の中身の形を読む（行と列の数・op=・b=）。成分の式はまだ計算しない。読めないときは MatrixError。
+ * 行は ; か改行で区切る。列は ,
+ */
+export function readMatrix(src: string): MatrixShape {
 	const text = restoreAsterisks(src).trim();
 	if (text === '') throw new MatrixError('syntax');
 	if (text.length > MATRIX_MAX_LENGTH) throw new MatrixError('tooLong');
-	const { kv, rest, dup } = splitKeyValues(text);
+	const { kv, rest, dup } = splitKeyValues(newlinesToRows(text));
 	if (dup.length > 0) throw new MatrixError('syntax');
 	for (const key of kv.keys()) {
 		if (key !== 'op' && key !== 'b') throw new MatrixError('syntax');
@@ -96,14 +130,14 @@ export function parseMatrix(src: string): MatrixParams {
 	const cols = cellsSrc[0].length;
 	if (cellsSrc.some(r => r.length > MATRIX_MAX_SIZE)) throw new MatrixError('tooLarge');
 	if (cellsSrc.some(r => r.length !== cols)) throw new MatrixError('ragged');
-	const a = cellsSrc.map(r => r.map(cellValue));
+	const cells = cellsSrc.map(r => r.map(checkCell));
 
-	let b: number[] | null = null;
+	let b: string[] | null = null;
 	const bSrc = kv.get('b');
 	if (bSrc != null) {
 		const parts = splitTop(bSrc, ',');
 		if (parts.length > MATRIX_MAX_SIZE) throw new MatrixError('bSize');
-		b = parts.map(cellValue);
+		b = parts.map(checkCell);
 	}
 	const opSrc = kv.get('op');
 	let op: MatrixOp;
@@ -112,7 +146,17 @@ export function parseMatrix(src: string): MatrixParams {
 	else throw new MatrixError('unknownOp', opSrc);
 	if (op === 'solve' && b == null) throw new MatrixError('noB');
 	if (b != null && op !== 'solve') throw new MatrixError('syntax');
-	return { a, op, b };
+	return { cells, op, b };
+}
+
+/** 成分の式を計算する（見えてから呼ぶ）。有限の数にならない成分は MatrixError('cell') */
+export function evaluateMatrix(shape: MatrixShape): MatrixParams {
+	return { a: shape.cells.map(r => r.map(cellValue)), op: shape.op, b: shape.b?.map(cellValue) ?? null };
+}
+
+/** `$[matrix …]` の中身を読んで、成分も計算する。読めないときは MatrixError */
+export function parseMatrix(src: string): MatrixParams {
+	return evaluateMatrix(readMatrix(src));
 }
 
 // ---- 計算の芯 ----

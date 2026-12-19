@@ -31,6 +31,8 @@ const MAX_NEST = 40;
 const MAX_DEPTH = 400;
 /** 値の大きさの上限（これを超えたら範囲の外として止める） */
 const ABS_MAX = 1e300;
+/** 次元の指数の大きさの上限（`(1 m)^1e300` のような次元を表示まで通さない） */
+const DIM_MAX = 60;
 
 export type CalcErrorCode =
 	| 'syntax' // 読めない
@@ -153,6 +155,8 @@ function readUnit(src: string, start: number, flags: CalcFlags): { q: { scale: n
 			if (info.tempOffset) flags.tempOffset = true;
 			return { q: { scale: info.unit.scale, dim: info.unit.dim, force: info.unit.hasForce }, text, end: e };
 		} catch (err) {
+			// 一番長く読める頭の倍率が範囲の外なら、短く読み直さずに止める（短く読むと式の意味が変わる）
+			if (err instanceof UnitError && err.code === 'range') throw new CalcError('range');
 			if (err instanceof UnitError && err.code === 'unknownUnit' && lastUnknown == null) lastUnknown = err.detail;
 		}
 	}
@@ -178,7 +182,8 @@ function tokenize(src: string, flags: CalcFlags): Tok[] {
 			if (src[j] === ' ') j++;
 			const u = readUnit(src, j, flags);
 			if (u != null) {
-				out.push({ t: 'num', v: { v: v * u.q.scale, dim: u.q.dim, force: u.q.force }, unitText: u.text });
+				// 換算のあとの値も範囲を確かめる（`1e300 Gm^2` は数も単位も読めるが、SI では 1e318）
+				out.push({ t: 'num', v: checkRange({ v: v * u.q.scale, dim: u.q.dim, force: u.q.force }), unitText: u.text });
 				i = u.end;
 			} else {
 				out.push({ t: 'num', v: { v, dim: ZERO_DIM, force: false }, unitText: null });
@@ -209,6 +214,7 @@ function tokenize(src: string, flags: CalcFlags): Tok[] {
 
 function checkRange(q: Quantity): Quantity {
 	if (!Number.isFinite(q.v) || Math.abs(q.v) > ABS_MAX) throw new CalcError('range');
+	if (q.dim.some(d => !Number.isFinite(d) || Math.abs(d) > DIM_MAX)) throw new CalcError('range');
 	return q;
 }
 
@@ -441,7 +447,7 @@ function splitTo(line: string): { body: string; to: string | null } {
 }
 
 /**
- * `$[calc F=12 kN; L=2.5 m; F*L to=kN·m]` の中身を計算する。読めない・次元が合わないときは CalcError（line に何行目か）。
+ * `$[calc F=12 kN; len=2.5 m; F*len to=kN·m]` の中身を計算する。読めない・次元が合わないときは CalcError（line に何行目か）。
  * 行は `;` か改行で区切る。`名前=式` は代入（次の行から使える）、それ以外は式の値を出す
  */
 export function runCalc(src: string): CalcResult {
@@ -477,13 +483,14 @@ export function runCalc(src: string): CalcResult {
 					info = parseUnitCalc(to);
 				} catch (err) {
 					if (err instanceof UnitError && err.code === 'unknownUnit') throw new CalcError('unknownUnit', err.detail);
+					if (err instanceof UnitError && err.code === 'range') throw new CalcError('range');
 					throw new CalcError('syntax');
 				}
 				if (info.hz) toHz = true;
 				if (info.angle) flags.angle = true;
 				if (!sameDim(info.unit.dim, q.dim)) throw new CalcError('dimTo', `${dimText(q.dim)} / ${dimText(info.unit.dim)}`);
 				const v = q.v / info.unit.scale;
-				if (!Number.isFinite(v)) throw new CalcError('range');
+				if (!Number.isFinite(v) || Math.abs(v) > ABS_MAX) throw new CalcError('range');
 				shown = { value: formatUnitValue(v), unit: prettyUnit(to) };
 			} else {
 				shown = autoUnit(q);
@@ -494,7 +501,7 @@ export function runCalc(src: string): CalcResult {
 				err.line = idx + 1;
 				throw err;
 			}
-			if (err instanceof UnitError) throw new CalcError(err.code === 'unknownUnit' ? 'unknownUnit' : 'syntax', err.detail, idx + 1);
+			if (err instanceof UnitError) throw new CalcError(err.code === 'unknownUnit' ? 'unknownUnit' : err.code === 'range' ? 'range' : 'syntax', err.detail, idx + 1);
 			throw err;
 		}
 	});

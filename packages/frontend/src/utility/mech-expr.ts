@@ -10,8 +10,10 @@
 export const EXPR_MAX_LENGTH = 300;
 /** 木の節の数の上限 */
 const MAX_NODES = 300;
-/** 入れ子の深さの上限 */
-const MAX_DEPTH = 40;
+/** かっこ（関数の呼び出しを含む）の入れ子の上限 */
+const MAX_NEST = 40;
+/** 読むときの再帰の深さの上限（かっこ 1 段で 5 つほど深くなる。符号やべき乗が続いても深くなる） */
+const MAX_DEPTH = 400;
 
 export class ExprError extends Error {
 	constructor(public code: 'syntax' | 'unknown' | 'tooLong') {
@@ -109,12 +111,14 @@ export function parseExpr(src: string, vars: readonly string[]): Node {
 	const toks = tokenize(src);
 	let pos = 0;
 	let nodes = 0;
+	let nest = 0;
 	const peek = () => toks[pos] as Tok | undefined;
 	const isOp = (v: string) => { const t = peek(); return t != null && t.t === 'op' && t.v === v; };
 	const node = <T extends Node>(n: T): T => {
 		if (++nodes > MAX_NODES) throw new ExprError('tooLong');
 		return n;
 	};
+	const enter = () => { if (++nest > MAX_NEST) throw new ExprError('tooLong'); };
 
 	function expr(depth: number): Node {
 		if (depth > MAX_DEPTH) throw new ExprError('tooLong');
@@ -167,9 +171,11 @@ export function parseExpr(src: string, vars: readonly string[]): Node {
 		if (t == null) throw new ExprError('syntax');
 		if (t.t === 'num') return node({ k: 'num', v: t.v });
 		if (t.t === 'op' && t.v === '(') {
+			enter();
 			const inner = expr(depth + 1);
 			if (!isOp(')')) throw new ExprError('syntax');
 			pos++;
+			nest--;
 			return inner;
 		}
 		if (t.t === 'id') {
@@ -178,6 +184,7 @@ export function parseExpr(src: string, vars: readonly string[]): Node {
 				if (!Object.hasOwn(FUNCTIONS, name)) throw new ExprError('unknown');
 				const fn = FUNCTIONS[name];
 				pos++;
+				enter();
 				const args: Node[] = [];
 				if (!isOp(')')) {
 					for (;;) {
@@ -188,6 +195,7 @@ export function parseExpr(src: string, vars: readonly string[]): Node {
 				}
 				if (!isOp(')')) throw new ExprError('syntax');
 				pos++;
+				nest--;
 				const [lo, hi] = typeof fn.n === 'number' ? [fn.n, fn.n] : fn.n;
 				if (args.length < lo || args.length > hi) throw new ExprError('syntax');
 				return node({ k: 'call', f: t.v.toLowerCase(), args });

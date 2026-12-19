@@ -19,8 +19,12 @@ export const FRAME3D_MAX_NODES = 60;
 export const FRAME3D_MAX_MEMBERS = 120;
 const MAX_COORD = 1e4;
 const MAX_LOAD = 1e9;
-/** 鉛直とみなす |cos|（x' と Z の内積） */
-const VERTICAL_COS = 1 - 1e-9;
+/**
+ * 鉛直とみなす傾き（x' と Z のなす角の sin。1e-3 は約 0.057°、長さ 3 m で水平のずれ 3 mm）。
+ * 前は |cos| > 1 − 1e-9（sin で約 4.5e-5）で、3 m の柱の頭が 1 mm ずれただけで y' が X から −Y に回り、
+ * 長方形の断面では強軸と弱軸が入れ替わっていた
+ */
+const VERTICAL_SIN = 1e-3;
 /** 既定のヤング率（鋼、GPa） */
 export const DEFAULT_E = 200;
 export const DEFAULT_NU = 0.3;
@@ -307,8 +311,11 @@ export function memberAxes(p: Vec3, q: Vec3, betaDeg: number): { ex: Vec3; ey: V
 	const L = Math.hypot(...d);
 	const ex: Vec3 = [d[0] / L, d[1] / L, d[2] / L];
 	let ey: Vec3;
-	if (Math.abs(ex[2]) > VERTICAL_COS) {
-		ey = [1, 0, 0];
+	if (Math.hypot(ex[0], ex[1]) < VERTICAL_SIN) {
+		// X から x' の成分を除いて正規化（ちょうど鉛直なら X のまま。少し傾いても y' は x' に直交し、傾きに対して連続）
+		const t: Vec3 = [1 - ex[0] * ex[0], -ex[0] * ex[1], -ex[0] * ex[2]];
+		const n = Math.hypot(...t);
+		ey = [t[0] / n, t[1] / n, t[2] / n];
 	} else {
 		// Z から x' の成分を除いて正規化（x' と Z を含む鉛直面の中で上向き）
 		const t: Vec3 = [-ex[2] * ex[0], -ex[2] * ex[1], 1 - ex[2] * ex[2]];

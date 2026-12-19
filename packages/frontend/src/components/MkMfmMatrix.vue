@@ -22,20 +22,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, ref } from 'vue';
 import MkMfmMechCard from '@/components/MkMfmMechCard.vue';
 import MkMath from '@/components/MkMath.vue';
-import { MATRIX_MAX_LENGTH, MATRIX_MAX_SIZE, MatrixError, parseMatrix, runMatrix, texComplex, texMatrix, texNumber, texVector } from '@/utility/mech-matrix.js';
-import type { MatrixParams, MatrixResult } from '@/utility/mech-matrix.js';
+import { evaluateMatrix, MATRIX_MAX_LENGTH, MATRIX_MAX_SIZE, MatrixError, readMatrix, runMatrix, texComplex, texMatrix, texNumber, texVector } from '@/utility/mech-matrix.js';
+import type { MatrixResult, MatrixShape } from '@/utility/mech-matrix.js';
 import { fmt } from '@/utility/mech-expr.js';
 import { i18n } from '@/i18n.js';
 
 const props = defineProps<{
-	/** 関数の中身の原文（行は ;、列は ,。op= と b=） */
+	/** 関数の中身の原文（行は ; か改行、列は ,。op= と b=） */
 	source: string;
 }>();
 
-// 読むのは 1 回だけ（原文の長さと形を確かめてから）。計算は見えてから
-const parsed = ((): { p: MatrixParams | null; err: MatrixError | null } => {
+// 形（行と列の数・op=・b=）を読むのは 1 回だけ。成分の式の計算と行列の計算は見えてから
+const parsed = ((): { p: MatrixShape | null; err: MatrixError | null } => {
 	try {
-		return { p: parseMatrix(props.source), err: null };
+		return { p: readMatrix(props.source), err: null };
 	} catch (err) {
 		if (err instanceof MatrixError) return { p: null, err };
 		return { p: null, err: new MatrixError('syntax') };
@@ -43,7 +43,7 @@ const parsed = ((): { p: MatrixParams | null; err: MatrixError | null } => {
 })();
 
 const seen = ref(false);
-const pendingHeight = parsed.p != null ? 60 + parsed.p.a.length * 26 : undefined;
+const pendingHeight = parsed.p != null ? 60 + parsed.p.cells.length * 26 : undefined;
 
 function message(err: MatrixError): string {
 	const c = i18n.ts._mech._matrix;
@@ -104,7 +104,7 @@ const view = computed((): { error: string | null; title: string; r: MatrixResult
 	if (!seen.value) return { error: null, ...none };
 	if (parsed.p == null) return { error: message(parsed.err!), ...none };
 	try {
-		const r = runMatrix(parsed.p);
+		const r = runMatrix(evaluateMatrix(parsed.p));
 		const c = i18n.ts._mech._matrix;
 		const t = i18n.tsx._mech._matrix;
 		const notes: { text: string; warn: boolean }[] = [];

@@ -295,6 +295,8 @@ function parseUnitCore(src: string, calc: boolean): CalcUnitInfo {
 	const result = expr();
 	if (pos !== tokens.length) throw new UnitError('syntax');
 	if (names === 0) throw new UnitError('noUnit');
+	// 指数を重ねると倍率が Infinity や 0（アンダーフロー）・NaN になる（`((Tm^6)^6)^6` など）。換算が狂うので断る
+	if (!Number.isFinite(result.scale) || result.scale <= 0) throw new UnitError('range');
 	if (calc) {
 		return { unit: { ...result, dim: [result.dim[0], result.dim[1], result.dim[2], result.dim[3], result.dim[4], 0], offset: null }, ...flags };
 	}
