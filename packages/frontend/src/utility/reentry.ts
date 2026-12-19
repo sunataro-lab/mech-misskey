@@ -218,11 +218,12 @@ export function allenEggers(vE: number, theta: number, beta: number, H: number, 
 }
 
 /**
- * 解析解の最大点（最大減速度か最大加熱率の高度）が入口の高度 h0 [m] より上か。
- * 上なら、その値は突入を始める前の高度の値になるので文には出さない（図の線はそのまま描く）
+ * 解析解の最大減速度・最大加熱率の点が、それぞれ入口の高度 h0 [m] より上か。
+ * 上なら、その値は突入を始める前の高度の値になるので文には出さない（図の線はそのまま描く）。
+ * 最大加熱率の点は最大減速度の点より H ln 3 だけ上にあるので、2 つは別々に判定する
  */
-export function analyticPeakAbove(ae: Pick<AllenEggers, 'yMaxDecel' | 'yMaxHeat'>, h0: number): boolean {
-	return ae.yMaxDecel > h0 || ae.yMaxHeat > h0;
+export function analyticPeakAbove(ae: Pick<AllenEggers, 'yMaxDecel' | 'yMaxHeat'>, h0: number): { decel: boolean; heat: boolean } {
+	return { decel: ae.yMaxDecel > h0, heat: ae.yMaxHeat > h0 };
 }
 
 // ---- 数値解の大気（US76 と 86 km より上の延長） ----
@@ -300,7 +301,8 @@ export function solveReentry(input: Pick<ReentryInput, 'v' | 'gamma' | 'beta' | 
 	const k = opts.k ?? REENTRY_HEAT_K;
 	const timeLimit = opts.timeLimitMs ?? REENTRY_TIME_LIMIT_MS;
 	const maxSteps = opts.maxSteps ?? REENTRY_MAX_STEPS;
-	const samples = Math.max(2, opts.samples ?? REENTRY_SAMPLES);
+	// 間引きは始めと終わりと最大点の 4 つに等間隔の点を足すので、6 点より少なくはしない
+	const samples = Math.max(6, opts.samples ?? REENTRY_SAMPLES);
 	const now = opts.now ?? (() => performance.now());
 	const { beta, rn, h0, ld } = input;
 	const aeroFactor = Math.sqrt(1 + ld * ld);

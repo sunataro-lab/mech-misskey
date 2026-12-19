@@ -140,25 +140,25 @@ describe('解析解（Allen–Eggers）', () => {
 		expect(ae.at(ae.yMaxHeat - 300).q).toBeLessThan(ae.maxHeat);
 	});
 
-	test('最大点が入口の高度より上なら、値は文に出さない', () => {
+	test('最大点が入口の高度より上なら、その値は文に出さない', () => {
 		// β が小さく H が大きいと y_m = 237 km・最大加熱の高度 259 km で、h0 = 120 km より上
 		const p = parseReentry('v=7.8 gamma=1 beta=10 H=20');
 		const ae = allenEggers(p.v, p.gamma, p.beta, p.H, p.rn);
 		expect(Math.abs(ae.yMaxDecel / 1000 - 237)).toBeLessThanOrEqual(1);
 		expect(Math.abs(ae.yMaxHeat / 1000 - 259)).toBeLessThanOrEqual(1);
-		expect(analyticPeakAbove(ae, p.h0)).toBe(true);
-		// どちらか 1 つが上でも出さない
-		expect(analyticPeakAbove({ yMaxDecel: 50000, yMaxHeat: 130000 }, 120000)).toBe(true);
-		expect(analyticPeakAbove({ yMaxDecel: 130000, yMaxHeat: 50000 }, 120000)).toBe(true);
+		expect(analyticPeakAbove(ae, p.h0)).toEqual({ decel: true, heat: true });
+		// 2 つは別々に判定する（最大加熱率の点だけが上なら、最大減速度は出す）
+		expect(analyticPeakAbove({ yMaxDecel: 115000, yMaxHeat: 123000 }, 120000)).toEqual({ decel: false, heat: true });
+		expect(analyticPeakAbove({ yMaxDecel: 130000, yMaxHeat: 50000 }, 120000)).toEqual({ decel: true, heat: false });
 		// ちょうど h0 は出す
-		expect(analyticPeakAbove({ yMaxDecel: 120000, yMaxHeat: 120000 }, 120000)).toBe(false);
+		expect(analyticPeakAbove({ yMaxDecel: 120000, yMaxHeat: 120000 }, 120000)).toEqual({ decel: false, heat: false });
 		// 既定の入力は h0 より下
 		const d = parseReentry('');
-		expect(analyticPeakAbove(allenEggers(d.v, d.gamma, d.beta, d.H, d.rn), d.h0)).toBe(false);
+		expect(analyticPeakAbove(allenEggers(d.v, d.gamma, d.beta, d.H, d.rn), d.h0)).toEqual({ decel: false, heat: false });
 		// y_m ≤ 0（海面で最大）のときも出す
 		const sea = allenEggers(7000, 90 * DEG, 10000, 7200, 1);
 		expect(sea.yMaxDecel).toBe(0);
-		expect(analyticPeakAbove(sea, 120000)).toBe(false);
+		expect(analyticPeakAbove(sea, 120000).decel).toBe(false);
 	});
 });
 

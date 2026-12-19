@@ -15,8 +15,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<span :class="$style.info">
 			<span>{{ maxDecelText(view.r) }}</span>
 			<span>{{ i18n.tsx._mech._reentry.maxHeat({ q: fmt(view.r.maxHeat.q / 1e6), h: fmt(view.r.maxHeat.h / 1000) }) }}</span>
-			<span v-if="analytic != null && !analytic.above">{{ i18n.tsx._mech._reentry.analyticMax({ g: fmt(analytic.ae.maxDecel / G0), h: fmt(analytic.ae.yMaxDecel / 1000), v: fmt(analytic.ae.vMaxDecel / 1000), q: fmt(analytic.ae.maxHeat / 1e6), hq: fmt(analytic.ae.yMaxHeat / 1000) }) }}</span>
-			<span v-else-if="analytic != null">{{ i18n.ts._mech._reentry.analyticAbove }}</span>
+			<template v-if="analytic != null">
+				<span v-if="!analytic.above.decel">{{ i18n.tsx._mech._reentry.analyticDecel({ g: fmt(analytic.ae.maxDecel / G0), h: fmt(analytic.ae.yMaxDecel / 1000), v: fmt(analytic.ae.vMaxDecel / 1000) }) }}</span>
+				<span v-else>{{ i18n.ts._mech._reentry.analyticDecelAbove }}</span>
+				<span v-if="!analytic.above.heat">{{ i18n.tsx._mech._reentry.analyticHeat({ q: fmt(analytic.ae.maxHeat / 1e6), h: fmt(analytic.ae.yMaxHeat / 1000) }) }}</span>
+				<span v-else>{{ i18n.ts._mech._reentry.analyticHeatAbove }}</span>
+			</template>
 		</span>
 		<span :class="view.warn ? $style.warn : $style.end"><i v-if="view.warn" class="ti ti-alert-triangle"></i> {{ view.end }}</span>
 		<span v-if="!hasAnalytic" :class="$style.note">{{ i18n.ts._mech._reentry.liftNote }}</span>
@@ -113,7 +117,7 @@ const legend = hasAnalytic
 	: [{ label: i18n.ts._mech._reentry.numeric, style: 0 }];
 
 // 解析解と、その点（高度 0〜h0 を等間隔に）。数値解と同じく見えてから 1 回だけ計算する
-const analytic = computed<{ ae: AllenEggers; above: boolean; points: { h: number; v: number; a: number; q: number }[] } | null>(() => {
+const analytic = computed<{ ae: AllenEggers; above: { decel: boolean; heat: boolean }; points: { h: number; v: number; a: number; q: number }[] } | null>(() => {
 	if (input == null || !hasAnalytic || !seen.value) return null;
 	const ae = allenEggers(input.v, input.gamma, input.beta, input.H, input.rn);
 	const points: { h: number; v: number; a: number; q: number }[] = [];
@@ -180,8 +184,7 @@ const view = computed(() => {
 		? [[r.maxDecel.a / G0, r.maxDecel.h / 1000]]
 		: mode.value === 'heat' ? [[r.maxHeat.q / 1e6, r.maxHeat.h / 1000]] : [];
 	// 減速度の軸は、揚力があるときは空力の加速度の名前にする（単位は g）
-	const decelLabel = input.ld > 0 ? `${i18n.ts._mech._reentry.decelAero} g` : 'a g';
-	const xLabel = mode.value === 'velocity' ? 'V km/s' : mode.value === 'decel' ? decelLabel : 'q MW/m²';
+	const xLabel = mode.value === 'velocity' ? 'V km/s' : mode.value === 'decel' ? 'a g' : 'q MW/m²';
 	const end = endText(r);
 	return { error: null, title, axes, series, markers, xLabel, end: end.text, warn: end.warn, r };
 });

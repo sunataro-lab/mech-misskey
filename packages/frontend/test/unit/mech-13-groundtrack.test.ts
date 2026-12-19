@@ -14,6 +14,7 @@ import {
 	GT_RE,
 	GroundtrackError,
 	computeGroundtrack,
+	foldShiftWest,
 	gmstHours,
 	groundtrackRates,
 	parseGroundtrack,
@@ -244,6 +245,84 @@ describe('軌跡', () => {
 		}
 	});
 
+	/** 線のつなぎ目を、日付変更線で切った所と極で切った所に分けて数える */
+	function joints(src: string) {
+		const res = computeGroundtrack(parseGroundtrack(src));
+		let dateline = 0;
+		let pole = 0;
+		let other = 0;
+		for (let s = 1; s < res.segments.length; s++) {
+			const a = res.segments[s - 1];
+			const b = res.segments[s];
+			const ax = a[a.length - 2];
+			const ay = a[a.length - 1];
+			if (Math.abs(ax) === 180 && b[0] === -ax && Math.abs(b[1] - ay) < 1e-9) dateline++;
+			else if (Math.abs(ay) >= 89.9 && Math.abs(b[1]) >= 89.9 && Math.sign(ay) === Math.sign(b[1])) pole++;
+			else other++;
+		}
+		return { res, dateline, pole, other };
+	}
+
+	test('極のそばでも同じ線の中で経度が大きく跳ばない（間の点を足す）', () => {
+		// 直す前は、極のそばで経度が 90° より跳ぶと線を切っていて、100〜170° 分の隙間ができていた
+		const srcs = [
+			...[89.2, 89.4, 89.6, 89.8, 89.95, 90.3, 90.6].map(i => `alt=800 i=${i} M0=1 orbits=3`),
+			'a=26600 e=0.7 argp=90 i=89 orbits=3',
+			'a=50000 e=0.86 argp=90 i=88 orbits=3',
+			'a=26600 e=0.7 argp=90 i=90 orbits=3',
+		];
+		for (const src of srcs) expect(maxLonStep(src)).toBeLessThan(60);
+	});
+
+	test('極の真上を通らない軌道は、極のそばで線が途切れない', () => {
+		for (const src of [
+			...[89.2, 89.4, 89.6, 89.8, 90.3, 90.6].map(i => `alt=800 i=${i} M0=1 orbits=3`),
+			'a=26600 e=0.7 argp=90 i=89 orbits=3',
+			'a=50000 e=0.86 argp=90 i=88 orbits=3',
+		]) {
+			const j = joints(src);
+			expect(j.pole + j.other).toBe(0);
+			expect(j.res.segments.length).toBeLessThanOrEqual(j.dateline + 1);
+		}
+	});
+
+	test('極を通る軌道は、線の両端が極（|緯度| ≥ 89.9）まで届く', () => {
+		for (const src of ['alt=800 i=90 orbits=3', 'a=26600 e=0.7 argp=90 i=90 orbits=3', 'a=50000 e=0.86 argp=90 i=90 orbits=3']) {
+			const j = joints(src);
+			expect(j.other).toBe(0);
+			// 1 周に北と南を 1 回ずつ通る
+			expect(j.pole).toBeGreaterThanOrEqual(5);
+			// 極で切った所の両端は、前後の点と同じ経度（地図の上下の端に沿った横線にしない）
+			for (const seg of j.res.segments) {
+				if (Math.abs(seg[1]) >= 89.9 && seg.length >= 4) expect(seg[0]).toBe(seg[2]);
+				const n = seg.length;
+				if (Math.abs(seg[n - 1]) >= 89.9 && n >= 4) expect(seg[n - 2]).toBe(seg[n - 4]);
+			}
+		}
+		// 直す前は、i = 90・e = 0.7 で 85.69° で線が終わり、次の線は 89.55° から始まっていた
+		const j = joints('a=26600 e=0.7 argp=90 i=90 orbits=1');
+		for (let s = 1; s < j.res.segments.length; s++) {
+			const a = j.res.segments[s - 1];
+			if (Math.abs(a[a.length - 2]) !== 180) {
+				expect(Math.abs(a[a.length - 1])).toBeGreaterThanOrEqual(89.9);
+				expect(Math.abs(j.res.segments[s][1])).toBeGreaterThanOrEqual(89.9);
+			}
+		}
+	});
+
+	test('極のそばで足す間の点も上限に数える（orbits=30 では足さない）', () => {
+		const few = computeGroundtrack(parseGroundtrack('alt=800 i=89.5 M0=1 orbits=3'));
+		expect(few.points).toBeGreaterThan(3 * 180 + 1);
+		for (const orbits of [29, 30]) {
+			const res = computeGroundtrack(parseGroundtrack(`alt=800 i=89.5 M0=1 orbits=${orbits}`));
+			expect(res.points).toBeLessThanOrEqual(GROUNDTRACK_MAX_POINTS);
+			// 細かくできなかった所も、隙間にはしない（極を通ったとみなして ±90 でつなぐか、そのまま線を引く）
+			const j = joints(`alt=800 i=89.5 M0=1 orbits=${orbits}`);
+			expect(j.other).toBe(0);
+		}
+		expect(computeGroundtrack(parseGroundtrack('alt=800 i=89.5 M0=1 orbits=30')).points).toBe(GROUNDTRACK_MAX_POINTS);
+	});
+
 	test('wrapLon は −180 以上 180 未満', () => {
 		expect(wrapLon(180)).toBe(-180);
 		expect(wrapLon(-180)).toBe(-180);
@@ -253,7 +332,7 @@ describe('軌跡', () => {
 });
 
 describe('1 周ごとのずれ', () => {
-	test('静止軌道（alt=35786 i=0）は −180〜180° に畳むとほぼ 0', () => {
+	test('静止軌道（alt=35786 i=0）は畳むとほぼ 0', () => {
 		const res = computeGroundtrack(parseGroundtrack('alt=35786 i=0'));
 		// 畳まない値は 360° 近く
 		expect(res.rates.dLon * DEG).toBeGreaterThan(359);
@@ -270,10 +349,29 @@ describe('1 周ごとのずれ', () => {
 
 	test('a=50000 の 465° は西へ 105°（畳んだ値）', () => {
 		const res = computeGroundtrack(parseGroundtrack('a=50000'));
-		expect(res.shiftWest).toBeGreaterThanOrEqual(-180);
-		expect(res.shiftWest).toBeLessThan(180);
-		expect(res.shiftWest).toBeCloseTo(wrapLon(res.rates.dLon * DEG), 12);
+		expect(res.shiftWest).toBeGreaterThanOrEqual(-90);
+		expect(res.shiftWest).toBeLessThan(270);
+		expect(res.shiftWest).toBeCloseTo(res.rates.dLon * DEG - 360, 9);
 		expect(Math.abs(res.shiftWest - 105)).toBeLessThan(0.2);
+	});
+
+	test('12 時間周期の軌道は、どれも西へ約 180°（東西が入れ替わらない）', () => {
+		// −180〜180 に畳んでいたときは、Molniya（Δλ = 180.47°）が「東へ 179.53°」になっていた
+		for (const src of ['a=26600 e=0.74 i=63.4 argp=270', 'a=26560 i=55']) {
+			const res = computeGroundtrack(parseGroundtrack(src));
+			expect(res.shiftWest).toBeGreaterThan(170);
+			expect(res.shiftWest).toBeLessThan(190);
+		}
+	});
+
+	test('畳む範囲は −90 以上 270 未満', () => {
+		expect(foldShiftWest(359.99)).toBeCloseTo(-0.01, 9);
+		expect(foldShiftWest(180.473)).toBeCloseTo(180.473, 9);
+		expect(foldShiftWest(179.53)).toBeCloseTo(179.53, 9);
+		expect(foldShiftWest(270)).toBe(-90);
+		expect(foldShiftWest(-90)).toBe(-90);
+		expect(foldShiftWest(-100)).toBeCloseTo(260, 9);
+		expect(foldShiftWest(465)).toBeCloseTo(105, 9);
 	});
 });
 

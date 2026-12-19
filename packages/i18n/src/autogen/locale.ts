@@ -20313,15 +20313,15 @@ export interface Locale extends ILocale {
              */
             "altitudes": ParameterizedString<"hp" | "ha">;
             /**
-             * 1 周ごとに西へ {deg}° ずれます（赤道上で {km} km）
+             * 1 周ごとの経度のずれ Δλ: 西へ {deg}°（赤道上で {km} km）
              */
             "shiftWest": ParameterizedString<"deg" | "km">;
             /**
-             * 1 周ごとに東へ {deg}° ずれます（赤道上で {km} km）
+             * 1 周ごとの経度のずれ Δλ: 東へ {deg}°（赤道上で {km} km）
              */
             "shiftEast": ParameterizedString<"deg" | "km">;
             /**
-             * 1 周ごとの経度のずれはほぼ 0° です
+             * 1 周ごとの経度のずれ Δλ: ほぼ 0°
              */
             "shiftNone": string;
             /**
@@ -20383,7 +20383,7 @@ export interface Locale extends ILocale {
              */
             "decel": string;
             /**
-             * 空力の加速度
+             * 空気力による加速度
              */
             "decelAero": string;
             /**
@@ -20407,7 +20407,7 @@ export interface Locale extends ILocale {
              */
             "maxDecel": ParameterizedString<"g" | "h">;
             /**
-             * 最大の空力の加速度 {g} g（高度 {h} km）
+             * 空気力による加速度の最大 {g} g（高度 {h} km）
              */
             "maxAero": ParameterizedString<"g" | "h">;
             /**
@@ -20415,13 +20415,21 @@ export interface Locale extends ILocale {
              */
             "maxHeat": ParameterizedString<"q" | "h">;
             /**
-             * 解析解: 最大減速度 {g} g（高度 {h} km、速度 {v} km/s）、最大加熱率 {q} MW/m²（高度 {hq} km）
+             * 解析解: 最大減速度 {g} g（高度 {h} km、速度 {v} km/s）
              */
-            "analyticMax": ParameterizedString<"g" | "h" | "v" | "q" | "hq">;
+            "analyticDecel": ParameterizedString<"g" | "h" | "v">;
             /**
-             * 解析解の最大点が入口の高度より上になるので、解析解の値は出していません
+             * 解析解: 最大減速度の点が入口の高度より上になるので、値は出していません
              */
-            "analyticAbove": string;
+            "analyticDecelAbove": string;
+            /**
+             * 解析解: 最大加熱率 {q} MW/m²（高度 {h} km）
+             */
+            "analyticHeat": ParameterizedString<"q" | "h">;
+            /**
+             * 解析解: 最大加熱率の点が入口の高度より上になるので、値は出していません
+             */
+            "analyticHeatAbove": string;
             /**
              * 地表に着きました（{t} s、速度 {v} m/s、水平距離 {s} km）
              */

@@ -75,7 +75,14 @@ let coastPromise: Promise<Coast | null> | null = null;
 function loadCoast(): Promise<Coast | null> {
 	if (coastPromise == null) {
 		const p = import('@/utility/coastline-110m.json').then(
-			mod => coastOf((mod as { default?: unknown }).default ?? mod),
+			mod => {
+				// 形の確かめで投げても、拒否された Promise を覚えたまま残さない
+				try {
+					return coastOf((mod as { default?: unknown }).default ?? mod);
+				} catch {
+					return null;
+				}
+			},
 			() => {
 				if (coastPromise === p) coastPromise = null;
 				return null;
