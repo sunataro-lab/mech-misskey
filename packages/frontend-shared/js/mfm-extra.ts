@@ -239,6 +239,9 @@ export const MECH_MFM_LIMITS: Readonly<Record<string, number>> = {
 	// 6 軸アーム・クラドニ図形（mech.12）。3D の図と固有値の計算で重いので 2
 	arm6: 2,
 	chladni: 2,
+	// 衛星の地上軌跡・再突入（2026.12.0-mech.6）。主スレッドで数 ms〜100 ms の計算なので 4
+	groundtrack: 4,
+	reentry: 4,
 	step: 4,
 	pid: 4,
 	truss: 4,

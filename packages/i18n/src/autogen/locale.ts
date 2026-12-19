@@ -19553,6 +19553,14 @@ export interface Locale extends ILocale {
                  * クラドニ図形（板の固有振動）
                  */
                 "chladni": string;
+                /**
+                 * 衛星の地上軌跡
+                 */
+                "groundtrack": string;
+                /**
+                 * 再突入の減速と加熱
+                 */
+                "reentry": string;
             };
             /**
              * 名前で絞り込む
@@ -20246,6 +20254,218 @@ export interface Locale extends ILocale {
              * 視点を下げる
              */
             "tiltDown": string;
+        };
+        "_groundtrack": {
+            /**
+             * 地上軌跡
+             */
+            "title": string;
+            /**
+             * 衛星の地上軌跡（{orbits} 周）の世界地図
+             */
+            "mapLabel": ParameterizedString<"orbits">;
+            /**
+             * 地上軌跡の書き方が読めません（例: alt=420 i=51.6 orbits=3）
+             */
+            "invalid": string;
+            /**
+             * 長すぎます（{max} 文字まで）
+             */
+            "tooLong": ParameterizedString<"max">;
+            /**
+             * 知らない引数です: {name}（使えるのは a=・alt=・e=・i=・raan=・argp=・M0=・orbits=・j2=・date=）
+             */
+            "unknown": ParameterizedString<"name">;
+            /**
+             * 引数 {name} が 2 つあります
+             */
+            "duplicate": ParameterizedString<"name">;
+            /**
+             * a= と alt= はどちらか一方だけ書いてください
+             */
+            "conflict": string;
+            /**
+             * {name} が読めないか、範囲の外です（i は 0〜180、raan・argp・M0 は -360〜360、orbits は 1〜30 の整数、j2 は on か off）
+             */
+            "value": ParameterizedString<"name">;
+            /**
+             * 離心率 e は 0 以上 {max} 未満にしてください
+             */
+            "eccentricity": ParameterizedString<"max">;
+            /**
+             * 近地点の高度 a(1 - e) - R が {min} km より低くなります
+             */
+            "perigee": ParameterizedString<"min">;
+            /**
+             * 長半径 a は {max} km までです
+             */
+            "tooLarge": ParameterizedString<"max">;
+            /**
+             * date= は 2026-12-20T12:00 の形（UTC、1950〜2100 年）で書いてください
+             */
+            "date": string;
+            /**
+             * a = {a} km、e = {e}、i = {i}°、Ω = {raan}°、ω = {argp}°、M0 = {M0}°
+             */
+            "elements": ParameterizedString<"a" | "e" | "i" | "raan" | "argp" | "M0">;
+            /**
+             * 近地点の高度 {hp} km、遠地点の高度 {ha} km
+             */
+            "altitudes": ParameterizedString<"hp" | "ha">;
+            /**
+             * 周期 T = {T} 分（ケプラー）、T_N = {TN} 分（節の周期）
+             */
+            "period": ParameterizedString<"T" | "TN">;
+            /**
+             * 1 周ごとの西へのずれ Δλ = {deg}°（赤道上で {km} km）
+             */
+            "shift": ParameterizedString<"deg" | "km">;
+            /**
+             * J2 による変化: Ω̇ = {raan}°/日、ω̇ = {argp}°/日
+             */
+            "rates": ParameterizedString<"raan" | "argp">;
+            /**
+             * 太陽同期になる傾斜角の目安（この a と e で）: {i}°
+             */
+            "sunSync": ParameterizedString<"i">;
+            /**
+             * 開始 {date}、グリニッジ平均恒星時 {gmst} 時
+             */
+            "start": ParameterizedString<"date" | "gmst">;
+            /**
+             * 開始時のグリニッジ恒星時を 0 としています（date= で UTC の日時を書くと、その時刻から描きます）
+             */
+            "startZero": string;
+            /**
+             * j2=off なので、J2 の永年変化を入れていません
+             */
+            "j2Off": string;
+            /**
+             * 線は軌跡、● は開始点です。格子は 30° ごとです
+             */
+            "legend": string;
+            /**
+             * 描く長さ（orbits 周）と Δλ には節の周期 T_N を使っています
+             */
+            "periodNote": string;
+            /**
+             * 2 体問題に J2 による Ω と ω の永年変化だけを加えた計算です。地球は球とし、緯度は地心緯度です
+             */
+            "note": string;
+            /**
+             * 海岸線: {source}（{license}）
+             */
+            "coastSource": ParameterizedString<"source" | "license">;
+        };
+        "_reentry": {
+            /**
+             * 再突入 V_E = {v} km/s・γ = {gamma}°・β = {beta} kg/m²
+             */
+            "title": ParameterizedString<"v" | "gamma" | "beta">;
+            /**
+             * 速度
+             */
+            "velocity": string;
+            /**
+             * 減速度
+             */
+            "decel": string;
+            /**
+             * 加熱率
+             */
+            "heat": string;
+            /**
+             * 高度に対する速度・減速度・加熱率の図
+             */
+            "plot": string;
+            /**
+             * 数値解
+             */
+            "numeric": string;
+            /**
+             * 解析解（Allen–Eggers）
+             */
+            "analytic": string;
+            /**
+             * 最大減速度 {g} g（高度 {h} km）
+             */
+            "maxDecel": ParameterizedString<"g" | "h">;
+            /**
+             * 最大加熱率 {q} MW/m²（高度 {h} km）
+             */
+            "maxHeat": ParameterizedString<"q" | "h">;
+            /**
+             * 解析解: 最大減速度 {g} g（高度 {h} km、速度 {v} km/s）、最大加熱率 {q} MW/m²（高度 {hq} km）
+             */
+            "analyticMax": ParameterizedString<"g" | "h" | "v" | "q" | "hq">;
+            /**
+             * 地表に着きました（{t} s、速度 {v} m/s、飛んだ距離 {s} km）
+             */
+            "endGround": ParameterizedString<"t" | "v" | "s">;
+            /**
+             * 速度がほぼ 0 になりました（{t} s、高度 {h} km）
+             */
+            "endStopped": ParameterizedString<"t" | "h">;
+            /**
+             * 入口の高度を超えて大気の外へ出ました（スキップアウト。{t} s、速度 {v} km/s）
+             */
+            "endSkip": ParameterizedString<"t" | "v">;
+            /**
+             * ステップ数の上限（{max}）に達したので、高度 {h} km までを描いています
+             */
+            "endSteps": ParameterizedString<"max" | "h">;
+            /**
+             * 計算時間の上限（{ms} ms）に達したので、高度 {h} km までを描いています
+             */
+            "endTime": ParameterizedString<"ms" | "h">;
+            /**
+             * 計算が数を返さなくなったので、高度 {h} km までを描いています
+             */
+            "endDiverged": ParameterizedString<"h">;
+            /**
+             * L/D が 0 より大きいので、解析解は描かず数値解だけを描いています
+             */
+            "liftNote": string;
+            /**
+             * 解析解は指数大気（ρ₀ = 1.225 kg/m³、尺度高さ H）・重力なし・経路角一定・揚力なしを仮定しています
+             */
+            "noteAnalytic": string;
+            /**
+             * 数値解は点質量の 2 次元の運動方程式を RK4 で解いています。重力は g₀(R/(R+h))²（g₀ = 9.80665 m/s²、R = 6371 km）、大気は 1976 年の米国標準大気（86 km まで）で、その上は尺度高さ {H} km の指数の延長です
+             */
+            "noteNumeric": ParameterizedString<"H">;
+            /**
+             * 加熱率はよどみ点の対流加熱だけで、Sutton–Graves の式（NASA TR R-376, 1971）を簡単にした q = k√(ρ/rₙ)V³（k = 1.747×10⁻⁴）です。壁のエンタルピーと放射加熱は入れていません
+             */
+            "noteHeat": string;
+            /**
+             * 再突入の書き方が読めません（例: v=7.8 gamma=5 beta=300）
+             */
+            "invalid": string;
+            /**
+             * 長すぎます（{max} 文字まで）
+             */
+            "tooLong": ParameterizedString<"max">;
+            /**
+             * 引数 {name} が読めません
+             */
+            "option": ParameterizedString<"name">;
+            /**
+             * {name} は {min}〜{max} の範囲で書いてください
+             */
+            "range": ParameterizedString<"name" | "min" | "max">;
+            /**
+             * {name} は {min} より大きく {max} 以下で書いてください
+             */
+            "rangeOpen": ParameterizedString<"name" | "min" | "max">;
+            /**
+             * beta= か、m=・cd=・A= の 3 つの組のどちらか一方を書いてください
+             */
+            "mass": string;
+            /**
+             * m/(cd·A) = {beta} kg/m² が {min}〜{max} の範囲の外です
+             */
+            "betaRange": ParameterizedString<"beta" | "min" | "max">;
         };
     };
 }

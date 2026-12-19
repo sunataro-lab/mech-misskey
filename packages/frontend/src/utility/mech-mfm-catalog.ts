@@ -91,6 +91,8 @@ export const MFM_CATALOG: readonly MfmCatalogEntry[] = [
 	{ name: 'csv', field: 'measure', example: '$[csv scatter t,v;0,0;1,4.8;2,19.7;3,44.0;4,78.9]' },
 	{ name: 'atm', field: 'aerospace', example: '$[atm h=10000]' },
 	{ name: 'orbit', field: 'aerospace', example: '$[orbit h1=300 h2=35786]' },
+	{ name: 'groundtrack', field: 'aerospace', example: '$[groundtrack alt=420 i=51.6 orbits=3]' },
+	{ name: 'reentry', field: 'aerospace', example: '$[reentry v=7.8 gamma=5 beta=300]' },
 	{ name: 'rocket', field: 'aerospace', example: '$[rocket isp=300,350 mr=4,3]' },
 	{ name: 'nozzle', field: 'aerospace', example: '$[nozzle area=4 gamma=1.4 shock=2]' },
 	{ name: 'aircraft', field: 'aerospace', example: '$[aircraft W=50000 S=30 CD0=0.025 AR=8 e=0.8]' },
