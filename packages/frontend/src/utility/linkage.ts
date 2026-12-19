@@ -102,14 +102,28 @@ export function solveLinkage(params: LinkageParams, theta: number, branch: 1 | -
 	const dx = o4[0] - a[0];
 	const dy = o4[1] - a[1];
 	const r = Math.hypot(dx, dy);
-	if (r < EPS) return null;
-	const x = (r ** 2 + coupler ** 2 - rocker ** 2) / (2 * r);
-	const h2 = coupler ** 2 - x ** 2;
-	// 範囲の端では丸めの誤差で少し負になるので、少しだけなら 0 と見る
-	if (h2 < -EPS * coupler ** 2 * 1e3) return null;
-	const h = Math.sqrt(Math.max(0, h2));
-	const ex = dx / r;
-	const ey = dy / r;
+	let x: number;
+	let h: number;
+	let ex: number;
+	let ey: number;
+	if (r === 0) {
+		// A が O4 にちょうど重なる（原動節と固定節が同じ長さのときの θ = 0。往復の範囲の真ん中で、動かす前の姿勢にもなる）。
+		// 組み立てられるのは中間節と従動節が同じ長さのときだけで、B は O4 のまわりのどこでもよい。
+		// θ を少し増やした側の極限で決める（O4 − A の向きが −dA/dθ の向き (sinθ, −cosθ) になる）
+		if (Math.abs(coupler - rocker) > EPS * Math.max(coupler, rocker)) return null;
+		x = 0;
+		h = coupler;
+		ex = Math.sin(theta);
+		ey = -Math.cos(theta);
+	} else {
+		x = (r ** 2 + coupler ** 2 - rocker ** 2) / (2 * r);
+		const h2 = coupler ** 2 - x ** 2;
+		// 範囲の端では丸めの誤差で少し負になるので、少しだけなら 0 と見る
+		if (h2 < -EPS * coupler ** 2 * 1e3) return null;
+		h = Math.sqrt(Math.max(0, h2));
+		ex = dx / r;
+		ey = dy / r;
+	}
 	const b: Point = [a[0] + x * ex - branch * h * ey, a[1] + x * ey + branch * h * ex];
 
 	let p: Point | null = null;

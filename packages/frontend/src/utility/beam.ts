@@ -33,6 +33,8 @@ const MAX_LENGTH = 1e4;
 const MAX_LOAD = 1e9;
 /** 要素の数のめやす（荷重の点などで少し増える） */
 const ELEMENTS = 120;
+/** 節点の間の下限（等分の幅に対する比） */
+const MIN_GAP = 1e-2;
 
 const SUPPORTS: Record<string, BeamSupport> = {
 	cantilever: 'cantilever', 片持ち: 'cantilever',
@@ -151,12 +153,18 @@ function supportsOf(p: BeamParams): { x: number; v: boolean; theta: boolean }[] 
 export function solveBeam(p: BeamParams): BeamResult {
 	const L = p.length;
 	const supports = supportsOf(p);
-	// 節点: 等分の点に、支点・荷重の点・分布荷重の端を足す
-	const xs = new Set<number>();
-	for (let i = 0; i <= ELEMENTS; i++) xs.add(L * i / ELEMENTS);
+	// 節点: 等分の点に、支点・荷重の点・分布荷重の端を足す。
+	// 節点の間が短すぎると、その要素の剛性（1/l³）がほかより桁違いに大きく、解くときに特異と見なされる
+	// （荷重の点が等分の点のすぐ近くにあるとき）。間が MIN_GAP より短い点は 1 つにまとめ、
+	// 両端 → 支点 → 荷重の点などの順に残す（等分の点のほうを外すので、荷重の位置は変わらない）
+	const minGap = L / ELEMENTS * MIN_GAP;
 	const keyPoints = [...supports.map(s => s.x), ...p.points.map(q => q.x), ...p.moments.map(q => q.x), ...p.distributed.flatMap(d => [d.x0, d.x1])];
-	for (const x of keyPoints) xs.add(x);
-	const nodes = [...xs].sort((a, b) => a - b).filter((x, i, arr) => i === 0 || x - arr[i - 1] > L * 1e-9);
+	const grid = Array.from({ length: ELEMENTS + 1 }, (_, i) => L * i / ELEMENTS);
+	const nodes: number[] = [];
+	for (const x of [0, L, ...keyPoints, ...grid]) {
+		if (!nodes.some(n => Math.abs(n - x) <= minGap)) nodes.push(x);
+	}
+	nodes.sort((a, b) => a - b);
 	const nearest = (x: number) => {
 		let best = 0;
 		for (let i = 1; i < nodes.length; i++) if (Math.abs(nodes[i] - x) < Math.abs(nodes[best] - x)) best = i;
@@ -198,12 +206,16 @@ export function solveBeam(p: BeamParams): BeamResult {
 		if (s.theta) fixedDofs.add(2 * i + 1);
 	}
 	const free = Array.from({ length: n }, (_, i) => i).filter(i => !fixedDofs.has(i));
-	const kff = free.map(i => free.map(j => k[i][j]));
+	// たわみ角の自由度を L 倍した量（dv/d(x/L)）で解く。剛性行列のたわみの成分（1/l³）とたわみ角の成分（1/l）は
+	// 長さの単位で比が変わり、そのままでは短いはり（L = 0.01 m など）を特異と見なすため。
+	// 行と列に s を掛けると、行列は長さを L で割って作ったものの 1/L³ 倍になり、比が L によらなくなる
+	const s = (dof: number) => dof % 2 === 1 ? 1 / L : 1;
+	const kff = free.map(i => free.map(j => k[i][j] * s(i) * s(j)));
 	// 要素は隣の節点どうしだけをつなぐので、自由度の順に並べた行列は帯の幅 3（拘束の自由度を抜いても広がらない）。
 	// 密に解くと n³ になるので、帯の中だけで解く
-	const uf = solveBanded(kff, free.map(i => f[i]), 3, 1e-14);
+	const uf = solveBanded(kff, free.map(i => f[i] * s(i)), 3, 1e-14);
 	const u = new Array<number>(n).fill(0);
-	free.forEach((dof, i) => { u[dof] = uf[i]; });
+	free.forEach((dof, i) => { u[dof] = uf[i] * s(dof); });
 
 	// 反力 = K u − F（支点の自由度）
 	const reactionAt = (dof: number) => {

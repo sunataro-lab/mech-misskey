@@ -33,6 +33,9 @@ export class StlFormatError extends Error {
 	}
 }
 
+/** ASCII の STL で、最後の endsolid のあとに置いてよい solid の数（名前に含むもの。STLLoader の読み直しの回数） */
+const STL_TAIL_SOLID_MAX = 8;
+
 /** "solid" のバイト列 */
 const SOLID = [0x73, 0x6f, 0x6c, 0x69, 0x64];
 
@@ -66,14 +69,26 @@ export function checkStl(buffer: ArrayBuffer): 'binary' | 'ascii' {
 	// ASCII。STLLoader の正規表現（/solid…endsolid/・/facet…endfacet/）が見る語を、前から 1 回だけ拾って入れ子を確かめる。
 	// STLLoader と同じく小文字だけを見る。endsolid・endfacet は solid・facet より先に当てる（中に含むので）
 	const text = new TextDecoder('latin1').decode(bytes);
+	// 最後の endsolid より後ろの solid（名前の `endsolid solid_part` など）は、STLLoader では閉じが無く読まれない。
+	// ただし閉じの無い solid が 1 つあるごとに終わりまで読み直すので、その数を上限で抑え、solid を開いたとは見ない
+	// （後ろの facet・endfacet は今までどおり solid の外として断る）
+	const lastEnd = text.lastIndexOf('endsolid');
+	const bodyEnd = lastEnd < 0 ? text.length : lastEnd + 'endsolid'.length;
+	const tailSolid = /solid/g;
+	tailSolid.lastIndex = bodyEnd;
+	for (let count = 0; tailSolid.exec(text) != null;) {
+		if (++count > STL_TAIL_SOLID_MAX) throw new StlFormatError('no endsolid');
+	}
 	const word = /endsolid|solid|endfacet|facet/g;
 	let inSolid = false;
 	let inFacet = false;
 	let facets = 0;
 	for (let m = word.exec(text); m != null; m = word.exec(text)) {
+		if (m.index >= bodyEnd && m[0] === 'solid') continue;
 		switch (m[0]) {
 			case 'solid':
-				if (inSolid) throw new StlFormatError('nested solid');
+				// solid の中の solid（名前の `solid solidbody` など）は、STLLoader では最初の solid から次の endsolid までの
+				// 1 つに入るだけなので、数えない（endsolid があることは閉じで確かめるので、読み直しにもならない）
 				inSolid = true;
 				break;
 			case 'endsolid':

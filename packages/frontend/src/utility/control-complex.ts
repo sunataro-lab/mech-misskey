@@ -10,6 +10,10 @@ import { addPoly, evalPolyComplex, formatNumber, polyRoots } from '@/utility/con
 
 /** 根が虚軸の上にあるとみなす幅（根の大きさに比べて） */
 const AXIS_TOL = 1e-7;
+/** 原点のそばの根を同じ群と見る幅の下限（いちばん大きい根に比べて） */
+const ORIGIN_WIDTH = 1e-7;
+/** 原点のそばの群の実部・虚部を 0 と見る幅の、もとにする大きさの下限（いちばん大きい根に比べて） */
+const ORIGIN_SCALE = 1e-3;
 
 export type RootSide = 'left' | 'axis' | 'right';
 
@@ -116,10 +120,11 @@ export type PoleZeroEntry = {
  * 重根は数値の計算で少しずれた根に割れる（3 重根なら 1e-5 ほど。共役にもならない）ので、
  * 近い根（その根の大きさの 1e-3 以内）を先に 1 つの群に集め、群の平均（重根の値はこちらのほうが正確）で表す。
  * まとめる幅は根ごとの大きさで決める（いちばん大きい根で決めると、−1 と −1.05 のような離れた小さい根を重根と見る）。
+ * 虚部・実部を 0 と見る幅も、群の大きさで決める（いちばん大きい根で決めると、−10000 があるときの −0.005 を 0 と見る）
  */
 export function groupRoots(roots: Complex[]): PoleZeroEntry[] {
 	const scale = rootScale(roots);
-	const tol = 1e-6 * scale;
+	const tolOf = (re: number, im: number) => 1e-6 * Math.max(Math.hypot(re, im), ORIGIN_SCALE * scale);
 	const clusters: { members: Complex[]; re: number; im: number }[] = [];
 	for (const root of roots) {
 		const c = clusters.find(k => Math.hypot(k.re - root[0], k.im - root[1]) < nearWidth(root, [k.re, k.im], scale, 1e-3));
@@ -133,6 +138,7 @@ export function groupRoots(roots: Complex[]): PoleZeroEntry[] {
 	}
 	const list: PoleZeroEntry[] = [];
 	for (const c of clusters) {
+		const tol = tolOf(c.re, c.im);
 		// 共役の負の側の群は、正の側の群で 2 つずつ数える
 		if (c.im < -tol) continue;
 		const isComplex = c.im > tol;
@@ -189,11 +195,14 @@ function rootScale(roots: Complex[]): number {
 }
 
 /**
- * 2 つの根を同じ群と見る幅: 大きい方の根の大きさ × rel。原点のそばの根は、全体の大きさの 1e-3 を下限にする
- * （0 の重根は割れたあとの大きさが 0 にならないため）
+ * 2 つの根を同じ群と見る幅: 大きい方の根の大きさ × rel。原点のそばの根は、全体の大きさの 1e-7 を下限にする
+ * （0 の重根は割れたあとの大きさが 0 にならないため。2 重根の割れは全体の大きさの 1e-8 ほど）。
+ * 下限を rel によらない幅にするのは、群の中の広がり（rel = 1e-4）の下限を前と同じ 1e-7 に保ち、
+ * 群にまとめる幅（rel = 1e-3）の下限だけを狭めるため（前は 1e-6 で、1e6 倍ほど離れた根（−0.005 と −0.01 と −10000）の
+ * 小さい 2 つを 1 つにまとめていた）
  */
 function nearWidth(a: Complex, b: Complex, scale: number, rel: number): number {
-	return rel * Math.max(Math.hypot(a[0], a[1]), Math.hypot(b[0], b[1]), 1e-3 * scale);
+	return Math.max(rel * Math.max(Math.hypot(a[0], a[1]), Math.hypot(b[0], b[1])), ORIGIN_WIDTH * scale);
 }
 
 export function poleZero(tf: TransferFunction): PzResult {

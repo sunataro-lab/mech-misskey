@@ -185,6 +185,9 @@ export function parseFin(src: string): Fin | null {
 	return { L: v.L, d: plate ? null : v.d, t: plate ? v.t : null, h: v.h, k: v.k, Tb: v.Tb, Tinf: v.Tinf, tip };
 }
 
+/** これより mL が大きいと、cosh・sinh を使わずに指数の形で計算する（cosh(mL) と h/(mk) の積があふれないところ） */
+const FIN_ML_EXP = 300;
+
 export type FinResult = {
 	/** フィンの定数 m [1/m] */
 	m: number;
@@ -206,21 +209,36 @@ export function solveFin(f: Fin, L: number = f.L): FinResult {
 	const P = f.d != null ? Math.PI * f.d / 1000 : 2;
 	const m = Math.sqrt(f.h * P / (f.k * A));
 	const thb = f.Tb - f.Tinf;
+	const mL = m * Lm;
 	const M = Math.sqrt(f.h * P * f.k * A) * thb;
 	const hmk = f.tip === 'conv' ? f.h / (m * f.k) : 0;
-	const ch = Math.cosh(m * Lm);
-	const sh = Math.sinh(m * Lm);
-	const q = M * (sh + hmk * ch) / (ch + hmk * sh);
-	// 効率: 全体がフィンの根元の温度だったときの放熱との比（先端の面も含める）
+	// q = M·num/den（num/den は tanh(mL) を先端の条件で補ったもの）
+	let num: number;
+	let den: number;
+	let shape: (x: number) => number;
+	if (mL <= FIN_ML_EXP) {
+		const ch = Math.cosh(mL);
+		const sh = Math.sinh(mL);
+		num = sh + hmk * ch;
+		den = ch + hmk * sh;
+		shape = x => (Math.cosh(m * (Lm - x)) + hmk * Math.sinh(m * (Lm - x))) / den;
+	} else {
+		// mL が大きいと cosh・sinh があふれて ∞/∞ になる。同じ式の分子と分母に 2e^(−mL) を掛けた形にする
+		// （2e^(−u)(cosh u + c·sinh u) = (1 + c) + e^(−2u) (1 − c)、2e^(−u)(sinh u + c·cosh u) = (1 + c) − e^(−2u) (1 − c)）
+		const e2 = Math.exp(-2 * mL);
+		num = (1 + hmk) - e2 * (1 - hmk);
+		den = (1 + hmk) + e2 * (1 - hmk);
+		shape = x => (Math.exp(-m * x) * (1 + hmk) + Math.exp(-m * (2 * Lm - x)) * (1 - hmk)) / den;
+	}
+	const q = M * num / den;
+	// 効率: 全体がフィンの根元の温度だったときの放熱との比（先端の面も含める）。
+	// 効率と有効度は温度差によらない。Tb = Tinf（θb = 0）のときは 0/0 になるので、θb を約した形で出す
 	const area = P * Lm + (f.tip === 'conv' ? A : 0);
-	const eta = q / (f.h * area * thb);
-	const eff = q / (f.h * A * thb);
-	const temp = (xmm: number) => {
-		const x = xmm / 1000;
-		const r = (Math.cosh(m * (Lm - x)) + hmk * Math.sinh(m * (Lm - x))) / (ch + hmk * sh);
-		return f.Tinf + thb * r;
-	};
-	return { m, mL: m * Lm, q, eta, eff, temp };
+	const qPerTheta = thb !== 0 ? null : Math.sqrt(f.h * P * f.k * A) * num / den;
+	const eta = qPerTheta == null ? q / (f.h * area * thb) : qPerTheta / (f.h * area);
+	const eff = qPerTheta == null ? q / (f.h * A * thb) : qPerTheta / (f.h * A);
+	const temp = (xmm: number) => f.Tinf + thb * shape(xmm / 1000);
+	return { m, mL, q, eta, eff, temp };
 }
 
 // ---- $[hx] ----
