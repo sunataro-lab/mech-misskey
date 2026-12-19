@@ -3,8 +3,9 @@ SPDX-FileCopyrightText: syuilo and misskey-project
 SPDX-License-Identifier: AGPL-3.0-only
 -->
 
-<!-- 骨組みを斜めから見た 3D の図（正射影の SVG）。ドラッグか矢印のキーで回し、Home かダブルクリックで戻す。Z が上（Mech-Misskey で追加。mech.12） -->
+<!-- 骨組みを斜めから見た 3D の図（正射影の SVG）。ドラッグか矢印のキーで回し、Home かダブルクリックで戻す。右上のボタンで見下ろす角を変える（タッチの縦の動きはスクロールに残すため）。Z が上（Mech-Misskey で追加。mech.12） -->
 <template>
+<span :class="$style.root">
 <svg
 	ref="viewEl"
 	:class="$style.view"
@@ -12,6 +13,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	role="img"
 	tabindex="0"
 	:aria-label="ariaLabel"
+	:aria-roledescription="i18n.ts._mech._view3d.roleDescription"
+	aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home"
 	@pointerdown="onDown"
 	@pointermove="onMove"
 	@pointerup="onUp"
@@ -38,12 +41,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</template>
 	</g>
 </svg>
+<span :class="$style.tilt">
+	<button class="_button" :class="$style.tiltButton" type="button" :aria-label="i18n.ts._mech._view3d.tiltUp" :title="i18n.ts._mech._view3d.tiltUp" @keydown.enter.stop @click="tilt(1)"><i class="ti ti-chevron-up"></i></button>
+	<button class="_button" :class="$style.tiltButton" type="button" :aria-label="i18n.ts._mech._view3d.tiltDown" :title="i18n.ts._mech._view3d.tiltDown" @keydown.enter.stop @click="tilt(-1)"><i class="ti ti-chevron-down"></i></button>
+</span>
+</span>
 </template>
 
 <script lang="ts" setup>
 import { computed, onDeactivated, onUnmounted, ref, useTemplateRef } from 'vue';
 import { boundingSphere, clampAngles, rotateView } from '@/utility/mech-view3d.js';
 import type { Vec3, View3dArrow, View3dLine, View3dPoint } from '@/utility/mech-view3d.js';
+import { i18n } from '@/i18n.js';
 
 const props = defineProps<{
 	/** 縮尺と真ん中を決める点（変形の大きさで縮尺が変わらないよう、元の形を渡す） */
@@ -131,6 +140,11 @@ function setAngles(y: number, p: number) {
 	[yaw.value, pitch.value] = clampAngles(y, p);
 }
 
+/** 見下ろす角をキー 1 回ぶん変える（上へ: 上から見る向き。矢印の上のキーと同じ） */
+function tilt(dir: 1 | -1) {
+	setAngles(yaw.value, pitch.value + dir * KEY_DEG);
+}
+
 function reset() {
 	pending = [0, 0];
 	setAngles(YAW0, PITCH0);
@@ -212,11 +226,44 @@ onDeactivated(stopFrame);
 </script>
 
 <style module lang="scss">
+.root {
+	position: relative;
+	display: block;
+}
+
+.tilt {
+	position: absolute;
+	top: 2px;
+	right: 2px;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.tiltButton {
+	width: 28px;
+	height: 28px;
+	border: solid 1px var(--MI_THEME-divider);
+	border-radius: 6px;
+	background: var(--MI_THEME-buttonBg);
+	opacity: 0.8;
+
+	&:hover {
+		background: var(--MI_THEME-buttonHoverBg);
+		opacity: 1;
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--MI_THEME-focus);
+		outline-offset: 1px;
+	}
+}
+
 .view {
 	width: 100%;
 	height: auto;
 	cursor: grab;
-	// 縦のスワイプはページのスクロールに残し、横のドラッグで回す
+	// 縦のスワイプはページのスクロールに残し、横のドラッグで回す（見下ろす角は右上のボタンで変える）
 	touch-action: pan-y;
 	user-select: none;
 

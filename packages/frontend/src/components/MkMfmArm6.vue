@@ -11,9 +11,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkMech3dView :frame="frame" :lines="lines" :points="points" :ariaLabel="i18n.ts._mech._arm6.viewLabel"/>
 		</span>
 		<span :class="$style.buttons">
-			<button class="_button" :class="[$style.button, branch.shoulder === 1 ? $style.active : null]" type="button" @keydown.enter.stop :aria-pressed="branch.shoulder === 1" @click="flip('shoulder')">{{ i18n.ts._mech._arm6.shoulder }}</button>
-			<button class="_button" :class="[$style.button, branch.elbow === 1 ? $style.active : null]" type="button" @keydown.enter.stop :aria-pressed="branch.elbow === 1" @click="flip('elbow')">{{ i18n.ts._mech._arm6.elbow }}</button>
-			<button class="_button" :class="[$style.button, branch.wrist === 1 ? $style.active : null]" type="button" @keydown.enter.stop :aria-pressed="branch.wrist === 1" @click="flip('wrist')">{{ i18n.ts._mech._arm6.wrist }}</button>
+			<button class="_button" :class="[$style.button, branch.shoulder === 1 ? $style.active : null]" type="button" @keydown.enter.stop :aria-pressed="branch.shoulder === 1" @click="flip('shoulder')">{{ i18n.ts._mech._arm6.flipShoulder }}</button>
+			<button class="_button" :class="[$style.button, branch.elbow === 1 ? $style.active : null]" type="button" @keydown.enter.stop :aria-pressed="branch.elbow === 1" @click="flip('elbow')">{{ i18n.ts._mech._arm6.flipElbow }}</button>
+			<button class="_button" :class="[$style.button, branch.wrist === 1 ? $style.active : null]" type="button" @keydown.enter.stop :aria-pressed="branch.wrist === 1" @click="flip('wrist')">{{ i18n.ts._mech._arm6.flipWrist }}</button>
 			<button class="_button" :class="$style.button" type="button" @keydown.enter.stop @click="resetTarget">
 				<i class="ti ti-refresh"></i> {{ i18n.ts._mech._play.reset }}
 			</button>
@@ -22,12 +22,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkMfmKnob v-model="target.x" label="x" :min="ranges.x[0]" :max="ranges.x[1]" unit="m"/>
 			<MkMfmKnob v-model="target.y" label="y" :min="ranges.y[0]" :max="ranges.y[1]" unit="m"/>
 			<MkMfmKnob v-model="target.z" label="z" :min="ranges.z[0]" :max="ranges.z[1]" unit="m"/>
-			<MkMfmKnob v-model="target.yaw" label="yaw" :min="-180" :max="180" :step="1" unit="°"/>
-			<MkMfmKnob v-model="target.pitch" label="pitch" :min="-90" :max="90" :step="1" unit="°"/>
-			<MkMfmKnob v-model="target.roll" label="roll" :min="-180" :max="180" :step="1" unit="°"/>
+			<MkMfmKnob v-model="target.yaw" :label="i18n.ts._mech._arm6.yaw" :min="-180" :max="180" :step="1" unit="°"/>
+			<MkMfmKnob v-model="target.pitch" :label="i18n.ts._mech._arm6.pitch" :min="-90" :max="90" :step="1" unit="°"/>
+			<MkMfmKnob v-model="target.roll" :label="i18n.ts._mech._arm6.roll" :min="-180" :max="180" :step="1" unit="°"/>
 		</span>
 		<span :class="$style.info">
-			<span v-if="view.res.kind === 'ok'"><b>{{ i18n.tsx._mech._arm6.solution({ n: solutionIndex + 1, count: view.res.solutions.length }) }}</b></span>
+			<span v-if="view.res.kind === 'ok' && solutionIndex != null"><b>{{ i18n.tsx._mech._arm6.solution({ n: solutionIndex + 1, count: view.res.solutions.length }) }}</b></span>
+			<span v-else-if="view.res.kind === 'ok'" :class="$style.warn">{{ i18n.ts._mech._arm6.noSolution }}</span>
 			<span>{{ angles }}</span>
 			<span v-if="view.res.kind === 'out'" :class="$style.warn">{{ view.res.tooFar ? i18n.ts._mech._arm6.tooFar : i18n.ts._mech._arm6.tooNear }}</span>
 			<span v-for="w in warnings" :key="w" :class="$style.warn">{{ w }}</span>
@@ -42,7 +43,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, defineAsyncComponent, reactive, ref, useTemplateRef, watch } from 'vue';
 import MkMfmMechCard from '@/components/MkMfmMechCard.vue';
 import MkMfmKnob from '@/components/MkMfmKnob.vue';
-import { eulerZYX, forearm, forwardArm6, inverseArm6, lerpPose6, NEAR_SINGULAR, parseArm6, singularity } from '@/utility/arm6.js';
+import { eulerZYX, foldDeg, forearm, forwardArm6, inverseArm6, lerpPose6, NEAR_SINGULAR, parseArm6, singularity, solutionIndexOf } from '@/utility/arm6.js';
 import type { Arm6Branch, Arm6Input, Arm6Pose, Arm6Result, Mat3 } from '@/utility/arm6.js';
 import type { Vec3, View3dLine, View3dPoint } from '@/utility/mech-view3d.js';
 import { usePlayLoop } from '@/utility/mech-anim.js';
@@ -63,8 +64,10 @@ const MOVE_TIME = 0.8;
 const seen = ref(false);
 const input: Arm6Input | null = parseArm6(props.source);
 
+// yaw・roll は ±360 まで書けるが、スライダーは −180〜180。書いた値をスライダーの範囲に畳んでおく
+// （範囲の外の値をスライダーに渡すと、動かした瞬間に端へ跳ぶため。回転は 360° ごとに同じなので向きは変わらない）
 function initialTarget() {
-	return { x: input?.x ?? 0, y: input?.y ?? 0, z: input?.z ?? 0, yaw: input?.yaw ?? 0, pitch: input?.pitch ?? 0, roll: input?.roll ?? 0 };
+	return { x: input?.x ?? 0, y: input?.y ?? 0, z: input?.z ?? 0, yaw: foldDeg(input?.yaw ?? 0), pitch: input?.pitch ?? 0, roll: foldDeg(input?.roll ?? 0) };
 }
 
 const target = reactive(initialTarget());
@@ -106,14 +109,14 @@ const view = computed((): { ok: false; error: string | null } | { ok: true; erro
 });
 
 function solutionOf(res: Arm6Result | null): { pose: Arm6Pose; index: number } | null {
-	if (res == null || res.kind !== 'ok') return null;
-	const i = res.solutions.findIndex(s => s.branch.shoulder === branch.shoulder && s.branch.elbow === branch.elbow && s.branch.wrist === branch.wrist);
-	return i < 0 ? null : { pose: res.solutions[i].pose, index: i };
+	const i = solutionIndexOf(res, branch);
+	return i == null || res == null || res.kind !== 'ok' ? null : { pose: res.solutions[i].pose, index: i };
 }
 
+/** 選んだ枝の解の番号。無いときは null（「解 1／n」と出さず、解が無いと出す） */
 const solutionIndex = computed(() => {
 	const v = view.value;
-	return v.ok ? solutionOf(v.res)?.index ?? 0 : 0;
+	return v.ok ? solutionOf(v.res)?.index ?? null : null;
 });
 
 // 逆運動学は見えてから解く（初めて見えたときに、選んだ解の姿勢へすぐ移す）

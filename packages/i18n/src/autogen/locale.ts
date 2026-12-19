@@ -19819,7 +19819,7 @@ export interface Locale extends ILocale {
              */
             "tooLarge": ParameterizedString<"n" | "n">;
             /**
-             * 行ごとに列の数がそろっていません（行は ;、列は , で区切ります）
+             * 行ごとに列の数がそろっていません（行は ; か改行、列は , で区切ります）
              */
             "ragged": string;
             /**
@@ -19939,7 +19939,7 @@ export interface Locale extends ILocale {
              */
             "option": ParameterizedString<"name">;
             /**
-             * t= は始め < 終わり、rtol は 1e-12〜0.1、atol は 1e-15〜1 にしてください
+             * t= は始め < 終わりにし、区間を t の大きさに比べて短くしすぎないでください。rtol は 1e-12〜0.1、atol は 1e-15〜1 にしてください
              */
             "range": string;
             /**
@@ -20033,7 +20033,7 @@ export interface Locale extends ILocale {
              */
             "mechanism": string;
             /**
-             * 骨組みの 3D 図（節点 {nodes}、部材 {members}）。ドラッグか矢印のキーで回し、Home かダブルクリックで戻します
+             * 骨組みの 3D 図（節点 {nodes}、部材 {members}）。ドラッグか矢印のキーで回し、Home かダブルクリックで戻します。右上のボタンで視点を上下できます
              */
             "view": ParameterizedString<"nodes" | "members">;
             /**
@@ -20100,6 +20100,10 @@ export interface Locale extends ILocale {
              * 線形弾性・微小変形の 3D のはり要素（せん断変形を入れない）。座屈・自重・接合部の大きさは入れていません。節点は剛に接合し、pin は並進だけを止める支点です
              */
             "note": string;
+            /**
+             * 節点
+             */
+            "nodeHeader": string;
         };
         "_arm6": {
             /**
@@ -20111,25 +20115,41 @@ export interface Locale extends ILocale {
              */
             "invalid": string;
             /**
-             * 6 軸のアームの立体図。ドラッグか矢印のキーで回し、Home で戻します
+             * 6 軸のアームの立体図。ドラッグか矢印のキーで回し、Home かダブルクリックで戻します。右上のボタンで視点を上下できます
              */
             "viewLabel": string;
             /**
-             * 肩
+             * 肩を反転
              */
-            "shoulder": string;
+            "flipShoulder": string;
             /**
-             * 肘
+             * 肘を反転
              */
-            "elbow": string;
+            "flipElbow": string;
             /**
-             * 手首
+             * 手首を反転
              */
-            "wrist": string;
+            "flipWrist": string;
+            /**
+             * ヨー（yaw）
+             */
+            "yaw": string;
+            /**
+             * ピッチ（pitch）
+             */
+            "pitch": string;
+            /**
+             * ロール（roll）
+             */
+            "roll": string;
             /**
              * 解 {n}／{count}
              */
             "solution": ParameterizedString<"n" | "count">;
+            /**
+             * この組み合わせの解はありません
+             */
+            "noSolution": string;
             /**
              * 、
              */
@@ -20212,6 +20232,20 @@ export interface Locale extends ILocale {
              * 砂の動きは見た目のためのもので、振幅の大きい所ほど大きく揺らしています。粒どうしの当たりや板の傾きは入れていません
              */
             "sandNote": string;
+        };
+        "_view3d": {
+            /**
+             * 回せる 3D の図
+             */
+            "roleDescription": string;
+            /**
+             * 視点を上げる
+             */
+            "tiltUp": string;
+            /**
+             * 視点を下げる
+             */
+            "tiltDown": string;
         };
     };
 }

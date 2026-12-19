@@ -25,7 +25,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<table :class="$style.table">
 			<caption :class="$style.caption">{{ i18n.ts._mech._frame3d.reactions }}</caption>
 			<thead>
-				<tr><th scope="col">#</th><th scope="col">Rx</th><th scope="col">Ry</th><th scope="col">Rz</th><th scope="col">|M|</th></tr>
+				<tr><th scope="col">{{ i18n.ts._mech._frame3d.nodeHeader }}</th><th scope="col">Rx</th><th scope="col">Ry</th><th scope="col">Rz</th><th scope="col">|M|</th></tr>
 			</thead>
 			<tbody>
 				<tr v-for="r in view.reactions" :key="r.node">

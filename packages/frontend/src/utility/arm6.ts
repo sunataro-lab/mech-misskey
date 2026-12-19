@@ -244,6 +244,22 @@ export function singularity(d: Arm6Dims, q: Arm6Pose): { shoulder: number; elbow
 	};
 }
 
+/**
+ * 角 [°] を −180〜180 に畳む（yaw・roll のスライダーの範囲に合わせる）。
+ * 範囲の中の値（±180 も）はそのまま。回転行列は 360° ごとに同じなので、目標の向きは変わらない
+ */
+export function foldDeg(deg: number): number {
+	if (deg >= -180 && deg <= 180) return deg;
+	return ((deg + 180) % 360 + 360) % 360 - 180;
+}
+
+/** 選んだ枝（肩・肘・手首の組）の解の番号。届かないときや、その枝の解が無いときは null */
+export function solutionIndexOf(res: Arm6Result | null, branch: Arm6Branch): number | null {
+	if (res == null || res.kind !== 'ok') return null;
+	const i = res.solutions.findIndex(s => s.branch.shoulder === branch.shoulder && s.branch.elbow === branch.elbow && s.branch.wrist === branch.wrist);
+	return i < 0 ? null : i;
+}
+
 /** 2 つの姿勢のあいだを関節の空間で補間する（近い回り方で）。手先は直線を通らない */
 export function lerpPose6(from: Arm6Pose, to: Arm6Pose, k: number): Arm6Pose {
 	return from.map((a, i) => a + wrapAngle(to[i] - a) * k) as Arm6Pose;
