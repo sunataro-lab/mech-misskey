@@ -9,6 +9,7 @@ import { describe, expect, test } from 'vitest';
 import {
 	GROUNDTRACK_MAX_LENGTH,
 	GROUNDTRACK_MAX_POINTS,
+	GROUNDTRACK_REFINE_RESERVE,
 	GT_J2,
 	GT_MU,
 	GT_RE,
@@ -310,17 +311,33 @@ describe('軌跡', () => {
 		}
 	});
 
-	test('極のそばで足す間の点も上限に数える（orbits=30 では足さない）', () => {
+	test('極のそばで足す間の点は取り置きの中で足し、周の数によらず細かくする', () => {
 		const few = computeGroundtrack(parseGroundtrack('alt=800 i=89.5 M0=1 orbits=3'));
 		expect(few.points).toBeGreaterThan(3 * 180 + 1);
 		for (const orbits of [29, 30]) {
 			const res = computeGroundtrack(parseGroundtrack(`alt=800 i=89.5 M0=1 orbits=${orbits}`));
-			expect(res.points).toBeLessThanOrEqual(GROUNDTRACK_MAX_POINTS);
-			// 細かくできなかった所も、隙間にはしない（極を通ったとみなして ±90 でつなぐか、そのまま線を引く）
+			expect(res.points).toBeGreaterThan(orbits * 180 + 1);
+			expect(res.points).toBeLessThanOrEqual(GROUNDTRACK_MAX_POINTS + GROUNDTRACK_REFINE_RESERVE);
 			const j = joints(`alt=800 i=89.5 M0=1 orbits=${orbits}`);
 			expect(j.other).toBe(0);
 		}
-		expect(computeGroundtrack(parseGroundtrack('alt=800 i=89.5 M0=1 orbits=30')).points).toBe(GROUNDTRACK_MAX_POINTS);
+	});
+
+	test('極の真上を通らない軌道は、周の数が多くても極まで線を伸ばさない', () => {
+		// 地心緯度の最大は min(i, 180 − i)。取り置きを使い切っても、それより極に近い点は描かない
+		for (const src of ['a=50000 e=0.86 argp=90 i=87', 'a=26600 e=0.7 argp=90 i=88', 'alt=800 i=89.2 M0=1', 'alt=800 i=90.6 M0=1']) {
+			const inp = parseGroundtrack(src);
+			const latTop = Math.min(inp.i, 180 - inp.i);
+			for (const orbits of [1, 25, 29, 30]) {
+				const res = computeGroundtrack(parseGroundtrack(`${src} orbits=${orbits}`));
+				let maxLat = 0;
+				for (const seg of res.segments) {
+					for (let k = 1; k < seg.length; k += 2) maxLat = Math.max(maxLat, Math.abs(seg[k]));
+				}
+				expect(maxLat).toBeLessThanOrEqual(latTop + 1e-6);
+				expect(maxLat).toBeGreaterThan(latTop - 1);
+			}
+		}
 	});
 
 	test('wrapLon は −180 以上 180 未満', () => {

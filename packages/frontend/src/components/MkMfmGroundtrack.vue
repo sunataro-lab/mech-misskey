@@ -152,7 +152,7 @@ const view = computed((): { error: string | null; res: GroundtrackResult | null 
 
 const trackPath = computed(() => view.value.res?.segments.map(seg => linePath(seg, 2)).join('') ?? '');
 
-/** 1 周ごとのずれ（西を正にして −180〜180° に畳んだ値で、西・東・ほぼ 0 を出し分ける） */
+/** 1 周ごとのずれ（西を正にして −90 以上 270 未満に畳んだ値で、西・東・ほぼ 0 を出し分ける） */
 const shiftText = computed(() => {
 	const res = view.value.res;
 	if (res == null) return '';

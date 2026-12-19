@@ -284,6 +284,19 @@ describe('数値解', () => {
 		expect(r.end.h).toBeGreaterThan(0);
 	});
 
+	test('間引きの点の数は 6 より少なくしない（0 で割らない）', () => {
+		const input = parseReentry('');
+		for (const samples of [0, 2, 5, 6]) {
+			const r = solveReentry(input, { timeLimitMs: 10000, samples });
+			expect(r.points.length).toBeGreaterThanOrEqual(2);
+			expect(r.points.length).toBeLessThanOrEqual(6);
+			for (const p of r.points) {
+				expect(Number.isFinite(p.h)).toBe(true);
+				expect(Number.isFinite(p.v)).toBe(true);
+			}
+		}
+	});
+
 	test('間引いても最大値と終わりは全部の点から取る', () => {
 		for (const src of ['', 'v=11 gamma=6 ld=0.3 beta=400', 'v=7 gamma=30 beta=500']) {
 			const input = parseReentry(src);

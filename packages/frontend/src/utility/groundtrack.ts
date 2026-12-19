@@ -41,8 +41,13 @@ export const GROUNDTRACK_MAX_LENGTH = 300;
 export const GROUNDTRACK_MAX_ORBITS = 30;
 /** 1 周あたりの点の数 */
 export const GROUNDTRACK_POINTS_PER_ORBIT = 180;
-/** 点の数の上限（極のそばで足す間の点も数える。日付変更線と極で切るときに足す端の点は別） */
+/** 等間隔に取る点の数の上限（日付変更線と極で切るときに足す端の点は別） */
 export const GROUNDTRACK_MAX_POINTS = GROUNDTRACK_MAX_ORBITS * GROUNDTRACK_POINTS_PER_ORBIT + 1;
+/**
+ * 極のそばで足す間の点の取り置き。等間隔の点の残りに加えて使う。
+ * 周の数によらず足せるようにして、図の中で周ごとに描き方が変わらないようにする
+ */
+export const GROUNDTRACK_REFINE_RESERVE = 1000;
 /** 近地点の高度の下限 [km] */
 export const GROUNDTRACK_MIN_PERIGEE = 150;
 /** 長半径の上限 [km] */
@@ -57,8 +62,13 @@ export const GROUNDTRACK_POLAR_LAT = 80;
 export const GROUNDTRACK_REFINE_JUMP = 20;
 /** 間の点を足すとき、E を 2 分する段の数の上限 */
 export const GROUNDTRACK_REFINE_DEPTH = 6;
-/** 細かくしても残った跳びがこれより大きければ、極を通ったとみなす [°] */
+/** 細かくしても残った跳びがこれより大きければ、極を通ったか、極のすぐそばを回ったとみなす [°] */
 export const GROUNDTRACK_POLAR_JUMP = 90;
+/**
+ * 極を通る軌道とみなす緯度の差 [°]。地心緯度の最大は min(i, 180 − i) なので、
+ * 90° との差がこれより小さいときだけ線を極で切る。それ以外は軌跡の頂点の点を足してつなぐ
+ */
+export const GROUNDTRACK_POLAR_ORBIT_TOL = 1e-3;
 /** 極の真上とみなす緯度の差 [°] */
 const GROUNDTRACK_POLE_EPS = 1e-6;
 /** ケプラー方程式のニュートン法の回数の上限 */
@@ -289,7 +299,7 @@ export type GroundtrackResult = {
 	segments: number[][];
 	/** 開始点 [経度, 緯度]（°） */
 	start: [number, number];
-	/** 計算した点の数（極のそばで足した間の点を含む。切るときに足した端の点は数えない）。GROUNDTRACK_MAX_POINTS まで */
+	/** 計算した点の数（極のそばで足した間の点を含む。切るときに足した端の点は数えない）。GROUNDTRACK_MAX_POINTS + GROUNDTRACK_REFINE_RESERVE まで */
 	points: number;
 	/** 計算した時間の長さ [s] */
 	duration: number;
@@ -328,7 +338,7 @@ function subSatelliteAt(input: GroundtrackInput, rates: GroundtrackRates, theta0
 	return [lon, lat];
 }
 
-/** 軌跡を計算する（点は orbits × 180 + 1 個に、極のそばで足す間の点を加えて、GROUNDTRACK_MAX_POINTS まで） */
+/** 軌跡を計算する（点は orbits × 180 + 1 個に、極のそばで足す間の点を加えて、GROUNDTRACK_MAX_POINTS + GROUNDTRACK_REFINE_RESERVE まで） */
 export function computeGroundtrack(input: GroundtrackInput): GroundtrackResult {
 	const rates = groundtrackRates(input.a, input.e, input.i, input.j2);
 	const gmst0 = input.date != null ? gmstHours(input.date) : null;
@@ -341,8 +351,11 @@ export function computeGroundtrack(input: GroundtrackInput): GroundtrackResult {
 	const E0 = solveKeplerUnwrapped(M0, e);
 	const E1 = solveKeplerUnwrapped(M0 + rates.nBar * duration, e);
 	const dE = (E1 - E0) / steps;
-	// 極のそばで足せる間の点の数（上限の残り。orbits=30 では 0 で、足さない）
-	let budget = GROUNDTRACK_MAX_POINTS - (steps + 1);
+	// 極のそばで足せる間の点の数（等間隔の点の残りと取り置き）
+	let budget = GROUNDTRACK_MAX_POINTS - (steps + 1) + GROUNDTRACK_REFINE_RESERVE;
+	// 地心緯度の最大 [°] と、極の真上を通る軌道か
+	const latTop = Math.min(input.i, 180 - input.i);
+	const throughPole = 90 - latTop < GROUNDTRACK_POLAR_ORBIT_TOL;
 	let extra = 0;
 
 	const segments: number[][] = [];
@@ -355,6 +368,14 @@ export function computeGroundtrack(input: GroundtrackInput): GroundtrackResult {
 			// 前の点からの経度の差を −180〜180 で見る
 			const d = wrapLon(p[0] - prev[0]);
 			const raw = prev[0] + d;
+			if (Math.abs(d) > GROUNDTRACK_POLAR_JUMP && Math.max(Math.abs(p[1]), Math.abs(prev[1])) > GROUNDTRACK_POLAR_LAT && !throughPole) {
+				// 極の真上を通らない軌道で、細かくしても経度が大きく跳んだ（点を足せなかったときなど）。
+				// 軌跡の頂点（緯度 ±latTop、経度は前後の真ん中）の点を足してつなぐ。|d| ≤ 180 なので半分ずつは 90° 以下
+				const top = prev[1] + p[1] >= 0 ? latTop : -latTop;
+				add([wrapLon(prev[0] + d / 2), top]);
+				add(p);
+				return;
+			}
 			if (Math.abs(d) > GROUNDTRACK_POLAR_JUMP && Math.max(Math.abs(p[1]), Math.abs(prev[1])) > GROUNDTRACK_POLAR_LAT) {
 				// 細かくしても経度が大きく跳んだ。極を通ったとみなし、前の線を極で終え、次の線を極から始める。
 				// 端の点は前後の点と同じ経度にする（地図の上下の端に沿った横線を出さない）。向きの符号は緯度から
