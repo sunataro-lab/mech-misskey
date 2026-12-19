@@ -84,7 +84,7 @@ function checkCell(src: string): string {
 
 /**
  * 改行を行の区切り（;）にする。ただし次のときは区切りにしない（前の行の続きとして読む）:
- * かっこの中、改行の前が , ; か演算子（+ - * / ^ ( ×）、改行の後が , ;。
+ * かっこの中、改行の前が , ; か演算子（+ - − * / ÷ ^ ( × ·）、改行の後が , ;。
  * 空の行（空白だけの行）は区切りが続くだけなので、;; と同じく無視する
  * （文字列を写し直さず、前後の空白でない文字を添字で探すので、長さに比例する手間で済む）
  */
@@ -105,7 +105,7 @@ function newlinesToRows(src: string): string {
 		let j = i + 1;
 		while (j < text.length && /\s/.test(text[j])) j++;
 		const after = j < text.length ? text[j] : '';
-		const join = depth !== 0 || /^[,;+\-*/^(×·]$/.test(before) || after === ',' || after === ';';
+		const join = depth !== 0 || /^[,;+\-−*/÷^(×·]$/.test(before) || after === ',' || after === ';';
 		// key=value の語と行がくっつかないよう、区切りの前後に空白を入れる
 		out += join ? ' ' : ' ; ';
 		if (!join) before = ';';

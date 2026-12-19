@@ -6,11 +6,28 @@
 // Mech-Misskey の mech.12（2026.12.0-mech.5）で直した、総点検の軽微の指摘（utility の .ts だけで直せるもの）の試験
 
 import { describe, expect, test } from 'vitest';
+import { groupRoots, hasRepeatedAxisRoot, poleZero } from '@/utility/control-complex.js';
+import { parseTransferFunction } from '@/utility/control.js';
 import { StlFormatError, checkStl } from '@/utility/stl.js';
 import { parseBeam, solveBeam } from '@/utility/beam.js';
 import { parseFin, solveFin } from '@/utility/heat-transfer.js';
 import { crankRange, initialMotion, sampleCycle, solveLinkage } from '@/utility/linkage.js';
 import type { LinkageParams } from '@@/js/mfm-extra.js';
+
+describe('伝達関数: 今までどおりの重根のまとめ方', () => {
+	test('重根はまとめ、原点で割れた 2 重根は虚軸の上の重根と見る', () => {
+		const g = groupRoots(poleZero(parseTransferFunction('1/(s+2)^3')!).poles);
+		expect(g.length).toBe(1);
+		expect(g[0].count).toBe(3);
+		expect(hasRepeatedAxisRoot([[0, 1e-8], [0, -1e-8], [-1, 0]])).toBe(true);
+		expect(hasRepeatedAxisRoot([[0, 2e-8], [0, -2e-8], [-100, 0]])).toBe(true);
+		expect(hasRepeatedAxisRoot([[0, 1], [0, -1], [0, 1.0005], [0, -1.0005]])).toBe(false);
+	});
+	test('(s+2)^3(s+50) は −2 の 3 重根と −50（審査で見つけた退行の試験）', () => {
+		const g = groupRoots(poleZero(parseTransferFunction('1/((s+2)^3*(s+50))')!).poles);
+		expect(g.map(r => r.count).sort()).toEqual([1, 3]);
+	});
+});
 
 const enc = (s: string) => new TextEncoder().encode(s).buffer as ArrayBuffer;
 const FACET = 'facet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\n';

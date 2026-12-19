@@ -42,8 +42,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</g>
 </svg>
 <span :class="$style.tilt">
-	<button class="_button" :class="$style.tiltButton" type="button" :aria-label="i18n.ts._mech._view3d.tiltUp" :title="i18n.ts._mech._view3d.tiltUp" :disabled="pitch >= PITCH_MAX" @keydown.enter.stop @click="tilt(1)"><i class="ti ti-chevron-up"></i></button>
-	<button class="_button" :class="$style.tiltButton" type="button" :aria-label="i18n.ts._mech._view3d.tiltDown" :title="i18n.ts._mech._view3d.tiltDown" :disabled="pitch <= -PITCH_MAX" @keydown.enter.stop @click="tilt(-1)"><i class="ti ti-chevron-down"></i></button>
+	<button class="_button" :class="$style.tiltButton" type="button" :aria-label="i18n.ts._mech._view3d.tiltUp" :title="i18n.ts._mech._view3d.tiltUp" :aria-disabled="pitch >= PITCH_MAX" @keydown.enter.stop @click="tilt(1)"><i class="ti ti-chevron-up"></i></button>
+	<button class="_button" :class="$style.tiltButton" type="button" :aria-label="i18n.ts._mech._view3d.tiltDown" :title="i18n.ts._mech._view3d.tiltDown" :aria-disabled="pitch <= -PITCH_MAX" @keydown.enter.stop @click="tilt(-1)"><i class="ti ti-chevron-down"></i></button>
 </span>
 </span>
 </template>
@@ -249,9 +249,14 @@ onDeactivated(stopFrame);
 	background: var(--MI_THEME-buttonBg);
 	opacity: 0.8;
 
-	&:hover {
+	&:not([aria-disabled="true"]):hover {
 		background: var(--MI_THEME-buttonHoverBg);
 		opacity: 1;
+	}
+
+	&[aria-disabled="true"] {
+		opacity: 0.35;
+		cursor: default;
 	}
 
 	&:focus-visible {
