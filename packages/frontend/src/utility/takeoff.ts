@@ -18,6 +18,8 @@
 //   引き起こしは速度 V_TR = 1.15 V_s、C_L = 0.9 C_L,max の円弧。n = 0.9 × 1.15² ≈ 1.19、半径 R = V_TR²/(g(n − 1))
 //   上昇角は sin θ_CL = (T − D)/W（V_TR で、C_L は水平飛行の値 W/(qS) とする）。円弧は θ_CL で終わり、高さ h_TR = R(1 − cos θ_CL)
 //   (T − D)/W ≥ 1 は定常の上昇の式の外なので、空中の距離と合計は出さない（地上滑走だけ出す。noSteady）
+//   上昇の C_L を W/(qS) とするのは揚力 L = W cos θ を W とみなす小角の近似で、誤差 1 − cos θ は 30° で約 13 % になる。
+//   上昇角が 30° を超えるときも、空中の距離と合計は出さない（地上滑走だけ出す。steepClimb）
 //   障害物の高さ h_OB が h_TR 以下なら円弧の途中で越える: cos θ_OB = 1 − h_OB/R、s_TR = R sin θ_OB
 //   そうでなければ s_TR = R sin θ_CL、s_CL = (h_OB − h_TR)/tan θ_CL
 //   R・n・円弧で越える場合の式は Clarkson 大学 AE429 の講義資料（13）で確かめた。上昇角と直線の上昇は Anderson, Aircraft Performance
@@ -59,17 +61,23 @@ export const AVERAGE_SPEED_RATIO = 0.7;
 /** 障害物の高さとして書ける値 [ft]（35 は FAR Part 25、50 は Part 23 の乾いた滑走路） */
 export const OBSTACLE_FT = [35, 50] as const;
 export const OBSTACLE_DEFAULT_FT = 50;
+/** 1 lb/ft² [N/m²]（定義値から。約 47.88） */
+export const PSF_PA = LBF_N / (FT_M * FT_M);
 /**
- * 翼面荷重 W/S の範囲（SI は N/m²、US は lb/ft²）。実在の機体が入る広さにした:
+ * 翼面荷重 W/S の範囲 [N/m²]。実在の機体が入る広さにした:
  *   下は人力機（Gossamer Albatross は約 100 kg・約 45 m² で約 22 N/m²）、
  *   上は大型の旅客機（Boeing 747-8 は最大離陸質量 約 448 t・翼面積 約 554 m² で約 7,900 N/m²）に余裕を持たせた。
- *   US は 1 lb/ft² ≈ 47.88 N/m² で、0.4〜200 lb/ft²（約 19〜9,600 N/m²）
  *   範囲の外では、失速速度や引き起こしの半径が実在しない大きさになる（w=600000 s=0.5 で円弧の高さが数百 km）
+ *   判定は単位によらずこの N/m² の境で行う
  */
+export const WING_LOADING_SI = { min: 20, max: 10000 } as const;
+/** 表示用の翼面荷重の範囲（SI は N/m²、US は lb/ft²。US は SI の境を換算した値で、約 0.418〜208.9 lb/ft²） */
 export const WING_LOADING_RANGE = {
-	si: { min: 20, max: 10000 },
-	us: { min: 0.4, max: 200 },
+	si: { min: WING_LOADING_SI.min, max: WING_LOADING_SI.max },
+	us: { min: WING_LOADING_SI.min / PSF_PA, max: WING_LOADING_SI.max / PSF_PA },
 } as const;
+/** 上昇角の上限 [°]。これを超えると小角の近似（cos θ ≈ 1）の誤差が 13 % を超えるので、上昇の距離を出さない */
+export const CLIMB_ANGLE_MAX_DEG = 30;
 
 export type TakeoffMode = 'takeoff' | 'landing';
 export type TakeoffUnits = 'si' | 'us';
@@ -151,7 +159,7 @@ export type TakeoffErrorCode =
 	| 'word' // mode・units・obs の値が読めない（detail に名前）
 	| 'mode' // そのモードでは使えない引数（detail に名前）
 	| 'range' // 範囲の外（detail に名前）
-	| 'clLift' // 滑走の終わりまでに揚力が重さ以上になる（detail に速度の比 vlo か 1.3）
+	| 'clLift' // 滑走の終わりまでに揚力が重さ以上になる（detail に速度の比 vlo か 1.3。mode に離陸か着陸）
 	| 'wingLoading' // 翼面荷重が範囲の外（detail に書いた単位での値）
 	| 'noThrust' // 止まった状態で推力が転がりの抵抗以下（動き出せない）
 	| 'noAccel' // 浮揚速度の前に加速が止まる（detail にそのときの速度 [m/s]）
@@ -161,8 +169,11 @@ export type TakeoffErrorCode =
 	| 'diverged'; // 数にならなかった
 
 export class TakeoffError extends Error {
-	/** units は range・wingLoading のときの単位（範囲の文をその単位で出すため） */
-	constructor(public code: TakeoffErrorCode, public detail = '', public units: TakeoffUnits = 'si') {
+	/**
+	 * units は range・wingLoading のときの単位（範囲の文をその単位で出すため）。
+	 * mode は clLift のときのモード（離陸と着陸で文を分けるため。vlo=1.3 の離陸と着陸は detail が同じ）
+	 */
+	constructor(public code: TakeoffErrorCode, public detail = '', public units: TakeoffUnits = 'si', public mode: TakeoffMode = 'takeoff') {
 		super(`takeoff: ${code}${detail !== '' ? ` ${detail}` : ''}`);
 	}
 }
@@ -234,13 +245,14 @@ export function parseTakeoff(src: string): TakeoffInput {
 		if (str != null && (v > s.max || v < s.min || (s.open === true && v === s.min))) throw new TakeoffError('range', key, units);
 		raw[key] = v;
 	}
-	// 翼面荷重（SI の w は質量なので g₀ を掛けて N/m² にする。US の w は重さ lb なのでそのまま lb/ft²）
-	const wl = units === 'us' ? raw.w / raw.s : raw.w * G0 / raw.s;
-	const wlr = WING_LOADING_RANGE[units];
-	if (!(wl >= wlr.min && wl <= wlr.max)) throw new TakeoffError('wingLoading', String(wl), units);
+	// 翼面荷重。判定は N/m² で行い（US でも同じ境）、detail は書いた単位（SI は N/m²、US は lb/ft²）
+	const wlSI = raw.w * toSIFactor('w', units) / (raw.s * toSIFactor('s', units));
+	if (!(wlSI >= WING_LOADING_SI.min && wlSI <= WING_LOADING_SI.max)) {
+		throw new TakeoffError('wingLoading', String(units === 'us' ? wlSI / PSF_PA : wlSI), units);
+	}
 	// 滑走の終わりまで L < W（c_l ≥ c_l,max も含む。vlo ≥ 1.1 なので）
 	const ratio = mode === 'takeoff' ? raw.vlo : TOUCHDOWN_RATIO;
-	if (raw.cl * ratio * ratio >= raw.clmax) throw new TakeoffError('clLift', String(ratio));
+	if (raw.cl * ratio * ratio >= raw.clmax) throw new TakeoffError('clLift', String(ratio), units, mode);
 	const si = (key: TakeoffNumKey): number => raw[key] * toSIFactor(key, units);
 	const alt = si('alt');
 	const rho = atmosphere(alt)?.rho;
@@ -373,11 +385,12 @@ export type Airborne = {
 	clearedInArc: boolean;
 };
 
-/** 空中の距離（引き起こしの円弧と直線の上昇）。(T − D)/W ≥ 1 で定常の上昇の式が使えなければ null */
-export function airborne(inp: Pick<TakeoffInput, 'W' | 'S' | 'T0' | 'tk' | 'clmax' | 'cd0' | 'k' | 'rho' | 'obs'>): Airborne | null {
+type AirInput = Pick<TakeoffInput, 'W' | 'S' | 'T0' | 'tk' | 'clmax' | 'cd0' | 'k' | 'rho' | 'obs'>;
+
+/** 引き起こしの速度での上昇角の正弦 sin θ_CL = (T − D)/W。0 以下なら noClimb */
+export function climbSine(inp: Omit<AirInput, 'obs'>): number {
 	const vs = stallSpeed(inp.W, inp.rho, inp.S, inp.clmax);
 	const vtr = TRANSITION_SPEED_RATIO * vs;
-	const radius = vtr * vtr / (G0 * (TRANSITION_N - 1));
 	const qS = 0.5 * inp.rho * vtr * vtr * inp.S;
 	// 上昇中の C_L は水平飛行の値（W/(qS) = C_L,max/1.15²）とする
 	const clClimb = inp.W / qS;
@@ -385,8 +398,21 @@ export function airborne(inp: Pick<TakeoffInput, 'W' | 'S' | 'T0' | 'tk' | 'clma
 	const T = Math.max(inp.T0 - inp.tk * vtr * vtr, 0);
 	const sinCl = (T - D) / inp.W;
 	if (!(sinCl > 0)) throw new TakeoffError('noClimb');
+	return sinCl;
+}
+
+/**
+ * 空中の距離（引き起こしの円弧と直線の上昇）。
+ * (T − D)/W ≥ 1 で定常の上昇の式が使えないとき、上昇角が CLIMB_ANGLE_MAX_DEG を超えて小角の近似が成り立たないときは null
+ */
+export function airborne(inp: AirInput): Airborne | null {
+	const sinCl = climbSine(inp);
 	if (sinCl >= 1) return null;
 	const climbAngle = Math.asin(sinCl);
+	if (climbAngle * 180 / Math.PI > CLIMB_ANGLE_MAX_DEG) return null;
+	const vs = stallSpeed(inp.W, inp.rho, inp.S, inp.clmax);
+	const vtr = TRANSITION_SPEED_RATIO * vs;
+	const radius = vtr * vtr / (G0 * (TRANSITION_N - 1));
 	const hTransition = radius * (1 - Math.cos(climbAngle));
 	if (inp.obs <= hTransition) {
 		const cosOb = 1 - inp.obs / radius;
@@ -405,8 +431,10 @@ export type TakeoffResult = {
 	/** 引き起こしの速度 [m/s]（1.15 V_s） */
 	vtr: number;
 	ground: RollResult;
-	/** 空中の距離。定常の上昇の式の外（(T − D)/W ≥ 1）なら null */
+	/** 空中の距離。定常の上昇の式の外（(T − D)/W ≥ 1）か、上昇角が CLIMB_ANGLE_MAX_DEG を超えるなら null */
 	air: Airborne | null;
+	/** 上昇角が CLIMB_ANGLE_MAX_DEG を超えて空中の距離を出さなかったときの上昇角 [°]。それ以外は null */
+	steepDeg: number | null;
 	/** 障害物までの合計 [m]。air が null なら null */
 	total: number | null;
 	/** 力を 0.7V_LO で平均した見積もり（Leishman の式 (23)） [m] */
@@ -445,9 +473,11 @@ export function solveTakeoff(inp: TakeoffInput, opts: RollOptions = {}): Takeoff
 	if (!(F(vlo) > 0)) throw new TakeoffError('noAccel', String(balanceSpeed(F, 0, vlo)));
 	const ground = integrateRoll(F, inp.W, vlo, false, opts);
 	const air = airborne(inp);
+	const sinCl = climbSine(inp);
+	const steepDeg = air == null && sinCl < 1 ? Math.asin(sinCl) * 180 / Math.PI : null;
 	const total = air == null ? null : ground.distance + air.transition + air.climb;
 	if (total != null && !Number.isFinite(total)) throw new TakeoffError('diverged');
-	return { mode: 'takeoff', vs, vlo, vtr: TRANSITION_SPEED_RATIO * vs, ground, air, total, average: averageEstimate(F, inp.W, vlo) };
+	return { mode: 'takeoff', vs, vlo, vtr: TRANSITION_SPEED_RATIO * vs, ground, air, steepDeg, total, average: averageEstimate(F, inp.W, vlo) };
 }
 
 /** 距離 [m] を表示の単位（m か ft）に */

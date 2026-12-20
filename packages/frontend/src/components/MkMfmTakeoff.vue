@@ -98,13 +98,17 @@ function errorText(err: unknown): string {
 			const r = ranges[err.detail as keyof typeof ranges];
 			return tsx.range({ name: err.detail, min: fmt(r.min), max: fmt(r.max) });
 		}
-		case 'clLift': return tsx.clLift({ ratio: fmt(Number(err.detail)) });
+		// 離陸は浮揚速度、着陸は接地速度での揚力の文（比 detail は同じ書き方）
+		case 'clLift': return err.mode === 'landing'
+			? tsx.clLiftLanding({ ratio: fmt(Number(err.detail)) })
+			: tsx.clLift({ ratio: fmt(Number(err.detail)) });
 		case 'wingLoading': {
 			// 範囲と値は書いた単位で（SI は N/m²、US は lb/ft²）
 			const wl = WING_LOADING_RANGE[err.units];
 			const unit = err.units === 'us' ? 'lb/ft²' : 'N/m²';
 			const v = Number(err.detail);
-			return tsx.wingLoading({ v: Number.isFinite(v) ? `${fmt(v, 3)} ${unit}` : '—', min: `${fmt(wl.min)} ${unit}`, max: `${fmt(wl.max)} ${unit}` });
+			// US の境は SI の 20〜10,000 N/m² を換算した値なので、3 桁に丸めて出す
+		return tsx.wingLoading({ v: Number.isFinite(v) ? `${fmt(v, 3)} ${unit}` : '—', min: `${fmt(wl.min, 3)} ${unit}`, max: `${fmt(wl.max, 3)} ${unit}` });
 		}
 		case 'noThrust': return t.noThrust;
 		case 'noAccel': {
@@ -178,7 +182,7 @@ const view = computed(() => {
 	const vsOut = speedOut(r.vs, input.units);
 
 	if (r.mode === 'takeoff' && (r.air == null || r.total == null)) {
-		// 推力の余りが重さ以上: 地上滑走だけ出し、空中の距離と合計は出さない
+		// 推力の余りが重さ以上か、上昇角が 30° を超える: 地上滑走だけ出し、空中の距離と合計は出さない
 		const g = r.ground.distance;
 		return {
 			error: null,
@@ -197,7 +201,7 @@ const view = computed(() => {
 				tsx.ground({ s: d(g), t: fmt(r.ground.time, 3) }),
 			],
 			average: tsx.averageTakeoff({ s: d(r.average) }),
-			warn: t.noSteady as string | null,
+			warn: (r.steepDeg != null ? tsx.steepClimb({ deg: fmt(r.steepDeg, 3) }) : t.noSteady) as string | null,
 		};
 	}
 	if (r.mode === 'takeoff' && r.air != null && r.total != null) {

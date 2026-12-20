@@ -8,7 +8,8 @@
 //
 // 書き方:
 //   名前=重さ@腕   項目（12 個まで）。名前は ASCII の英字で始まる英数字と _（16 文字まで）。腕は基準線（datum）からの距離で、前が負でもよい
-//                  _ を 2 つ続けた名前（seat__1 など）は通さない（MFM の __太字__ として読まれて原文が崩れるため）
+//                  _ を 2 つ続けた名前（seat__1 など）は通さない。__ が原文の中で対になると、mfm-js がその間を太字として読み、
+//                  関数の中身が崩れるため（a__b__c は太字になる。seat__1 だけなら対にならず崩れないが、2 つ並べると崩れる）
 //   units=si|us    単位（小文字だけ）。si（既定）は kg・m（モーメントは kg·m）、us は lb・in（モーメントは lb·in）
 //   env=x,W;x,W;…  重心の包絡線（重心の位置 x と重さ W の組を 3〜16 点。最後の点から最初の点へ閉じる）
 //   burn=重さ      燃料を使った量。名前が fuel の項目から引く（fuel の腕は一定とする）
@@ -77,9 +78,22 @@ export type WbalErrorCode =
 	| 'burnRange' // burn= が 0 以下か、fuel の重さより大きい
 	| 'zero'; // 総重量（燃料を使った後を含む）が 0
 
+/** エラーの文に入れる名前の長さの上限（文字）。長い名前は切って「…」を付ける（原文の上限 600 文字がそのまま文に入らないように） */
+export const WBAL_ERROR_NAME_MAX = WBAL_MAX_NAME;
+
+/** 名前を WBAL_ERROR_NAME_MAX 文字で切る（サロゲートペアを割らないように文字単位で数える） */
+export function clipName(name: string): string {
+	const chars = [...name];
+	return chars.length > WBAL_ERROR_NAME_MAX ? `${chars.slice(0, WBAL_ERROR_NAME_MAX).join('')}…` : name;
+}
+
 export class WbalError extends Error {
-	constructor(public code: WbalErrorCode, public detail = '') {
-		super(`wbal: ${code}${detail !== '' ? ` ${detail}` : ''}`);
+	/** detail は名前（利用者が書いたもの）なので、WBAL_ERROR_NAME_MAX 文字で切って持つ */
+	public detail: string;
+	constructor(public code: WbalErrorCode, detail = '') {
+		const clipped = clipName(detail);
+		super(`wbal: ${code}${clipped !== '' ? ` ${clipped}` : ''}`);
+		this.detail = clipped;
 	}
 }
 

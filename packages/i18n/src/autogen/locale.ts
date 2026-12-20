@@ -21031,9 +21031,13 @@ export interface Locale extends ILocale {
              */
             "range": ParameterizedString<"name" | "min" | "max">;
             /**
-             * cl が大きく、浮揚速度より前に揚力が重さを超えます（cl は clmax / {ratio}² より小さく書いてください）
+             * cl が clmax に対して大きく、浮揚速度より前に揚力が重さを超えます（cl は clmax / {ratio}² より小さく書いてください）
              */
             "clLift": ParameterizedString<"ratio">;
+            /**
+             * cl が clmax に対して大きく、接地速度で揚力が重さ以上になります（cl は clmax / {ratio}² より小さく書いてください）
+             */
+            "clLiftLanding": ParameterizedString<"ratio">;
             /**
              * 翼面荷重 W/S = {v} が {min}〜{max} の範囲の外です
              */
@@ -21054,6 +21058,10 @@ export interface Locale extends ILocale {
              * 推力の余りが重さ以上（(T − D)/W ≥ 1）なので、定常の上昇の式では解けません
              */
             "noSteady": string;
+            /**
+             * 上昇角が {deg}° になり、小さい上昇角の近似が成り立たないので、上昇の距離は出していません
+             */
+            "steepClimb": ParameterizedString<"deg">;
             /**
              * mu と rev がどちらも 0 なので止まりきりません
              */

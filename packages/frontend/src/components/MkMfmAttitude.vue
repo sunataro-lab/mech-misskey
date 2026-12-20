@@ -14,7 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkMfmLegend :class="$style.legend" :items="slewLegend"/>
 		<span :class="$style.info">
 			<span>{{ i18n.tsx._mech._attitude.gains({ wn: fmt(input.wn), zeta: fmt(input.zeta), kp: fmt(input.Kp), kd: fmt(input.Kd) }) }}</span>
-			<span>{{ slewView.r.settle != null ? i18n.tsx._mech._attitude.settle({ t: fmt(slewView.r.settle) }) : i18n.tsx._mech._attitude.noSettle({ t: fmt(slewView.r.end.t) }) }}</span>
+			<span>{{ slewView.r.settle != null ? i18n.tsx._mech._attitude.settle({ t: fmt(slewView.r.settle) }) : i18n.tsx._mech._attitude.noSettle({ t: fmt(slewView.r.steps * ATTITUDE_DT) }) }}</span>
 			<span>{{ i18n.tsx._mech._attitude.maxTorque({ u: fmt(slewView.r.maxTorque), h: fmt(slewView.r.maxWheel) }) }}</span>
 		</span>
 		<span v-if="slewView.r.torqueSatAt != null" :class="$style.sat">{{ i18n.tsx._mech._attitude.torqueSat({ umax: fmt(input.umax), t: fmt(slewView.r.torqueSatAt) }) }}</span>
@@ -63,6 +63,7 @@ import type { PlotAxes } from '@/utility/mech-plot.js';
 import { fmt } from '@/utility/mech-expr.js';
 import { usePlayLoop } from '@/utility/mech-anim.js';
 import {
+	ATTITUDE_DT,
 	ATTITUDE_FREE_RANGES,
 	ATTITUDE_LAMBDA_MAX,
 	ATTITUDE_MAX_LENGTH,
@@ -74,7 +75,7 @@ import {
 	boxHalfSizes,
 	inertialMomentum,
 	intermediateAxis,
-	linearResponse,
+	linearPlot,
 	parseAttitude,
 	projectView,
 	quatRotate,
@@ -83,7 +84,7 @@ import {
 	solveSlew,
 	wheelCanStop,
 } from '@/utility/attitude.js';
-import type { AttitudeInput, AttitudeStop, FreeResult, Quat, SlewResult, Vec3 } from '@/utility/attitude.js';
+import type { AttitudeInput, AttitudeStop, FreeResult, Quat, SlewPlot, SlewResult, Vec3 } from '@/utility/attitude.js';
 import { i18n } from '@/i18n.js';
 
 const props = defineProps<{
@@ -175,28 +176,22 @@ const slewLegend = [
 ];
 
 // 解くのは見えてから 1 回だけ（図の切り替えでは解き直さない）
-const slewSolved = computed<{ r: SlewResult; lin: { t: number; th: number; w: number; u: number; hw: number }[] } | null>(() => {
+const slewSolved = computed<{ r: SlewResult; lin: SlewPlot } | null>(() => {
 	if (input == null || input.mode !== 'slew' || !seen.value) return null;
-	const p = input;
-	const r = solveSlew(p);
-	// 飽和なしの線形の解を、数値解と同じ時刻で（ホイールは上限なしで J(θ̇₀ − θ̇)）
-	const f = linearResponse(p.wn, p.zeta, p.th0 - p.th, p.w0);
-	const lin = r.points.map(q => {
-		const s = f(q.t);
-		return { t: q.t, th: p.th + s.e, w: s.de, u: p.J * s.dde, hw: p.J * (p.w0 - s.de) };
-	});
-	return { r, lin };
+	const r = solveSlew(input);
+	// 飽和なしの線形の解を、数値解と同じ表示の範囲で（区間ごとの最小と最大で間引く。ホイールは上限なしで J(θ̇₀ − θ̇)）
+	return { r, lin: linearPlot(input, r.end.t) };
 });
 
 const slewView = computed<{ r: SlewResult; axes: PlotAxes; series: { points: [number, number][]; style: number }[]; hlines: number[]; yLabel: string; stopText: string | null } | null>(() => {
 	const s = slewSolved.value;
 	if (s == null || input == null || input.mode !== 'slew') return null;
 	const m = plotMode.value;
-	const yOf = (q: { th: number; w: number; u: number; hw: number }): number =>
-		m === 'angle' ? q.th * RAD : m === 'rate' ? q.w * RAD : m === 'torque' ? q.u : q.hw;
+	// 角と角速度は ° に直す
+	const k = m === 'angle' || m === 'rate' ? RAD : 1;
 	const series = [
-		{ points: s.r.points.map(q => [q.t, yOf(q)] as [number, number]), style: 0 },
-		{ points: s.lin.map(q => [q.t, yOf(q)] as [number, number]), style: 1 },
+		{ points: s.r.plot[m].map(([t, y]) => [t, y * k] as [number, number]), style: 0 },
+		{ points: s.lin[m].map(([t, y]) => [t, y * k] as [number, number]), style: 1 },
 	];
 	const hlines = m === 'angle' ? [input.thDeg] : m === 'torque' ? [input.umax, -input.umax] : m === 'wheel' ? [input.hmax, -input.hmax] : [];
 	// 上限の線が図に入るよう、軸の範囲には上限の線も含める（線形の解が大きく外れても、数値解が読めるよう上限の 2 倍までに抑える）

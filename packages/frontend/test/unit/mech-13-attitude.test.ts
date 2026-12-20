@@ -19,12 +19,15 @@ import {
 	ATTITUDE_AUTO_MIN_END,
 	AttitudeError,
 	autoDisplayEnd,
+	autoEndTime,
 	boxFaces,
 	boxHalfSizes,
 	fastestRate,
 	inertialMomentum,
 	intermediateAxis,
+	linearPlot,
 	linearResponse,
+	minMaxPick,
 	parseAttitude,
 	quatMul,
 	quatRotate,
@@ -116,6 +119,22 @@ describe('$[attitude] の読み方', () => {
 		expect(autoDisplayEnd(55.18)).toBeCloseTo(82.77, 9);
 		expect(autoDisplayEnd(10)).toBe(ATTITUDE_AUTO_MIN_END);
 		expect(autoDisplayEnd(0)).toBe(20);
+	});
+
+	test('整定しないときの表示の終わりの目安', () => {
+		// 8/(ζωn) = 114.29 s に、トルクだけの移動の時間 2√((π/2)·10/0.2) = 17.72 s を足す（自己整合）
+		const t = autoEndTime({ J: 10, wn: 0.1, zeta: 0.7, dth: Math.PI / 2, umax: 0.2, hmax: 2 });
+		expect(t).toBeCloseTo(8 / 0.07 + 2 * Math.sqrt(Math.PI / 2 * 10 / 0.2), 9);
+		// 過減衰は遅い根 ωn(ζ − √(ζ² − 1)) で決める
+		const t2 = autoEndTime({ J: 10, wn: 0.1, zeta: 2, dth: 0, umax: 0.2, hmax: 2 });
+		expect(t2).toBeCloseTo(8 / (0.1 * (2 - Math.sqrt(3))), 9);
+		// ホイールの上限での移動の時間のほうが長いとき: |Δθ| J/h_max = (π/2)·10/0.3 = 52.36 s
+		const t3 = autoEndTime({ J: 10, wn: 1, zeta: 1, dth: Math.PI / 2, umax: 1000, hmax: 0.3 });
+		expect(t3).toBeCloseTo(8 + Math.PI / 2 * 10 / 0.3, 9);
+		// 20〜600 s に収め、減衰しない（ζ = 0）なら 600 s
+		expect(autoEndTime({ J: 1, wn: 10, zeta: 1, dth: 0, umax: 1, hmax: 1 })).toBe(ATTITUDE_AUTO_MIN_END);
+		expect(autoEndTime({ J: 1, wn: 0.001, zeta: 0.5, dth: 1, umax: 1, hmax: 1 })).toBe(ATTITUDE_T_MAX);
+		expect(autoEndTime({ J: 1, wn: 1, zeta: 0, dth: 1, umax: 1, hmax: 1 })).toBe(ATTITUDE_T_MAX);
 	});
 
 	test('初めの角運動量とホイールの上限', () => {
@@ -338,9 +357,13 @@ describe('1 軸: 数値解', () => {
 		expect(p.tendAuto).toBe(true);
 		const r = solveSlew(p);
 		expect(r.stop).toBe('end');
-		expect(r.steps).toBe(ATTITUDE_T_MAX / ATTITUDE_DT);
 		expect(r.settle).not.toBeNull();
 		expect(r.settle!).toBeCloseTo(55.18, 1);
+		// 整定したと言い切れたので、表示の終わりまで解いて止める（600 s までは解かない）
+		expect(r.steps).toBe(Math.ceil(1.5 * r.settle! / ATTITUDE_DT - 1e-9));
+		expect(r.end.t).toBeCloseTo(r.steps * ATTITUDE_DT, 9);
+		// 600 s まで解いたときと同じ整定時間
+		expect(solveSlew(slew('wn=10 zeta=0.7 J=1 tend=600')).settle).toBe(r.settle);
 		expect(r.end.t).toBeCloseTo(Math.ceil(1.5 * r.settle! / ATTITUDE_DT - 1e-9) * ATTITUDE_DT, 9);
 		expect(r.points[r.points.length - 1].t).toBe(r.end.t);
 		expect(r.points.length).toBeLessThanOrEqual(ATTITUDE_SAMPLES + 1);
@@ -365,6 +388,106 @@ describe('1 軸: 数値解', () => {
 		expect(r.end.t).toBeCloseTo(20, 9);
 	});
 
+	test('書かないときは、整定したと言い切れた所で止めても、600 s まで解いたのと同じ答え', () => {
+		// 整定時間は 600 s まで解いたもの（tend=600）と同じ。表示する所（points・end・最大値・飽和の時刻）は、
+		// 表示の終わりを tend に書いたものと同じ（自己整合。トルクとホイールの飽和・初めの角速度・過減衰を含める）
+		const cases = ['', 'J=1 wn=10 zeta=0.7', 'umax=0.01', 'hmax=0.3', 'w0=10', 'w0=11.4', 'zeta=3', 'J=1 hmax=0.05 wn=1', 'th=-30 th0=20 w0=-5 wn=1 zeta=0.3', 'th=0 w0=3 wn=0.3 zeta=1 umax=0.05 hmax=0.6'];
+		for (const src of cases) {
+			const r = solveSlew(slew(src));
+			const full = solveSlew(slew(`${src} tend=600`));
+			expect(r.settle).not.toBeNull();
+			expect(r.settle).toBe(full.settle);
+			expect(r.stop).toBe('end');
+			expect(r.steps).toBeLessThan(ATTITUDE_T_MAX / ATTITUDE_DT);
+			const cut = solveSlew(slew(`${src} tend=${r.end.t}`));
+			expect(r.end).toEqual(cut.end);
+			expect(r.points).toEqual(cut.points);
+			expect([r.maxTorque, r.maxWheel, r.torqueSatAt, r.wheelSatAt]).toEqual([cut.maxTorque, cut.maxWheel, cut.torqueSatAt, cut.wheelSatAt]);
+		}
+	});
+
+	test('書かずに整定しないときは、600 s まで解いて、減衰率からの目安で表示を切る（振動の幅は図に残す）', () => {
+		// wn=10 zeta=0.01（周期 0.63 s）と wn=2 zeta=0.05（ホイールが 10.01 s で飽和）。どちらも J 10・u_max 0.2 で
+		// 目安は 8/0.1 + 2√((π/2)·10/0.2) = 97.72 s（自己整合）
+		for (const src of ['wn=10 zeta=0.01', 'wn=2 zeta=0.05']) {
+			const p = slew(src);
+			const r = solveSlew(p);
+			expect(r.settle).toBeNull();
+			expect(r.stop).toBe('end');
+			expect(r.steps).toBe(ATTITUDE_T_MAX / ATTITUDE_DT);
+			const tEst = autoEndTime({ J: p.J, wn: p.wn, zeta: p.zeta, dth: p.th - p.th0, umax: p.umax, hmax: p.hmax });
+			expect(tEst).toBeCloseTo(97.72, 2);
+			expect(r.end.t).toBeCloseTo(Math.ceil(tEst / ATTITUDE_DT - 1e-9) * ATTITUDE_DT, 9);
+			expect(r.points[r.points.length - 1].t).toBe(r.end.t);
+			// 図の点: 上限の数に収まり、時刻の順で、最初と最後を含む
+			for (const k of ['angle', 'rate', 'torque', 'wheel'] as const) {
+				const s = r.plot[k];
+				expect(s.length).toBeLessThanOrEqual(ATTITUDE_SAMPLES + 1);
+				expect(s[0][0]).toBe(0);
+				expect(s[s.length - 1][0]).toBe(r.end.t);
+				for (let i = 1; i < s.length; i++) expect(s[i][0]).toBeGreaterThan(s[i - 1][0]);
+				for (const [t, y] of s) expect(Number.isFinite(t) && Number.isFinite(y)).toBe(true);
+			}
+			// 振動の幅が図の点に残る: 同じ範囲を全部の刻みで解いたもの（tend に書き、点を間引かない）と比べ、
+			// 5 s ごとの区切りの最大・最小が、図の点でも出ている（区切りの端の 0.5 s は、間引きの区間がまたぐので除く）
+			const ref = solveSlew(slew(`${src} tend=${r.end.t}`), { samples: 100000 }).points;
+			expect(ref.length).toBe(Math.round(r.end.t / ATTITUDE_DT) + 1);
+			for (let a = 0; a + 5 <= r.end.t; a += 5) {
+				const inRef = ref.filter(q => q.t >= a + 0.5 && q.t <= a + 4.5).map(q => q.th);
+				const inPlot = r.plot.angle.filter(([t]) => t >= a && t <= a + 5).map(([, y]) => y);
+				expect(Math.max(...inPlot)).toBeGreaterThanOrEqual(Math.max(...inRef));
+				expect(Math.min(...inPlot)).toBeLessThanOrEqual(Math.min(...inRef));
+			}
+			// 全体の最大・最小は、ちょうど同じ値
+			expect(Math.max(...r.plot.angle.map(([, y]) => y))).toBe(Math.max(...ref.map(q => q.th)));
+			expect(Math.min(...r.plot.rate.map(([, y]) => y))).toBe(Math.min(...ref.map(q => q.w)));
+		}
+		// 減衰しない（ζ = 0）なら目安も 600 s
+		expect(solveSlew(slew('zeta=0')).end.t).toBeCloseTo(600, 9);
+	});
+
+	test('時間の上限で止まっても、整定して表示の終わりまで解けていれば切り、止まった知らせは出さない', () => {
+		// J=10 wn=3 zeta=0.05 umax=0.2 hmax=0.3: 52.07 s で整定（表示の終わり 78.11 s）、整定したと言い切れるのは 93.68 s（自己整合）。
+		// now の呼び出しは、始めと、刻みの数が 256 の倍数のとき。33 回目（8192 刻み = 81.92 s）で上限を超えたことにする
+		const src = 'J=10 wn=3 zeta=0.05 umax=0.2 hmax=0.3';
+		const full = solveSlew(slew(`${src} tend=600`));
+		expect(full.settle!).toBeCloseTo(52.07, 9);
+		const clockAt = (k: number): (() => number) => { let n = 0; return () => (n++ >= k ? 1e9 : 0); };
+		const r = solveSlew(slew(src), { now: clockAt(33) });
+		expect(r.steps).toBe(8192);
+		expect(r.stop).toBe('end');
+		expect(r.settle).toBe(full.settle);
+		expect(r.end.t).toBeCloseTo(78.11, 9);
+		// 表示の終わりより前で止まったら、解いた所まで出して知らせる
+		const r2 = solveSlew(slew(src), { now: clockAt(25) });
+		expect(r2.stop).toBe('time');
+		expect(r2.end.t).toBeCloseTo(6144 * ATTITUDE_DT, 9);
+		// 刻みの数の上限でも同じ
+		const r3 = solveSlew(slew(src), { maxSteps: 8000 });
+		expect(r3.stop).toBe('end');
+		expect(r3.end.t).toBeCloseTo(78.11, 9);
+		const r4 = solveSlew(slew(src), { maxSteps: 7000 });
+		expect(r4.stop).toBe('steps');
+		expect(r4.end.t).toBeCloseTo(70, 9);
+		// 途中で止まらなければ、言い切れる 93.68 s まで解いて 78.11 s で切る
+		const r5 = solveSlew(slew(src));
+		expect(r5.steps).toBe(9368);
+		expect(r5.end.t).toBeCloseTo(78.11, 9);
+	});
+
+	test('終わりの時刻を書いたときは、早く止めず、表示も切らない（等しい間隔の点）', () => {
+		for (const src of ['tend=600', 'wn=10 zeta=0.7 J=1 tend=600', 'wn=2 zeta=0.05 tend=600', 'zeta=0 tend=100', 'tend=7.5']) {
+			const p = slew(src);
+			const r = solveSlew(p);
+			const n = Math.ceil(p.tend / ATTITUDE_DT - 1e-9);
+			expect(r.steps).toBe(n);
+			expect(r.stop).toBe('end');
+			expect(r.end.t).toBeCloseTo(p.tend, 9);
+			const every = Math.max(1, Math.ceil(n / (ATTITUDE_SAMPLES - 1)));
+			for (let i = 0; i + 1 < r.points.length - 1; i++) expect(r.points[i + 1].t - r.points[i].t).toBeCloseTo(every * ATTITUDE_DT, 9);
+		}
+	});
+
 	test('初めの角運動量がホイールの上限を超えると、止められず整定しない', () => {
 		const p = slew('w0=90 th=0');
 		const r = solveSlew(p);
@@ -372,6 +495,45 @@ describe('1 軸: 数値解', () => {
 		// 機体の角速度は θ̇₀ − h_max/J より下がらない（角運動量の和は一定）
 		for (const q of r.points) expect(q.w).toBeGreaterThanOrEqual(p.w0 - p.hmax / p.J - 1e-12);
 		for (const q of r.points) for (const v of [q.t, q.th, q.w, q.u, q.hw]) expect(Number.isFinite(v)).toBe(true);
+	});
+});
+
+describe('図の点の間引き', () => {
+	test('区間ごとの最小と最大を残す', () => {
+		// 少なければ全部
+		expect(minMaxPick(5, 3, i => i)).toEqual([0, 1, 2, 3, 4, 5]);
+		expect(minMaxPick(0, 3, i => i)).toEqual([0]);
+		// 周期 7 刻みの振動を 1000 刻み・区間 10 で: どの区間も山と谷を含む
+		const v = (i: number): number => Math.sin(2 * Math.PI * i / 7);
+		const idx = minMaxPick(1000, 10, v);
+		expect(idx.length).toBeLessThanOrEqual(2 * 10 + 2);
+		expect(idx[0]).toBe(0);
+		expect(idx[idx.length - 1]).toBe(1000);
+		for (let i = 1; i < idx.length; i++) expect(idx[i]).toBeGreaterThan(idx[i - 1]);
+		const vals = idx.slice(1, -1).map(v);
+		expect(vals.filter(x => x > 0.97).length).toBe(10);
+		expect(vals.filter(x => x < -0.97).length).toBe(10);
+		// 単調なら区間ごとに両端
+		expect(minMaxPick(9, 2, i => i)).toEqual([0, 1, 4, 5, 8, 9]);
+	});
+
+	test('線形の解の図: 全部の刻みの最大・最小が残る', () => {
+		// wn=10 zeta=0.01（周期 0.63 s）を 97.73 s まで
+		const p = slew('wn=10 zeta=0.01');
+		const lp = linearPlot(p, 97.73);
+		const f = linearResponse(p.wn, p.zeta, p.th0 - p.th, p.w0);
+		let max = -Infinity; let min = Infinity;
+		for (let i = 0; i <= 9773; i++) {
+			const e = f(i * ATTITUDE_DT).e;
+			max = Math.max(max, p.th + e); min = Math.min(min, p.th + e);
+		}
+		expect(lp.angle.length).toBeLessThanOrEqual(ATTITUDE_SAMPLES + 1);
+		expect(Math.max(...lp.angle.map(([, y]) => y))).toBe(max);
+		expect(Math.min(...lp.angle.map(([, y]) => y))).toBe(min);
+		expect(lp.angle[lp.angle.length - 1][0]).toBeCloseTo(97.73, 9);
+		// 50 s あたりでも、包絡線 e^(−ζωn t)·(π/2) の幅で振れている（自己整合）
+		const late = lp.angle.filter(([t]) => t > 49 && t < 51).map(([, y]) => Math.abs(y - p.th));
+		expect(Math.max(...late)).toBeGreaterThan(0.95 * Math.exp(-0.1 * 51) * Math.PI / 2);
 	});
 });
 

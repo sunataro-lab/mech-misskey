@@ -10,10 +10,12 @@ import {
 	IN_M,
 	LB_KG,
 	WBAL_ENV_MAX,
+	WBAL_ERROR_NAME_MAX,
 	WBAL_MAX_ITEMS,
 	WBAL_MAX_LENGTH,
 	WBAL_PATH_SAMPLES,
 	WbalError,
+	clipName,
 	computeWbal,
 	convertInput,
 	convertLength,
@@ -105,7 +107,7 @@ describe('$[wbal] の読み方', () => {
 		expect(errDetail('empty=600@2.1 1st=80@3')).toBe('1st');
 		expect(errDetail('empty=600@2.1 a-b=80@3')).toBe('a-b');
 		expect(errDetail('empty=600@2.1 _x=80@3')).toBe('_x');
-		// _ の連続は MFM の __太字__ になるので通さない
+		// _ の連続は通さない（原文の中で __ が対になると mfm-js が太字として読む）
 		expect(errCode('empty=600@2.1 seat__1__=80@3')).toBe('option');
 		expect(errDetail('empty=600@2.1 seat__1__=80@3')).toBe('seat__1__');
 		expect(errDetail('empty=600@2.1 seat__1=80@3')).toBe('seat__1');
@@ -133,6 +135,22 @@ describe('$[wbal] の読み方', () => {
 		expect(errCode(many(WBAL_MAX_ITEMS + 1))).toBe('items');
 		expect(errCode(`${'n'.repeat(16)}=1@1`)).toBe('ok');
 		expect(errCode(`${'n'.repeat(17)}=1@1`)).toBe('name');
+	});
+
+	test('エラーの文に入る名前は 16 文字で切って「…」を付ける', () => {
+		expect(WBAL_ERROR_NAME_MAX).toBe(16);
+		// 長すぎる名前（17 文字）
+		expect(errDetail(`${'n'.repeat(17)}=1@1`)).toBe(`${'n'.repeat(16)}…`);
+		// 16 文字ちょうどはそのまま（範囲の外の重さで名前を出させる）
+		expect(errDetail(`${'m'.repeat(16)}=-1@1`)).toBe('m'.repeat(16));
+		// = の前が長い名前の形でない語（原文の上限近くまで）
+		const long = `${'燃'.repeat(500)}=1@1`;
+		expect(long.length).toBeLessThanOrEqual(WBAL_MAX_LENGTH);
+		expect(errDetail(long)).toBe(`${'燃'.repeat(16)}…`);
+		// サロゲートペアを割らない
+		expect(clipName('🛩'.repeat(20))).toBe(`${'🛩'.repeat(16)}…`);
+		expect(clipName('')).toBe('');
+		expect(clipName('fuel')).toBe('fuel');
 	});
 
 	test('総重量 0', () => {

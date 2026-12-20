@@ -33,7 +33,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</thead>
 				<tbody>
 					<tr v-for="(row, i) in view.r.rows" :key="i">
-						<th scope="row" :class="$style.name">{{ row.name }}</th>
+						<th scope="row">{{ row.name }}</th>
 						<td>{{ fmt(row.weight, 6) }}</td>
 						<td>{{ fmt(row.arm, 6) }}</td>
 						<td>{{ fmt(row.moment, 6) }}</td>
@@ -330,11 +330,6 @@ const view = computed(() => {
 	th[scope="row"] {
 		font-weight: inherit;
 	}
-}
-
-.name {
-	overflow-wrap: anywhere;
-	white-space: normal;
 }
 
 .sum {
