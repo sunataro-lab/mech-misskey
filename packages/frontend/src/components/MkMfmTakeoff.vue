@@ -108,7 +108,8 @@ function errorText(err: unknown): string {
 			const unit = err.units === 'us' ? 'lb/ft²' : 'N/m²';
 			const v = Number(err.detail);
 			// US の境は SI の 20〜10,000 N/m² を換算した値なので、3 桁に丸めて出す
-		return tsx.wingLoading({ v: Number.isFinite(v) ? `${fmt(v, 3)} ${unit}` : '—', min: `${fmt(wl.min, 3)} ${unit}`, max: `${fmt(wl.max, 3)} ${unit}` });
+			// 境の近くで値と境が同じ数に見えないよう、有効数字 5 桁で出す
+			return tsx.wingLoading({ v: Number.isFinite(v) ? `${fmt(v, 5)} ${unit}` : '—', min: `${fmt(wl.min, 5)} ${unit}`, max: `${fmt(wl.max, 5)} ${unit}` });
 		}
 		case 'noThrust': return t.noThrust;
 		case 'noAccel': {
