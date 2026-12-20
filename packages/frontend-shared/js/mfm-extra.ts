@@ -242,6 +242,12 @@ export const MECH_MFM_LIMITS: Readonly<Record<string, number>> = {
 	// 衛星の地上軌跡・再突入（2026.12.0-mech.6）。主スレッドで数 ms〜100 ms の計算なので 4
 	groundtrack: 4,
 	reentry: 4,
+	// 姿勢制御（2026.12.0-mech.6）。RK4 で 100 ms まで・押して再生なので 4
+	attitude: 4,
+	// 風の三角形・重量と重心・離着陸の距離（2026.12.0-mech.6）。軽い計算なので 8
+	windtri: 8,
+	wbal: 8,
+	takeoff: 8,
 	step: 4,
 	pid: 4,
 	truss: 4,

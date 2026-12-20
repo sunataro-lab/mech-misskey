@@ -19561,6 +19561,22 @@ export interface Locale extends ILocale {
                  * 再突入の減速と加熱
                  */
                 "reentry": string;
+                /**
+                 * 姿勢制御
+                 */
+                "attitude": string;
+                /**
+                 * 風の三角形（偏流修正角と対地速度）
+                 */
+                "windtri": string;
+                /**
+                 * 重量と重心
+                 */
+                "wbal": string;
+                /**
+                 * 離陸と着陸の距離
+                 */
+                "takeoff": string;
             };
             /**
              * 名前で絞り込む
@@ -20498,6 +20514,542 @@ export interface Locale extends ILocale {
              * m/(cd·A) = {beta} kg/m² が {min}〜{max} の範囲の外です
              */
             "betaRange": ParameterizedString<"beta" | "min" | "max">;
+        };
+        "_attitude": {
+            /**
+             * 姿勢変更 J = {J} kg·m²、{th0}° → {th}°
+             */
+            "titleSlew": ParameterizedString<"J" | "th0" | "th">;
+            /**
+             * トルクのかからない回転 J = ({J1}, {J2}, {J3}) kg·m²
+             */
+            "titleFree": ParameterizedString<"J1" | "J2" | "J3">;
+            /**
+             * 角度
+             */
+            "angle": string;
+            /**
+             * 角速度
+             */
+            "rate": string;
+            /**
+             * トルク
+             */
+            "torque": string;
+            /**
+             * ホイールの角運動量
+             */
+            "wheel": string;
+            /**
+             * 時間に対する角度・角速度・トルク・ホイールの角運動量の図
+             */
+            "plot": string;
+            /**
+             * 数値解
+             */
+            "numeric": string;
+            /**
+             * 飽和なしの線形の解
+             */
+            "linear": string;
+            /**
+             * ωn = {wn} rad/s、ζ = {zeta}（Kp = {kp} N·m/rad、Kd = {kd} N·m·s/rad）
+             */
+            "gains": ParameterizedString<"wn" | "zeta" | "kp" | "kd">;
+            /**
+             * 整定時間（誤差の最大の 2 % 以内）{t} s
+             */
+            "settle": ParameterizedString<"t">;
+            /**
+             * {t} s までに整定しませんでした
+             */
+            "noSettle": ParameterizedString<"t">;
+            /**
+             * 最大トルク {u} N·m、ホイールの角運動量の最大 {h} N·m·s
+             */
+            "maxTorque": ParameterizedString<"u" | "h">;
+            /**
+             * トルクが上限 {umax} N·m で頭打ちになりました（{t} s から）
+             */
+            "torqueSat": ParameterizedString<"umax" | "t">;
+            /**
+             * ホイールの角運動量が上限 {hmax} N·m·s に達し、その向きのトルクを出せなくなりました（{t} s から）
+             */
+            "wheelSat": ParameterizedString<"hmax" | "t">;
+            /**
+             * 飽和しなかったので、数値解は線形の解と重なります
+             */
+            "noSat": string;
+            /**
+             * ステップ数の上限（{max}）に達したので、{t} s までを描いています
+             */
+            "endSteps": ParameterizedString<"max" | "t">;
+            /**
+             * 計算時間の上限（{ms} ms）に達したので、{t} s までを描いています
+             */
+            "endTime": ParameterizedString<"ms" | "t">;
+            /**
+             * 計算が数を返さなくなったので、{t} s までを描いています
+             */
+            "endDiverged": ParameterizedString<"t">;
+            /**
+             * 1 軸の回転を J θ̈ = sat(−Kp e − Kd θ̇, u_max) として RK4（刻み 0.01 s）で解いています。ホイールの角運動量は機体との和が一定として求め、初めは 0 です
+             */
+            "noteSlew": string;
+            /**
+             * 機体の向きの図（直方体と主軸 1・2・3、角運動量の向き L）
+             */
+            "scene": string;
+            /**
+             * 時間に対する角速度の 3 成分の図
+             */
+            "ratePlot": string;
+            /**
+             * 中間の軸は {axis} 軸（J{axis} = {J} kg·m²）で、この軸の回りの回転は不安定です
+             */
+            "intermediate": ParameterizedString<"axis" | "axis" | "J">;
+            /**
+             * 慣性モーメントが等しい軸があるので、中間の軸は決まりません
+             */
+            "noIntermediate": string;
+            /**
+             * エネルギーの相対誤差 {e}、角運動量の大きさの相対誤差 {L}
+             */
+            "drift": ParameterizedString<"e" | "L">;
+            /**
+             * オイラーの方程式とクォータニオンの運動学を RK4（刻み 0.01 s）で解き、クォータニオンは毎ステップ正規化しています。箱は慣性モーメントに合う一様な直方体で、中間の軸に垂直な面に色を付けています
+             */
+            "noteFree": string;
+            /**
+             * 姿勢制御の書き方が読めません（例: J=10 th=90 wn=0.1 zeta=0.7、mode=free J1=1 J2=2 J3=3）
+             */
+            "invalid": string;
+            /**
+             * 長すぎます（{max} 文字まで）
+             */
+            "tooLong": ParameterizedString<"max">;
+            /**
+             * mode= は slew か free で書いてください
+             */
+            "mode": string;
+            /**
+             * 引数 {name} が読めません（使えるのは J=・th=・th0=・w0=・wn=・zeta=・kp=・kd=・umax=・hmax=・tend=・mode=）
+             */
+            "optionSlew": ParameterizedString<"name">;
+            /**
+             * 引数 {name} が読めません（mode=free で使えるのは J1=・J2=・J3=・w1=・w2=・w3=・tend=）
+             */
+            "optionFree": ParameterizedString<"name">;
+            /**
+             * {name} は {min}〜{max} の範囲で書いてください
+             */
+            "range": ParameterizedString<"name" | "min" | "max">;
+            /**
+             * {name} は {min} より大きく {max} 以下で書いてください
+             */
+            "rangeOpen": ParameterizedString<"name" | "min" | "max">;
+            /**
+             * kp= と kd= の組か、wn= と zeta= のどちらか一方で書いてください
+             */
+            "gainsPair": string;
+            /**
+             * ゲインが大きすぎます（速い固有値 {lam} 1/s が {max} 1/s を超えるので、刻み 0.01 s では解けません）
+             */
+            "stiff": ParameterizedString<"lam" | "max">;
+            /**
+             * 慣性モーメントは J1 ≤ J2 + J3 のような三角不等式を満たすように書いてください（実在の剛体の条件）
+             */
+            "triangle": string;
+        };
+        "_windtri": {
+            /**
+             * 風の三角形 TAS {tas} kt・TC {tc}°・風 {wd}°/{ws} kt
+             */
+            "title": ParameterizedString<"tas" | "tc" | "wd" | "ws">;
+            /**
+             * 風の三角形の図（北が上）。風・対気速度・対地速度のベクトル
+             */
+            "figLabel": string;
+            /**
+             * 風の三角形の図（北が上）。風のベクトルと、コースの線に届かない半径 TAS の円
+             */
+            "figLabelNone": string;
+            /**
+             * 機首方位 HDG {hdg}°
+             */
+            "hdg": ParameterizedString<"hdg">;
+            /**
+             * 対地速度 GS {gs} kt
+             */
+            "gs": ParameterizedString<"gs">;
+            /**
+             * 偏流修正角 WCA +{wca}°（右へ修正）
+             */
+            "wcaRight": ParameterizedString<"wca">;
+            /**
+             * 偏流修正角 WCA -{wca}°（左へ修正）
+             */
+            "wcaLeft": ParameterizedString<"wca">;
+            /**
+             * 偏流修正角 WCA 0°（修正なし）
+             */
+            "wcaZero": string;
+            /**
+             * 向かい風成分 {v} kt
+             */
+            "head": ParameterizedString<"v">;
+            /**
+             * 追い風成分 {v} kt
+             */
+            "tail": ParameterizedString<"v">;
+            /**
+             * 横風成分 {v} kt（右から）
+             */
+            "crossRight": ParameterizedString<"v">;
+            /**
+             * 横風成分 {v} kt（左から）
+             */
+            "crossLeft": ParameterizedString<"v">;
+            /**
+             * 横風成分 0 kt
+             */
+            "crossZero": string;
+            /**
+             * 横風成分 {x} kt が TAS {tas} kt 以上なので、このコースに沿って飛べません
+             */
+            "noneCross": ParameterizedString<"x" | "tas">;
+            /**
+             * 向かい風が強く対地速度が {gs} kt（0 以下）になるので、このコースを進めません
+             */
+            "noneGs": ParameterizedString<"gs">;
+            /**
+             * 図は北が上です。W は風（風下へ向かう向き）、TAS は対気速度（機首方位の向き）、GS は対地速度（コースの向き）、破線はコースの線です
+             */
+            "legend": string;
+            /**
+             * 破線の円は、風の先を中心にした半径 TAS の円です。コースの線の前方と交わらないので解がありません
+             */
+            "legendNone": string;
+            /**
+             * WCA は右（時計回り）を正とします。風向は風が吹いてくる方位で、向かい風・横風の成分はコースに対する値です
+             */
+            "noteSign": string;
+            /**
+             * 平面の三角法で解いています。風は一様で一定とし、方位はすべて真方位で磁気偏差は入れていません
+             */
+            "noteModel": string;
+            /**
+             * 風の三角形の書き方が読めません（例: tas=120 tc=90 wd=30 ws=20）
+             */
+            "invalid": string;
+            /**
+             * 長すぎます（{max} 文字まで）
+             */
+            "tooLong": ParameterizedString<"max">;
+            /**
+             * 引数 {name} が読めません（使えるのは tas=・tc=・wd=・ws=）
+             */
+            "option": ParameterizedString<"name">;
+            /**
+             * {name} は {min}〜{max} の範囲で書いてください
+             */
+            "range": ParameterizedString<"name" | "min" | "max">;
+            /**
+             * {name} は {min} より大きく {max} 以下で書いてください
+             */
+            "rangeOpen": ParameterizedString<"name" | "min" | "max">;
+        };
+        "_wbal": {
+            /**
+             * 重量と重心（{n} 項目・{units}）
+             */
+            "title": ParameterizedString<"n" | "units">;
+            /**
+             * 重心の位置と重さの図（包絡線と離陸時・燃料を使った後の点）
+             */
+            "plot": string;
+            /**
+             * 重心の包絡線
+             */
+            "envelopeLabel": string;
+            /**
+             * 離陸時
+             */
+            "takeoffLabel": string;
+            /**
+             * 燃料を使った後
+             */
+            "burnedLabel": string;
+            /**
+             * 燃料を使う途中
+             */
+            "pathLabel": string;
+            /**
+             * 項目
+             */
+            "colItem": string;
+            /**
+             * 重さ
+             */
+            "colWeight": string;
+            /**
+             * 腕
+             */
+            "colArm": string;
+            /**
+             * モーメント
+             */
+            "colMoment": string;
+            /**
+             * 合計
+             */
+            "rowTotal": string;
+            /**
+             * 燃料を使った後
+             */
+            "rowBurned": string;
+            /**
+             * 総重量 {w} {wu}・総モーメント {m} {mu}・重心 {cg} {lu}
+             */
+            "summary": ParameterizedString<"w" | "wu" | "m" | "mu" | "cg" | "lu">;
+            /**
+             * 燃料を {b} {wu} 使った後: 総重量 {w} {wu}・重心 {cg} {lu}
+             */
+            "summaryBurned": ParameterizedString<"b" | "wu" | "w" | "wu" | "cg" | "lu">;
+            /**
+             * 換算: 総重量 {w} {wu}・総モーメント {m} {mu}・重心 {cg} {lu}
+             */
+            "other": ParameterizedString<"w" | "wu" | "m" | "mu" | "cg" | "lu">;
+            /**
+             * 離陸時の点は包絡線の中です
+             */
+            "takeoffIn": string;
+            /**
+             * 離陸時の点は包絡線の外です
+             */
+            "takeoffOut": string;
+            /**
+             * 燃料を使った後の点は包絡線の中です
+             */
+            "burnedIn": string;
+            /**
+             * 燃料を使った後の点は包絡線の外です
+             */
+            "burnedOut": string;
+            /**
+             * 燃料を使う途中で包絡線の外に出ます
+             */
+            "pathOut": string;
+            /**
+             * 包絡線の線の上は中としています
+             */
+            "noteEdge": string;
+            /**
+             * env= で包絡線を書くと、中か外かを判定します
+             */
+            "noEnv": string;
+            /**
+             * 燃料を使う途中の重心は、燃料の腕が一定として計算した曲線です
+             */
+            "notePath": string;
+            /**
+             * 重量と重心の書き方が読めません（例: empty=600@2.1 pilot=80@2.0 fuel=100@2.3）
+             */
+            "invalid": string;
+            /**
+             * 長すぎます（{max} 文字まで）
+             */
+            "tooLong": ParameterizedString<"max">;
+            /**
+             * 引数 {name} が読めません（項目は 名前=重さ@腕、ほかに使えるのは units=・env=・burn=）
+             */
+            "option": ParameterizedString<"name">;
+            /**
+             * 項目の名前 {name} が長すぎます（{max} 文字まで）
+             */
+            "name": ParameterizedString<"name" | "max">;
+            /**
+             * {name} の重さは {min}〜{max} の範囲で書いてください
+             */
+            "weightRange": ParameterizedString<"name" | "min" | "max">;
+            /**
+             * {name} の腕は {min}〜{max} の範囲で書いてください
+             */
+            "armRange": ParameterizedString<"name" | "min" | "max">;
+            /**
+             * 項目は 1〜{max} 個で書いてください
+             */
+            "items": ParameterizedString<"max">;
+            /**
+             * env= は 重心の位置,重さ を ; で区切って {min}〜{max} 点書いてください
+             */
+            "envelope": ParameterizedString<"min" | "max">;
+            /**
+             * 包絡線が自分と交わっているか、面積がありません
+             */
+            "envShape": string;
+            /**
+             * burn= を使うには fuel の項目を書いてください
+             */
+            "noFuel": string;
+            /**
+             * burn= は 0 より大きく、fuel の重さ以下で書いてください
+             */
+            "burnRange": string;
+            /**
+             * 総重量が 0 です
+             */
+            "zero": string;
+        };
+        "_takeoff": {
+            /**
+             * 離陸 {w}・S = {s}・T₀ = {t}
+             */
+            "titleTakeoff": ParameterizedString<"w" | "s" | "t">;
+            /**
+             * 着陸 {w}・S = {s}
+             */
+            "titleLanding": ParameterizedString<"w" | "s">;
+            /**
+             * 距離に対する速度の図
+             */
+            "plot": string;
+            /**
+             * V_s = {vs}、浮揚速度 V_LO = {vlo}、引き起こしの速度 {vtr}
+             */
+            "speeds": ParameterizedString<"vs" | "vlo" | "vtr">;
+            /**
+             * 地上滑走 {s}（{t} s）
+             */
+            "ground": ParameterizedString<"s" | "t">;
+            /**
+             * 引き起こし {s}（半径 {r}、n = {n}）
+             */
+            "transition": ParameterizedString<"s" | "r" | "n">;
+            /**
+             * 上昇 {s}（上昇角 {deg}°）
+             */
+            "climb": ParameterizedString<"s" | "deg">;
+            /**
+             * 高さ {h} ft の障害物は引き起こしの途中で越えます
+             */
+            "clearedInArc": ParameterizedString<"h">;
+            /**
+             * 高さ {h} ft の障害物までの離陸距離 {s}
+             */
+            "total": ParameterizedString<"h" | "s">;
+            /**
+             * V_s = {vs}、接地速度 V_T = {vt}
+             */
+            "landingSpeeds": ParameterizedString<"vs" | "vt">;
+            /**
+             * 着陸の滑走 {s}（{t} s）
+             */
+            "landingRoll": ParameterizedString<"s" | "t">;
+            /**
+             * 力を 0.7V_LO で平均した見積もり: {s}
+             */
+            "averageTakeoff": ParameterizedString<"s">;
+            /**
+             * 力を 0.7V_T で平均した見積もり: {s}
+             */
+            "averageLanding": ParameterizedString<"s">;
+            /**
+             * 地上滑走 {s}
+             */
+            "segGround": ParameterizedString<"s">;
+            /**
+             * 引き起こし {s}
+             */
+            "segTransition": ParameterizedString<"s">;
+            /**
+             * 上昇 {s}
+             */
+            "segClimb": ParameterizedString<"s">;
+            /**
+             * 引き起こし
+             */
+            "bandTransition": string;
+            /**
+             * 上昇
+             */
+            "bandClimb": string;
+            /**
+             * 離陸距離の内訳: 地上滑走 {ground}、引き起こし {transition}、上昇 {climb}
+             */
+            "bar": ParameterizedString<"ground" | "transition" | "climb">;
+            /**
+             * 地上滑走は dV/dt = (g/W)[T − μ(W − L) − D] を数値積分しています（T = T₀ − kV²、地面効果なし）。空中は速度 1.15V_s・n = 1.19 の円弧と直線の上昇です
+             */
+            "noteTakeoff": string;
+            /**
+             * 接地速度 1.3V_s から止まるまでを積分しています。逆噴射は止まるまで一定です。進入とフレアの距離は入れていません
+             */
+            "noteLanding": string;
+            /**
+             * 密度 ρ = {rho} kg/m³（標準大気、高度 {alt}）
+             */
+            "noteAtm": ParameterizedString<"rho" | "alt">;
+            /**
+             * 離着陸の書き方が読めません（例: w=3000 s=15 t=5300）
+             */
+            "invalid": string;
+            /**
+             * 長すぎます（{max} 文字まで）
+             */
+            "tooLong": ParameterizedString<"max">;
+            /**
+             * 引数 {name} が読めません（使えるのは mode=・units=・w=・s=・t=・tk=・clmax=・cl=・cd0=・k=・mu=・vlo=・obs=・rev=・alt=）
+             */
+            "option": ParameterizedString<"name">;
+            /**
+             * mode は takeoff か landing で書いてください
+             */
+            "wordMode": string;
+            /**
+             * units は si か us で書いてください
+             */
+            "wordUnits": string;
+            /**
+             * obs は {values}（ft）のどれかで書いてください
+             */
+            "wordObs": ParameterizedString<"values">;
+            /**
+             * {name} はこの mode では使えません
+             */
+            "notForMode": ParameterizedString<"name">;
+            /**
+             * {name} は {min}〜{max} の範囲で書いてください
+             */
+            "range": ParameterizedString<"name" | "min" | "max">;
+            /**
+             * cl は clmax 以下で書いてください
+             */
+            "clOver": string;
+            /**
+             * 静止推力が転がりの抵抗以下なので、動き出せません
+             */
+            "noThrust": string;
+            /**
+             * {v} で推力と抵抗がつり合い、浮揚速度に届きません
+             */
+            "noAccel": ParameterizedString<"v">;
+            /**
+             * 引き起こしの速度で推力が抵抗以下なので、上昇できません
+             */
+            "noClimb": string;
+            /**
+             * mu と rev がどちらも 0 なので止まりきりません
+             */
+            "noStop": string;
+            /**
+             * 計算時間の上限（{ms} ms）に達しました
+             */
+            "time": ParameterizedString<"ms">;
+            /**
+             * 計算が数を返しませんでした
+             */
+            "diverged": string;
         };
     };
 }

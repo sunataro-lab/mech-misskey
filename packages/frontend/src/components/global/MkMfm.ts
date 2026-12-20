@@ -101,6 +101,10 @@ const MkMfmArm6 = defineAsyncComponent(() => import('@/components/MkMfmArm6.vue'
 const MkMfmChladni = defineAsyncComponent(() => import('@/components/MkMfmChladni.vue'));
 const MkMfmGroundtrack = defineAsyncComponent(() => import('@/components/MkMfmGroundtrack.vue'));
 const MkMfmReentry = defineAsyncComponent(() => import('@/components/MkMfmReentry.vue'));
+const MkMfmAttitude = defineAsyncComponent(() => import('@/components/MkMfmAttitude.vue'));
+const MkMfmWindtri = defineAsyncComponent(() => import('@/components/MkMfmWindtri.vue'));
+const MkMfmWbal = defineAsyncComponent(() => import('@/components/MkMfmWbal.vue'));
+const MkMfmTakeoff = defineAsyncComponent(() => import('@/components/MkMfmTakeoff.vue'));
 const MkMfmWindtunnel = defineAsyncComponent(() => import('@/components/MkMfmWindtunnel.vue'));
 const MkMfmFft = defineAsyncComponent(() => import('@/components/MkMfmFft.vue'));
 const MkMfmCae = defineAsyncComponent(() => import('@/components/MkMfmCae.vue'));
@@ -203,6 +207,10 @@ export default createMfmRenderer<MfmProps>({
 		Chladni: MkMfmChladni,
 		Groundtrack: MkMfmGroundtrack,
 		Reentry: MkMfmReentry,
+		Attitude: MkMfmAttitude,
+		Windtri: MkMfmWindtri,
+		Wbal: MkMfmWbal,
+		Takeoff: MkMfmTakeoff,
 	}),
 	getOptions: () => ({
 		advancedMfm: prefer.s.advancedMfm,

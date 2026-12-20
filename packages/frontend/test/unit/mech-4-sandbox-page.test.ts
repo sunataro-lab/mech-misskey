@@ -75,13 +75,13 @@ describe('工房のページ', () => {
 		// 2026.12.0-mech.1 の航空宇宙の 6 個（atm・orbit・rocket・nozzle・aircraft・wing）を足して 40 個、
 		// 2026.12.0-mech.2 の複合材料の 5 個（mixrule・laminate・plyfail・epolar・sandwich）、破壊力学・疲労の 4 個（sif・crackgrowth・goodman・miner）、
 		// 粒子法の 3 個（orifice・poiseuille・hele）と砂時計（sandglass）を足して 53 個、2026.12.0-mech.3 のトライボロジーの 3 個（hertz・stribeck・jbearing）・音響・騒音の 4 個（spl・tube・aweight・masslaw）・信頼性工学の 3 個（weibull・rbd・mtbf）を足して 63 個、
-		// 2026.12.0-mech.4 の機構の 3 個（cam・arm2・planet）と、機械要素とグラフの 5 個（rbearing・spring・shaft・plot・csv）、2026.12.0-mech.5 の計算の 3 個（calc・matrix・ode）・立体の骨組み（frame3d）・6 軸のアーム（arm6）・クラドニ図形（chladni）、2026.12.0-mech.6 の地上軌跡（groundtrack）・再突入（reentry）を足して 79 個
+		// 2026.12.0-mech.4 の機構の 3 個（cam・arm2・planet）と、機械要素とグラフの 5 個（rbearing・spring・shaft・plot・csv）、2026.12.0-mech.5 の計算の 3 個（calc・matrix・ode）・立体の骨組み（frame3d）・6 軸のアーム（arm6）・クラドニ図形（chladni）、2026.12.0-mech.6 の地上軌跡（groundtrack）・再突入（reentry）・姿勢制御（attitude）・風の三角形（windtri）・重量と重心（wbal）・離着陸の距離（takeoff）を足して 83 個
 		// 2026-12-15 から、分野の見出しは開け閉めでき、はじめは全部閉じている。見出しを全部開くと見本のボタンが出る。
 		// 見出しは 2026.12.0-mech.1 の 11 に、複合材料・破壊力学・粒子法を足して 14、2026.12.0-mech.3 のトライボロジー・音響・騒音・信頼性工学を足して 17
 		const heads = [...r.container.querySelectorAll('button[aria-expanded="false"]')];
 		assert.equal(heads.length, 17);
 		for (const h of heads) await fireEvent.click(h);
-		assert.equal(r.container.querySelectorAll('button[aria-expanded]').length, 17 + 79);
+		assert.equal(r.container.querySelectorAll('button[aria-expanded]').length, 17 + 83);
 		// mech.5 で足した CAE のエディタへの入口
 		assert.equal(r.container.querySelectorAll('a[href="/mech-cae"]').length, 1);
 		// 2026.12.0-mech.2 で足した粒子法の工房（バードストライク）の入口

@@ -1,0 +1,416 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+// Mech-Misskey で足した MFM $[attitude …]（宇宙機の姿勢制御）の試験。
+// 値の出どころ: 「計画の値」はユーザーが決めた計画の例（J 10・ωn 0.1・ζ 0.7・90° で Kp·π/2 = 0.157 N·m）。
+// それ以外は、2 次系のステップ応答の式・オイラーの方程式の保存量から自分で計算した値（自己整合）
+
+import { describe, expect, test } from 'vitest';
+import {
+	ATTITUDE_DT,
+	ATTITUDE_FREE_RANGES,
+	ATTITUDE_LAMBDA_MAX,
+	ATTITUDE_MAX_LENGTH,
+	ATTITUDE_SAMPLES,
+	ATTITUDE_SLEW_RANGES,
+	ATTITUDE_T_MAX,
+	AttitudeError,
+	autoEndTime,
+	boxFaces,
+	boxHalfSizes,
+	fastestRate,
+	inertialMomentum,
+	intermediateAxis,
+	linearResponse,
+	parseAttitude,
+	quatMul,
+	quatRotate,
+	rotEnergy,
+	slewTorque,
+	solveFree,
+	solveSlew,
+} from '@/utility/attitude.js';
+import type { AttitudeFreeInput, AttitudeSlewInput, Quat, Vec3 } from '@/utility/attitude.js';
+
+const DEG = Math.PI / 180;
+
+function err(src: string): { code: string; detail: string; mode: string } {
+	try {
+		parseAttitude(src);
+	} catch (e) {
+		if (e instanceof AttitudeError) return { code: e.code, detail: e.detail, mode: e.mode };
+		throw e;
+	}
+	return { code: 'ok', detail: '', mode: '' };
+}
+
+function slew(src: string): AttitudeSlewInput {
+	const p = parseAttitude(src);
+	if (p.mode !== 'slew') throw new Error('slew ではない');
+	return p;
+}
+
+function free(src: string): AttitudeFreeInput {
+	const p = parseAttitude(src);
+	if (p.mode !== 'free') throw new Error('free ではない');
+	return p;
+}
+
+/** 数値解と、飽和なしの線形の解との角の差の最大 [rad] */
+function deviation(p: AttitudeSlewInput): number {
+	const r = solveSlew(p);
+	const f = linearResponse(p.wn, p.zeta, p.th0 - p.th, p.w0);
+	let d = 0;
+	for (const q of r.points) d = Math.max(d, Math.abs(q.th - (p.th + f(q.t).e)));
+	return d;
+}
+
+describe('$[attitude] の読み方', () => {
+	test('既定は計画の例（J 10・ωn 0.1・ζ 0.7・90°）', () => {
+		const p = slew('');
+		expect(p.J).toBe(10);
+		expect(p.thDeg).toBe(90);
+		expect(p.th).toBeCloseTo(Math.PI / 2, 14);
+		expect(p.th0).toBe(0);
+		expect(p.w0).toBe(0);
+		expect(p.wn).toBe(0.1);
+		expect(p.zeta).toBe(0.7);
+		// Kp = J ωn² = 0.1、Kd = 2ζωn J = 1.4
+		expect(p.Kp).toBeCloseTo(0.1, 14);
+		expect(p.Kd).toBeCloseTo(1.4, 14);
+		expect(p.umax).toBe(0.2);
+		expect(p.hmax).toBe(2);
+		expect(p.tendAuto).toBe(true);
+		// 1 行で書いても同じ
+		const q = slew('J=10 th=90 wn=0.1 zeta=0.7');
+		expect(q.Kp).toBe(p.Kp);
+		expect(q.Kd).toBe(p.Kd);
+	});
+
+	test('Kp・Kd から ωn・ζ', () => {
+		const p = slew('J=10 kp=0.1 kd=1.4');
+		expect(p.byGains).toBe(true);
+		expect(p.wn).toBeCloseTo(0.1, 14);
+		expect(p.zeta).toBeCloseTo(0.7, 14);
+		// kd=0 は減衰なし
+		expect(slew('kp=1 kd=0').zeta).toBe(0);
+	});
+
+	test('単位（° と °/s を rad に）と終わりの時刻', () => {
+		const p = slew('th=-45 th0=30 w0=2 tend=50');
+		expect(p.th).toBeCloseTo(-45 * DEG, 14);
+		expect(p.th0).toBeCloseTo(30 * DEG, 14);
+		expect(p.w0).toBeCloseTo(2 * DEG, 14);
+		expect(p.tend).toBe(50);
+		expect(p.tendAuto).toBe(false);
+		expect(slew('zeta=0').tend).toBe(ATTITUDE_T_MAX);
+	});
+
+	test('終わりの時刻の目安', () => {
+		// 8/(ζωn) = 114.29 s に、トルクだけの移動の時間 2√((π/2)·10/0.2) = 17.72 s を足す
+		const t = autoEndTime({ J: 10, wn: 0.1, zeta: 0.7, dth: Math.PI / 2, umax: 0.2, hmax: 2 });
+		expect(t).toBeCloseTo(8 / 0.07 + 2 * Math.sqrt(Math.PI / 2 * 10 / 0.2), 9);
+		// 過減衰は遅い根 ωn(ζ − √(ζ² − 1)) で決める
+		const t2 = autoEndTime({ J: 10, wn: 0.1, zeta: 2, dth: 0, umax: 0.2, hmax: 2 });
+		expect(t2).toBeCloseTo(8 / (0.1 * (2 - Math.sqrt(3))), 9);
+		// 20〜600 s に収める
+		expect(autoEndTime({ J: 1, wn: 10, zeta: 1, dth: 0, umax: 1, hmax: 1 })).toBe(20);
+		expect(autoEndTime({ J: 1, wn: 0.001, zeta: 0.5, dth: 1, umax: 1, hmax: 1 })).toBe(ATTITUDE_T_MAX);
+	});
+
+	test('mode=free', () => {
+		const p = free('mode=free');
+		expect(p.J).toEqual([1, 2, 3]);
+		expect(p.w[1]).toBeCloseTo(30 * DEG, 14);
+		expect(p.tend).toBe(60);
+		const q = free('mode=free J1=5 J2=4 J3=3 w1=10 w2=-1 w3=0 tend=10');
+		expect(q.J).toEqual([5, 4, 3]);
+		expect(q.w[1]).toBeCloseTo(-DEG, 14);
+		// 平板（J3 = J1 + J2）はちょうど通る
+		expect(err('mode=free J1=1 J2=2 J3=3').code).toBe('ok');
+	});
+
+	test('範囲の境', () => {
+		for (const [key, s] of Object.entries(ATTITUDE_SLEW_RANGES) as [string, { min: number; max: number; open?: boolean }][]) {
+			// kp と kd は組で書くので、相手を添える。wn と zeta は混ぜられないので添えない
+			const pair = key === 'kp' ? ' kd=1' : key === 'kd' ? ' kp=1' : '';
+			const at = (v: number): string => err(`${key}=${v}${pair}`).code;
+			// 上の端の Kp・Kd は固い（stiff。別の試験で見る）ので、上の端ちょうどは kp・kd 以外で見る
+			if (key !== 'kp' && key !== 'kd') expect(at(s.max)).toBe('ok');
+			expect(at(s.max * 1.001)).toBe('range');
+			expect(at(s.min)).toBe(s.open === true ? 'range' : 'ok');
+			expect(at(s.min - 1)).toBe('range');
+		}
+		for (const [key, s] of Object.entries(ATTITUDE_FREE_RANGES) as [string, { min: number; max: number; open?: boolean }][]) {
+			const at = (v: number): { code: string; mode: string } => err(`mode=free ${key}=${v}`);
+			expect(at(s.max * 1.001).code).toBe('range');
+			expect(at(s.max * 1.001).mode).toBe('free');
+			expect(at(s.min - 1).code).toBe('range');
+		}
+		expect(err('mode=free w2=90').code).toBe('ok');
+		expect(err('mode=free w2=-90').code).toBe('ok');
+		expect(err('w0=90').code).toBe('ok');
+		expect(err('w0=-90.01').code).toBe('range');
+		expect(err('th=360').code).toBe('ok');
+		expect(err('th=-360').code).toBe('ok');
+		expect(err('tend=600').code).toBe('ok');
+		expect(err('tend=0').code).toBe('range');
+		expect(err('umax=0').code).toBe('range');
+		expect(err('hmax=0').code).toBe('range');
+	});
+
+	test('知らない引数・重複・書き方のエラー', () => {
+		expect(err('foo=1')).toEqual({ code: 'option', detail: 'foo', mode: 'slew' });
+		// 1 軸の名前を mode=free で、3 軸の名前を 1 軸で使うと、知らない名前
+		expect(err('mode=free th=90')).toEqual({ code: 'option', detail: 'th', mode: 'free' });
+		expect(err('J1=1')).toEqual({ code: 'option', detail: 'J1', mode: 'slew' });
+		expect(err('J=abc').code).toBe('option');
+		expect(err('J=10 J=20').code).toBe('syntax');
+		expect(err('J=10 hello').code).toBe('syntax');
+		expect(err('mode=foo').code).toBe('mode');
+		expect(err('mode=slew').code).toBe('ok');
+		expect(err('x'.repeat(ATTITUDE_MAX_LENGTH + 1)).code).toBe('tooLong');
+		// kp・kd は組で、wn・zeta と混ぜない
+		expect(err('kp=1').code).toBe('gains');
+		expect(err('kd=1').code).toBe('gains');
+		expect(err('kp=1 kd=1 wn=0.1').code).toBe('gains');
+		expect(err('kp=1 kd=1 zeta=0.5').code).toBe('gains');
+		// 三角不等式（J3 > J1 + J2）
+		expect(err('mode=free J1=1 J2=1 J3=2.5').code).toBe('triangle');
+	});
+
+	test('速すぎる固有値は解かずに理由を出す', () => {
+		// ζ ≤ 1 なら |λ| = ωn、ζ > 1 なら ωn(ζ + √(ζ² − 1))
+		expect(fastestRate(1, 4, 2)).toBeCloseTo(2, 14);
+		expect(fastestRate(1, 1, 4)).toBeCloseTo(2 + Math.sqrt(3), 14);
+		// wn・zeta の範囲の端（ωn 10・ζ 5 → 99.0 1/s）は通る
+		expect(10 * (5 + Math.sqrt(24))).toBeLessThan(ATTITUDE_LAMBDA_MAX);
+		expect(err('wn=10 zeta=5').code).toBe('ok');
+		// Kd/J = 1000 1/s は固い
+		const e = err('J=1 kp=1 kd=1000');
+		expect(e.code).toBe('stiff');
+		expect(Number(e.detail)).toBeGreaterThan(ATTITUDE_LAMBDA_MAX);
+	});
+});
+
+describe('1 軸: 線形の解析解', () => {
+	test('初めの値と微分方程式を満たす（3 つの減衰の場合）', () => {
+		for (const zeta of [0, 0.3, 1, 2.5]) {
+			const wn = 0.7;
+			const f = linearResponse(wn, zeta, -1.2, 0.4);
+			const a = f(0);
+			expect(a.e).toBeCloseTo(-1.2, 12);
+			expect(a.de).toBeCloseTo(0.4, 12);
+			// 中心差分で ė と ë を確かめる
+			for (const t of [0.5, 3, 7]) {
+				const h = 1e-4;
+				const de = (f(t + h).e - f(t - h).e) / (2 * h);
+				const dde = (f(t + h).de - f(t - h).de) / (2 * h);
+				expect(f(t).de).toBeCloseTo(de, 6);
+				expect(f(t).dde).toBeCloseTo(dde, 6);
+			}
+		}
+	});
+
+	test('ステップ応答の行き過ぎ量 e^(−ζπ/√(1−ζ²))', () => {
+		// ζ 0.7 → 4.60 %（2 次系の標準の式）
+		const f = linearResponse(0.1, 0.7, -1, 0);
+		let peak = -Infinity;
+		for (let t = 0; t < 100; t += 0.01) peak = Math.max(peak, f(t).e);
+		expect(peak).toBeCloseTo(Math.exp(-0.7 * Math.PI / Math.sqrt(1 - 0.49)), 6);
+	});
+});
+
+describe('1 軸: 数値解', () => {
+	test('飽和なしで線形の解析解に一致する（差 1e-9 rad 以下）', () => {
+		const cases = ['', 'zeta=1', 'zeta=2 w0=5', 'zeta=0 tend=200', 'th=-120 th0=30 w0=-3 wn=0.3 zeta=0.4 umax=100 hmax=1000'];
+		for (const src of cases) {
+			const p = slew(src);
+			const r = solveSlew(p);
+			expect(r.torqueSatAt).toBeNull();
+			expect(r.wheelSatAt).toBeNull();
+			expect(r.stop).toBe('end');
+			expect(deviation(p)).toBeLessThan(1e-9);
+		}
+	});
+
+	test('計画の例: 最大トルク 0.157 N·m（Kp·π/2 = Jωn²·π/2）', () => {
+		const r = solveSlew(slew(''));
+		expect(r.maxTorque).toBeCloseTo(10 * 0.01 * Math.PI / 2, 12);
+		expect(r.maxTorque).toBeCloseTo(0.157, 3);
+		expect(r.torqueSatAt).toBeNull();
+		// 2 % 整定は 4/(ζωn) = 57 s の目安の近く（自己整合: 数値解で 59.79 s）
+		expect(r.settle).not.toBeNull();
+		expect(r.settle!).toBeGreaterThan(50);
+		expect(r.settle!).toBeLessThan(65);
+		// 終わりは目標に近い
+		expect(Math.abs(r.end.th - Math.PI / 2)).toBeLessThan(0.02 * Math.PI / 2);
+	});
+
+	test('トルクの飽和: u_max 0.1 N·m で頭打ちになり、線形の解から離れる', () => {
+		const p = slew('umax=0.1');
+		const r = solveSlew(p);
+		expect(r.torqueSatAt).toBe(0);
+		expect(r.maxTorque).toBeCloseTo(0.1, 12);
+		for (const q of r.points) expect(Math.abs(q.u)).toBeLessThanOrEqual(0.1 + 1e-12);
+		expect(deviation(p)).toBeGreaterThan(0.01);
+	});
+
+	test('ホイールの飽和: |h_w| ≤ h_max、角速度が h_max/J で頭打ちになり、線形の解から大きく離れる', () => {
+		// 線形の解のホイールの最大は約 0.72 N·m·s（自己整合）なので、0.3 で飽和する
+		const p = slew('hmax=0.3');
+		const r = solveSlew(p);
+		expect(r.wheelSatAt).not.toBeNull();
+		expect(r.torqueSatAt).toBeNull();
+		expect(r.maxWheel).toBeCloseTo(0.3, 9);
+		for (const q of r.points) {
+			expect(Math.abs(q.hw)).toBeLessThanOrEqual(0.3 + 1e-12);
+			// 角運動量の和 Jθ̇ + h_w は初めの値（0）のまま
+			expect(p.J * q.w + q.hw).toBeCloseTo(0, 12);
+			expect(Math.abs(q.w)).toBeLessThanOrEqual(0.3 / p.J + 1e-12);
+		}
+		expect(deviation(p)).toBeGreaterThan(0.3);
+		// それでも目標には着く
+		expect(Math.abs(r.end.th - p.th)).toBeLessThan(0.02 * p.th);
+	});
+
+	test('ホイールの向き: ḣ_w = −u', () => {
+		const p = slew('');
+		// 正のトルクを出す時刻 0 で、ホイールの角運動量は負に増える
+		const r = solveSlew(p);
+		expect(r.points[0].u).toBeGreaterThan(0);
+		expect(r.points[1].hw).toBeLessThan(0);
+		// 上限にいて、さらに同じ向き（h_w を負に増やす u > 0）のトルクは 0
+		// （θ = −180°・θ̇ = 0.2 rad/s なら uc = 0.1·(3π/2) − 1.4·0.2 = 0.191 > 0）
+		const s = slewTorque(p, -Math.PI, 2 / p.J);
+		expect(s.hw).toBeCloseTo(-2, 12);
+		expect(s.wheelSat).toBe(true);
+		expect(s.u).toBe(0);
+		// 戻す向き（uc = −0.1·π/2 − 0.28 < 0）は出せる
+		const s2 = slewTorque(p, Math.PI, 2 / p.J);
+		expect(s2.u).toBeLessThan(0);
+		expect(s2.wheelSat).toBe(false);
+	});
+
+	test('点の数と刻み', () => {
+		const r = solveSlew(slew('tend=600 wn=0.01'));
+		expect(r.steps).toBe(600 / ATTITUDE_DT);
+		expect(r.points.length).toBeLessThanOrEqual(ATTITUDE_SAMPLES + 1);
+		expect(r.end.t).toBeCloseTo(600, 9);
+		for (const q of r.points) for (const v of [q.t, q.th, q.w, q.u, q.hw]) expect(Number.isFinite(v)).toBe(true);
+	});
+
+	test('時間と刻みの数の上限で止まる', () => {
+		let clock = 0;
+		const r = solveSlew(slew('tend=600'), { now: () => (clock += 50) });
+		expect(r.stop).toBe('time');
+		const r2 = solveSlew(slew('tend=600'), { maxSteps: 1000 });
+		expect(r2.stop).toBe('steps');
+		expect(r2.end.t).toBeCloseTo(10, 9);
+	});
+
+	test('整定しないときは null', () => {
+		expect(solveSlew(slew('zeta=0 tend=100')).settle).toBeNull();
+	});
+});
+
+describe('3 軸: トルクのかからない回転', () => {
+	test('クォータニオンの積と回転', () => {
+		// z 軸の回りに 90° 回すと x が y へ
+		const q: Quat = [Math.cos(Math.PI / 4), 0, 0, Math.sin(Math.PI / 4)];
+		const v = quatRotate(q, [1, 0, 0]);
+		expect(v[0]).toBeCloseTo(0, 14);
+		expect(v[1]).toBeCloseTo(1, 14);
+		// 2 回で 180°
+		const q2 = quatMul(q, q);
+		const w = quatRotate(q2, [1, 0, 0]);
+		expect(w[0]).toBeCloseTo(-1, 14);
+	});
+
+	test('エネルギーと角運動量（大きさと慣性の座標での向き）が保たれる（相対誤差 1e-8 以下）', () => {
+		for (const src of ['mode=free', 'mode=free tend=600 w1=1 w2=90 w3=1', 'mode=free J1=4 J2=3 J3=2 w1=20 w2=-40 w3=60 tend=300']) {
+			const p = free(src);
+			const r = solveFree(p);
+			expect(r.stop).toBe('end');
+			expect(r.energyDrift).toBeLessThan(1e-8);
+			expect(r.momentumDrift).toBeLessThan(1e-8);
+			// 終わりのエネルギーと、慣性の座標の角運動量のベクトル（初めは向きが単位なので J ω0）
+			const e0 = rotEnergy(p.J, p.w);
+			expect(Math.abs(rotEnergy(p.J, r.wEnd) - e0) / e0).toBeLessThan(1e-8);
+			const L0 = inertialMomentum(p.J, p.w, [1, 0, 0, 0]);
+			const L1 = inertialMomentum(p.J, r.wEnd, r.qEnd);
+			const n0 = Math.hypot(...L0);
+			for (let i = 0; i < 3; i++) expect(Math.abs(L1[i] - L0[i]) / n0).toBeLessThan(1e-7);
+			// クォータニオンは単位の長さ
+			expect(Math.hypot(...r.qEnd)).toBeCloseTo(1, 12);
+		}
+	});
+
+	test('中間軸の回りは不安定（ω2 が向きを変える）、最大・最小軸の回りは安定', () => {
+		const ratioMin = (src: string, axis: number): number => {
+			const p = free(src);
+			const r = solveFree(p);
+			let m = Infinity;
+			for (const q of r.points) m = Math.min(m, q.w[axis] / p.w[axis]);
+			return m;
+		};
+		// 中間軸（J2 = 2）: ω2 がほぼ −ω2(0) まで裏返る（自己整合: 最小 −1.000）
+		expect(ratioMin('mode=free', 1)).toBeLessThan(-0.9);
+		// 最小軸（J1 = 1）・最大軸（J3 = 3）: 主の成分はほぼそのまま（自己整合: 0.9996 と 0.99995）
+		expect(ratioMin('mode=free w1=30 w2=0.5 w3=0.5', 0)).toBeGreaterThan(0.99);
+		expect(ratioMin('mode=free w1=0.5 w2=0.5 w3=30', 2)).toBeGreaterThan(0.99);
+		expect(intermediateAxis([1, 2, 3])).toBe(1);
+		expect(intermediateAxis([5, 3, 4])).toBe(2);
+		expect(intermediateAxis([1, 1, 2])).toBeNull();
+	});
+
+	test('不安定の伸びの速さは ω2·√((J2−J1)(J3−J2)/(J1J3))（線形化の標準の式）', () => {
+		// J (1, 2, 3)・ω2 30°/s なら λ = 0.5236·√(1/3) = 0.3023 1/s。
+		// 線形化すると ω̇1 = −Ω ω3、ω̇3 = −(Ω/3) ω1 なので、伸びるほうの固有ベクトルは ω3 = −ω1/√3。
+		// その向きに小さく乱すと、始めのうち e^(λt) で伸びる（縮むほうの成分が混ざらない）
+		const p = free(`mode=free w1=0.001 w2=30 w3=${-0.001 / Math.sqrt(3)} tend=15`);
+		const r = solveFree(p);
+		const lam = 30 * DEG * Math.sqrt(1 / 3);
+		const at = (t: number): number => {
+			let best = r.points[0];
+			for (const q of r.points) if (Math.abs(q.t - t) < Math.abs(best.t - t)) best = q;
+			return Math.hypot(best.w[0], best.w[2]);
+		};
+		// 5 s から 10 s の伸び（どちらもまだ小さい）
+		const growth = Math.log(at(10) / at(5)) / 5;
+		expect(growth).toBeCloseTo(lam, 2);
+	});
+
+	test('時間の上限で止まり、数は有限', () => {
+		let clock = 0;
+		const r = solveFree(free('mode=free tend=600'), { now: () => (clock += 50) });
+		expect(r.stop).toBe('time');
+		for (const q of r.points) for (const v of q.w) expect(Number.isFinite(v)).toBe(true);
+		const r2 = solveFree(free('mode=free tend=600'));
+		expect(r2.frames.length).toBeLessThanOrEqual(2000);
+		// 再生の点は frameDt ごとで、最後の点だけは終わりの時刻（間隔が短くなることがある）
+		expect(r2.frameDt * (r2.frames.length - 2)).toBeLessThan(600);
+		expect(r2.frameDt * (r2.frames.length - 1)).toBeGreaterThanOrEqual(600);
+	});
+
+	test('箱の寸法と見える面', () => {
+		// 一様な直方体: J1 = m(b²+c²)/12 などから a² ∝ J2 + J3 − J1
+		const h = boxHalfSizes([1, 2, 3]);
+		expect(h[0]).toBeCloseTo(1, 12);
+		expect(h[1]).toBeCloseTo(Math.sqrt(2 / 4), 12);
+		expect(h[2]).toBeCloseTo(0.04, 12);
+		// 凸の箱は、どの向きでも見える面が 1〜3 枚
+		const qs: Quat[] = [[1, 0, 0, 0], [Math.cos(0.4), Math.sin(0.4), 0, 0], [0.5, 0.5, 0.5, 0.5]];
+		for (const q of qs) {
+			const f = boxFaces(q, [1, 0.5, 0.3] as Vec3);
+			expect(f.length).toBeGreaterThanOrEqual(1);
+			expect(f.length).toBeLessThanOrEqual(3);
+			for (const face of f) {
+				expect(face.shade).toBeGreaterThan(0);
+				expect(face.pts.length).toBe(4);
+			}
+		}
+	});
+});
