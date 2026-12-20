@@ -16,8 +16,9 @@ import {
 	ATTITUDE_SAMPLES,
 	ATTITUDE_SLEW_RANGES,
 	ATTITUDE_T_MAX,
+	ATTITUDE_AUTO_MIN_END,
 	AttitudeError,
-	autoEndTime,
+	autoDisplayEnd,
 	boxFaces,
 	boxHalfSizes,
 	fastestRate,
@@ -28,9 +29,11 @@ import {
 	quatMul,
 	quatRotate,
 	rotEnergy,
+	slewInitialMomentum,
 	slewTorque,
 	solveFree,
 	solveSlew,
+	wheelCanStop,
 } from '@/utility/attitude.js';
 import type { AttitudeFreeInput, AttitudeSlewInput, Quat, Vec3 } from '@/utility/attitude.js';
 
@@ -108,16 +111,24 @@ describe('$[attitude] の読み方', () => {
 		expect(slew('zeta=0').tend).toBe(ATTITUDE_T_MAX);
 	});
 
-	test('終わりの時刻の目安', () => {
-		// 8/(ζωn) = 114.29 s に、トルクだけの移動の時間 2√((π/2)·10/0.2) = 17.72 s を足す
-		const t = autoEndTime({ J: 10, wn: 0.1, zeta: 0.7, dth: Math.PI / 2, umax: 0.2, hmax: 2 });
-		expect(t).toBeCloseTo(8 / 0.07 + 2 * Math.sqrt(Math.PI / 2 * 10 / 0.2), 9);
-		// 過減衰は遅い根 ωn(ζ − √(ζ² − 1)) で決める
-		const t2 = autoEndTime({ J: 10, wn: 0.1, zeta: 2, dth: 0, umax: 0.2, hmax: 2 });
-		expect(t2).toBeCloseTo(8 / (0.1 * (2 - Math.sqrt(3))), 9);
-		// 20〜600 s に収める
-		expect(autoEndTime({ J: 1, wn: 10, zeta: 1, dth: 0, umax: 1, hmax: 1 })).toBe(20);
-		expect(autoEndTime({ J: 1, wn: 0.001, zeta: 0.5, dth: 1, umax: 1, hmax: 1 })).toBe(ATTITUDE_T_MAX);
+	test('終わりの時刻を書かないときは 600 s まで解き、表示は整定時間の 1.5 倍（下限 20 s）', () => {
+		expect(slew('').tend).toBe(ATTITUDE_T_MAX);
+		expect(autoDisplayEnd(55.18)).toBeCloseTo(82.77, 9);
+		expect(autoDisplayEnd(10)).toBe(ATTITUDE_AUTO_MIN_END);
+		expect(autoDisplayEnd(0)).toBe(20);
+	});
+
+	test('初めの角運動量とホイールの上限', () => {
+		// w0=90 th=0（J 10）: Jθ̇₀ = 10·π/2 = 15.71 N·m·s > h_max 2（自己整合）
+		const p = slew('w0=90 th=0');
+		expect(slewInitialMomentum(p)).toBeCloseTo(5 * Math.PI, 12);
+		expect(wheelCanStop(p)).toBe(false);
+		// 向きが逆でも大きさで見る
+		expect(wheelCanStop(slew('w0=-90 th=0'))).toBe(false);
+		// 既定（w0 0）と、ちょうど上限（J 10・w0 = 0.2 rad/s ≈ 11.459°/s で 2 N·m·s）は止められる
+		expect(wheelCanStop(slew(''))).toBe(true);
+		expect(wheelCanStop({ J: 10, w0: 0.2, hmax: 2 })).toBe(true);
+		expect(wheelCanStop({ J: 10, w0: 0.2 + 1e-9, hmax: 2 })).toBe(false);
 	});
 
 	test('mode=free', () => {
@@ -313,6 +324,54 @@ describe('1 軸: 数値解', () => {
 
 	test('整定しないときは null', () => {
 		expect(solveSlew(slew('zeta=0 tend=100')).settle).toBeNull();
+		// 書かなければ 600 s まで解き、整定しないので解いた所まで出す
+		const r = solveSlew(slew('zeta=0'));
+		expect(r.settle).toBeNull();
+		expect(r.stop).toBe('end');
+		expect(r.end.t).toBeCloseTo(600, 9);
+	});
+
+	test('書かないときの終わり: wn=10 zeta=0.7 J=1 は大きく振れてから 55.18 s で整定し、82.77 s で切る', () => {
+		// u_max 0.2 N·m に対して Kp = 100 N·m/rad なので、ほぼずっとトルクが飽和し、±80° ほど振れる（自己整合: 600 s まで解いた値）。
+		// 前の目安（20 s）では「整定しない」と出ていた
+		const p = slew('wn=10 zeta=0.7 J=1');
+		expect(p.tendAuto).toBe(true);
+		const r = solveSlew(p);
+		expect(r.stop).toBe('end');
+		expect(r.steps).toBe(ATTITUDE_T_MAX / ATTITUDE_DT);
+		expect(r.settle).not.toBeNull();
+		expect(r.settle!).toBeCloseTo(55.18, 1);
+		expect(r.end.t).toBeCloseTo(Math.ceil(1.5 * r.settle! / ATTITUDE_DT - 1e-9) * ATTITUDE_DT, 9);
+		expect(r.points[r.points.length - 1].t).toBe(r.end.t);
+		expect(r.points.length).toBeLessThanOrEqual(ATTITUDE_SAMPLES + 1);
+		expect(r.torqueSatAt).toBe(0);
+		// 振れの大きさ: 目標を 77.7° 行き過ぎ、10 s を過ぎても 66.4° ほど振れている（自己整合）
+		const over = Math.max(...r.points.map(q => q.th - p.th)) / DEG;
+		expect(over).toBeGreaterThan(70);
+		const late = Math.max(...r.points.filter(q => q.t > 10).map(q => Math.abs(q.th - p.th))) / DEG;
+		expect(late).toBeGreaterThan(60);
+		// 終わりは 2 % の帯（誤差の最大 90° の 2 %）の中
+		expect(Math.abs(r.end.th - p.th)).toBeLessThan(0.02 * 90 * DEG);
+		// tend を書けば切らない
+		const r2 = solveSlew(slew('wn=10 zeta=0.7 J=1 tend=300'));
+		expect(r2.end.t).toBeCloseTo(300, 9);
+	});
+
+	test('整定がはやいときは 20 s まで出す', () => {
+		// zeta=1 wn=1 J=1 th=1（u_max 0.2 で飽和はするが小さい角）: 整定は 20/1.5 s より短い（自己整合）
+		const r = solveSlew(slew('J=1 wn=1 zeta=1 th=1'));
+		expect(r.settle).not.toBeNull();
+		expect(r.settle!).toBeLessThan(20 / 1.5);
+		expect(r.end.t).toBeCloseTo(20, 9);
+	});
+
+	test('初めの角運動量がホイールの上限を超えると、止められず整定しない', () => {
+		const p = slew('w0=90 th=0');
+		const r = solveSlew(p);
+		expect(r.settle).toBeNull();
+		// 機体の角速度は θ̇₀ − h_max/J より下がらない（角運動量の和は一定）
+		for (const q of r.points) expect(q.w).toBeGreaterThanOrEqual(p.w0 - p.hmax / p.J - 1e-12);
+		for (const q of r.points) for (const v of [q.t, q.th, q.w, q.u, q.hw]) expect(Number.isFinite(v)).toBe(true);
 	});
 });
 

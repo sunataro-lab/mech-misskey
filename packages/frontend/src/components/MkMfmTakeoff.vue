@@ -22,6 +22,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<span :class="$style.info">
 			<span v-for="(line, i) in view.lines" :key="i">{{ line }}</span>
 		</span>
+		<span v-if="view.warn != null" :class="$style.warn"><i class="ti ti-alert-triangle"></i> {{ view.warn }}</span>
+		<span :class="$style.note">{{ i18n.ts._mech._takeoff.legendLines }}</span>
 		<span :class="$style.note">{{ view.average }}</span>
 		<span :class="$style.note">{{ input.mode === 'takeoff' ? i18n.ts._mech._takeoff.noteTakeoff : i18n.ts._mech._takeoff.noteLanding }}</span>
 		<span :class="$style.note">{{ i18n.tsx._mech._takeoff.noteAtm({ rho: fmt(input.rho), alt: altText(input) }) }}</span>
@@ -42,6 +44,7 @@ import {
 	TAKEOFF_TIME_LIMIT_MS,
 	TRANSITION_N,
 	TakeoffError,
+	WING_LOADING_RANGE,
 	distanceOut,
 	parseTakeoff,
 	solveTakeoff,
@@ -85,7 +88,7 @@ function errorText(err: unknown): string {
 		case 'word': {
 			if (err.detail === 'mode') return t.wordMode;
 			if (err.detail === 'units') return t.wordUnits;
-			return tsx.wordObs({ values: OBSTACLE_FT.join('・') });
+			return tsx.wordObs({ values: OBSTACLE_FT.join(', ') });
 		}
 		case 'mode': return tsx.notForMode({ name: err.detail });
 		case 'range': {
@@ -95,7 +98,14 @@ function errorText(err: unknown): string {
 			const r = ranges[err.detail as keyof typeof ranges];
 			return tsx.range({ name: err.detail, min: fmt(r.min), max: fmt(r.max) });
 		}
-		case 'cl': return t.clOver;
+		case 'clLift': return tsx.clLift({ ratio: fmt(Number(err.detail)) });
+		case 'wingLoading': {
+			// 範囲と値は書いた単位で（SI は N/m²、US は lb/ft²）
+			const wl = WING_LOADING_RANGE[err.units];
+			const unit = err.units === 'us' ? 'lb/ft²' : 'N/m²';
+			const v = Number(err.detail);
+			return tsx.wingLoading({ v: Number.isFinite(v) ? `${fmt(v, 3)} ${unit}` : '—', min: `${fmt(wl.min)} ${unit}`, max: `${fmt(wl.max)} ${unit}` });
+		}
 		case 'noThrust': return t.noThrust;
 		case 'noAccel': {
 			const v = Number(err.detail);
@@ -138,6 +148,7 @@ const view = computed(() => {
 		yLabel: '',
 		lines: [] as string[],
 		average: '',
+		warn: null as string | null,
 	};
 	if (input == null) return { ...none, error: parseError ?? i18n.ts._mech._takeoff.invalid };
 	const { r, error } = solved.value;
@@ -156,7 +167,8 @@ const view = computed(() => {
 
 	// 速度–距離の図（距離・速度は表示の単位）
 	const pts: [number, number][] = r.ground.points.map(p => [distanceOut(p.s, input!.units), speedOut(p.v, input!.units)]);
-	const xEnd = distanceOut(r.mode === 'takeoff' ? r.total : r.ground.distance, input.units);
+	// 定常の上昇の式の外（air が null）なら地上滑走の終わりまで
+	const xEnd = distanceOut(r.mode === 'takeoff' && r.total != null ? r.total : r.ground.distance, input.units);
 	const xRange = niceRange(0, xEnd > 0 ? xEnd : 1);
 	xRange[0] = 0;
 	const vTop = speedOut(r.mode === 'takeoff' ? r.vlo : r.vt, input.units);
@@ -165,7 +177,30 @@ const view = computed(() => {
 	const axes: PlotAxes = { xRange, yRange, xTicks: niceTicks(xRange[0], xRange[1], 4), yTicks: niceTicks(yRange[0], yRange[1], 4) };
 	const vsOut = speedOut(r.vs, input.units);
 
-	if (r.mode === 'takeoff') {
+	if (r.mode === 'takeoff' && (r.air == null || r.total == null)) {
+		// 推力の余りが重さ以上: 地上滑走だけ出し、空中の距離と合計は出さない
+		const g = r.ground.distance;
+		return {
+			error: null,
+			title,
+			axes,
+			series: [{ points: pts, style: 0 }],
+			markers: [[distanceOut(g, input.units), speedOut(r.vlo, input.units)]] as [number, number][],
+			hlines: [vsOut],
+			bands: [],
+			segments: [],
+			barLabel: '',
+			xLabel: `s ${u.dist}`,
+			yLabel: `V ${u.speed}`,
+			lines: [
+				tsx.speeds({ vs: v(r.vs), vlo: v(r.vlo), vtr: v(r.vtr) }),
+				tsx.ground({ s: d(g), t: fmt(r.ground.time, 3) }),
+			],
+			average: tsx.averageTakeoff({ s: d(r.average) }),
+			warn: t.noSteady as string | null,
+		};
+	}
+	if (r.mode === 'takeoff' && r.air != null && r.total != null) {
 		const g = r.ground.distance; const tr = r.air.transition; const cl = r.air.climb;
 		const total = r.total;
 		const scale = total > 0 ? 300 / total : 0;
@@ -179,7 +214,7 @@ const view = computed(() => {
 		const bands = [{ from: gOut, to: trOut, label: t.bandTransition }];
 		if (cl > 0) bands.push({ from: trOut, to: xEnd, label: t.bandClimb });
 		const lines = [
-			tsx.speeds({ vs: v(r.vs), vlo: v(r.vlo), vtr: v(r.air.vtr) }),
+			tsx.speeds({ vs: v(r.vs), vlo: v(r.vlo), vtr: v(r.vtr) }),
 			tsx.ground({ s: d(g), t: fmt(r.ground.time, 3) }),
 			tsx.transition({ s: d(tr), r: d(r.air.radius), n: TRANSITION_N }),
 			r.air.clearedInArc
@@ -201,8 +236,10 @@ const view = computed(() => {
 			yLabel: `V ${u.speed}`,
 			lines,
 			average: tsx.averageTakeoff({ s: d(r.average) }),
+			warn: null as string | null,
 		};
 	}
+	if (r.mode === 'takeoff') return { ...none, error: i18n.ts._mech._takeoff.invalid };
 	return {
 		error: null,
 		title,
@@ -220,6 +257,7 @@ const view = computed(() => {
 			tsx.landingRoll({ s: d(r.ground.distance), t: fmt(r.ground.time, 3) }),
 		],
 		average: tsx.averageLanding({ s: d(r.average) }),
+		warn: null as string | null,
 	};
 });
 </script>
@@ -268,6 +306,11 @@ const view = computed(() => {
 	flex-direction: column;
 	font-size: 80%;
 	font-family: monospace;
+}
+
+.warn {
+	font-size: 80%;
+	color: var(--MI_THEME-warn);
 }
 
 .note {

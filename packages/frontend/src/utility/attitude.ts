@@ -13,6 +13,7 @@
 //   |h_w| = h_max に達したホイールは、それ以上同じ向きに回せないので、|h_w| を増やす向きのトルクは 0 にする。
 //   和が一定なので、これは機体の角速度を (J θ̇₀ ± h_max)/J の間に抑えることと同じ。刻みのあとで角速度をこの範囲に戻す
 //   （h_w = J(θ̇₀ − θ̇) から計算するので、角運動量の和はいつも保たれる）
+//   e は −180°〜180° に畳まない（th=350 th0=0 なら −10° ではなく 350° 回る）。書いた目標角まで、書いた向きに回す仕様
 //   飽和が無いときは、e の 2 次系 ë + 2ζωn ė + ωn² e = 0 の解析解（ステップ応答）と比べられる
 //
 // 3 軸のトルクのかからない回転（mode=free）
@@ -53,6 +54,10 @@ export const ATTITUDE_FRAMES = 2000;
 export const ATTITUDE_LAMBDA_MAX = 100;
 /** 整定とみなす帯（誤差の最大値に対する割合） */
 export const ATTITUDE_SETTLE_BAND = 0.02;
+/** 終わりの時刻を書かなかったとき、整定時間の何倍まで表示するか */
+export const ATTITUDE_AUTO_SETTLE_FACTOR = 1.5;
+/** 終わりの時刻を書かなかったときの、表示の長さの下限 [s] */
+export const ATTITUDE_AUTO_MIN_END = 20;
 
 type Spec = { def: number; min: number; max: number; open?: boolean };
 
@@ -77,7 +82,7 @@ export const ATTITUDE_SLEW_RANGES = {
 	umax: { def: 0.2, min: 0, max: 1e3, open: true },
 	/** ホイールの角運動量の上限 [N·m·s] */
 	hmax: { def: 2, min: 0, max: 1e4, open: true },
-	/** 終わりの時刻 [s]（書かなければ autoEndTime） */
+	/** 終わりの時刻 [s]（書かなければ ATTITUDE_T_MAX まで解き、整定したら autoDisplayEnd で表示を切る） */
 	tend: { def: 0, min: 0, max: ATTITUDE_T_MAX, open: true },
 } as const satisfies Record<string, Spec>;
 
@@ -135,7 +140,7 @@ export type AttitudeSlewInput = {
 	byGains: boolean;
 	umax: number;
 	hmax: number;
-	/** 終わりの時刻 [s] と、書かずに決めたか */
+	/** 解く終わりの時刻 [s] と、書かなかったか（書かなければ ATTITUDE_T_MAX。表示は solveSlew が整定時間から切る） */
 	tend: number;
 	tendAuto: boolean;
 };
@@ -173,17 +178,24 @@ export function fastestRate(J: number, Kp: number, Kd: number): number {
 }
 
 /**
- * 書かなかったときの終わりの時刻 [s]。線形の応答の遅いほうの減衰率 σ から 8/σ（2 % 整定の目安 4/σ の 2 倍）に、
- * 飽和したときの移動の時間の目安（トルクの上限だけで加速・減速する時間 2√(|Δθ|J/u_max) と、
- * ホイールの上限の角速度 h_max/J で進む時間 |Δθ|J/h_max の大きいほう）を足し、20〜600 s に収める。ζ = 0 なら 600 s
+ * 終わりの時刻を書かなかったときに、表示を切る時刻 [s]。整定時間の 1.5 倍（下限 20 s）。
+ * 解くのは ATTITUDE_T_MAX まで（刻みの数と時間の上限の中で）で、整定したらこの時刻で表示を切る
  */
-export function autoEndTime(p: { J: number; wn: number; zeta: number; dth: number; umax: number; hmax: number }): number {
-	const sigma = p.zeta < 1 ? p.zeta * p.wn : p.wn * (p.zeta - Math.sqrt(p.zeta * p.zeta - 1));
-	if (!(sigma > 0)) return ATTITUDE_T_MAX;
-	const d = Math.abs(p.dth);
-	const tSat = Math.max(2 * Math.sqrt(d * p.J / p.umax), d * p.J / p.hmax);
-	const t = 8 / sigma + tSat;
-	return Number.isFinite(t) ? Math.min(ATTITUDE_T_MAX, Math.max(20, t)) : ATTITUDE_T_MAX;
+export function autoDisplayEnd(settle: number): number {
+	return Math.max(ATTITUDE_AUTO_MIN_END, ATTITUDE_AUTO_SETTLE_FACTOR * settle);
+}
+
+/**
+ * 初めの角運動量 J θ̇₀ [N·m·s]（ホイールの初めの角運動量は 0 なので、機体とホイールの和でもある）。
+ * |J θ̇₀| > h_max なら、機体を止める（θ̇ = 0 にする）には h_w = J θ̇₀ が要り、ホイールだけでは止められない
+ */
+export function slewInitialMomentum(p: Pick<AttitudeSlewInput, 'J' | 'w0'>): number {
+	return p.J * p.w0;
+}
+
+/** ホイールだけで機体の回転を止められるか（|J θ̇₀| ≤ h_max） */
+export function wheelCanStop(p: Pick<AttitudeSlewInput, 'J' | 'w0' | 'hmax'>): boolean {
+	return Math.abs(slewInitialMomentum(p)) <= p.hmax;
 }
 
 /** `$[attitude …]` の中身を読む。読めなければ AttitudeError */
@@ -240,7 +252,7 @@ export function parseAttitude(src: string): AttitudeInput {
 		Kp, Kd, wn, zeta, byGains,
 		umax: v.umax,
 		hmax: v.hmax,
-		tend: tendAuto ? autoEndTime({ J, wn, zeta, dth: (v.th - v.th0) * DEG, umax: v.umax, hmax: v.hmax }) : v.tend,
+		tend: tendAuto ? ATTITUDE_T_MAX : v.tend,
 		tendAuto,
 	};
 }
@@ -304,7 +316,7 @@ export type SlewPoint = {
 };
 
 export type SlewResult = {
-	/** 描く点（ATTITUDE_SAMPLES 点ほど。最初と最後の点を含む） */
+	/** 描く点（ATTITUDE_SAMPLES 点ほど。最初と最後の点を含む。終わりの時刻を書かず整定したときは、整定時間の 1.5 倍まで） */
 	points: SlewPoint[];
 	end: SlewPoint;
 	/** トルクの大きさの最大 [N·m]（実際に出したもの） */
@@ -315,8 +327,9 @@ export type SlewResult = {
 	torqueSatAt: number | null;
 	/** ホイールが h_max に達してトルクを 0 にした最初の時刻 [s]（無ければ null） */
 	wheelSatAt: number | null;
-	/** 2 % 整定時間 [s]（最後に帯の外にいた時刻。終わりの時刻でも帯の外なら null） */
+	/** 2 % 整定時間 [s]（解いた全体で、最後に帯の外にいた次の刻みの時刻。解いた終わりでも帯の外なら null） */
 	settle: number | null;
+	/** 解いた刻みの数（表示を切っても、解いた全体の数） */
 	steps: number;
 	stop: AttitudeStop;
 };
@@ -332,6 +345,7 @@ export type AttitudeOptions = {
 export function slewTorque(input: Pick<AttitudeSlewInput, 'J' | 'th' | 'w0' | 'Kp' | 'Kd' | 'umax' | 'hmax'>, th: number, w: number): { u: number; hw: number; torqueSat: boolean; wheelSat: boolean } {
 	const { J, Kp, Kd, umax, hmax } = input;
 	const hw = J * (input.w0 - w);
+	// 誤差 th − input.th は畳まない（ファイルの冒頭の注）
 	const uc = -Kp * (th - input.th) - Kd * w;
 	let u = Math.max(-umax, Math.min(umax, uc));
 	const torqueSat = Math.abs(uc) > umax;
@@ -345,7 +359,11 @@ export function slewTorque(input: Pick<AttitudeSlewInput, 'J' | 'th' | 'w0' | 'K
 	return { u, hw, torqueSat, wheelSat };
 }
 
-/** 1 軸の姿勢変更を RK4 で解く */
+/**
+ * 1 軸の姿勢変更を RK4 で解く。
+ * 終わりの時刻を書かなかったとき（tendAuto）は ATTITUDE_T_MAX まで解き、整定したら整定時間の 1.5 倍（下限 20 s）で
+ * 表示（points・end・最大値・飽和の時刻）を切る。整定しないときや、上限で途中で止まったときは解いた所まで出す
+ */
 export function solveSlew(input: AttitudeSlewInput, opts: AttitudeOptions = {}): SlewResult {
 	const timeLimit = opts.timeLimitMs ?? ATTITUDE_TIME_LIMIT_MS;
 	const maxSteps = opts.maxSteps ?? ATTITUDE_MAX_STEPS;
@@ -357,12 +375,7 @@ export function solveSlew(input: AttitudeSlewInput, opts: AttitudeOptions = {}):
 	// 機体の角速度の範囲（ホイールの上限 |h_w| ≤ h_max と、角運動量の和が一定から）
 	const wLo = input.w0 - hmax / J;
 	const wHi = input.w0 + hmax / J;
-	const every = Math.max(1, Math.ceil(nTotal / (samples - 1)));
 
-	const pointOf = (t: number, th: number, w: number): SlewPoint => {
-		const r = slewTorque(input, th, w);
-		return { t, th, w, u: r.u, hw: r.hw };
-	};
 	// 角加速度（刻みの中で何度も呼ぶので、オブジェクトを作らない。slewTorque と同じ決まり）
 	const { Kp, Kd, umax } = input;
 	const lim = hmax * (1 - 1e-12);
@@ -373,29 +386,14 @@ export function solveSlew(input: AttitudeSlewInput, opts: AttitudeOptions = {}):
 		return u / J;
 	};
 
+	// 角と角速度の時刻の列（表示を切る所は解き終えてから決めるので、間引かずに持つ。60001 点で約 1 MB）
+	const ths = new Float64Array(nTotal + 1);
+	const ws = new Float64Array(nTotal + 1);
 	let th = input.th0;
 	let w = input.w0;
-	let t = 0;
-	const points: SlewPoint[] = [pointOf(0, th, w)];
-	let maxTorque = 0;
-	let maxWheel = 0;
-	let torqueSatAt: number | null = null;
-	let wheelSatAt: number | null = null;
+	ths[0] = th;
+	ws[0] = w;
 	let maxErr = Math.abs(th - input.th);
-	const note = (tt: number, x: number, v: number): void => {
-		const u = acc(x, v) * J;
-		const hw = J * (input.w0 - v);
-		const uc = -Kp * (x - input.th) - Kd * v;
-		maxTorque = Math.max(maxTorque, Math.abs(u));
-		maxWheel = Math.max(maxWheel, Math.abs(hw));
-		if (torqueSatAt == null && Math.abs(uc) > umax) torqueSatAt = tt;
-		// トルクを出したいのにホイールの上限で 0 にしたとき
-		if (wheelSatAt == null && u === 0 && uc !== 0 && Math.abs(hw) >= lim) wheelSatAt = tt;
-	};
-	note(0, th, w);
-	// 誤差の時刻の列（整定時間は最後に帯を決めてから求めるので、間引かずに持つ）
-	const errs = new Float32Array(nTotal + 1);
-	errs[0] = maxErr;
 
 	let stop: AttitudeStop = 'end';
 	let steps = 0;
@@ -417,28 +415,57 @@ export function solveSlew(input: AttitudeSlewInput, opts: AttitudeOptions = {}):
 		wN = Math.max(wLo, Math.min(wHi, wN));
 		th = thN; w = wN;
 		steps++;
-		t = steps * dt;
-		note(t, th, w);
+		ths[steps] = th;
+		ws[steps] = w;
 		const err = Math.abs(th - input.th);
-		errs[steps] = err;
 		if (err > maxErr) maxErr = err;
-		if (steps % every === 0 || steps === nTotal) points.push(pointOf(t, th, w));
 	}
 	if (stop === 'end' && steps < Math.ceil(input.tend / dt - 1e-9)) stop = 'steps';
-	const end = pointOf(t, th, w);
-	if (points[points.length - 1].t !== t) points.push(end);
 
-	// 2 % 整定時間: 帯は誤差の最大の 2 %（初めの角速度があると、誤差の最大は初めの誤差より大きくなりうる）
+	// 2 % 整定時間: 帯は誤差の最大の 2 %（初めの角速度があると、誤差の最大は初めの誤差より大きくなりうる）。解いた全体で見る
 	const band = ATTITUDE_SETTLE_BAND * maxErr;
 	let settle: number | null = 0;
 	if (maxErr > 0) {
 		let lastOut = 0;
 		for (let i = steps; i >= 0; i--) {
-			if (errs[i] > band) { lastOut = i; break; }
+			if (Math.abs(ths[i] - input.th) > band) { lastOut = i; break; }
 		}
 		// 最後の点でも帯の外なら、整定していない
 		settle = lastOut >= steps ? null : (lastOut + 1) * dt;
 	}
+
+	// 表示する刻みの数（書かずに最後まで解けて整定したときだけ、整定時間の 1.5 倍で切る）
+	let nShow = steps;
+	if (input.tendAuto && stop === 'end' && settle != null) {
+		nShow = Math.min(steps, Math.ceil(autoDisplayEnd(settle) / dt - 1e-9));
+	}
+
+	const pointOf = (i: number): SlewPoint => {
+		const r = slewTorque(input, ths[i], ws[i]);
+		return { t: i * dt, th: ths[i], w: ws[i], u: r.u, hw: r.hw };
+	};
+	// 最大値と飽和の時刻は、表示する範囲で
+	let maxTorque = 0;
+	let maxWheel = 0;
+	let torqueSatAt: number | null = null;
+	let wheelSatAt: number | null = null;
+	for (let i = 0; i <= nShow; i++) {
+		const x = ths[i];
+		const v = ws[i];
+		const u = acc(x, v) * J;
+		const hw = J * (input.w0 - v);
+		const uc = -Kp * (x - input.th) - Kd * v;
+		maxTorque = Math.max(maxTorque, Math.abs(u));
+		maxWheel = Math.max(maxWheel, Math.abs(hw));
+		if (torqueSatAt == null && Math.abs(uc) > umax) torqueSatAt = i * dt;
+		// トルクを出したいのにホイールの上限で 0 にしたとき
+		if (wheelSatAt == null && u === 0 && uc !== 0 && Math.abs(hw) >= lim) wheelSatAt = i * dt;
+	}
+	const every = Math.max(1, Math.ceil(nShow / (samples - 1)));
+	const points: SlewPoint[] = [];
+	for (let i = 0; i <= nShow; i += every) points.push(pointOf(i));
+	const end = pointOf(nShow);
+	if (points[points.length - 1].t !== end.t) points.push(end);
 	return { points, end, maxTorque, maxWheel, torqueSatAt, wheelSatAt, settle, steps, stop };
 }
 

@@ -21,36 +21,38 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<circle :class="[$style.takeoff, view.r.takeoff.inside === false ? $style.outPoint : null]" :cx="px(view.r.takeoff.cg)" :cy="py(view.r.takeoff.weight)" r="3"/>
 		</svg>
 		<MkMfmLegend :class="$style.legend" :items="legend"/>
-		<table :class="$style.table">
-			<thead>
-				<tr>
-					<th>{{ i18n.ts._mech._wbal.colItem }}</th>
-					<th>{{ i18n.ts._mech._wbal.colWeight }} {{ sym.weight }}</th>
-					<th>{{ i18n.ts._mech._wbal.colArm }} {{ sym.length }}</th>
-					<th>{{ i18n.ts._mech._wbal.colMoment }} {{ sym.moment }}</th>
-				</tr>
-			</thead>
-			<tbody>
-				<tr v-for="(row, i) in view.r.rows" :key="i">
-					<td :class="$style.name">{{ row.name }}</td>
-					<td>{{ fmt(row.weight, 6) }}</td>
-					<td>{{ fmt(row.arm, 6) }}</td>
-					<td>{{ fmt(row.moment, 6) }}</td>
-				</tr>
-				<tr :class="$style.sum">
-					<td>{{ i18n.ts._mech._wbal.rowTotal }}</td>
-					<td>{{ fmt(view.r.takeoff.weight, 6) }}</td>
-					<td>{{ fmt(view.r.takeoff.cg) }}</td>
-					<td>{{ fmt(view.r.takeoff.moment, 6) }}</td>
-				</tr>
-				<tr v-if="view.r.burned != null" :class="$style.sum">
-					<td>{{ i18n.ts._mech._wbal.rowBurned }}</td>
-					<td>{{ fmt(view.r.burned.weight, 6) }}</td>
-					<td>{{ fmt(view.r.burned.cg) }}</td>
-					<td>{{ fmt(view.r.burned.moment, 6) }}</td>
-				</tr>
-			</tbody>
-		</table>
+		<div :class="$style.tableWrap">
+			<table :class="$style.table">
+				<thead>
+					<tr>
+						<th scope="col">{{ i18n.ts._mech._wbal.colItem }}</th>
+						<th scope="col">{{ i18n.ts._mech._wbal.colWeight }} {{ sym.weight }}</th>
+						<th scope="col">{{ i18n.ts._mech._wbal.colArm }} {{ sym.length }}</th>
+						<th scope="col">{{ i18n.ts._mech._wbal.colMoment }} {{ sym.moment }}</th>
+					</tr>
+				</thead>
+				<tbody>
+					<tr v-for="(row, i) in view.r.rows" :key="i">
+						<th scope="row" :class="$style.name">{{ row.name }}</th>
+						<td>{{ fmt(row.weight, 6) }}</td>
+						<td>{{ fmt(row.arm, 6) }}</td>
+						<td>{{ fmt(row.moment, 6) }}</td>
+					</tr>
+					<tr :class="$style.sum">
+						<th scope="row">{{ i18n.ts._mech._wbal.rowTotal }}</th>
+						<td>{{ fmt(view.r.takeoff.weight, 6) }}</td>
+						<td>{{ fmt(view.r.takeoff.cg) }}</td>
+						<td>{{ fmt(view.r.takeoff.moment, 6) }}</td>
+					</tr>
+					<tr v-if="view.r.burned != null" :class="$style.sum">
+						<th scope="row">{{ i18n.ts._mech._wbal.rowBurned }}</th>
+						<td>{{ fmt(view.r.burned.weight, 6) }}</td>
+						<td>{{ fmt(view.r.burned.cg) }}</td>
+						<td>{{ fmt(view.r.burned.moment, 6) }}</td>
+					</tr>
+				</tbody>
+			</table>
+		</div>
 		<span :class="$style.info">
 			<span>{{ i18n.tsx._mech._wbal.summary({ w: fmt(view.r.takeoff.weight, 6), m: fmt(view.r.takeoff.moment, 6), cg: fmt(view.r.takeoff.cg), wu: sym.weight, mu: sym.moment, lu: sym.length }) }}</span>
 			<span v-if="view.r.burned != null && input.burn != null">{{ i18n.tsx._mech._wbal.summaryBurned({ b: fmt(input.burn, 6), w: fmt(view.r.burned.weight, 6), cg: fmt(view.r.burned.cg), wu: sym.weight, lu: sym.length }) }}</span>
@@ -187,7 +189,7 @@ const view = computed(() => {
 	if (input == null) return { ...none, error: parseError ?? i18n.ts._mech._wbal.invalid };
 	const r = solved.value;
 	if (r == null) return { ...none, error: null };
-	const title = i18n.tsx._mech._wbal.title({ n: input.items.length, units: `${sym.weight}・${sym.length}` });
+	const title = i18n.tsx._mech._wbal.title({ n: input.items.length, wu: sym.weight, lu: sym.length });
 
 	// 軸の範囲は、包絡線と 2 つの点が入るように
 	const pts: WbalPoint[] = [{ x: r.takeoff.cg, w: r.takeoff.weight }];
@@ -292,6 +294,14 @@ const view = computed(() => {
 	margin: 2px 0;
 }
 
+// 狭い画面では表だけを横に送る（MkMfmMatrix の式と同じ形）
+.tableWrap {
+	display: block;
+	overflow-x: auto;
+	overflow-y: hidden;
+	max-width: 100%;
+}
+
 .table {
 	width: 100%;
 	border-collapse: collapse;
@@ -300,17 +310,31 @@ const view = computed(() => {
 
 	th, td {
 		padding: 1px 4px;
-		text-align: right;
 		border-bottom: solid 0.5px var(--MI_THEME-divider);
+		white-space: nowrap;
 	}
 
-	th:first-child, td:first-child {
+	// 数の列は右寄せ、項目の列（見出しの先頭と行の見出し）は左寄せ
+	td {
+		text-align: right;
+	}
+
+	thead th {
+		text-align: right;
+	}
+
+	thead th:first-child, th[scope="row"] {
 		text-align: left;
+	}
+
+	th[scope="row"] {
+		font-weight: inherit;
 	}
 }
 
 .name {
 	overflow-wrap: anywhere;
+	white-space: normal;
 }
 
 .sum {

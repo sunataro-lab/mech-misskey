@@ -20577,6 +20577,10 @@ export interface Locale extends ILocale {
              */
             "wheelSat": ParameterizedString<"hmax" | "t">;
             /**
+             * 初めの角運動量 {L} N·m·s がホイールの上限 {hmax} N·m·s を超えるので、ホイールだけでは止められません
+             */
+            "wheelUnstoppable": ParameterizedString<"L" | "hmax">;
+            /**
              * 飽和しなかったので、数値解は線形の解と重なります
              */
             "noSat": string;
@@ -20723,7 +20727,7 @@ export interface Locale extends ILocale {
              */
             "noneGs": ParameterizedString<"gs">;
             /**
-             * 図は北が上です。W は風（風下へ向かう向き）、TAS は対気速度（機首方位の向き）、GS は対地速度（コースの向き）、破線はコースの線です
+             * 図は北が上です。Vw は風（風下へ向かう向き）、TAS は対気速度（機首方位の向き）、GS は対地速度（コースの向き）、破線はコースの線です
              */
             "legend": string;
             /**
@@ -20761,9 +20765,9 @@ export interface Locale extends ILocale {
         };
         "_wbal": {
             /**
-             * 重量と重心（{n} 項目・{units}）
+             * 重量と重心（{n} 項目、{wu}・{lu}）
              */
-            "title": ParameterizedString<"n" | "units">;
+            "title": ParameterizedString<"n" | "wu" | "lu">;
             /**
              * 重心の位置と重さの図（包絡線と離陸時・燃料を使った後の点）
              */
@@ -20793,7 +20797,7 @@ export interface Locale extends ILocale {
              */
             "colWeight": string;
             /**
-             * 腕
+             * アーム
              */
             "colArm": string;
             /**
@@ -20849,11 +20853,11 @@ export interface Locale extends ILocale {
              */
             "noEnv": string;
             /**
-             * 燃料を使う途中の重心は、燃料の腕が一定として計算した曲線です
+             * 燃料を使う途中の重心は、燃料のアームが一定として計算した曲線です
              */
             "notePath": string;
             /**
-             * 重量と重心の書き方が読めません（例: empty=600@2.1 pilot=80@2.0 fuel=100@2.3）
+             * 重量と重心の書き方が読めません（例: empty=600@2.1 pilot=80@2.0 fuel=100@2.3。項目は 名前=重さ@アーム）
              */
             "invalid": string;
             /**
@@ -20861,7 +20865,7 @@ export interface Locale extends ILocale {
              */
             "tooLong": ParameterizedString<"max">;
             /**
-             * 引数 {name} が読めません（項目は 名前=重さ@腕、ほかに使えるのは units=・env=・burn=）
+             * 引数 {name} が読めません（項目は 名前=重さ@アーム で、名前は英字で始まる英数字と _ の 16 文字まで。_ は続けて書けません。ほかに使えるのは units=・env=・burn=）
              */
             "option": ParameterizedString<"name">;
             /**
@@ -20873,7 +20877,7 @@ export interface Locale extends ILocale {
              */
             "weightRange": ParameterizedString<"name" | "min" | "max">;
             /**
-             * {name} の腕は {min}〜{max} の範囲で書いてください
+             * {name} のアームは {min}〜{max} の範囲で書いてください
              */
             "armRange": ParameterizedString<"name" | "min" | "max">;
             /**
@@ -20979,13 +20983,17 @@ export interface Locale extends ILocale {
              */
             "bar": ParameterizedString<"ground" | "transition" | "climb">;
             /**
-             * 地上滑走は dV/dt = (g/W)[T − μ(W − L) − D] を数値積分しています（T = T₀ − kV²、地面効果なし）。空中は速度 1.15V_s・n = 1.19 の円弧と直線の上昇です
+             * 地上滑走は dV/dt = (g/W)[T − μ(W − L) − D] を数値積分しています（T = T₀ − k_T V²、k_T は tk=、地面効果なし）。空中は速度 1.15V_s・n = 1.19 の円弧と直線の上昇です
              */
             "noteTakeoff": string;
             /**
              * 接地速度 1.3V_s から止まるまでを積分しています。逆噴射は止まるまで一定です。進入とフレアの距離は入れていません
              */
             "noteLanding": string;
+            /**
+             * 横の破線は失速速度 V_s、丸は浮揚（離陸）か接地（着陸）の点です
+             */
+            "legendLines": string;
             /**
              * 密度 ρ = {rho} kg/m³（標準大気、高度 {alt}）
              */
@@ -21003,15 +21011,15 @@ export interface Locale extends ILocale {
              */
             "option": ParameterizedString<"name">;
             /**
-             * mode は takeoff か landing で書いてください
+             * mode= は takeoff か landing で書いてください
              */
             "wordMode": string;
             /**
-             * units は si か us で書いてください
+             * units= は si か us で書いてください
              */
             "wordUnits": string;
             /**
-             * obs は {values}（ft）のどれかで書いてください
+             * obs= は {values}（ft）のどれかで書いてください
              */
             "wordObs": ParameterizedString<"values">;
             /**
@@ -21023,9 +21031,13 @@ export interface Locale extends ILocale {
              */
             "range": ParameterizedString<"name" | "min" | "max">;
             /**
-             * cl は clmax 以下で書いてください
+             * cl が大きく、浮揚速度より前に揚力が重さを超えます（cl は clmax / {ratio}² より小さく書いてください）
              */
-            "clOver": string;
+            "clLift": ParameterizedString<"ratio">;
+            /**
+             * 翼面荷重 W/S = {v} が {min}〜{max} の範囲の外です
+             */
+            "wingLoading": ParameterizedString<"v" | "min" | "max">;
             /**
              * 静止推力が転がりの抵抗以下なので、動き出せません
              */
@@ -21038,6 +21050,10 @@ export interface Locale extends ILocale {
              * 引き起こしの速度で推力が抵抗以下なので、上昇できません
              */
             "noClimb": string;
+            /**
+             * 推力の余りが重さ以上（(T − D)/W ≥ 1）なので、定常の上昇の式では解けません
+             */
+            "noSteady": string;
             /**
              * mu と rev がどちらも 0 なので止まりきりません
              */

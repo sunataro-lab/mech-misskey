@@ -7,8 +7,9 @@
 // 航空機の重量と重心（Mech-Misskey で追加。mech.13）。
 //
 // 書き方:
-//   名前=重さ@腕   項目（12 個まで）。名前は英字で始まる英数字と _（16 文字まで）。腕は基準線（datum）からの距離で、前が負でもよい
-//   units=si|us    単位。si（既定）は kg・m（モーメントは kg·m）、us は lb・in（モーメントは lb·in）
+//   名前=重さ@腕   項目（12 個まで）。名前は ASCII の英字で始まる英数字と _（16 文字まで）。腕は基準線（datum）からの距離で、前が負でもよい
+//                  _ を 2 つ続けた名前（seat__1 など）は通さない（MFM の __太字__ として読まれて原文が崩れるため）
+//   units=si|us    単位（小文字だけ）。si（既定）は kg・m（モーメントは kg·m）、us は lb・in（モーメントは lb·in）
 //   env=x,W;x,W;…  重心の包絡線（重心の位置 x と重さ W の組を 3〜16 点。最後の点から最初の点へ閉じる）
 //   burn=重さ      燃料を使った量。名前が fuel の項目から引く（fuel の腕は一定とする）
 //
@@ -55,6 +56,8 @@ export const WBAL_RANGES = {
 
 /** item= でも env= でもない引数の名前 */
 const OPTION_KEYS = ['units', 'env', 'burn'] as const;
+/** 項目の名前の形（ASCII の英字で始まる英数字と _。_ の連続は別に断る） */
+const NAME_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
 /** 燃料の項目の名前 */
 export const WBAL_FUEL = 'fuel';
 
@@ -63,7 +66,7 @@ export type WbalUnits = 'si' | 'us';
 export type WbalErrorCode =
 	| 'tooLong' // 長すぎる
 	| 'syntax' // 名前=値 の形でない語がある・同じ名前が 2 つ
-	| 'option' // 知らない名前・数として読めない（detail に名前）
+	| 'option' // 知らない名前・名前の形が違う・数として読めない（detail に名前）
 	| 'name' // 項目の名前が長すぎる（detail に名前）
 	| 'weightRange' // 重さが範囲の外（detail に名前）
 	| 'armRange' // 腕が範囲の外（detail に名前）
@@ -106,6 +109,11 @@ export type WbalInput = {
 export function parseWbal(src: string): WbalInput {
 	if (src.length > WBAL_MAX_LENGTH) throw new WbalError('tooLong');
 	const a = splitKeyValues(src);
+	// 名前=値 の形だが名前が決まりに合わない語（燃料=110@2.4 など）は、その名前を挙げて断る
+	for (const word of a.rest) {
+		const eq = word.indexOf('=');
+		if (eq > 0) throw new WbalError('option', word.slice(0, eq));
+	}
 	if (a.rest.length > 0 || a.dup.length > 0) throw new WbalError('syntax');
 
 	let units: WbalUnits = 'si';
@@ -113,11 +121,13 @@ export function parseWbal(src: string): WbalInput {
 	let burnRaw: string | null = null;
 	const items: WbalItem[] = [];
 	for (const [key, raw] of a.kv) {
+		// splitKeyValues は _ の連続も通すので、ここで断る
+		if (!NAME_RE.test(key) || key.includes('__')) throw new WbalError('option', key);
 		if ((OPTION_KEYS as readonly string[]).includes(key)) {
 			if (key === 'units') {
-				const u = raw.toLowerCase();
-				if (u !== 'si' && u !== 'us') throw new WbalError('option', key);
-				units = u;
+				// takeoff・attitude と同じく小文字だけ
+				if (raw !== 'si' && raw !== 'us') throw new WbalError('option', key);
+				units = raw;
 			} else if (key === 'env') {
 				env = parseEnvelope(raw);
 			} else {

@@ -33,6 +33,7 @@ import {
 	TRANSITION_N,
 	TRANSITION_SPEED_RATIO,
 	TakeoffError,
+	WING_LOADING_RANGE,
 	airborne,
 	averageEstimate,
 	distanceOut,
@@ -124,7 +125,8 @@ describe('$[takeoff] の読み方', () => {
 
 	test('既定の値で両方とも解ける（NaN を出さない）', () => {
 		const t = takeoff('');
-		for (const v of [t.vs, t.vlo, t.ground.distance, t.ground.time, t.air.transition, t.air.climb, t.total, t.average]) expect(Number.isFinite(v)).toBe(true);
+		if (t.air == null) throw new Error('air');
+		for (const v of [t.vs, t.vlo, t.vtr, t.ground.distance, t.ground.time, t.air.transition, t.air.climb, t.total, t.average]) expect(Number.isFinite(v)).toBe(true);
 		for (const p of t.ground.points) expect(Number.isFinite(p.s) && Number.isFinite(p.v) && Number.isFinite(p.t)).toBe(true);
 		const l = landing('mode=landing');
 		for (const p of l.ground.points) expect(Number.isFinite(p.s) && Number.isFinite(p.v)).toBe(true);
@@ -142,7 +144,10 @@ describe('$[takeoff] の読み方', () => {
 		expect(errOf('mode=landing t=1000')).toEqual({ code: 'mode', detail: 't' });
 		expect(errOf('mode=landing obs=35')).toEqual({ code: 'mode', detail: 'obs' });
 		expect(errOf('rev=100')).toEqual({ code: 'mode', detail: 'rev' });
-		expect(errOf('cl=2 clmax=1.5').code).toBe('cl');
+		expect(errOf('cl=2 clmax=1.5')).toEqual({ code: 'clLift', detail: '1.2' });
+		// 語の値は小文字だけ
+		expect(errOf('mode=Landing')).toEqual({ code: 'word', detail: 'mode' });
+		expect(errOf('units=US')).toEqual({ code: 'word', detail: 'units' });
 		expect(errOf('a'.repeat(TAKEOFF_MAX_LENGTH + 1)).code).toBe('tooLong');
 	});
 
@@ -151,11 +156,17 @@ describe('$[takeoff] の読み方', () => {
 			for (const key of TAKEOFF_NUM_KEYS) {
 				const r = ranges[key];
 				const mode = key === 'rev' ? 'mode=landing ' : '';
-				// cl ≤ clmax の決まりがあるので、clmax の下限には cl=0 を、cl の上限には clmax=4 を添える
-				const extra = key === 'clmax' ? ' cl=0' : key === 'cl' ? ' clmax=4' : '';
-				expect(() => parseTakeoff(`${mode}units=${units} ${key}=${r.min}${extra}`)).not.toThrow();
-				expect(() => parseTakeoff(`${mode}units=${units} ${key}=${r.max}${extra}`)).not.toThrow();
-				expect(errOf(`${mode}units=${units} ${key}=${r.max * 1.01 + 0.01}${extra}`)).toEqual({ code: 'range', detail: key });
+				// c_l·vlo² < c_l,max の決まりがあるので、clmax の下限には cl=0 を、cl の上限には clmax=4 vlo=1.1 を添える。
+				// 翼面荷重の決まりがあるので、w と s の端にはもう一方を添える
+				const lo: Record<string, string> = units === 'si'
+					? { clmax: ' cl=0', cl: ' clmax=4 vlo=1.1', w: ' s=1', s: ' w=100' }
+					: { clmax: ' cl=0', cl: ' clmax=4 vlo=1.1', w: ' s=10', s: ' w=500' };
+				const hi: Record<string, string> = units === 'si'
+					? { clmax: ' cl=0', cl: ' clmax=4 vlo=1.1', w: ' s=1000' }
+					: { clmax: ' cl=0', cl: ' clmax=4 vlo=1.1', w: ' s=10000' };
+				expect(() => parseTakeoff(`${mode}units=${units} ${key}=${r.min}${lo[key] ?? ''}`)).not.toThrow();
+				expect(() => parseTakeoff(`${mode}units=${units} ${key}=${r.max}${hi[key] ?? ''}`)).not.toThrow();
+				expect(errOf(`${mode}units=${units} ${key}=${r.max * 1.01 + 0.01}${hi[key] ?? ''}`)).toEqual({ code: 'range', detail: key });
 				if (r.min > 0) expect(errOf(`${mode}units=${units} ${key}=${r.min * 0.99}`)).toEqual({ code: 'range', detail: key });
 				else expect(errOf(`${mode}units=${units} ${key}=-1`)).toEqual({ code: 'range', detail: key });
 			}
@@ -220,6 +231,7 @@ describe('Leishman の例 1（離陸の地上滑走）', () => {
 
 	test('空中の距離の幾何（自己整合）', () => {
 		const a = r.air;
+		if (a == null || r.total == null) throw new Error('air');
 		expect(a.vtr).toBeCloseTo(TRANSITION_SPEED_RATIO * r.vs, 9);
 		expect(a.radius).toBeCloseTo(a.vtr ** 2 / (G0 * (TRANSITION_N - 1)), 6);
 		// n = 0.9 × 1.15² ≈ 1.19
@@ -239,11 +251,13 @@ describe('Leishman の例 1（離陸の地上滑走）', () => {
 	});
 
 	test('障害物 35 ft は 50 ft より短い', () => {
-		expect(takeoff(`${EX1} obs=35`).total).toBeLessThan(r.total);
+		expect(r.total).not.toBeNull();
+		expect(takeoff(`${EX1} obs=35`).total).toBeLessThan(r.total ?? 0);
 	});
 
 	test('円弧の途中で越える場合（推力が大きい）', () => {
 		const a = airborne({ ...inp, T0: inp.W * 0.9 });
+		if (a == null) throw new Error('air');
 		expect(a.clearedInArc).toBe(true);
 		expect(a.climb).toBe(0);
 		const cos = 1 - inp.obs / a.radius;
@@ -328,5 +342,106 @@ describe('$[takeoff] の解なし', () => {
 		// F が一定なら s = V²W/(2gF)
 		expect(averageEstimate(() => 100, 1000, 10)).toBeCloseTo(100 * 1000 / (2 * G0 * 100), 12);
 		expect(stallSpeed(2, 1, 1, 1)).toBe(2);
+	});
+});
+
+describe('$[takeoff] の滑走中の揚力（L < W）', () => {
+	// 自己整合: L/W = (c_l/c_l,max)(V/V_s)² なので、滑走の終わり（vlo·V_s・1.3 V_s）で 1 未満を求める
+	test('離陸の境は c_l·vlo² = c_l,max（ちょうどはエラー）', () => {
+		// 依頼の例: clmax=1.6・vlo=1.2 で cl=1.6 は V_LO で L/W = 1.44
+		expect(errOf('cl=1.6 clmax=1.6')).toEqual({ code: 'clLift', detail: '1.2' });
+		// 境の cl = 1.6/1.44 ≈ 1.111
+		expect(errOf('cl=1.11 clmax=1.6 t=20000').code).toBe('ok');
+		expect(errOf('cl=1.12 clmax=1.6').code).toBe('clLift');
+		// 境ちょうど（1 × 1.2² = 1.44）
+		expect(errOf('cl=1 clmax=1.44 vlo=1.2').code).toBe('clLift');
+		expect(errOf('cl=1 clmax=1.44 vlo=1.1').code).not.toBe('clLift');
+		expect(errOf('cl=1 clmax=1.2 vlo=1.1')).toEqual({ code: 'clLift', detail: '1.1' });
+	});
+
+	test('着陸の境は c_l·1.3² = c_l,max', () => {
+		// clmax=2.1 → 境の cl = 2.1/1.69 ≈ 1.243
+		expect(errOf('mode=landing cl=1.24').code).toBe('ok');
+		expect(errOf('mode=landing cl=1.25')).toEqual({ code: 'clLift', detail: '1.3' });
+		expect(errOf('mode=landing cl=1 clmax=1.69').code).toBe('clLift');
+	});
+
+	test('境の近くでも摩擦は終わりまで正で、閉じた形と一致する', () => {
+		const src = 'cl=1.11 clmax=1.6 t=20000';
+		const inp = parseTakeoff(src);
+		const r = takeoff(src);
+		const V = r.vlo;
+		expect(0.5 * inp.rho * V * V * inp.S * inp.cl).toBeLessThan(inp.W);
+		// F = A − BV²
+		const qS1 = 0.5 * inp.rho * inp.S;
+		const A = inp.T0 - inp.mu * inp.W;
+		const B = qS1 * (inp.cd0 + inp.k * inp.cl * inp.cl - inp.mu * inp.cl);
+		const exact = inp.W / (2 * G0 * B) * Math.log(A / (A - B * V * V));
+		expect(r.ground.distance / exact).toBeCloseTo(1, 9);
+	});
+});
+
+describe('$[takeoff] の上昇の式の外（(T − D)/W ≥ 1）', () => {
+	test('空中の距離と合計を出さず、地上滑走は出す', () => {
+		// 推力が重さより大きい（T/W ≈ 1.36）。審査で挙がった w=10 s=1000 t=2e6 は、いまは翼面荷重の範囲の外
+		expect(errOf('w=10 s=1000 t=2e6').code).toBe('wingLoading');
+		const r = takeoff('w=3000 s=15 t=40000');
+		expect(r.air).toBeNull();
+		expect(r.total).toBeNull();
+		expect(Number.isFinite(r.ground.distance) && r.ground.distance > 0).toBe(true);
+		expect(r.vtr).toBeCloseTo(TRANSITION_SPEED_RATIO * r.vs, 12);
+		expect(airborne(parseTakeoff('w=3000 s=15 t=40000'))).toBeNull();
+	});
+
+	test('境: (T − D)/W がちょうど 1 なら null、少し下なら有限の距離', () => {
+		const inp = parseTakeoff('');
+		const vtr = TRANSITION_SPEED_RATIO * stallSpeed(inp.W, inp.rho, inp.S, inp.clmax);
+		const qS = 0.5 * inp.rho * vtr * vtr * inp.S;
+		const cl = inp.W / qS;
+		const D = qS * (inp.cd0 + inp.k * cl * cl);
+		expect(airborne({ ...inp, T0: inp.W + D })).toBeNull();
+		const a = airborne({ ...inp, T0: 0.999 * inp.W + D });
+		if (a == null) throw new Error('air');
+		expect(Number.isFinite(a.transition) && Number.isFinite(a.climb)).toBe(true);
+	});
+});
+
+describe('$[takeoff] の翼面荷重', () => {
+	test('範囲の外はエラー（値は書いた単位）', () => {
+		const e = errOf('w=600000 s=0.5');
+		expect(e.code).toBe('wingLoading');
+		expect(Number(e.detail)).toBeCloseTo(600000 * G0 / 0.5, 3);
+		expect(errOf('w=10 s=1000').code).toBe('wingLoading');
+		expect(errOf('units=us w=6600 s=5').code).toBe('wingLoading');
+		expect(errOf('units=us w=20 s=10000').code).toBe('wingLoading');
+		let units = '';
+		try {
+			parseTakeoff('units=us w=6600 s=5');
+		} catch (err) {
+			if (err instanceof TakeoffError) units = err.units;
+		}
+		expect(units).toBe('us');
+	});
+
+	test('境（SI 20〜10,000 N/m²、US 0.4〜200 lb/ft²）', () => {
+		expect(WING_LOADING_RANGE).toEqual({ si: { min: 20, max: 10000 }, us: { min: 0.4, max: 200 } });
+		// SI: W/S = m·g₀/s（境ちょうどは丸めの誤差があるので、少し内側と少し外側で確かめる。w の下限 10 kg があるので下は s=5）
+		expect(() => parseTakeoff(`w=${20.01 * 5 / G0} s=5`)).not.toThrow();
+		expect(errOf(`w=${19.99 * 5 / G0} s=5`).code).toBe('wingLoading');
+		expect(() => parseTakeoff(`w=${9999 / G0} s=1`)).not.toThrow();
+		expect(errOf(`w=${10001 / G0} s=1`).code).toBe('wingLoading');
+		// US: s=100 で W/S = w/100（ちょうどの境も通る）
+		expect(() => parseTakeoff('units=us w=40 s=100')).not.toThrow();
+		expect(errOf('units=us w=39 s=100').code).toBe('wingLoading');
+		expect(() => parseTakeoff('units=us w=20000 s=100')).not.toThrow();
+		expect(errOf('units=us w=20001 s=100').code).toBe('wingLoading');
+	});
+
+	test('Leishman の例 1・2 と工房の例は範囲の中（41.25・32.5 lb/ft²、約 1,961 N/m²）', () => {
+		expect(errOf(EX1).code).toBe('ok');
+		expect(errOf(EX2).code).toBe('ok');
+		expect(errOf('w=3000 s=15 t=5300').code).toBe('ok');
+		expect(errOf('mode=landing').code).toBe('ok');
+		expect(errOf('units=us').code).toBe('ok');
 	});
 });

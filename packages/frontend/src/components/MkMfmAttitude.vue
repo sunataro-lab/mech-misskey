@@ -20,6 +20,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<span v-if="slewView.r.torqueSatAt != null" :class="$style.sat">{{ i18n.tsx._mech._attitude.torqueSat({ umax: fmt(input.umax), t: fmt(slewView.r.torqueSatAt) }) }}</span>
 		<span v-if="slewView.r.wheelSatAt != null" :class="$style.sat">{{ i18n.tsx._mech._attitude.wheelSat({ hmax: fmt(input.hmax), t: fmt(slewView.r.wheelSatAt) }) }}</span>
 		<span v-if="slewView.r.torqueSatAt == null && slewView.r.wheelSatAt == null" :class="$style.end">{{ i18n.ts._mech._attitude.noSat }}</span>
+		<span v-if="unstoppableText != null" :class="$style.warn"><i class="ti ti-alert-triangle"></i> {{ unstoppableText }}</span>
 		<span v-if="slewView.stopText != null" :class="$style.warn"><i class="ti ti-alert-triangle"></i> {{ slewView.stopText }}</span>
 		<span :class="$style.note">{{ i18n.ts._mech._attitude.noteSlew }}</span>
 	</template>
@@ -35,15 +36,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<text :class="$style.label" :x="ax[0] + 2" :y="ax[1] - 2">{{ i + 1 }}</text>
 			</template>
 		</svg>
-		<span :class="$style.buttons">
-			<button class="_button" :class="$style.button" type="button" :disabled="time >= freeView.r.tEnd" @keydown.enter.stop @click="toggle">
-				<i :class="playing ? 'ti ti-player-pause' : 'ti ti-player-play'"></i> {{ playing ? i18n.ts._mech._play.pause : i18n.ts._mech._play.start }}
-			</button>
-			<button class="_button" :class="$style.button" type="button" @keydown.enter.stop @click="reset">
-				<i class="ti ti-refresh"></i> {{ i18n.ts._mech._play.reset }}
-			</button>
+		<MkMfmPlayBar :playing="playing" :disabled="time >= freeView.r.tEnd" @toggle="toggle" @reset="reset">
 			<span :class="$style.time">t = {{ time.toFixed(1) }} s</span>
-		</span>
+		</MkMfmPlayBar>
 		<MkMfmPlot v-bind="freeView.axes" :series="freeView.series" :markers="freeMarkers" xLabel="t s" yLabel="ω °/s" :ariaLabel="i18n.ts._mech._attitude.ratePlot"/>
 		<MkMfmLegend :class="$style.legend" :items="FREE_LEGEND"/>
 		<span :class="$style.info">
@@ -62,6 +57,7 @@ import { computed, ref, useTemplateRef } from 'vue';
 import MkMfmMechCard from '@/components/MkMfmMechCard.vue';
 import MkMfmLegend from '@/components/MkMfmLegend.vue';
 import MkMfmPlot from '@/components/MkMfmPlot.vue';
+import MkMfmPlayBar from '@/components/MkMfmPlayBar.vue';
 import { axesOf } from '@/utility/mech-plot.js';
 import type { PlotAxes } from '@/utility/mech-plot.js';
 import { fmt } from '@/utility/mech-expr.js';
@@ -82,8 +78,10 @@ import {
 	parseAttitude,
 	projectView,
 	quatRotate,
+	slewInitialMomentum,
 	solveFree,
 	solveSlew,
+	wheelCanStop,
 } from '@/utility/attitude.js';
 import type { AttitudeInput, AttitudeStop, FreeResult, Quat, SlewResult, Vec3 } from '@/utility/attitude.js';
 import { i18n } from '@/i18n.js';
@@ -165,6 +163,11 @@ const view = computed(() => {
 });
 
 // ---- 1 軸 ----
+
+// 初めの角運動量がホイールの上限を超えるとき（計算はするが、整定しない理由として注記を出す）
+const unstoppableText = input != null && input.mode === 'slew' && !wheelCanStop(input)
+	? i18n.tsx._mech._attitude.wheelUnstoppable({ L: fmt(Math.abs(slewInitialMomentum(input))), hmax: fmt(input.hmax) })
+	: null;
 
 const slewLegend = [
 	{ label: i18n.ts._mech._attitude.numeric, style: 0 },
@@ -395,27 +398,8 @@ function reset() {
 	font-size: 10px;
 }
 
-.buttons {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 4px;
-	margin-top: 2px;
-}
-
-.button {
-	padding: 2px 10px;
-	border: solid 1px var(--MI_THEME-divider);
-	border-radius: 6px;
-	background: var(--MI_THEME-buttonBg);
-	font-size: 80%;
-
-	&:hover:not(:disabled) {
-		background: var(--MI_THEME-buttonHoverBg);
-	}
-}
-
 .time {
+	align-self: center;
 	font-size: 80%;
 	font-family: monospace;
 	margin-left: 4px;

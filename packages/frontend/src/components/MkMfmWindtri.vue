@@ -26,14 +26,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span><b>{{ i18n.tsx._mech._windtri.gs({ gs: fixed(view.r.gs) }) }}</b></span>
 				<span>{{ wcaText(view.r.wca) }}</span>
 			</template>
-			<span v-else :class="$style.warn"><i class="ti ti-alert-triangle"></i> {{ noneText(view.r) }}</span>
 			<span>{{ headText(view.r.head) }}</span>
 			<span>{{ crossText(view.r.cross) }}</span>
-			<span :class="$style.note">{{ i18n.ts._mech._windtri.legend }}</span>
-			<span v-if="view.r.kind !== 'ok'" :class="$style.note">{{ i18n.ts._mech._windtri.legendNone }}</span>
-			<span :class="$style.note">{{ i18n.ts._mech._windtri.noteSign }}</span>
-			<span :class="$style.note">{{ i18n.ts._mech._windtri.noteModel }}</span>
 		</span>
+		<span v-if="view.r.kind !== 'ok'" :class="$style.warn"><i class="ti ti-alert-triangle"></i> {{ noneText(view.r) }}</span>
+		<span :class="$style.note">{{ i18n.ts._mech._windtri.legend }}</span>
+		<span v-if="view.r.kind !== 'ok'" :class="$style.note">{{ i18n.ts._mech._windtri.legendNone }}</span>
+		<span :class="$style.note">{{ i18n.ts._mech._windtri.noteSign }}</span>
+		<span :class="$style.note">{{ i18n.ts._mech._windtri.noteModel }}</span>
 	</template>
 </MkMfmMechCard>
 </template>
@@ -196,14 +196,14 @@ function figureOf(inp: WindtriInput, r: WindtriResult): Fig {
 		// 名前は三角形の外側に置く
 		const mid: [number, number] = [(C + w[0] + g[0]) / 3, (C + w[1] + g[1]) / 3];
 		for (const a of [
-			arrow('wind', 'W', C, C, w[0], w[1], mid, 1),
+			arrow('wind', 'Vw', C, C, w[0], w[1], mid, 1),
 			arrow('air', 'TAS', w[0], w[1], g[0], g[1], mid, 1),
 			arrow('ground', 'GS', C, C, g[0], g[1], mid, -1),
 		]) if (a != null) arrows.push(a);
 		return { course, arrows, tasCircle: null };
 	}
 	// 解なし: 風と、風の先を中心にした半径 TAS の円。風の名前はコースの線から遠い側に
-	const windArrow = arrow('wind', 'W', C, C, w[0], w[1], course, 1);
+	const windArrow = arrow('wind', 'Vw', C, C, w[0], w[1], course, 1);
 	if (windArrow != null) arrows.push(windArrow);
 	return { course, arrows, tasCircle: { cx: w[0], cy: w[1], r: s * inp.tas } };
 }
@@ -290,12 +290,12 @@ const view = computed(() => {
 }
 
 .warn {
-	font-family: initial;
+	font-size: 80%;
 	color: var(--MI_THEME-warn);
 }
 
 .note {
-	font-family: initial;
+	font-size: 80%;
 	opacity: 0.7;
 }
 </style>

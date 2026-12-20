@@ -69,7 +69,9 @@ describe('$[wbal] の読み方', () => {
 		expect(a.units).toBe('si');
 		expect(a.env).toBeNull();
 		expect(a.burn).toBeNull();
-		expect(parseWbal('a=1@1 units=SI').units).toBe('si');
+		// 大文字は通さない（takeoff・attitude とそろえる）
+		expect(errCode('a=1@1 units=SI')).toBe('option');
+		expect(errDetail('a=1@1 units=US')).toBe('units');
 	});
 
 	test('負の腕・重さ 0 の項目・負号（−）', () => {
@@ -94,6 +96,24 @@ describe('$[wbal] の読み方', () => {
 		expect(errCode('a=1@2@3')).toBe('option');
 		expect(errCode('a=1@1 fuel=10@1 burn=abc')).toBe('option');
 		expect(errDetail('a=1@1 fuel=10@1 burn=abc')).toBe('burn');
+	});
+
+	test('名前の形が違う項目は、名前を挙げて断る', () => {
+		// 英字で始まらない名前（以前は syntax で汎用の文しか出なかった）
+		expect(errCode('燃料=110@2.4')).toBe('option');
+		expect(errDetail('燃料=110@2.4')).toBe('燃料');
+		expect(errDetail('empty=600@2.1 1st=80@3')).toBe('1st');
+		expect(errDetail('empty=600@2.1 a-b=80@3')).toBe('a-b');
+		expect(errDetail('empty=600@2.1 _x=80@3')).toBe('_x');
+		// _ の連続は MFM の __太字__ になるので通さない
+		expect(errCode('empty=600@2.1 seat__1__=80@3')).toBe('option');
+		expect(errDetail('empty=600@2.1 seat__1__=80@3')).toBe('seat__1__');
+		expect(errDetail('empty=600@2.1 seat__1=80@3')).toBe('seat__1');
+		// _ が 1 つずつなら通る
+		expect(errCode('empty=600@2.1 seat_1_r=80@3 bag_=1@1')).toBe('ok');
+		// = の前に名前が無い・= が無い語は今までどおり syntax
+		expect(errCode('a=1@1 =1@1')).toBe('syntax');
+		expect(errCode('a=1@1 燃料')).toBe('syntax');
 	});
 
 	test('範囲の境', () => {

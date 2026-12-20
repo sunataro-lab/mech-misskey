@@ -663,7 +663,7 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 						case 'windtri':
 						case 'wbal':
 						case 'takeoff': {
-							// Mech-Misskey（mech.12）: 中身は部品の中で読む
+							// Mech-Misskey（mech.12・2026.12.0-mech.6）: 中身は部品の中で読む
 							const component = { calc: Calc, matrix: Matrix, ode: Ode, frame3d: Frame3d, arm6: Arm6, chladni: Chladni, groundtrack: Groundtrack, reentry: Reentry, attitude: Attitude, windtri: Windtri, wbal: Wbal, takeoff: Takeoff }[token.props.name];
 							if (component == null) break;
 							return h(component, { source: fnChildText(token) });
