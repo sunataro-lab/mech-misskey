@@ -5,6 +5,7 @@
 
 // Mech-Misskey の工房の MFM の一覧（mech.7 で分野ごとに分け、組み立て器の形を足した）の試験
 
+import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { MFM_TAGS } from '@@/js/const.js';
 import { MECH_MFM_LIMITS } from '@@/js/mfm-extra.js';
@@ -17,7 +18,28 @@ const byName = (name: string) => {
 	return e;
 };
 
+/** locales/<lang>.yml の _mech._lab.mfm の下のキー（工房の一覧の名前） */
+function labMfmKeys(lang: string): string[] {
+	const lines = readFileSync(new URL(`../../../../locales/${lang}.yml`, import.meta.url), 'utf8').split('\n');
+	const mech = lines.indexOf('_mech:');
+	const lab = lines.indexOf('  _lab:', mech);
+	const mfm = lines.indexOf('    mfm:', lab);
+	const keys: string[] = [];
+	for (let i = mfm + 1; i < lines.length && lines[i].startsWith('      '); i++) {
+		const m = /^ {6}([A-Za-z0-9]+):/.exec(lines[i]);
+		if (m != null) keys.push(m[1]);
+	}
+	return keys;
+}
+
 describe('MFM の一覧', () => {
+	test('どの MFM にも工房の一覧の名前の文言がある（ja・en）', () => {
+		for (const lang of ['ja-JP', 'en-US']) {
+			const keys = labMfmKeys(lang);
+			for (const e of MFM_CATALOG) expect(keys, `${lang} ${e.name}`).toContain(e.name);
+		}
+	});
+
 	test('名前は重ならず、すべて MFM_TAGS にあり、上限の表にある独自の MFM を全部含む', () => {
 		const names = MFM_CATALOG.map(e => e.name);
 		expect(new Set(names).size).toBe(names.length);

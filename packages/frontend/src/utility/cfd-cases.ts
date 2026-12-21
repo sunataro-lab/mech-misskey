@@ -5,7 +5,7 @@
 
 // 2 次元の格子法の CFD（格子ボルツマン法 D2Q9・MRT）の MFM の読み取りと、格子の決め方・形の作り方・進め方（Mech-Misskey で追加。2026.12.0-mech.6）。
 // $[cfd cavity re=100]: ふたが動く正方形の箱（キャビティ流れ）。中心線の速さを Ghia ら（1982）の表と比べる
-// $[cfd cylinder re=100]: 上下を滑り壁で挟んだ流路の中の円柱（閉塞率 12.5 %）。抗力・揚力係数の時間の線とストローハル数
+// $[cfd cylinder re=100]: 上下を滑り壁で挟んだ流路の中の円柱（閉塞率 12.5 %、Bouzidi の補間した bounce-back）。抗力・揚力係数の時間の線とストローハル数
 // $[cfd naca 0012 aoa=5 re=500]: 同じ流路の中の NACA 4 桁の翼（Bouzidi の補間した bounce-back）。揚力・抗力係数の時間の線と平均
 // 格子の点の数と計算の量（点 × 段）は、格子を作る前に数える（上限を超えたら読めない扱いにして理由を出す）
 
@@ -15,8 +15,8 @@ import type { LbmSolver } from '@/utility/cfd-lbm.js';
 
 /** 格子の点の数の上限（256 × 128） */
 export const CFD_MAX_POINTS = 32_768;
-/** 計算の量（格子の点 × 段）の上限。941 で測って決め直す前提の仮の値 */
-export const CFD_MAX_WORK = 1e9;
+/** 計算の量（格子の点 × 段）の上限。30 MLUPS ほどで 21 秒（既定の 3 つの題材が収まる大きさ）。mk-dev で測って決め直す前提の仮の値 */
+export const CFD_MAX_WORK = 6.4e8;
 /** 1 回の計算の時間の上限 [ms] */
 export const CFD_MAX_MS = 30_000;
 /** MFM の原文の長さの上限（?mfm= も同じ） */
@@ -217,7 +217,8 @@ function bodyOf(input: CfdInput, plan: CfdPlan): Body | null {
 			const a = 2 * Math.PI * k / 64;
 			outline.push(cx + R * Math.cos(a), cy + R * Math.sin(a));
 		}
-		return { inside: (x, y) => (x - cx) ** 2 + (y - cy) ** 2 <= R * R, outline, interpolate: false };
+		// 階段の壁では C_L が 2 割ほど大きく出たので（Schäfer–Turek 2D-2 の形で確かめた）、翼と同じく補間する
+		return { inside: (x, y) => (x - cx) ** 2 + (y - cy) ** 2 <= R * R, outline, interpolate: true };
 	}
 	if (input.kind === 'naca') {
 		const shape = nacaShape(input.code);
@@ -260,6 +261,32 @@ function bodyOf(input: CfdInput, plan: CfdPlan): Body | null {
 	return null;
 }
 
+/** 流体の格子から固体の格子へ向かう線の、壁までの距離の比 q（二分法）。添字 dir * n + 格子、0 は壁に当たらない線 */
+export function wallFractions(nx: number, ny: number, solid: Uint8Array, inside: (x: number, y: number) => boolean): Float32Array {
+	const n = nx * ny;
+	const q = new Float32Array(9 * n);
+	for (let y = 0; y < ny; y++) {
+		for (let x = 0; x < nx; x++) {
+			const idx = y * nx + x;
+			if (solid[idx] === 1) continue;
+			for (let i = 1; i < 9; i++) {
+				const tx = x + DIR_X[i];
+				const ty = y + DIR_Y[i];
+				if (tx < 0 || tx >= nx || ty < 0 || ty >= ny || solid[ty * nx + tx] !== 1) continue;
+				let lo = 0;
+				let hi = 1;
+				for (let k = 0; k < 24; k++) {
+					const mid = (lo + hi) / 2;
+					if (inside(x + DIR_X[i] * mid, y + DIR_Y[i] * mid)) hi = mid;
+					else lo = mid;
+				}
+				q[i * n + idx] = Math.max(1e-3, Math.min(1, (lo + hi) / 2));
+			}
+		}
+	}
+	return q;
+}
+
 export type CfdGeometry = {
 	/** 固体の格子（1 が固体）。添字は y * nx + x */
 	solid: Uint8Array;
@@ -281,30 +308,7 @@ export function buildGeometry(input: CfdInput, plan: CfdPlan): CfdGeometry {
 			if (body.inside(x, y)) solid[y * nx + x] = 1;
 		}
 	}
-	let q: Float32Array | null = null;
-	if (body.interpolate) {
-		q = new Float32Array(9 * n);
-		for (let y = 0; y < ny; y++) {
-			for (let x = 0; x < nx; x++) {
-				const idx = y * nx + x;
-				if (solid[idx] === 1) continue;
-				for (let i = 1; i < 9; i++) {
-					const tx = x + DIR_X[i];
-					const ty = y + DIR_Y[i];
-					if (tx < 0 || tx >= nx || ty < 0 || ty >= ny || solid[ty * nx + tx] !== 1) continue;
-					// 二分法で壁までの距離の比を出す（x は流体、x + c は固体）
-					let lo = 0;
-					let hi = 1;
-					for (let k = 0; k < 24; k++) {
-						const mid = (lo + hi) / 2;
-						if (body.inside(x + DIR_X[i] * mid, y + DIR_Y[i] * mid)) hi = mid;
-						else lo = mid;
-					}
-					q[i * n + idx] = Math.max(1e-3, Math.min(1, (lo + hi) / 2));
-				}
-			}
-		}
-	}
+	const q = body.interpolate ? wallFractions(nx, ny, solid, body.inside) : null;
 	return { solid, outline: body.outline, q };
 }
 

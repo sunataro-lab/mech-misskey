@@ -24,14 +24,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</template>
 				<!-- 画面の外に出たら止めるので、見ている入れ物を useCfdRun に渡す -->
 				<div ref="boxEl" :class="$style.box">
-					<MkCfdView v-if="info != null && snapshot != null" :info="info" :snapshot="snapshot" :show="show" :streamlines="streamlines" :particles="particles" :running="running" :maxHeight="420" :ariaLabel="sceneLabel"/>
+					<MkCfdView v-if="info != null && snapshot != null" :info="info" :snapshot="snapshot" :show="show" :streamlines="streamlines" :particles="!reduceMotion && particles" :running="running" :maxHeight="420" :ariaLabel="sceneLabel"/>
 				</div>
 				<div :class="$style.row">
 					<MkSelect v-model="show" :items="SHOW_ITEMS" small>
 						<template #label>{{ i18n.ts._mech._cfdLab.show }}</template>
 					</MkSelect>
 					<MkSwitch v-model="streamlines">{{ i18n.ts._mech._cfdLab.streamlines }}</MkSwitch>
-					<MkSwitch v-model="particles">{{ i18n.ts._mech._cfdLab.particles }}</MkSwitch>
+					<MkSwitch v-if="!reduceMotion" v-model="particles">{{ i18n.ts._mech._cfdLab.particles }}</MkSwitch>
 				</div>
 				<template v-if="plot != null">
 					<MkMfmPlot v-bind="plot.axes" :series="plot.series" :hlines="plot.hlines" :bands="plot.bands" :xLabel="plot.xLabel" :yLabel="plot.yLabel" :ariaLabel="plot.label"/>
@@ -40,8 +40,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div :class="$style.info">
 					<span v-if="snapshot != null && info != null">t* = {{ fmt(snapshot.t, 4) }} / {{ fmt(info.tEnd, 4) }}</span>
 					<template v-if="flowResult != null">
-						<span v-if="flowResult.cd != null">{{ i18n.tsx._mech._cfdLab.coefLine({ name: i18n.ts._mech._cfdLab.cd, mean: fmt(flowResult.cd.mean, 4), min: fmt(flowResult.cd.min, 4), max: fmt(flowResult.cd.max, 4) }) }}</span>
-						<span v-if="flowResult.cl != null">{{ i18n.tsx._mech._cfdLab.coefLine({ name: i18n.ts._mech._cfdLab.cl, mean: fmt(flowResult.cl.mean, 3), min: fmt(flowResult.cl.min, 3), max: fmt(flowResult.cl.max, 3) }) }}</span>
+						<!-- 最小・最大は流し始めの音の波が残って振れに見えるので出さない。C_L だけ振れの半分（振幅）を出す -->
+						<span v-if="flowResult.cd != null">{{ i18n.tsx._mech._cfdLab.coefMean2({ name: i18n.ts._mech._cfdLab.cd, mean: fmt(flowResult.cd.mean, 4) }) }}</span>
+						<span v-if="flowResult.cl != null">{{ i18n.tsx._mech._cfdLab.clAmp({ name: i18n.ts._mech._cfdLab.cl, mean: fmt(flowResult.cl.mean, 3), amp: fmt((flowResult.cl.max - flowResult.cl.min) / 2, 3) }) }}</span>
 						<template v-if="flowResult.isCylinder && flowResult.hasData">
 							<span v-if="flowResult.st != null">{{ i18n.tsx._mech._cfdLab.stLine({ st: fmt(flowResult.st.st, 3), n: flowResult.st.periods }) }}</span>
 							<span v-else>{{ i18n.ts._mech._cfdLab.stNone }}</span>
@@ -55,7 +56,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span role="status" :class="state === 'diverged' || state === 'failed' || state === 'invalid' ? $style.ng : undefined"><template v-if="stateText != null">{{ stateText }}</template></span>
 				</div>
 				<div :class="$style.row">
-					<MkButton v-if="!running" primary :disabled="input == null" @click="run"><i class="ti ti-player-play"></i> {{ i18n.ts._mech._sph.run }}</MkButton>
+					<MkButton v-if="!running" primary :disabled="input == null || state === 'unsupported'" @click="run"><i class="ti ti-player-play"></i> {{ i18n.ts._mech._sph.run }}</MkButton>
 					<MkButton v-else danger @click="stop"><i class="ti ti-player-stop"></i> {{ i18n.ts._mech._sph.stop }}</MkButton>
 				</div>
 			</div>
@@ -276,7 +277,7 @@ const running = computed(() => state.value === 'running');
 const stateText = computed(() => sphStateText(state.value));
 
 function run(): void {
-	if (input.value == null || running.value) return;
+	if (input.value == null || running.value || state.value === 'unsupported') return;
 	history.value = emptyHistory();
 	start();
 }
@@ -327,6 +328,18 @@ const cavityResult = computed(() => {
 	return { hasTable, err: hasTable && s.step > 0 ? ghiaError(i.re, line) : null };
 });
 
+/** 力の係数の線を描く点の数の上限（多ければ間引く。MkMfmCfd.vue と同じ） */
+const PLOT_MAX_POINTS = 1000;
+
+/** 点が多ければ一定の間隔で間引く（最後の点は残す。MkMfmCfd.vue の thin と同じ） */
+function thin(t: number[], v: number[]): [number, number][] {
+	const stride = Math.max(1, Math.ceil(t.length / PLOT_MAX_POINTS));
+	const out: [number, number][] = [];
+	for (let k = 0; k < t.length; k += stride) out.push([t[k], v[k]]);
+	if (t.length > 0 && (t.length - 1) % stride !== 0) out.push([t[t.length - 1], v[v.length - 1]]);
+	return out;
+}
+
 type Plot = {
 	axes: ReturnType<typeof axesOf>;
 	series: { points: [number, number][]; muted?: boolean; style?: number; dots?: boolean }[];
@@ -362,8 +375,8 @@ const plot = computed((): Plot | null => {
 	}
 	const h = history.value;
 	if (h.t.length < 2) return null;
-	const cd = h.t.map((t, k): [number, number] => [t, h.cd[k]]);
-	const cl = h.t.map((t, k): [number, number] => [t, h.cl[k]]);
+	const cd = thin(h.t, h.cd);
+	const cl = thin(h.t, h.cl);
 	const tLast = h.t[h.t.length - 1];
 	// 流し始めの大きな値（音の波）で縦の範囲が潰れないよう、初めの 2 割は縦の範囲に入れない（線は描き、範囲の外は切れる）
 	const from = tLast >= 5 ? tLast * 0.2 : 0;
@@ -392,7 +405,7 @@ const SHOW_ITEMS = [
 	{ value: 'speed' as const, label: i18n.ts._mech._cfdLab.showKinds.speed },
 ];
 const streamlines = ref(false);
-/** 流れに乗る粒子。動きを減らす設定なら初めは出さない */
+/** 流れに乗る粒子。動きを減らす設定なら切り替えも置かず、MkCfdView にも渡さない */
 const particles = ref(!reduceMotion);
 
 const sceneLabel = computed(() => i18n.tsx._mech._cfdLab.scene({

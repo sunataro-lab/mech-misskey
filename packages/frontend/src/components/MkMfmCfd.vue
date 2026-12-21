@@ -19,7 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:ariaLabel="sceneLabel"
 		/>
 		<span :class="$style.buttons">
-			<button class="_button" :class="$style.button" type="button" @click="state === 'running' ? stop() : run()">
+			<button class="_button" :class="$style.button" type="button" :disabled="state === 'unsupported'" @click="state === 'running' ? stop() : run()">
 				<i :class="state === 'running' ? 'ti ti-player-stop' : 'ti ti-player-play'"></i> {{ state === 'running' ? i18n.ts._mech._sph.stop : state === 'idle' ? i18n.ts._mech._sph.run : i18n.ts._mech._sph.rerun }}
 			</button>
 			<span :class="$style.toggles" role="group" :aria-label="i18n.ts._mech._cfd.showBy">
@@ -39,7 +39,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span v-if="coefText != null">{{ coefText }}</span>
 				<span v-if="stText != null">{{ stText }}</span>
 			</template>
-			<span v-if="stateText != null" :class="state === 'diverged' || state === 'failed' ? $style.ng : undefined">{{ stateText }}</span>
+			<!-- 読み上げで知らせる入れ物は常に置き、中の文だけを出し入れする -->
+			<span role="status" :class="state === 'diverged' || state === 'failed' ? $style.ng : undefined"><template v-if="stateText != null">{{ stateText }}</template></span>
 			<span>{{ conditionText }}</span>
 			<span v-if="shortenedText != null">{{ shortenedText }}</span>
 			<span :class="$style.note">{{ noteText }}</span>
@@ -99,6 +100,7 @@ watch(seen, (v) => {
 }, { immediate: true });
 
 function run() {
+	if (state.value === 'unsupported') return;
 	history.value = emptyHistory();
 	start();
 }
@@ -260,8 +262,12 @@ const view = computed(() => {
 	background: var(--MI_THEME-buttonBg);
 	font-size: 80%;
 
-	&:hover {
+	&:hover:not(:disabled) {
 		background: var(--MI_THEME-buttonHoverBg);
+	}
+
+	&:disabled {
+		opacity: 0.5;
 	}
 }
 

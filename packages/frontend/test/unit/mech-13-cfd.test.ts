@@ -7,7 +7,8 @@
 // 照らし合わせる値:
 // - キャビティ Re 100 の縦の中心線の u: Ghia, Ghia & Shin（1982）の表 I。値は二次の資料で見たもので、原典の表とは照らし合わせていない
 // - 円柱（壁のある流路・放物線の入口・Re 100）: Schäfer & Turek（1996）の 2D-2 の St 0.2950〜0.3050、C_D の最大 3.22〜3.24、C_L の最大 0.99〜1.01。
-//   この格子（直径 10 格子・階段の壁）では St は合うが、力は 1〜2 割大きく出る（幅を広くして確かめる）
+//   Bouzidi の補間で、直径 10 格子は St 0.293・C_D の最大 3.44・C_L の最大 0.85、16 格子は 0.297・3.30・0.94、20 格子は 0.299・3.29・1.01
+//   （2026-12-22 に確かめた。格子を細かくすると基準に近づく）。階段の壁では 20 格子でも C_L の最大が 1.19 だった。試験は 10 格子で幅を持たせる
 // 計算の重い試験は格子を小さくし、timeout を明示する
 
 import { describe, expect, test } from 'vitest';
@@ -22,6 +23,7 @@ import {
 	nacaShape,
 	nacaThickness,
 	parseCfd,
+	wallFractions,
 	planCfd,
 	prepareCfd,
 } from '@/utility/cfd-cases.js';
@@ -147,7 +149,7 @@ describe('形', () => {
 		const area = geo.solid.reduce((a, b) => a + b, 0);
 		expect(Math.abs(area - Math.PI * 64) / (Math.PI * 64)).toBeLessThan(0.05);
 		expect(16 / p.plan.ny).toBe(0.125);
-		expect(geo.q).toBeNull();
+		expect(geo.q).not.toBeNull();
 	});
 
 	test('翼: 補間の q は 0 より大きく 1 以下で、固体に向かう向きだけ', () => {
@@ -235,16 +237,18 @@ describe('格子ボルツマン法の芯', () => {
 		expect(ghiaError(123, cavityCenterline(info, last))).toBeNull();
 	}, 60_000);
 
-	test('壁のある流路の円柱（Schäfer–Turek 2D-2 の形、直径 10 格子）: St は 0.27〜0.32、力は幅を広く', () => {
+	test('壁のある流路の円柱（Schäfer–Turek 2D-2 の形、直径 10 格子・Bouzidi の補間）', () => {
 		const D = 10;
 		const nx = 22 * D; const ny = 41;
 		const solid = new Uint8Array(nx * ny);
 		// 中心は入口から 0.2、下の壁から 0.2（流路の高さ 0.41・直径 0.1 の単位）。壁は格子の中間なので y の中心は 19.5
 		const cx = 2 * D - 0.5; const cy = 2 * D - 0.5;
-		for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) if ((x - cx) ** 2 + (y - cy) ** 2 <= (D / 2) ** 2) solid[y * nx + x] = 1;
+		const inside = (x: number, y: number) => (x - cx) ** 2 + (y - cy) ** 2 <= (D / 2) ** 2;
+		for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) if (inside(x, y)) solid[y * nx + x] = 1;
+		const q = wallFractions(nx, ny, solid, inside);
 		const uMax = 0.1;
 		const uMean = uMax * 2 / 3;
-		const s = createLbm({ nx, ny, nu: uMean * D / 100, U: uMax, mode: 'channel', solid, q: null, walls: 'noslip', inlet: 'parabolic' });
+		const s = createLbm({ nx, ny, nu: uMean * D / 100, U: uMax, mode: 'channel', solid, q, walls: 'noslip', inlet: 'parabolic' });
 		const perT = D / uMean;
 		const h = emptyHistory();
 		const steps = Math.round(120 * perT);
@@ -257,15 +261,14 @@ describe('格子ボルツマン法の芯', () => {
 		}
 		const st = strouhal(h, 0.6);
 		expect(st).not.toBeNull();
-		// 2026-12-22 の値: St 0.291、C_D の最大 3.85、C_L の最大 1.19
-		expect(st!.st).toBeGreaterThan(0.27);
-		expect(st!.st).toBeLessThan(0.32);
+		expect(st!.st).toBeGreaterThan(0.2950 * 0.95);
+		expect(st!.st).toBeLessThan(0.3050 * 1.05);
 		const cd = coefStats(h, 'cd', 0.6)!;
 		const cl = coefStats(h, 'cl', 0.6)!;
-		expect(cd.max).toBeGreaterThan(3.22 * 0.9);
-		expect(cd.max).toBeLessThan(3.24 * 1.25);
-		expect(cl.max).toBeGreaterThan(0.99 * 0.9);
-		expect(cl.max).toBeLessThan(1.01 * 1.3);
+		expect(cd.max).toBeGreaterThan(3.22);
+		expect(cd.max).toBeLessThan(3.24 * 1.1);
+		expect(cl.max).toBeGreaterThan(0.8);
+		expect(cl.max).toBeLessThan(1.01 * 1.05);
 	}, 120_000);
 
 	test('円柱 Re 40 は渦が出ず、St は出さない（直径 8 格子）', () => {

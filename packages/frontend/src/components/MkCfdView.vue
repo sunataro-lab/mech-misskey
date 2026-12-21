@@ -3,11 +3,11 @@ SPDX-FileCopyrightText: syuilo and misskey-project
 SPDX-License-Identifier: AGPL-3.0-only
 -->
 
-<!-- 2 次元の格子法の CFD の結果の図（Mech-Misskey で追加。2026.12.0-mech.6）。渦度か速さで格子を塗り、流線と流れに乗る粒子を重ねる -->
+<!-- 2 次元の格子法の CFD の結果の図（Mech-Misskey で追加。2026.12.0-mech.6）。渦度か速さで格子を塗り、流線と流れに乗る粒子を重ねる。MFM の <span> の中にも置くので、要素は span だけにして形は CSS で作る -->
 <template>
-<div ref="boxEl" :class="$style.box">
+<span ref="boxEl" :class="$style.box">
 	<canvas ref="canvasEl" :class="$style.canvas" role="img" :aria-label="ariaLabel ?? legendLabel"></canvas>
-	<div :class="$style.legend">
+	<span :class="$style.legend">
 		<span :class="$style.legendLabel">{{ legendLabel }}</span>
 		<span :class="$style.scale">
 			<span :class="$style.bar" :style="{ background: barBackground }"></span>
@@ -15,8 +15,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span v-for="tk in ticks" :key="tk">{{ tk }}</span>
 			</span>
 		</span>
-	</div>
-</div>
+	</span>
+</span>
 </template>
 
 <script lang="ts" setup>
@@ -87,6 +87,8 @@ let lineKey: { info: CfdInfo; snap: CfdSnapshot } | null = null;
 let lines: number[][] = [];
 let parts: CfdParticles | null = null;
 let partsInfo: CfdInfo | null = null;
+/** 線と粒子の色（下絵を作るときにテーマから読んで控え、粒子を動かす毎フレームではスタイルを読まない） */
+let fgColor = '#888';
 
 let raf: number | null = null;
 let lastTime: number | null = null;
@@ -155,6 +157,8 @@ function buildBase(): void {
 	const info = props.info;
 	const snap = props.snapshot;
 	const { nx, ny } = info;
+	fgColor = getComputedStyle(canvas).getPropertyValue('--MI_THEME-fg').trim() || '#888';
+	const fg = fgColor;
 
 	if (baseCanvas == null) baseCanvas = document.createElement('canvas');
 	if (baseCanvas.width !== canvas.width || baseCanvas.height !== canvas.height) {
@@ -187,8 +191,6 @@ function buildBase(): void {
 	ctx.imageSmoothingEnabled = true;
 	ctx.drawImage(fieldCanvas, 0, 0, baseCanvas.width, baseCanvas.height);
 	ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-	const fg = getComputedStyle(canvas).getPropertyValue('--MI_THEME-fg').trim() || '#888';
 
 	// 流線（snapshot ごとに 1 回だけ計算する）
 	if (props.streamlines && snap != null) {
@@ -261,7 +263,7 @@ function frame(now: number): void {
 			stepParticles(props.info, snap, parts, dt);
 		}
 		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-		ctx.fillStyle = getComputedStyle(canvas).getPropertyValue('--MI_THEME-fg').trim() || '#888';
+		ctx.fillStyle = fgColor;
 		ctx.globalAlpha = 0.85;
 		const r = 1.1;
 		ctx.beginPath();

@@ -5,9 +5,9 @@
 
 // 格子ボルツマン法 D2Q9 の芯（衝突は MRT。Mech-Misskey で追加。2026.12.0-mech.6）。
 // 衝突の行列と平衡のモーメントは Lallemand & Luo（2000）の形で、密度の基準 ρ0 = 1 の非圧縮の近似（速さ u = j）。
-// 緩和の速さ: 粘性 sν = 1/τ、エネルギー se・その 2 乗 sε = 1.0（体積粘性を大きめにして、流し始めの音の波を早く消す）、熱流束 sq = 1.2。
-// sq を「bounce-back の壁が格子の中間に来る値」8(2 − sν)/(8 − sν) にすると、τ が 0.5 に近いとき 0 に近づき、翼が流し始めに壊れたので固定した
-// （そのぶん壁の位置が τ によって少しずれる）。値は自分で試して決めたもので、最適かは確かめていない。
+// 緩和の速さ: 粘性 sν = 1/τ、エネルギー se・その 2 乗 sε = 1.0（体積粘性を大きめにして、流し始めの音の波を早く消す）。
+// 熱流束 sq は τ ≥ 0.6 で「bounce-back の壁が格子の中間に来る値」8(2 − sν)/(8 − sν)、τ < 0.6 では 1.2 に固定する
+// （τ が 0.5 に近いと前者は 0 に近づき、翼が流し始めに壊れた。固定のぶん壁の位置が τ によって少しずれる）。値は自分で試して決めたもので、最適かは確かめていない。
 // 壁: 固体の格子への halfway bounce-back（翼は Bouzidi ら 2001 の線形の補間）、キャビティのふたは動く壁の bounce-back、
 // 流路は入口が Zou–He の速さの境界、出口が Zou–He の圧力の境界（ρ = 1、縦の速さ 0）、上下は滑り壁（鏡の反射）。
 // 物体にかかる力は運動量交換法（曲がった壁の補正はしていない）
@@ -25,7 +25,9 @@ export const WEIGHT = [4 / 9, 1 / 9, 1 / 9, 1 / 9, 1 / 9, 1 / 36, 1 / 36, 1 / 36
 /** MRT の緩和の速さ（粘性に関わらないもの） */
 const S_E = 1.0;
 const S_EPS = 1.0;
-const S_Q = 1.2;
+/** τ がこれより小さいときは sq を固定の値にする */
+const TAU_MAGIC = 0.6;
+const S_Q_LOW = 1.2;
 
 export type LbmConfig = {
 	nx: number;
@@ -81,6 +83,7 @@ export function createLbm(cfg: LbmConfig): LbmSolver {
 	const n = nx * ny;
 	const tau = 3 * cfg.nu + 0.5;
 	const sNu = 1 / tau;
+	const S_Q = tau >= TAU_MAGIC ? 8 * (2 - sNu) / (8 - sNu) : S_Q_LOW;
 	let f = new Float64Array(9 * n);
 	let g = new Float64Array(9 * n);
 	const off = DIR_X.map((cx, i) => cx + DIR_Y[i] * nx);
@@ -293,16 +296,15 @@ export function createLbm(cfg: LbmConfig): LbmSolver {
 			const uIn = inletU[y];
 			const i0 = y * nx;
 			if (solid[i0] === 0) {
-				const f0 = g[i0];
 				const f2 = g[2 * n + i0];
 				const f3 = g[3 * n + i0];
 				const f4 = g[4 * n + i0];
 				const f6 = g[6 * n + i0];
 				const f7 = g[7 * n + i0];
-				const rho = (f0 + f2 + f4 + 2 * (f3 + f6 + f7)) / (1 - uIn);
-				g[n + i0] = f3 + 2 / 3 * rho * uIn;
-				g[5 * n + i0] = f7 - 0.5 * (f2 - f4) + rho * uIn / 6;
-				g[8 * n + i0] = f6 + 0.5 * (f2 - f4) + rho * uIn / 6;
+				// ρ0 = 1 の非圧縮の形（運動量 j = u。密度は分かる分布から決まり、速さには掛けない）
+				g[n + i0] = f3 + 2 / 3 * uIn;
+				g[5 * n + i0] = f7 - 0.5 * (f2 - f4) + uIn / 6;
+				g[8 * n + i0] = f6 + 0.5 * (f2 - f4) + uIn / 6;
 			}
 			const iL = y * nx + nx - 1;
 			if (solid[iL] === 0) {

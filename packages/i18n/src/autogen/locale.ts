@@ -16638,7 +16638,7 @@ export interface Locale extends ILocale {
              */
             "failed": string;
             /**
-             * このブラウザは計算を画面の外で動かす仕組み（Web Worker）を使えないので、流しません
+             * このブラウザでは Web Worker が使えないので、計算できません
              */
             "unsupported": string;
             /**
@@ -17300,7 +17300,7 @@ export interface Locale extends ILocale {
              */
             "plotCoef": string;
             /**
-             * 縦の中心線の横の速さ u/U（線: 格子ボルツマン法、点: Ghia ら（1982）の表）
+             * 鉛直中心線上の速度 u/U（線: 格子ボルツマン法、点: Ghia ら（1982）の表）
              */
             "plotCavity": string;
             /**
@@ -17308,19 +17308,19 @@ export interface Locale extends ILocale {
              */
             "legendCoef": string;
             /**
-             * 縦の中心線の横の速さ。線: 格子ボルツマン法、点: Ghia ら（1982）の表
+             * 鉛直中心線上の速度。線: 格子ボルツマン法、点: Ghia ら（1982）の表
              */
             "legendCavity": string;
             /**
-             * 縦の中心線の横の速さ（格子ボルツマン法）
+             * 鉛直中心線上の速度（格子ボルツマン法）
              */
             "legendCavityNoTable": string;
             /**
-             * 後ろ半分の時間の平均: C_D = {cd}、C_L = {cl}
+             * 後半の時間平均: C_D = {cd}、C_L = {cl}
              */
             "coefMean": ParameterizedString<"cd" | "cl">;
             /**
-             * ストローハル数 St = {st}（C_L の振れ幅 ±{amp}）
+             * ストローハル数 St = {st}（C_L の振幅 ±{amp}）
              */
             "strouhal": ParameterizedString<"st" | "amp">;
             /**
@@ -17328,7 +17328,7 @@ export interface Locale extends ILocale {
              */
             "stNotYet": string;
             /**
-             * ストローハル数: 渦は出ていません（Re が小さいため）
+             * ストローハル数: 渦放出は起きていません（Re が小さいため）
              */
             "stNoShedding": string;
             /**
@@ -17336,7 +17336,7 @@ export interface Locale extends ILocale {
              */
             "ghiaError": ParameterizedString<"err">;
             /**
-             * Ghia ら（1982）の表は Re = 100・400・1000 だけなので、表とは比べません
+             * この Re は Ghia ら（1982）の表に無いので、表とは比べません（比べるのは Re = 100・400・1000）
              */
             "noGhia": string;
             /**
@@ -17344,19 +17344,19 @@ export interface Locale extends ILocale {
              */
             "condition": ParameterizedString<"nx" | "ny" | "tau" | "ma">;
             /**
-             * 計算の量の上限に合わせて、t* = {t} で止めます
+             * 計算量の上限に合わせて、t* = {t} で止めます
              */
             "shortened": ParameterizedString<"t">;
             /**
-             * ふたが右へ動く正方形の箱。Re 1000 は粗い格子では時間がかかり、定常に届く前に止まることがあります
+             * ふたが右へ動く正方形の箱です。Re 1000 は定常に近づくまで時間がかかり、上限の時刻や 30 秒のうちに届かないことがあります。比べる表の値は二次の資料から写したものです
              */
             "noteCavity": string;
             /**
-             * 閉塞率 12.5 % の流路なので、広い流れの中の円柱より C_D と St が大きく出ます（目安は St 0.16〜0.20）。円柱の面は格子の階段で近似しています
+             * 閉塞率 12.5 % の流路なので、まわりが広い流れの円柱（St は Re 100〜200 で 0.16〜0.20 ほど）より C_D と St が大きく出ます。円柱の面は Bouzidi の補間で扱います。res を小さくすると C_D と C_L がずれます
              */
             "noteCylinder": string;
             /**
-             * 低い Re の 2 次元の流れ。翼の面は Bouzidi の補間で扱います
+             * 低い Re の 2 次元の流れです。流路が狭く（高さ 2c）格子も粗いので、C_L と C_D は風洞の値や翼型の表とは違って出ます。翼の面は Bouzidi の補間で扱い、後縁の 1 格子より薄いところは正しく表せません
              */
             "noteNaca": string;
             /**
@@ -17404,29 +17404,29 @@ export interface Locale extends ILocale {
              */
             "detailsOf": ParameterizedString<"name">;
             /**
-             * 格子ボルツマン法の D2Q9（速さの向きが 9 つ）で、衝突は MRT（多緩和時間）です。代表の速さはふつう格子の単位で 0.1、マッハ数でおよそ 0.17 なので、圧縮性による誤差が少し入ります。30 秒で止まったときや途中で止めたときも、最後の様子は残ります
+             * 格子ボルツマン法の D2Q9（速さの向きが 9 つ）で、衝突は MRT（多緩和時間）です。代表速度はふつう格子の単位で 0.1、マッハ数でおよそ 0.17 なので、圧縮性による誤差が少し入ります。30 秒で止まったときや途中で止めたときも、最後の様子は残ります
              */
             "method": string;
             "notes": {
                 /**
-                 * ふたが右へ一定の速さで動く正方形の箱で、四方は壁です。縦の中心線の横の速さを、Re 100・400・1000 のときだけ Ghia ら（1982）の表と比べます。表の値は教科書などの転記から写したもので、原典とは照らし合わせていません。Re 1000 は定常に近づくまで時間がかかり、30 秒のうちに届かないことがあります
+                 * ふたが右へ一定の速さで動く正方形の箱で、四方は壁です。鉛直中心線上の速度 u を、Re 100・400・1000 のときだけ Ghia ら（1982）の表と比べます。表の値は教科書などの転記から写したもので、原典とは照らし合わせていません。Re 1000 は定常に近づくまで時間がかかり、30 秒のうちに届かないことがあります
                  */
                 "cavity": string;
                 /**
-                 * 上下を滑り壁で挟んだ流路（長さ 16D、高さ 8D）の中の円柱で、入口は左の一様な流れです。閉塞率（直径 ÷ 流路の高さ）が 12.5 % あるので、抗力係数とストローハル数は、まわりが無限に広い流れの値より大きく出ます。渦が出始めるきっかけに、円柱は流路の中央から D/16 だけ上に置いています
+                 * 上下を滑り壁で挟んだ流路（長さ 16D、高さ 8D）の中の円柱で、入口は左の一様な流れです。閉塞率（直径 ÷ 流路の高さ）が 12.5 % あるので、抗力係数とストローハル数は、まわりが無限に広い流れの値より大きく出ます。渦が出始めるきっかけに、円柱は流路の中央から D/16 だけ上に置いています。円柱の面は Bouzidi の補間で格子の間に置きます。壁のある流路の基準問題（Schäfer–Turek の 2D-2）の形で確かめると、直径 16 格子でストローハル数はほぼ合い、抗力係数の最大は 2 % ほど大きく出ました。格子を粗くするとずれが大きくなります
                  */
                 "cylinder": string;
                 /**
-                 * 流路（長さ 4c、高さ 2c）の中の NACA 4 桁の翼で、4 分の 1 翼弦の点のまわりに迎角だけ回します。壁の位置は Bouzidi の補間で格子の間に置きます。流路が狭く格子も粗いので、揚力係数と抗力係数は、風洞の値や翼型の表とは違って出ます。失速の近くは特に信用できません
+                 * 流路（長さ 4c、高さ 2c）の中の NACA 4 桁の翼で、4 分の 1 翼弦の点のまわりに迎角だけ回します。壁の位置は Bouzidi の補間で格子の間に置きます。流路が狭く格子も粗いので、揚力係数と抗力係数は、風洞の値や翼型の表とは違って出ます。後縁の近くの 1 格子より薄いところは正しく表せません。失速の近くは特に信用できません
                  */
                 "naca": string;
             };
             /**
-             * 平均・最小・最大は、記録の後ろ半分から出します。ストローハル数は、後ろ半分の揚力係数が平均を上向きに横切る間隔から出します。グラフの縦の範囲には、流し始めの大きな値が出る初めの 2 割を入れていません
+             * 平均と振幅は、記録の後半から出します。流し始めの圧力の波がしばらく残るので、振幅には波の分も入ります。ストローハル数は、後半の揚力係数が平均を上向きに横切る間隔から出します。グラフの縦の範囲には、流し始めの大きな値が出る初めの 2 割を入れていません
              */
             "statsNote": string;
             /**
-             * {kind}の 2 次元の流れ。{value}で色を付けています
+             * 2 次元の流れ（{kind}）。{value}で色を付けています
              */
             "scene": ParameterizedString<"kind" | "value">;
             /**
@@ -17488,7 +17488,7 @@ export interface Locale extends ILocale {
                 "aoa": string;
             };
             /**
-             * t* = tU/L です。空欄なら、計算の量の上限に収まるよう決めます
+             * t* = tU/L です。空欄なら、計算量の上限に収まるよう決めます
              */
             "tCaption": string;
             /**
@@ -17508,7 +17508,7 @@ export interface Locale extends ILocale {
              */
             "intRangeOf": ParameterizedString<"name" | "min" | "max">;
             /**
-             * NACA 4 桁は 4 つの数字で書いてください。下 2 桁の厚さは {min}〜{max}、反りがあるときは 2 桁目の位置を 1〜9、反りが無いときは 2 桁目も 0 にします
+             * NACA 4 桁は 4 つの数字で書いてください。厚さ（下 2 桁）は {min}〜{max} です。キャンバーがあるときは最大キャンバーの位置（2 桁目）を 1〜9 に、キャンバーが無いときは 2 桁目も 0 にします
              */
             "codeInvalid": ParameterizedString<"min" | "max">;
             "problems": {
@@ -17517,7 +17517,7 @@ export interface Locale extends ILocale {
                  */
                 "tooMany": string;
                 /**
-                 * 計算の量が多すぎます。終わりの時刻 t* か格子の数を減らしてください
+                 * 計算量が多すぎます。終わりの時刻 t* か格子の数を減らしてください
                  */
                 "tooLong": string;
                 /**
@@ -17526,7 +17526,7 @@ export interface Locale extends ILocale {
                 "coarse": string;
             };
             /**
-             * 格子 {nx} × {ny}、{steps} 段、緩和時間 τ = {tau}
+             * 格子 {nx} × {ny}、{steps} ステップ、緩和時間 τ = {tau}
              */
             "planGrid": ParameterizedString<"nx" | "ny" | "steps" | "tau">;
             /**
@@ -17534,7 +17534,7 @@ export interface Locale extends ILocale {
              */
             "planEnd": ParameterizedString<"t">;
             /**
-             * 計算の量の上限に収まるよう、終わりの時刻を t* = {t} にしました。デフォルトは {def} です
+             * 計算量の上限に収まるよう、終わりの時刻を t* = {t} にしました。デフォルトは {def} です
              */
             "planEndShort": ParameterizedString<"t" | "def">;
             /**
@@ -17546,15 +17546,11 @@ export interface Locale extends ILocale {
              */
             "cl": string;
             /**
-             * {name}: 平均 {mean}、最小 {min}、最大 {max}
-             */
-            "coefLine": ParameterizedString<"name" | "mean" | "min" | "max">;
-            /**
              * ストローハル数 St = {st}（{n} 周期から）
              */
             "stLine": ParameterizedString<"st" | "n">;
             /**
-             * ストローハル数はまだ出せません。揚力係数の振れが小さいか、周期が足りません
+             * ストローハル数はまだ出せません。揚力係数の振幅が小さいか、周期が足りません
              */
             "stNone": string;
             /**
@@ -17562,7 +17558,7 @@ export interface Locale extends ILocale {
              */
             "ghiaLine": ParameterizedString<"e">;
             /**
-             * Ghia らの表は Re 100・400・1000 だけなので、比べていません
+             * この Re は Ghia らの表に無いので、比べていません（比べるのは Re 100・400・1000）
              */
             "ghiaNone": string;
             /**
@@ -17574,11 +17570,11 @@ export interface Locale extends ILocale {
              */
             "plotWithLegend": ParameterizedString<"plot" | "legend">;
             /**
-             * 実線: 抗力係数 C_D、破線: 揚力係数 C_L、薄い帯: 平均を取る後ろ半分
+             * 実線: 抗力係数 C_D、破線: 揚力係数 C_L、薄い帯: 平均を取る後半
              */
             "legendCoef": string;
             /**
-             * 縦の中心線の横の速さ u/U と高さ y/L
+             * 鉛直中心線上の速度 u/U と高さ y/L
              */
             "plotCavity": string;
             /**
@@ -17602,13 +17598,21 @@ export interface Locale extends ILocale {
              */
             "csvHistory": string;
             /**
-             * 中心線の速さの CSV
+             * 中心線上の速度の CSV
              */
             "csvCenterline": string;
             /**
              * CSV は流したあとに書き出せます
              */
             "csvNote": string;
+            /**
+             * {name}: 平均 {mean}
+             */
+            "coefMean2": ParameterizedString<"name" | "mean">;
+            /**
+             * {name}: 平均 {mean}、振幅 ±{amp}
+             */
+            "clAmp": ParameterizedString<"name" | "mean" | "amp">;
         };
         "_sphFile": {
             /**
@@ -19965,6 +19969,10 @@ export interface Locale extends ILocale {
                  * 離陸と着陸の距離
                  */
                 "takeoff": string;
+                /**
+                 * 2 次元の流れ（格子法）
+                 */
+                "cfd": string;
             };
             /**
              * 名前で絞り込む

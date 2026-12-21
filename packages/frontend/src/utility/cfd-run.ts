@@ -9,7 +9,7 @@
 
 import { onUnmounted, ref, shallowRef, watch } from 'vue';
 import type { Ref, ShallowRef } from 'vue';
-import { prepareCfd } from '@/utility/cfd-cases.js';
+import { CFD_MAX_MS, prepareCfd } from '@/utility/cfd-cases.js';
 import type { CfdInfo, CfdInput, CfdSnapshot } from '@/utility/cfd-cases.js';
 import { startCfd } from '@/utility/sph-client.js';
 import type { SphJob } from '@/utility/sph-client.js';
@@ -52,7 +52,7 @@ export function useCfdRun(el: Readonly<Ref<Element | null | undefined>>, req: ()
 		const input = req();
 		if (input == null) return;
 		finish('cancelled');
-		const j = startCfd(input, {
+		const j = startCfd(input, CFD_MAX_MS, {
 			onInfo: (i, s) => { info.value = i; snapshot.value = s; onFrame?.(s); },
 			onFrame: (s) => { snapshot.value = s; onFrame?.(s); },
 		});
