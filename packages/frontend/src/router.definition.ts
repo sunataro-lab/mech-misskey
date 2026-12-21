@@ -647,6 +647,14 @@ export const ROUTE_DEF = [{
 	},
 	loginRequired: false,
 }, {
+	// Mech-Misskey: 格子法の工房（2 次元の流れ。?mfm=… は MFM の $[cfd] から。計算は押してから画面の Web Worker で。共有は MFM の文をコピーして。2026.12.0-mech.6）
+	path: '/mech-cfd',
+	component: page(() => import('@/pages/mech-cfd.vue')),
+	query: {
+		mfm: 'mfm',
+	},
+	loginRequired: false,
+}, {
 	path: '/reversi',
 	component: page(() => import('@/pages/reversi/index.vue')),
 	loginRequired: false,

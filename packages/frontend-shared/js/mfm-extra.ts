@@ -248,6 +248,8 @@ export const MECH_MFM_LIMITS: Readonly<Record<string, number>> = {
 	windtri: 8,
 	wbal: 8,
 	takeoff: 8,
+	// 格子法の CFD（2026.12.0-mech.6）。Worker で最大 30 秒・画面全体で同時に 1 つなので、ノート 1 つに 1
+	cfd: 1,
 	step: 4,
 	pid: 4,
 	truss: 4,

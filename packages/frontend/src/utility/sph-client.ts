@@ -6,6 +6,7 @@
 // SPH の計算を Web Worker で走らせる（Mech-Misskey で追加。mech.9）。
 // 同時に走るのは画面全体で 1 つだけ（新しく始めると、前のものは 'replaced' で止まる）。流体の MFM と工房の衝突の題材も合わせて 1 つ。
 // Worker が使えない環境では、画面の側でコマごとに少しずつ（8 ms まで）進める。どちらも決めた時間（流体 30 秒、衝突 180 秒）で止める
+// 2026.12.0-mech.6: 格子法の CFD も同じ 1 つの枠で走らせる（始めるとほかの SPH の計算は 'replaced' で止まる）。CFD は Worker が無ければ流さない（'unsupported'）
 
 import SphSolver from '@/workers/sph-solver?worker';
 import ImpactSolver from '@/workers/sph-impact-solver?worker';
@@ -14,9 +15,12 @@ import type { SphInfo, SphRequest, SphSnapshot } from '@/utility/sph-cases.js';
 import { createImpact, impactMaxMs } from '@/utility/sph-impact.js';
 import type { ImpactInfo, ImpactInput, ImpactSnapshot } from '@/utility/sph-impact.js';
 import type { ImpactFrame } from '@/utility/sph-impact-common.js';
+import CfdSolver from '@/workers/cfd-solver?worker';
+import { CFD_MAX_MS } from '@/utility/cfd-cases.js';
+import type { CfdInfo, CfdInput, CfdSnapshot } from '@/utility/cfd-cases.js';
 
-/** 終わり方: end（決めた時刻・水位に着いた）、diverged（計算が壊れた）、timeout（時間の上限）、cancelled（止めた）、replaced（ほかの計算を始めた）、invalid（読めない）、failed（Worker が落ちた） */
-export type SphEnd = 'end' | 'diverged' | 'timeout' | 'cancelled' | 'replaced' | 'invalid' | 'failed';
+/** 終わり方: end（決めた時刻・水位に着いた）、diverged（計算が壊れた）、timeout（時間の上限）、cancelled（止めた）、replaced（ほかの計算を始めた）、invalid（読めない）、failed（Worker が落ちた）、unsupported（Worker が無いので流さない。CFD だけ） */
+export type SphEnd = 'end' | 'diverged' | 'timeout' | 'cancelled' | 'replaced' | 'invalid' | 'failed' | 'unsupported';
 
 export type SphJob = {
 	promise: Promise<SphEnd>;
@@ -47,7 +51,8 @@ let current: { stop: (end: SphEnd) => void } | null = null;
 function startJob<R, I, S>(
 	req: R,
 	makeWorker: () => Worker,
-	makeRun: (req: R) => LocalRun<I, S> | null,
+	/** Worker が無いときに画面の側で進めるもの。null なら流さない（'unsupported'） */
+	makeRun: ((req: R) => LocalRun<I, S> | null) | null,
 	maxMs: number,
 	handlers: Handlers<I, S>,
 ): SphJob {
@@ -72,7 +77,7 @@ function startJob<R, I, S>(
 
 	let worker: Worker | null = null;
 	try {
-		worker = makeWorker();
+		worker = typeof Worker === 'undefined' ? null : makeWorker();
 	} catch {
 		worker = null;
 	}
@@ -98,6 +103,10 @@ function startJob<R, I, S>(
 	}
 
 	// Worker が無い環境（とても古いブラウザなど）
+	if (makeRun == null) {
+		me.stop('unsupported');
+		return { promise, cancel: () => {} };
+	}
 	const run = makeRun(JSON.parse(JSON.stringify(req)) as R);
 	if (run == null) {
 		me.stop('invalid');
@@ -135,4 +144,9 @@ export function startSph(req: SphRequest, handlers: Handlers<SphInfo, SphSnapsho
 /** 工房の衝突の題材（バードストライク・デブリの衝突）。押してから始める */
 export function startImpact(input: ImpactInput, handlers: Handlers<ImpactInfo, ImpactSnapshot>): SphJob {
 	return startJob(input, () => new ImpactSolver(), createImpact, impactMaxMs(input), handlers);
+}
+
+/** 格子法の CFD（2026.12.0-mech.6）。押してから始める。Worker が無ければ流さない */
+export function startCfd(input: CfdInput, handlers: Handlers<CfdInfo, CfdSnapshot>): SphJob {
+	return startJob(input, () => new CfdSolver(), null, CFD_MAX_MS, handlers);
 }

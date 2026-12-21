@@ -50,6 +50,7 @@ export const MFM_CATALOG: readonly MfmCatalogEntry[] = [
 	{ name: 'fin', field: 'heat', example: '$[fin L=50 d=5 h=25 k=200 Tb=100 Tinf=20]' },
 	{ name: 'hx', field: 'heat', example: '$[hx Th=150 Tc=20 Ch=2000 Cc=4000 UA=1500 flow=counter]' },
 	{ name: 'windtunnel', field: 'fluid', example: '$[windtunnel 0012 aoa=-4]' },
+	{ name: 'cfd', field: 'fluid', example: '$[cfd cylinder re=100]' },
 	{ name: 'flow', field: 'fluid', example: '$[flow cylinder U=1 R=1 G=4]' },
 	{ name: 'pipe', field: 'fluid', example: '$[pipe D=50 L=10 V=2 e=0.045]' },
 	{ name: 'pump', field: 'fluid', example: '$[pump H0=30 Q0=0.02 Hs=5 K=20000]' },

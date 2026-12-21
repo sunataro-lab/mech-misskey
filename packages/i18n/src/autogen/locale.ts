@@ -16626,7 +16626,7 @@ export interface Locale extends ILocale {
              */
             "hidden": string;
             /**
-             * ほかの粒子法の計算を始めたので止めました
+             * ほかの粒子法か格子法の計算を始めたので止めました
              */
             "replaced": string;
             /**
@@ -16637,6 +16637,10 @@ export interface Locale extends ILocale {
              * 計算できませんでした
              */
             "failed": string;
+            /**
+             * このブラウザは計算を画面の外で動かす仕組み（Web Worker）を使えないので、流しません
+             */
+            "unsupported": string;
             /**
              * 粒子が多すぎます（壁を含めて 2,000 個まで）。寸法を小さくするか、すき間を広くしてください
              */
@@ -17225,6 +17229,386 @@ export interface Locale extends ILocale {
              * 粒子法のデブリの超高速衝突の条件
              */
             "shareTextDebris": string;
+        };
+        "_cfd": {
+            /**
+             * 渦度 ωL/U
+             */
+            "vortLegend": string;
+            /**
+             * 速さ |u|/U
+             */
+            "speedLegend": string;
+            /**
+             * 格子法の流れの計算の書き方が読めません（例: cavity re=100、cylinder re=100、naca 0012 aoa=5 re=500）。Re はキャビティ {cavityRe}、円柱 {cylinderRe}、翼 {nacaRe}。res= は代表長さの格子の数で、キャビティ {cavityRes}、円柱 {cylinderRes}、翼 {nacaRes}。aoa= は迎角 {aoa}°、翼の厚さは翼弦の {thickness} %。t= は終わりの無次元の時刻 t*
+             */
+            "invalid": ParameterizedString<"cavityRe" | "cylinderRe" | "nacaRe" | "cavityRes" | "cylinderRes" | "nacaRes" | "aoa" | "thickness">;
+            /**
+             * {lo}〜{hi}
+             */
+            "range": ParameterizedString<"lo" | "hi">;
+            /**
+             * 格子の点が多すぎます（{max} 点まで）。res を小さくしてください
+             */
+            "tooMany": ParameterizedString<"max">;
+            /**
+             * 計算が長すぎます（格子の点の数 × ステップの数の上限を超えます）。t を短くするか res を小さくしてください
+             */
+            "tooLong": string;
+            /**
+             * 格子が Re に対して粗すぎます。res を大きくするか Re を小さくしてください
+             */
+            "coarse": string;
+            /**
+             * キャビティ流れ Re = {re}
+             */
+            "titleCavity": ParameterizedString<"re">;
+            /**
+             * 円柱まわりの流れ Re = {re}
+             */
+            "titleCylinder": ParameterizedString<"re">;
+            /**
+             * NACA {code} 迎角 {aoa}° Re = {re}
+             */
+            "titleNaca": ParameterizedString<"code" | "aoa" | "re">;
+            /**
+             * 格子ボルツマン法で解いた流れ。{what}で色を付ける
+             */
+            "scene": ParameterizedString<"what">;
+            /**
+             * 格子ボルツマン法で解いた流れ。{what}で色を付け、流線を重ねる
+             */
+            "sceneStreamlines": ParameterizedString<"what">;
+            /**
+             * 色を付ける量
+             */
+            "showBy": string;
+            /**
+             * 渦度
+             */
+            "showVort": string;
+            /**
+             * 速さ
+             */
+            "showSpeed": string;
+            /**
+             * 流線
+             */
+            "showStreamlines": string;
+            /**
+             * 抗力係数 C_D と揚力係数 C_L の時間の変化（実線: C_D、破線: C_L）
+             */
+            "plotCoef": string;
+            /**
+             * 縦の中心線の横の速さ u/U（線: 格子ボルツマン法、点: Ghia ら（1982）の表）
+             */
+            "plotCavity": string;
+            /**
+             * 実線: 抗力係数 C_D、破線: 揚力係数 C_L
+             */
+            "legendCoef": string;
+            /**
+             * 縦の中心線の横の速さ。線: 格子ボルツマン法、点: Ghia ら（1982）の表
+             */
+            "legendCavity": string;
+            /**
+             * 縦の中心線の横の速さ（格子ボルツマン法）
+             */
+            "legendCavityNoTable": string;
+            /**
+             * 後ろ半分の時間の平均: C_D = {cd}、C_L = {cl}
+             */
+            "coefMean": ParameterizedString<"cd" | "cl">;
+            /**
+             * ストローハル数 St = {st}（C_L の振れ幅 ±{amp}）
+             */
+            "strouhal": ParameterizedString<"st" | "amp">;
+            /**
+             * ストローハル数: まだ周期が読めません
+             */
+            "stNotYet": string;
+            /**
+             * ストローハル数: 渦は出ていません（Re が小さいため）
+             */
+            "stNoShedding": string;
+            /**
+             * Ghia ら（1982）の表との差の最大 |Δu/U| = {err}
+             */
+            "ghiaError": ParameterizedString<"err">;
+            /**
+             * Ghia ら（1982）の表は Re = 100・400・1000 だけなので、表とは比べません
+             */
+            "noGhia": string;
+            /**
+             * 格子 {nx} × {ny}、τ = {tau}、マッハ数の目安 Ma = {ma}
+             */
+            "condition": ParameterizedString<"nx" | "ny" | "tau" | "ma">;
+            /**
+             * 計算の量の上限に合わせて、t* = {t} で止めます
+             */
+            "shortened": ParameterizedString<"t">;
+            /**
+             * ふたが右へ動く正方形の箱。Re 1000 は粗い格子では時間がかかり、定常に届く前に止まることがあります
+             */
+            "noteCavity": string;
+            /**
+             * 閉塞率 12.5 % の流路なので、広い流れの中の円柱より C_D と St が大きく出ます（目安は St 0.16〜0.20）。円柱の面は格子の階段で近似しています
+             */
+            "noteCylinder": string;
+            /**
+             * 低い Re の 2 次元の流れ。翼の面は Bouzidi の補間で扱います
+             */
+            "noteNaca": string;
+            /**
+             * Mech Lab. で開く
+             */
+            "openLab": string;
+        };
+        "_cfdLab": {
+            /**
+             * 格子法（流れ）
+             */
+            "title": string;
+            /**
+             * 題材
+             */
+            "kind": string;
+            "kinds": {
+                /**
+                 * キャビティ流れ
+                 */
+                "cavity": string;
+                /**
+                 * 円柱のまわり
+                 */
+                "cylinder": string;
+                /**
+                 * 翼のまわり
+                 */
+                "naca": string;
+            };
+            /**
+             * 2 次元の流れを、格子ボルツマン法でこの画面の中だけで解きます。条件を決めて「流す」を押すと計算します。計算はサーバーに送りません
+             */
+            "intro": string;
+            /**
+             * 粗い 2 次元の模型です。30 秒で止まります
+             */
+            "caveat": string;
+            /**
+             * 計算の方法と限界
+             */
+            "limits": string;
+            /**
+             * {name}の詳細
+             */
+            "detailsOf": ParameterizedString<"name">;
+            /**
+             * 格子ボルツマン法の D2Q9（速さの向きが 9 つ）で、衝突は MRT（多緩和時間）です。代表の速さはふつう格子の単位で 0.1、マッハ数でおよそ 0.17 なので、圧縮性による誤差が少し入ります。30 秒で止まったときや途中で止めたときも、最後の様子は残ります
+             */
+            "method": string;
+            "notes": {
+                /**
+                 * ふたが右へ一定の速さで動く正方形の箱で、四方は壁です。縦の中心線の横の速さを、Re 100・400・1000 のときだけ Ghia ら（1982）の表と比べます。表の値は教科書などの転記から写したもので、原典とは照らし合わせていません。Re 1000 は定常に近づくまで時間がかかり、30 秒のうちに届かないことがあります
+                 */
+                "cavity": string;
+                /**
+                 * 上下を滑り壁で挟んだ流路（長さ 16D、高さ 8D）の中の円柱で、入口は左の一様な流れです。閉塞率（直径 ÷ 流路の高さ）が 12.5 % あるので、抗力係数とストローハル数は、まわりが無限に広い流れの値より大きく出ます。渦が出始めるきっかけに、円柱は流路の中央から D/16 だけ上に置いています
+                 */
+                "cylinder": string;
+                /**
+                 * 流路（長さ 4c、高さ 2c）の中の NACA 4 桁の翼で、4 分の 1 翼弦の点のまわりに迎角だけ回します。壁の位置は Bouzidi の補間で格子の間に置きます。流路が狭く格子も粗いので、揚力係数と抗力係数は、風洞の値や翼型の表とは違って出ます。失速の近くは特に信用できません
+                 */
+                "naca": string;
+            };
+            /**
+             * 平均・最小・最大は、記録の後ろ半分から出します。ストローハル数は、後ろ半分の揚力係数が平均を上向きに横切る間隔から出します。グラフの縦の範囲には、流し始めの大きな値が出る初めの 2 割を入れていません
+             */
+            "statsNote": string;
+            /**
+             * {kind}の 2 次元の流れ。{value}で色を付けています
+             */
+            "scene": ParameterizedString<"kind" | "value">;
+            /**
+             * 色
+             */
+            "show": string;
+            "showKinds": {
+                /**
+                 * 渦度
+                 */
+                "vort": string;
+                /**
+                 * 速さ
+                 */
+                "speed": string;
+            };
+            /**
+             * 流線
+             */
+            "streamlines": string;
+            /**
+             * 粒子
+             */
+            "particles": string;
+            /**
+             * 条件
+             */
+            "conditions": string;
+            "fields": {
+                /**
+                 * レイノルズ数 Re
+                 */
+                "re": string;
+                "res": {
+                    /**
+                     * 一辺の格子の数
+                     */
+                    "cavity": string;
+                    /**
+                     * 直径の格子の数
+                     */
+                    "cylinder": string;
+                    /**
+                     * 翼弦の格子の数
+                     */
+                    "naca": string;
+                };
+                /**
+                 * 終わりの時刻 t*
+                 */
+                "t": string;
+                /**
+                 * NACA 4 桁
+                 */
+                "code": string;
+                /**
+                 * 迎角
+                 */
+                "aoa": string;
+            };
+            /**
+             * t* = tU/L です。空欄なら、計算の量の上限に収まるよう決めます
+             */
+            "tCaption": string;
+            /**
+             * Re {re0}〜{re1}、格子の数 {res0}〜{res1}、t* {t0}〜{t1}
+             */
+            "ranges": ParameterizedString<"re0" | "re1" | "res0" | "res1" | "t0" | "t1">;
+            /**
+             * 、迎角 {a0}〜{a1}°
+             */
+            "rangesAoa": ParameterizedString<"a0" | "a1">;
+            /**
+             * {name}は {min}〜{max} にしてください
+             */
+            "rangeOf": ParameterizedString<"name" | "min" | "max">;
+            /**
+             * {name}は {min}〜{max} の整数にしてください
+             */
+            "intRangeOf": ParameterizedString<"name" | "min" | "max">;
+            /**
+             * NACA 4 桁は 4 つの数字で書いてください。下 2 桁の厚さは {min}〜{max}、反りがあるときは 2 桁目の位置を 1〜9、反りが無いときは 2 桁目も 0 にします
+             */
+            "codeInvalid": ParameterizedString<"min" | "max">;
+            "problems": {
+                /**
+                 * 格子の点が多すぎます。格子の数を減らしてください
+                 */
+                "tooMany": string;
+                /**
+                 * 計算の量が多すぎます。終わりの時刻 t* か格子の数を減らしてください
+                 */
+                "tooLong": string;
+                /**
+                 * このレイノルズ数には格子が粗すぎます。格子の数を増やすか、レイノルズ数を下げてください
+                 */
+                "coarse": string;
+            };
+            /**
+             * 格子 {nx} × {ny}、{steps} 段、緩和時間 τ = {tau}
+             */
+            "planGrid": ParameterizedString<"nx" | "ny" | "steps" | "tau">;
+            /**
+             * 終わりの時刻 t* = {t}
+             */
+            "planEnd": ParameterizedString<"t">;
+            /**
+             * 計算の量の上限に収まるよう、終わりの時刻を t* = {t} にしました。デフォルトは {def} です
+             */
+            "planEndShort": ParameterizedString<"t" | "def">;
+            /**
+             * 抗力係数 C_D
+             */
+            "cd": string;
+            /**
+             * 揚力係数 C_L
+             */
+            "cl": string;
+            /**
+             * {name}: 平均 {mean}、最小 {min}、最大 {max}
+             */
+            "coefLine": ParameterizedString<"name" | "mean" | "min" | "max">;
+            /**
+             * ストローハル数 St = {st}（{n} 周期から）
+             */
+            "stLine": ParameterizedString<"st" | "n">;
+            /**
+             * ストローハル数はまだ出せません。揚力係数の振れが小さいか、周期が足りません
+             */
+            "stNone": string;
+            /**
+             * Ghia らの表との差の最大: {e}（u/U）
+             */
+            "ghiaLine": ParameterizedString<"e">;
+            /**
+             * Ghia らの表は Re 100・400・1000 だけなので、比べていません
+             */
+            "ghiaNone": string;
+            /**
+             * 力の係数と時間
+             */
+            "plotCoef": string;
+            /**
+             * {plot}。{legend}
+             */
+            "plotWithLegend": ParameterizedString<"plot" | "legend">;
+            /**
+             * 実線: 抗力係数 C_D、破線: 揚力係数 C_L、薄い帯: 平均を取る後ろ半分
+             */
+            "legendCoef": string;
+            /**
+             * 縦の中心線の横の速さ u/U と高さ y/L
+             */
+            "plotCavity": string;
+            /**
+             * 線: この計算、点: Ghia らの表
+             */
+            "legendCavity": string;
+            /**
+             * 平均
+             */
+            "avgBand": string;
+            /**
+             * 共有と書き出し
+             */
+            "share": string;
+            /**
+             * この MFM をノートに書くと、読む人も同じ条件で流せます
+             */
+            "shareNote": string;
+            /**
+             * 力の係数の CSV
+             */
+            "csvHistory": string;
+            /**
+             * 中心線の速さの CSV
+             */
+            "csvCenterline": string;
+            /**
+             * CSV は流したあとに書き出せます
+             */
+            "csvNote": string;
         };
         "_sphFile": {
             /**
@@ -19224,6 +19608,10 @@ export interface Locale extends ILocale {
              * 液体の円柱を板に当てるバードストライクと、球をホイップルシールドに当てるデブリの超高速衝突を、軸対称の粒子法で計算して動画にもできます
              */
             "sphDesc": string;
+            /**
+             * キャビティ流れと、円柱・翼のまわりの 2 次元の流れを、格子ボルツマン法で画面の中で解きます
+             */
+            "cfdDesc": string;
             /**
              * 決まった部品で、出力の軸をねらいの回転数で回す問題です。部品の数を目安以内に抑えると ★
              */
