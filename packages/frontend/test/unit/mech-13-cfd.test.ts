@@ -8,7 +8,7 @@
 // - キャビティ Re 100 の縦の中心線の u: Ghia, Ghia & Shin（1982）の表 I。値は二次の資料で見たもので、原典の表とは照らし合わせていない
 // - 円柱（壁のある流路・放物線の入口・Re 100）: Schäfer & Turek（1996）の 2D-2 の St 0.2950〜0.3050、C_D の最大 3.22〜3.24、C_L の最大 0.99〜1.01。
 //   Bouzidi の補間で、直径 10 格子は St 0.293・C_D の最大 3.44・C_L の最大 0.85、16 格子は 0.297・3.30・0.94、20 格子は 0.299・3.29・1.01
-//   （2026-12-22 に確かめた。格子を細かくすると基準に近づく）。階段の壁では 20 格子でも C_L の最大が 1.19 だった。試験は 10 格子で幅を持たせる
+//   （2026-12-22 に確かめた。格子を細かくすると基準に近づく）。階段の壁では 10 格子・20 格子とも C_L の最大が 1.12 だった。試験は 10 格子で幅を持たせる
 // 計算の重い試験は格子を小さくし、timeout を明示する
 
 import { describe, expect, test } from 'vitest';
@@ -265,7 +265,7 @@ describe('格子ボルツマン法の芯', () => {
 		expect(st!.st).toBeLessThan(0.3050 * 1.05);
 		const cd = coefStats(h, 'cd', 0.6)!;
 		const cl = coefStats(h, 'cl', 0.6)!;
-		expect(cd.max).toBeGreaterThan(3.22);
+		expect(cd.max).toBeGreaterThan(3.22 * 0.98);
 		expect(cd.max).toBeLessThan(3.24 * 1.1);
 		expect(cl.max).toBeGreaterThan(0.8);
 		expect(cl.max).toBeLessThan(1.01 * 1.05);

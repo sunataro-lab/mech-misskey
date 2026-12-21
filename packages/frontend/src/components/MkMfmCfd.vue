@@ -20,7 +20,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		/>
 		<span :class="$style.buttons">
 			<button class="_button" :class="$style.button" type="button" :disabled="state === 'unsupported'" @click="state === 'running' ? stop() : run()">
-				<i :class="state === 'running' ? 'ti ti-player-stop' : 'ti ti-player-play'"></i> {{ state === 'running' ? i18n.ts._mech._sph.stop : state === 'idle' ? i18n.ts._mech._sph.run : i18n.ts._mech._sph.rerun }}
+				<i :class="state === 'running' ? 'ti ti-player-stop' : 'ti ti-player-play'"></i> {{ state === 'running' ? i18n.ts._mech._sph.stop : state === 'idle' || state === 'unsupported' ? i18n.ts._mech._sph.run : i18n.ts._mech._sph.rerun }}
 			</button>
 			<span :class="$style.toggles" role="group" :aria-label="i18n.ts._mech._cfd.showBy">
 				<button class="_button" :class="[$style.button, show === 'vort' ? $style.on : null]" type="button" :aria-pressed="show === 'vort'" @click="show = 'vort'">{{ i18n.ts._mech._cfd.showVort }}</button>

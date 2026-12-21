@@ -17308,11 +17308,11 @@ export interface Locale extends ILocale {
              */
             "legendCoef": string;
             /**
-             * 鉛直中心線上の速度。線: 格子ボルツマン法、点: Ghia ら（1982）の表
+             * 鉛直中心線上の速度 u。線: 格子ボルツマン法、点: Ghia ら（1982）の表
              */
             "legendCavity": string;
             /**
-             * 鉛直中心線上の速度（格子ボルツマン法）
+             * 鉛直中心線上の速度 u（格子ボルツマン法）
              */
             "legendCavityNoTable": string;
             /**
@@ -17348,7 +17348,7 @@ export interface Locale extends ILocale {
              */
             "shortened": ParameterizedString<"t">;
             /**
-             * ふたが右へ動く正方形の箱です。Re 1000 は定常に近づくまで時間がかかり、上限の時刻や 30 秒のうちに届かないことがあります。比べる表の値は二次の資料から写したものです
+             * ふたが右へ動く正方形の箱です。Re 1000 は定常に近づくまで時間がかかり、終わりの時刻 t* や 30 秒の上限までに届かないことがあります。比べる表の値は二次の資料から写したものです
              */
             "noteCavity": string;
             /**
@@ -17413,7 +17413,7 @@ export interface Locale extends ILocale {
                  */
                 "cavity": string;
                 /**
-                 * 上下を滑り壁で挟んだ流路（長さ 16D、高さ 8D）の中の円柱で、入口は左の一様な流れです。閉塞率（直径 ÷ 流路の高さ）が 12.5 % あるので、抗力係数とストローハル数は、まわりが無限に広い流れの値より大きく出ます。渦が出始めるきっかけに、円柱は流路の中央から D/16 だけ上に置いています。円柱の面は Bouzidi の補間で格子の間に置きます。壁のある流路の基準問題（Schäfer–Turek の 2D-2）の形で確かめると、直径 16 格子でストローハル数はほぼ合い、抗力係数の最大は 2 % ほど大きく出ました。格子を粗くするとずれが大きくなります
+                 * 上下を滑り壁で挟んだ流路（長さ 16D、高さ 8D）の中の円柱で、入口は左の一様な流れです。閉塞率（直径 ÷ 流路の高さ）が 12.5 % あるので、抗力係数とストローハル数は、まわりが無限に広い流れの値より大きく出ます。渦が出始めるきっかけに、円柱は流路の中央から D/16 だけ上に置いています。円柱の面は Bouzidi の補間で格子の間に置きます。同じ壁の扱いで、壁のある流路の基準問題（Schäfer–Turek の 2D-2。放物線の入口と滑らない壁）を直径 16 格子で解くと、ストローハル数はほぼ合い、抗力係数の最大は 2 % ほど大きく、揚力係数の最大は 6 % ほど小さく出ました。格子を粗くするとずれが大きくなります
                  */
                 "cylinder": string;
                 /**
@@ -17426,7 +17426,7 @@ export interface Locale extends ILocale {
              */
             "statsNote": string;
             /**
-             * 2 次元の流れ（{kind}）。{value}で色を付けています
+             * {kind}の計算（2 次元）。{value}で色を付けています
              */
             "scene": ParameterizedString<"kind" | "value">;
             /**
@@ -17598,7 +17598,7 @@ export interface Locale extends ILocale {
              */
             "csvHistory": string;
             /**
-             * 中心線上の速度の CSV
+             * 中心線上の速度 u の CSV
              */
             "csvCenterline": string;
             /**

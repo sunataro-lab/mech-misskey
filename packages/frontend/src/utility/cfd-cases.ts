@@ -201,7 +201,7 @@ type Body = {
 	inside: (x: number, y: number) => boolean;
 	/** 描くための輪郭（格子の単位、閉じた多角形 x0, y0, x1, y1, …） */
 	outline: number[];
-	/** 曲がった壁を補間するか（翼だけ） */
+	/** 曲がった壁を補間するか（円柱と翼） */
 	interpolate: boolean;
 };
 
@@ -217,7 +217,7 @@ function bodyOf(input: CfdInput, plan: CfdPlan): Body | null {
 			const a = 2 * Math.PI * k / 64;
 			outline.push(cx + R * Math.cos(a), cy + R * Math.sin(a));
 		}
-		// 階段の壁では C_L が 2 割ほど大きく出たので（Schäfer–Turek 2D-2 の形で確かめた）、翼と同じく補間する
+		// 階段の壁では Schäfer–Turek 2D-2 の形で C_L の最大が基準より 1 割ほど大きく出たので、翼と同じく補間する
 		return { inside: (x, y) => (x - cx) ** 2 + (y - cy) ** 2 <= R * R, outline, interpolate: true };
 	}
 	if (input.kind === 'naca') {
