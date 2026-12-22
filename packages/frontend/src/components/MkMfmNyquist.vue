@@ -5,8 +5,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- MFM の $[nyquist 10/((s+1)(s+2)(s+3))]: ナイキスト線図と、ナイキストの安定判別（Mech-Misskey で追加） -->
 <template>
-<span :class="$style.root">
-	<span v-if="view.error != null" :class="$style.error">
+<span ref="rootEl" :class="$style.root">
+	<span v-if="!seen" :class="$style.pending"></span>
+	<span v-else-if="view.error != null" :class="$style.error">
 		<i class="ti ti-alert-triangle"></i> {{ view.error }}
 		<code :class="$style.source">{{ source }}</code>
 	</span>
@@ -34,13 +35,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed } from 'vue';
+import { computed, useTemplateRef } from 'vue';
 import type { Complex } from '@/utility/control.js';
 import type { NyquistResult, PlaneBounds } from '@/utility/control-complex.js';
 import MkMfmComplexPlane from '@/components/MkMfmComplexPlane.vue';
 import { autoFrequencyRange, parseTransferFunction, splitControlSource } from '@/utility/control.js';
 import { nyquist, nyquistBounds } from '@/utility/control-complex.js';
 import { controlErrorMessage, formatTf } from '@/utility/control-view.js';
+import { useSeenOnce } from '@/utility/mech-seen.js';
 import { i18n } from '@/i18n.js';
 
 const props = defineProps<{
@@ -58,6 +60,10 @@ type View = {
 };
 
 const EMPTY: Omit<View, 'error'> = { tfText: '', result: null, bounds: { x: [-1, 1], y: [-1, 1] }, series: [], arrows: [] };
+
+// 見えてから計算する（タイムラインに並んでも、画面の外のものは解かない）
+const rootEl = useTemplateRef('rootEl');
+const seen = useSeenOnce(rootEl);
 
 const view = computed<View>(() => {
 	const split = splitControlSource(props.source, ['wmin', 'wmax']);
@@ -145,6 +151,11 @@ function arrowsOf(points: Complex[], bounds: PlaneBounds): { at: Complex; dir: C
 
 .warn {
 	color: var(--MI_THEME-warn);
+}
+
+.pending {
+	display: block;
+	min-height: 380px;
 }
 
 .error {

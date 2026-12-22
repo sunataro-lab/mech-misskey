@@ -16,8 +16,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:ariaLabel="i18n.ts._mech._buckling.curve"
 		/>
 		<span :class="$style.info">
-			<span>{{ i18n.ts._mech._buckling.load }}: <b>{{ fmt(view.r.load) }} kN</b>（σcr = {{ fmt(view.r.sigmaCr) }} MPa）</span>
-			<span>{{ i18n.ts._mech._buckling.slenderness }}: λ = {{ fmt(view.r.slenderness) }}（{{ i18n.ts._mech._buckling.transition }} {{ fmt(view.r.transition) }}）</span>
+			<span>{{ i18n.ts._mech._buckling.load }}: <b>{{ fmt(view.r.load) }} kN</b>{{ i18n.ts._mech._punct.open }}σcr = {{ fmt(view.r.sigmaCr) }} MPa{{ i18n.ts._mech._punct.close }}</span>
+			<span>{{ i18n.ts._mech._buckling.slenderness }}: λ = {{ fmt(view.r.slenderness) }}{{ i18n.ts._mech._punct.open }}{{ i18n.ts._mech._buckling.transition }} {{ fmt(view.r.transition) }}{{ i18n.ts._mech._punct.close }}</span>
 			<span>A = {{ fmt(view.r.area) }} mm², I = {{ fmt(view.r.inertia) }} mm⁴, r = {{ fmt(view.r.r) }} mm</span>
 			<span :class="$style.note">{{ view.r.formula === 'euler' ? i18n.ts._mech._buckling.euler : i18n.ts._mech._buckling.johnson }}</span>
 			<span :class="$style.note">{{ i18n.ts._mech._buckling.caution }}</span>

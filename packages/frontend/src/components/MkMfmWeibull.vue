@@ -13,9 +13,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkMfmPlot v-bind="view.dist.hAxes" :series="[{ points: view.dist.h }]" xLabel="t" yLabel="η·h(t)" :ariaLabel="i18n.ts._mech._weibull.plotH"/>
 		</template>
 		<span :class="$style.info">
-			<span><b>β = {{ fmt(view.params.beta, 3) }}、η = {{ fmt(view.params.eta) }}</b></span>
+			<span><b>β = {{ fmt(view.params.beta, 3) }}{{ i18n.ts._mech._punct.sep }}η = {{ fmt(view.params.eta) }}</b></span>
 			<span v-if="view.fit != null">{{ i18n.tsx._mech._weibull.data({ failures: view.fit.failures, suspensions: view.fit.suspensions, r: fmt(view.fit.r, 4) }) }}</span>
-			<span>MTTF = {{ fmt(view.params.mttf) }}、B10 = {{ fmt(view.params.b10) }}</span>
+			<span>MTTF = {{ fmt(view.params.mttf) }}{{ i18n.ts._mech._punct.sep }}B10 = {{ fmt(view.params.b10) }}</span>
 			<span v-if="input.t != null"><b>R({{ fmt(input.t) }}) = {{ fmt(view.params.Rt!, 4) }}</b></span>
 			<span>{{ i18n.ts._mech._weibull[view.params.regime] }}</span>
 			<span :class="$style.note">{{ i18n.ts._mech._weibull[input.mode === 'data' ? 'noteData' : 'noteDist'] }}</span>

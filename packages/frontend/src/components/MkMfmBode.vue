@@ -5,8 +5,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- MFM の $[bode (s+1)/(s^2+2s+10)]: ボード線図とゲイン余裕・位相余裕（Mech-Misskey で追加） -->
 <template>
-<span :class="$style.root">
-	<span v-if="view.error != null" :class="$style.error">
+<span ref="rootEl" :class="$style.root">
+	<span v-if="!seen" :class="$style.pending"></span>
+	<span v-else-if="view.error != null" :class="$style.error">
 		<i class="ti ti-alert-triangle"></i> {{ view.error }}
 		<code :class="$style.source">{{ source }}</code>
 	</span>
@@ -45,12 +46,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed } from 'vue';
+import { computed, useTemplateRef } from 'vue';
 import type { Tick } from '@/utility/control-plot.js';
 import MkMfmPlot from '@/components/MkMfmPlot.vue';
 import { addPoly, autoFrequencyRange, bode, formatNumber, isStable, parseTransferFunction, splitControlSource } from '@/utility/control.js';
 import { decadeTicks, niceRange, niceTicks } from '@/utility/control-plot.js';
 import { controlErrorMessage, formatTf } from '@/utility/control-view.js';
+import { useSeenOnce } from '@/utility/mech-seen.js';
 import { i18n } from '@/i18n.js';
 
 const props = defineProps<{
@@ -81,6 +83,10 @@ const EMPTY: Omit<View, 'error'> = {
 	tfText: '', xRange: [0, 1], xTicks: [], gain: [], gainRange: [0, 1], gainTicks: [], gainMarkers: [],
 	phase: [], phaseRange: [0, 1], phaseTicks: [], phaseLines: [], phaseMarkers: [], gmText: '', pmText: '', closedLoopStable: false,
 };
+
+// 見えてから計算する（タイムラインに並んでも、画面の外のものは解かない）
+const rootEl = useTemplateRef('rootEl');
+const seen = useSeenOnce(rootEl);
 
 const view = computed<View>(() => {
 	const split = splitControlSource(props.source, ['wmin', 'wmax']);
@@ -124,8 +130,8 @@ const view = computed<View>(() => {
 			phaseTicks: niceTicks(phaseRange[0], phaseRange[1], 4),
 			phaseLines,
 			phaseMarkers: gm != null ? [[Math.log10(gm.w), phaseAt(result.points, gm.w)]] : [],
-			gmText: gm == null ? '∞' : `${formatNumber(gm.db)} dB（ω = ${formatNumber(gm.w)} rad/s）`,
-			pmText: pm == null ? i18n.ts._mech._control.none : `${formatNumber(pm.deg)}°（ω = ${formatNumber(pm.w)} rad/s）`,
+			gmText: gm == null ? '∞' : `${formatNumber(gm.db)} dB${i18n.ts._mech._punct.open}ω = ${formatNumber(gm.w)} rad/s${i18n.ts._mech._punct.close}`,
+			pmText: pm == null ? i18n.ts._mech._control.none : `${formatNumber(pm.deg)}°${i18n.ts._mech._punct.open}ω = ${formatNumber(pm.w)} rad/s${i18n.ts._mech._punct.close}`,
 			// 単位フィードバックの閉ループの分母は 分母 + 分子
 			closedLoopStable: isStable(addPoly(tf.den, tf.num)),
 		};
@@ -177,6 +183,11 @@ function phaseAt(points: { w: number; phaseDeg: number }[], w: number): number {
 
 .ng {
 	color: var(--MI_THEME-error);
+}
+
+.pending {
+	display: block;
+	min-height: 420px;
 }
 
 .error {

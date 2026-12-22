@@ -28,7 +28,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed } from 'vue';
-import { GDT_KINDS, gdtSymbol, parseGdt } from '@/utility/drawing-symbols.js';
+import { gdtSymbol, parseGdt } from '@/utility/drawing-symbols.js';
 import { i18n } from '@/i18n.js';
 
 const props = defineProps<{
@@ -82,7 +82,7 @@ const frame = computed(() => {
 
 	const mod = (m: string | null) => m == null ? '' : `(${m})`;
 	const title = [
-		`${GDT_KINDS[p.kind].ja} ${tolText}${mod(p.modifier)}`,
+		`${i18n.ts._mech._gdt.kinds[p.kind]} ${tolText}${mod(p.modifier)}`,
 		...p.datums.map(d => `${d.label}${mod(d.modifier)}`),
 	].join(' | ');
 	return { error: null, title, width: x + 0.5, dividers, symbol: gdtSymbol(p.kind), texts, modifiers };

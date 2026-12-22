@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</span>
 		<MkMfmPlot v-bind="view.axes" :series="view.series" xLabel="t" yLabel="ℓ" :ariaLabel="i18n.ts._mech._hele.plot"/>
 		<span :class="$style.info">
-			<span>t = {{ fmt(time, 3) }} / {{ fmt(tEnd, 3) }}、{{ i18n.ts._mech._hele.band }} ℓ = {{ fmt(band, 3) }}</span>
+			<span>t = {{ fmt(time, 3) }} / {{ fmt(tEnd, 3) }}{{ i18n.ts._mech._punct.sep }}{{ i18n.ts._mech._hele.band }} ℓ = {{ fmt(band, 3) }}</span>
 			<span>M = {{ fmt(input.ratio) }}: <b>{{ input.ratio > 1 ? i18n.ts._mech._hele.unstable : input.ratio < 1 ? i18n.ts._mech._hele.stableViscous : i18n.ts._mech._hele.neutral }}</b></span>
 			<span v-if="stateText != null" :class="state === 'diverged' || state === 'failed' ? $style.ng : undefined">{{ stateText }}</span>
 			<span :class="$style.note">{{ i18n.ts._mech._hele.note }}</span>

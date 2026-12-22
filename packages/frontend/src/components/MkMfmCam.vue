@@ -18,9 +18,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkMfmPlot :xRange="[0, 360]" :yRange="[0, input.h * 1.1]" :xTicks="X_TICKS" :yTicks="view.sTicks" :series="[{ points: view.s }]" :markers="[[angle, motion.s]]" xLabel="θ °" yLabel="s mm" :ariaLabel="i18n.ts._mech._cam.plotS"/>
 		<MkMfmPlot :xRange="[0, 360]" :yRange="[-1.1, 1.1]" :xTicks="X_TICKS" :yTicks="Y_TICKS" :series="[{ points: view.v, muted: true }, { points: view.a }]" xLabel="θ °" :yLabel="i18n.ts._mech._cam.normalized" :ariaLabel="i18n.ts._mech._cam.plotVA"/>
 		<span :class="$style.info">
-			<span><b>{{ i18n.ts._mech._cam.pressureAngle }} {{ fmt(view.r.phiMax, 3) }}°（θ = {{ fmt(view.r.phiMaxAt, 3) }}°）</b></span>
-			<span v-if="input.rpm == null">v<sub>max</sub> = {{ fmt(view.r.vMax) }} mm/rad、a<sub>max</sub> = <template v-if="view.r.infiniteAccel">∞</template><template v-else>{{ fmt(view.r.aMax) }}</template> mm/rad²</span>
-			<span v-else>v<sub>max</sub> = {{ fmt(view.r.vMax * omega / 1000) }} m/s、a<sub>max</sub> = <template v-if="view.r.infiniteAccel">∞</template><template v-else>{{ fmt(view.r.aMax * omega * omega / 1000) }}</template> m/s²（{{ fmt(input.rpm) }} rpm）</span>
+			<span><b>{{ i18n.ts._mech._cam.pressureAngle }} {{ fmt(view.r.phiMax, 3) }}°{{ i18n.ts._mech._punct.open }}θ = {{ fmt(view.r.phiMaxAt, 3) }}°{{ i18n.ts._mech._punct.close }}</b></span>
+			<span v-if="input.rpm == null">v<sub>max</sub> = {{ fmt(view.r.vMax) }} mm/rad{{ i18n.ts._mech._punct.sep }}a<sub>max</sub> = <template v-if="view.r.infiniteAccel">∞</template><template v-else>{{ fmt(view.r.aMax) }}</template> mm/rad²</span>
+			<span v-else>v<sub>max</sub> = {{ fmt(view.r.vMax * omega / 1000) }} m/s{{ i18n.ts._mech._punct.sep }}a<sub>max</sub> = <template v-if="view.r.infiniteAccel">∞</template><template v-else>{{ fmt(view.r.aMax * omega * omega / 1000) }}</template> m/s²{{ i18n.ts._mech._punct.open }}{{ fmt(input.rpm) }} rpm{{ i18n.ts._mech._punct.close }}</span>
 			<span>{{ i18n.ts._mech._cam.rhoMin }} {{ view.r.rhoMin == null ? '—' : fmt(view.r.rhoMin, 3) }} mm</span>
 			<span v-if="view.r.phiMax > 30" :class="$style.warn">{{ i18n.ts._mech._cam.steep }}</span>
 			<span v-if="view.r.undercut" :class="$style.warn">{{ i18n.ts._mech._cam.undercut }}</span>

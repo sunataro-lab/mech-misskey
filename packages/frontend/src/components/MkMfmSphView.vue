@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</span>
 	<span v-else :class="$style.legend">
 		<span :class="$style.bar"></span>
-		<span>0 〜 {{ legendMax }}</span>
+		<span>0 {{ i18n.ts._mech._punct.range }} {{ legendMax }}</span>
 	</span>
 </span>
 </template>
@@ -24,6 +24,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, onMounted, onUnmounted, useTemplateRef, watch } from 'vue';
 import type { SphInfo, SphSnapshot } from '@/utility/sph-cases.js';
 import { fmt } from '@/utility/mech-expr.js';
+import { i18n } from '@/i18n.js';
 
 const props = withDefaults(defineProps<{
 	info: SphInfo;

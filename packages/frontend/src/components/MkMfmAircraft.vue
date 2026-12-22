@@ -11,10 +11,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkMfmPlot v-bind="view.thrustAxes" :series="[{ points: view.r.thrust.total }, { points: view.r.thrust.parasite, muted: true }, { points: view.r.thrust.induced, muted: true }]" :markers="[[view.r.Vmd, view.r.Tmin / 1000]]" xLabel="V m/s" yLabel="T kN" :ariaLabel="i18n.ts._mech._aircraft.thrust"/>
 		<MkMfmKnob v-model="weight" label="W" :min="weightMin" :max="weightMax" unit="N"/>
 		<span :class="$style.info">
-			<span>{{ i18n.ts._mech._aircraft.ldmax }}: <b>(L/D)max = {{ fmt(view.r.LDmax) }}</b>（V = {{ fmt(view.r.Vmd) }} m/s、T = {{ fmt(view.r.Tmin / 1000) }} kN）</span>
+			<span>{{ i18n.ts._mech._aircraft.ldmax }}: <b>(L/D)max = {{ fmt(view.r.LDmax) }}</b>{{ i18n.ts._mech._punct.open }}V = {{ fmt(view.r.Vmd) }} m/s{{ i18n.ts._mech._punct.sep }}T = {{ fmt(view.r.Tmin / 1000) }} kN{{ i18n.ts._mech._punct.close }}</span>
 			<span>{{ i18n.ts._mech._aircraft.minPower }}: V = {{ fmt(view.r.Vmp) }} m/s</span>
-			<span>{{ i18n.ts._mech._aircraft.range }}: <b>{{ fmt(view.r.range) }} km</b>（V = {{ fmt(view.r.Vcruise) }} m/s、L/D = {{ fmt(view.r.LDcruise) }}）</span>
-			<span>ρ = {{ fmt(input.rho) }} kg/m³、k = 1/(πeAR) = {{ fmt(view.r.k) }}</span>
+			<span>{{ i18n.ts._mech._aircraft.range }}: <b>{{ fmt(view.r.range) }} km</b>{{ i18n.ts._mech._punct.open }}V = {{ fmt(view.r.Vcruise) }} m/s{{ i18n.ts._mech._punct.sep }}L/D = {{ fmt(view.r.LDcruise) }}{{ i18n.ts._mech._punct.close }}</span>
+			<span>ρ = {{ fmt(input.rho) }} kg/m³{{ i18n.ts._mech._punct.sep }}k = 1/(πeAR) = {{ fmt(view.r.k) }}</span>
 			<span :class="$style.note">{{ i18n.ts._mech._aircraft.note }}</span>
 		</span>
 	</template>

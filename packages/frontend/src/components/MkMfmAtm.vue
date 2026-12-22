@@ -10,11 +10,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkMfmPlot v-bind="AXES" :series="[{ points: PROFILE }]" :markers="[[view.s.T, view.s.z / 1000]]" :hlines="[view.s.z / 1000]" xLabel="T K" yLabel="z km" :ariaLabel="i18n.ts._mech._atm.profile"/>
 		<MkMfmKnob v-model="altitude" label="z" :min="0" :max="86" :step="0.1" unit="km"/>
 		<span :class="$style.info">
-			<span>{{ i18n.ts._mech._atm.temperature }}: <b>T = {{ fmt(view.s.T) }} K</b>（{{ fmt(view.s.T - 273.15) }} °C）</span>
-			<span>{{ i18n.ts._mech._atm.pressure }}: <b>p = {{ fmt(view.s.p / 1000) }} kPa</b>（p/p₀ = {{ fmt(view.s.p / 101325) }}）</span>
-			<span>{{ i18n.ts._mech._atm.density }}: ρ = {{ fmt(view.s.rho) }} kg/m³（ρ/ρ₀ = {{ fmt(view.s.rho / RHO0) }}）</span>
+			<span>{{ i18n.ts._mech._atm.temperature }}: <b>T = {{ fmt(view.s.T) }} K</b>{{ i18n.ts._mech._punct.open }}{{ fmt(view.s.T - 273.15) }} °C{{ i18n.ts._mech._punct.close }}</span>
+			<span>{{ i18n.ts._mech._atm.pressure }}: <b>p = {{ fmt(view.s.p / 1000) }} kPa</b>{{ i18n.ts._mech._punct.open }}p/p₀ = {{ fmt(view.s.p / 101325) }}{{ i18n.ts._mech._punct.close }}</span>
+			<span>{{ i18n.ts._mech._atm.density }}: ρ = {{ fmt(view.s.rho) }} kg/m³{{ i18n.ts._mech._punct.open }}ρ/ρ₀ = {{ fmt(view.s.rho / RHO0) }}{{ i18n.ts._mech._punct.close }}</span>
 			<span>{{ i18n.ts._mech._atm.sound }}: a = {{ fmt(view.s.a) }} m/s</span>
-			<span>{{ i18n.ts._mech._atm.layer }}: {{ LAYER_NAMES[view.s.layer] }}（H = {{ fmt(view.s.H / 1000) }} km）</span>
+			<span>{{ i18n.ts._mech._atm.layer }}: {{ LAYER_NAMES[view.s.layer] }}{{ i18n.ts._mech._punct.open }}H = {{ fmt(view.s.H / 1000) }} km{{ i18n.ts._mech._punct.close }}</span>
 			<span :class="$style.note">{{ i18n.ts._mech._atm.note }}</span>
 		</span>
 	</template>

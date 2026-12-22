@@ -10,8 +10,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkMfmPlot v-bind="view.axes" :series="[{ points: view.curve }]" :hlines="input.KIc > 0 ? [input.KIc] : []" :markers="[[a, view.k.K]]" xLabel="a mm" yLabel="K MPa√m" :ariaLabel="i18n.ts._mech._sif.plot"/>
 		<MkMfmKnob v-model="a" :label="i18n.ts._mech._sif.a" :min="view.aMin" :max="view.aMax" :step="view.aStep" unit="mm"/>
 		<span :class="$style.info">
-			<span><b>K = {{ fmt(view.k.K) }} MPa√m</b>（Y = {{ fmt(view.k.Y) }}）</span>
-			<span v-if="view.k.Kdeep != null">{{ i18n.ts._mech._sif.deep }} {{ fmt(view.k.Kdeep) }}、{{ i18n.ts._mech._sif.surf }} {{ fmt(view.k.Ksurf ?? NaN) }} MPa√m</span>
+			<span><b>K = {{ fmt(view.k.K) }} MPa√m</b>{{ i18n.ts._mech._punct.open }}Y = {{ fmt(view.k.Y) }}{{ i18n.ts._mech._punct.close }}</span>
+			<span v-if="view.k.Kdeep != null">{{ i18n.ts._mech._sif.deep }} {{ fmt(view.k.Kdeep) }}{{ i18n.ts._mech._punct.sep }}{{ i18n.ts._mech._sif.surf }} {{ fmt(view.k.Ksurf ?? NaN) }} MPa√m</span>
 			<template v-if="input.KIc > 0">
 				<span :class="view.k.K >= input.KIc ? $style.ng : undefined">{{ i18n.ts._mech._sif.ratio }}: {{ fmt(view.k.K / input.KIc) }}</span>
 				<span v-if="view.ac != null">{{ i18n.ts._mech._sif.critical }}: <b>{{ fmt(view.ac) }} mm</b></span>

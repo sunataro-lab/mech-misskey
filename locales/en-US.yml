@@ -3500,6 +3500,11 @@ _qr:
   mfm: "MFM"
 
 _mech:
+  _punct:
+    open: " ("
+    close: ")"
+    sep: ", "
+    range: "–"
   _linkage:
     crankRocker: "Crank-rocker (the input link fully rotates, the output link rocks)"
     rockerCrank: "Rocker-crank (the input link rocks, the output link fully rotates)"
@@ -3521,6 +3526,7 @@ _mech:
     triangles: "{n} faces"
     close: "Close"
   _control:
+    stepLabel: "Step response"
     invalid: "Could not read the transfer function"
     degree: "The degree is too high (up to 10 for both numerator and denominator)"
     improper: "The numerator has a higher degree than the denominator, so the time response cannot be drawn"
@@ -3558,6 +3564,8 @@ _mech:
     inviscid: "Computed with an inviscid vortex panel method. It predicts neither drag nor stall"
     unsolvable: "This airfoil can't be solved (for example, its outline crosses itself)"
   _glider:
+    newBest: "New best!"
+    bestFlag: "Best"
     title: "MECH GLIDER"
     description: "Choose an airfoil, an angle of attack and a launch speed, then throw a glider from the top of a hill. How far will it fly?"
     airfoil: "Airfoil (NACA 4-digit)"
@@ -3566,8 +3574,6 @@ _mech:
     launch: "Launch"
     again: "Again"
     share: "Post this record"
-    distance: "Distance"
-    time: "Flight time"
     best: "Best on this page"
     history: "Records"
     invalidAirfoil: "Enter a 4-digit NACA code (e.g. 2412)"
@@ -3612,6 +3618,21 @@ _mech:
     notInSeries: "Not a preferred value"
     oldJis: "Equivalent in the old JIS finish marks"
   _gdt:
+    kinds:
+      straightness: "Straightness"
+      flatness: "Flatness"
+      circularity: "Circularity"
+      cylindricity: "Cylindricity"
+      lineProfile: "Profile of a line"
+      surfaceProfile: "Profile of a surface"
+      parallelism: "Parallelism"
+      perpendicularity: "Perpendicularity"
+      angularity: "Angularity"
+      position: "Position"
+      concentricity: "Concentricity"
+      symmetry: "Symmetry"
+      runout: "Circular runout"
+      totalRunout: "Total runout"
     invalid: "Could not read the tolerance (e.g. position dia0.05 A B C, flatness 0.01)"
     unknownKind: "Unknown geometric characteristic (flatness, perpendicularity, position, ...)"
     datumNotAllowed: "Form tolerances (straightness, flatness, circularity, cylindricity) take no datum"
@@ -3978,7 +3999,6 @@ _mech:
     materialRange: "{name} must be a number from {min} to {max} {unit} (the material keeps its previous values)"
     materialSyE: "The yield stress must be smaller than Young's modulus (the material keeps its previous values)"
     materialNote: "Starts from the current material. A material with changed values gets * after its name. ν is 0 to 0.49 (at 0.5 or above the plane strain equations break down; negative ν is not supported). Enter thermal conductivity and specific heat in the heat conduction section. In a note, write e.g. mat=al E=70000 nu=0.33"
-    ortho: "Orthotropic"
     orthoAngle: "Fiber angle"
     orthoNote: "CFRP, GFRP and AFRP are orthotropic materials (unidirectional plies). The fiber angle is measured counterclockwise from the x axis (−90 to 90°) and is added to every ply of a laminate. Write a laminate as (0/±45/90)s or (0/90)2s (empty = a single unidirectional ply). The plate is solved in-plane only, so the stiffness is A/h and the thermal strain A⁻¹·N_T·ΔT (bending coupling B is ignored). Elasticity, thermal expansion and density come from this material, and only plane stress is solved. Heat conduction stays isotropic, using the conductivity and specific heat in the heat-analysis fields. Strength compares each ply's stress with the Tsai-Wu criterion (F12 = −½√(F11·F22)); the color is 1/R of the weakest ply. The values are the same rough examples as in the composite MFM. Models using this material are saved as version 2 files, which older Mech-Misskey versions cannot open"
     layup: "Laminate"
@@ -4238,6 +4258,7 @@ _mech:
     maxstress: "Maximum stress"
     note: "Only the first ply failure is checked (no stiffness reduction after failure). The temperature change is not scaled. Tsai-Wu F12 is f12·√(F11·F22), with f12 = −0.5 by default. The factor scales Nx, Ny, Nxy and M together, while the envelope moves only Nx and Ny. With Nxy or M, the ratio from the point to the envelope differs from the factor"
   _epolar:
+    plies: "{n} plies"
     invalid: "Could not read the layup (e.g. (0/±45)s mat=cfrp; a unidirectional ply is written 0)"
     title: "Stiffness of {layup} by direction"
     polar: "Effective modulus Ex (dark) and shear modulus Gxy (light) by direction"

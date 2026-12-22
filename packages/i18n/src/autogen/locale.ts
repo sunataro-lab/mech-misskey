@@ -13502,6 +13502,24 @@ export interface Locale extends ILocale {
         "mfm": string;
     };
     "_mech": {
+        "_punct": {
+            /**
+             * （
+             */
+            "open": string;
+            /**
+             * ）
+             */
+            "close": string;
+            /**
+             * 、
+             */
+            "sep": string;
+            /**
+             * 〜
+             */
+            "range": string;
+        };
         "_linkage": {
             /**
              * クランクロッカー（原動節が 1 回転し、従動節が揺れる）
@@ -13579,6 +13597,10 @@ export interface Locale extends ILocale {
             "close": string;
         };
         "_control": {
+            /**
+             * ステップ応答
+             */
+            "stepLabel": string;
             /**
              * 伝達関数の書き方が読めません
              */
@@ -13724,6 +13746,14 @@ export interface Locale extends ILocale {
         };
         "_glider": {
             /**
+             * 最高記録！
+             */
+            "newBest": string;
+            /**
+             * 最高
+             */
+            "bestFlag": string;
+            /**
              * MECH GLIDER
              */
             "title": string;
@@ -13755,14 +13785,6 @@ export interface Locale extends ILocale {
              * 記録をノートする
              */
             "share": string;
-            /**
-             * 飛んだ距離
-             */
-            "distance": string;
-            /**
-             * 飛んでいた時間
-             */
-            "time": string;
             /**
              * この画面での最高
              */
@@ -13931,6 +13953,64 @@ export interface Locale extends ILocale {
             "oldJis": string;
         };
         "_gdt": {
+            "kinds": {
+                /**
+                 * 真直度
+                 */
+                "straightness": string;
+                /**
+                 * 平面度
+                 */
+                "flatness": string;
+                /**
+                 * 真円度
+                 */
+                "circularity": string;
+                /**
+                 * 円筒度
+                 */
+                "cylindricity": string;
+                /**
+                 * 線の輪郭度
+                 */
+                "lineProfile": string;
+                /**
+                 * 面の輪郭度
+                 */
+                "surfaceProfile": string;
+                /**
+                 * 平行度
+                 */
+                "parallelism": string;
+                /**
+                 * 直角度
+                 */
+                "perpendicularity": string;
+                /**
+                 * 傾斜度
+                 */
+                "angularity": string;
+                /**
+                 * 位置度
+                 */
+                "position": string;
+                /**
+                 * 同軸度
+                 */
+                "concentricity": string;
+                /**
+                 * 対称度
+                 */
+                "symmetry": string;
+                /**
+                 * 円周振れ
+                 */
+                "runout": string;
+                /**
+                 * 全振れ
+                 */
+                "totalRunout": string;
+            };
             /**
              * 幾何公差の書き方が読めません（例: position dia0.05 A B C、平面度 0.01）
              */
@@ -15322,10 +15402,6 @@ export interface Locale extends ILocale {
              */
             "materialNote": string;
             /**
-             * 直交異方性
-             */
-            "ortho": string;
-            /**
              * 繊維の向き
              */
             "orthoAngle": string;
@@ -16313,6 +16389,10 @@ export interface Locale extends ILocale {
             "note": string;
         };
         "_epolar": {
+            /**
+             * {n} 層
+             */
+            "plies": ParameterizedString<"n">;
             /**
              * 積層の書き方が読めません（例: (0/±45)s mat=cfrp。一方向材は 0 と書きます）
              */

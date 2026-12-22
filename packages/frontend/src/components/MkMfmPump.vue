@@ -18,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkMfmKnob v-model="ratio" :label="i18n.ts._mech._pump.speed" :min="0.3" :max="1.5" unit="×"/>
 		<span :class="$style.info">
 			<template v-if="view.op != null">
-				<span>{{ i18n.ts._mech._pump.point }}: <b>Q = {{ fmt(view.op.Q * 1000) }} L/s、H = {{ fmt(view.op.H) }} m</b></span>
+				<span>{{ i18n.ts._mech._pump.point }}: <b>Q = {{ fmt(view.op.Q * 1000) }} L/s{{ i18n.ts._mech._punct.sep }}H = {{ fmt(view.op.H) }} m</b></span>
 				<span>{{ i18n.ts._mech._pump.power }}: ρgQH = {{ fmt(view.op.power / 1000) }} kW</span>
 			</template>
 			<span v-else :class="$style.ng">{{ i18n.ts._mech._pump.noFlow }}</span>

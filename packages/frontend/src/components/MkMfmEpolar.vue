@@ -21,9 +21,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</svg>
 		<MkMfmKnob v-model="phi" :label="i18n.ts._mech._epolar.phi" :min="0" :max="180" :step="1" unit="°"/>
 		<span :class="$style.info">
-			<span><b>Ex({{ phi }}°) = {{ fmt(view.at.Ex / 1000) }} GPa</b>、Gxy({{ phi }}°) = {{ fmt(view.at.Gxy / 1000) }} GPa</span>
-			<span>{{ i18n.ts._mech._epolar.range }}: Ex = {{ fmt(view.min / 1000) }}〜{{ fmt(view.max / 1000) }} GPa</span>
-			<span>{{ input.matName }}（{{ input.lam.angles.length }} 層）</span>
+			<span><b>Ex({{ phi }}°) = {{ fmt(view.at.Ex / 1000) }} GPa</b>{{ i18n.ts._mech._punct.sep }}Gxy({{ phi }}°) = {{ fmt(view.at.Gxy / 1000) }} GPa</span>
+			<span>{{ i18n.ts._mech._epolar.range }}: Ex = {{ fmt(view.min / 1000) }}{{ i18n.ts._mech._punct.range }}{{ fmt(view.max / 1000) }} GPa</span>
+			<span>{{ input.matName }}{{ i18n.ts._mech._punct.open }}{{ i18n.tsx._mech._epolar.plies({ n: input.lam.angles.length }) }}{{ i18n.ts._mech._punct.close }}</span>
 			<span :class="$style.note">{{ i18n.ts._mech._epolar.note }}</span>
 		</span>
 	</template>

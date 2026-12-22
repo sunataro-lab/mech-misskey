@@ -13,10 +13,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span :class="view.r.nFatigue < 1 ? $style.ng : undefined"><b>{{ input.sm < 0 ? i18n.ts._mech._goodman.nFatigueComp : i18n.ts._mech._goodman.nFatigue }}: n = {{ fmt(view.r.nFatigue) }}</b></span>
 			<span v-if="view.r.nGerber != null || view.r.nSoderberg != null">
 				<template v-if="view.r.nGerber != null">{{ i18n.ts._mech._goodman.nGerber }} {{ fmt(view.r.nGerber) }}</template>
-				<template v-if="view.r.nSoderberg != null">、{{ i18n.ts._mech._goodman.nSoderberg }} {{ fmt(view.r.nSoderberg) }}</template>
+				<template v-if="view.r.nSoderberg != null">{{ i18n.ts._mech._punct.sep }}{{ i18n.ts._mech._goodman.nSoderberg }} {{ fmt(view.r.nSoderberg) }}</template>
 			</span>
 			<span v-if="view.r.nYield != null" :class="view.r.nYield < 1 ? $style.ng : undefined">{{ i18n.ts._mech._goodman.nYield }}: {{ fmt(view.r.nYield) }}</span>
-			<span>Se = {{ fmt(input.Se) }} MPa<template v-if="input.sn != null && !input.seGiven">（{{ i18n.tsx._mech._goodman.seFrom({ n: fmt(input.N) }) }}）</template></span>
+			<span>Se = {{ fmt(input.Se) }} MPa<template v-if="input.sn != null && !input.seGiven">{{ i18n.ts._mech._punct.open }}{{ i18n.tsx._mech._goodman.seFrom({ n: fmt(input.N) }) }}{{ i18n.ts._mech._punct.close }}</template></span>
 		</span>
 		<MkMfmPlot v-if="view.sn != null" v-bind="view.sn.axes" :series="[{ points: view.sn.curve }]" :markers="view.sn.marker" xLabel="log N" yLabel="S MPa" :ariaLabel="i18n.ts._mech._goodman.snPlot"/>
 		<span :class="[$style.info, $style.note]">{{ i18n.ts._mech._goodman.note }}</span>

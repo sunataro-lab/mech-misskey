@@ -10,10 +10,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkMfmPlot v-bind="view.axes" :series="[{ points: view.e2 }, { points: view.reuss, muted: true }]" :markers="[[vf, view.r.E2 / 1000]]" xLabel="Vf" yLabel="E2 GPa" :ariaLabel="i18n.ts._mech._mixrule.e2"/>
 		<MkMfmKnob v-model="vf" :label="i18n.ts._mech._mixrule.vf" :min="0" :max="0.8" :step="0.01"/>
 		<span :class="$style.info">
-			<span><b>E1 = {{ fmt(view.r.E1 / 1000) }} GPa</b>、<b>E2 = {{ fmt(view.r.E2 / 1000) }} GPa</b></span>
-			<span>G12 = {{ fmt(view.r.G12 / 1000) }} GPa、ν12 = {{ fmt(view.r.nu12) }}</span>
-			<span>{{ i18n.ts._mech._mixrule.fiber }}: Ef1 = {{ fmt(input.fiber.E1 / 1000) }}、Ef2 = {{ fmt(input.fiber.E2 / 1000) }}、Gf12 = {{ fmt(input.fiber.G12 / 1000) }} GPa、νf12 = {{ fmt(input.fiber.nu12) }}</span>
-			<span>{{ i18n.ts._mech._mixrule.matrix }}: Em = {{ fmt(input.matrix.E / 1000) }} GPa、νm = {{ fmt(input.matrix.nu) }}、ξ2 = {{ fmt(input.xi2) }}、ξ12 = {{ fmt(input.xi12) }}</span>
+			<span><b>E1 = {{ fmt(view.r.E1 / 1000) }} GPa</b>{{ i18n.ts._mech._punct.sep }}<b>E2 = {{ fmt(view.r.E2 / 1000) }} GPa</b></span>
+			<span>G12 = {{ fmt(view.r.G12 / 1000) }} GPa{{ i18n.ts._mech._punct.sep }}ν12 = {{ fmt(view.r.nu12) }}</span>
+			<span>{{ i18n.ts._mech._mixrule.fiber }}: Ef1 = {{ fmt(input.fiber.E1 / 1000) }}{{ i18n.ts._mech._punct.sep }}Ef2 = {{ fmt(input.fiber.E2 / 1000) }}{{ i18n.ts._mech._punct.sep }}Gf12 = {{ fmt(input.fiber.G12 / 1000) }} GPa{{ i18n.ts._mech._punct.sep }}νf12 = {{ fmt(input.fiber.nu12) }}</span>
+			<span>{{ i18n.ts._mech._mixrule.matrix }}: Em = {{ fmt(input.matrix.E / 1000) }} GPa{{ i18n.ts._mech._punct.sep }}νm = {{ fmt(input.matrix.nu) }}{{ i18n.ts._mech._punct.sep }}ξ2 = {{ fmt(input.xi2) }}{{ i18n.ts._mech._punct.sep }}ξ12 = {{ fmt(input.xi12) }}</span>
 			<span :class="$style.note">{{ i18n.ts._mech._mixrule.note }}</span>
 		</span>
 	</template>
@@ -72,10 +72,5 @@ const view = computed(() => {
 .note {
 	font-family: initial;
 	opacity: 0.7;
-}
-
-.ng {
-	font-size: 85%;
-	color: var(--MI_THEME-error);
 }
 </style>

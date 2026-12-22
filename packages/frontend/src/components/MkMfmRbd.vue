@@ -55,7 +55,7 @@ const parsed = parseRbd(props.source);
 function boxLabel(b: RbdBox): string {
 	switch (b.node.kind) {
 		case 'block': return i18n.ts._mech._rbd.block;
-		case 'kofn': return `${b.node.k}/${b.node.n}（R ${fmt(b.node.R, 3)}）`;
+		case 'kofn': return `${b.node.k}/${b.node.n}${i18n.ts._mech._punct.open}R ${fmt(b.node.R, 3)}${i18n.ts._mech._punct.close}`;
 		case 'standby': return i18n.tsx._mech._rbd.standby({ n: b.node.n, lt: fmt(b.node.lt, 3) });
 	}
 }

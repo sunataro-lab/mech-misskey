@@ -11,9 +11,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkMfmPlot v-bind="view.axes2" :series="[{ points: view.s2 }, { points: view.t12, muted: true }]" :hlines="[0]" xLabel="z mm" yLabel="σ2, τ12 MPa" :ariaLabel="i18n.ts._mech._laminate.s2"/>
 		<MkMfmKnob v-model="dT" :label="i18n.ts._mech._laminate.dT" :min="-300" :max="300" :step="1" unit="K"/>
 		<span :class="$style.info">
-			<span>{{ i18n.ts._mech._laminate.moduli }}: <b>Ex = {{ fmt(view.m.Ex / 1000) }} GPa</b>、Ey = {{ fmt(view.m.Ey / 1000) }} GPa、Gxy = {{ fmt(view.m.Gxy / 1000) }} GPa、νxy = {{ fmt(view.m.nuxy) }}</span>
-			<span>ε0 = ({{ view.eps0 }})、κ = ({{ view.kappa }}) 1/mm</span>
-			<span>{{ i18n.ts._mech._laminate.material }}: {{ input.matName }}（E1 = {{ fmt(input.lam.lamina.E1 / 1000) }}、E2 = {{ fmt(input.lam.lamina.E2 / 1000) }}、G12 = {{ fmt(input.lam.lamina.G12 / 1000) }} GPa、ν12 = {{ fmt(input.lam.lamina.nu12) }}、t = {{ fmt(input.lam.lamina.t) }} mm）</span>
+			<span>{{ i18n.ts._mech._laminate.moduli }}: <b>Ex = {{ fmt(view.m.Ex / 1000) }} GPa</b>{{ i18n.ts._mech._punct.sep }}Ey = {{ fmt(view.m.Ey / 1000) }} GPa{{ i18n.ts._mech._punct.sep }}Gxy = {{ fmt(view.m.Gxy / 1000) }} GPa{{ i18n.ts._mech._punct.sep }}νxy = {{ fmt(view.m.nuxy) }}</span>
+			<span>ε0 = ({{ view.eps0 }}){{ i18n.ts._mech._punct.sep }}κ = ({{ view.kappa }}) 1/mm</span>
+			<span>{{ i18n.ts._mech._laminate.material }}: {{ input.matName }}{{ i18n.ts._mech._punct.open }}E1 = {{ fmt(input.lam.lamina.E1 / 1000) }}{{ i18n.ts._mech._punct.sep }}E2 = {{ fmt(input.lam.lamina.E2 / 1000) }}{{ i18n.ts._mech._punct.sep }}G12 = {{ fmt(input.lam.lamina.G12 / 1000) }} GPa{{ i18n.ts._mech._punct.sep }}ν12 = {{ fmt(input.lam.lamina.nu12) }}{{ i18n.ts._mech._punct.sep }}t = {{ fmt(input.lam.lamina.t) }} mm{{ i18n.ts._mech._punct.close }}</span>
 			<span :class="$style.note">{{ view.sym ? i18n.ts._mech._laminate.sym : i18n.ts._mech._laminate.unsym }}</span>
 			<span v-if="view.twist" :class="$style.note">{{ i18n.ts._mech._laminate.twist }}</span>
 			<span :class="$style.note">{{ i18n.ts._mech._laminate.note }}</span>
@@ -84,10 +84,5 @@ const view = computed(() => {
 .note {
 	font-family: initial;
 	opacity: 0.7;
-}
-
-.ng {
-	font-size: 85%;
-	color: var(--MI_THEME-error);
 }
 </style>

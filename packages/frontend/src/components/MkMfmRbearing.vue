@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<span :class="$style.info">
 			<span>{{ i18n.ts._mech._rbearing.P }} P = <template v-if="view.r.usedXY">X·Fr + Y·Fa</template><template v-else>Fr</template> = {{ fmt(view.r.P) }}</span>
 			<span><b>{{ i18n.ts._mech._rbearing.L10 }} L10 = {{ fmt(view.r.L10) }} {{ i18n.ts._mech._rbearing.rev }}</b></span>
-			<span v-if="view.r.L10h != null"><b>L10h = {{ fmt(view.r.L10h) }} {{ i18n.ts._mech._rbearing.hours }}</b>（n = {{ fmt(input.n!) }} min⁻¹）</span>
+			<span v-if="view.r.L10h != null"><b>L10h = {{ fmt(view.r.L10h) }} {{ i18n.ts._mech._rbearing.hours }}</b>{{ i18n.ts._mech._punct.open }}n = {{ fmt(input.n!) }} min⁻¹{{ i18n.ts._mech._punct.close }}</span>
 			<span v-if="view.r.P > 0.5 * input.C" :class="$style.warn">{{ i18n.ts._mech._rbearing.heavy }}</span>
 			<span :class="$style.note">{{ i18n.ts._mech._rbearing.legend }}</span>
 		</span>
