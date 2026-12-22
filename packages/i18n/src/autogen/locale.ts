@@ -19714,6 +19714,14 @@ export interface Locale extends ILocale {
                  */
                 "inertia": string;
                 /**
+                 * G コードのプレビュー
+                 */
+                "gcode": string;
+                /**
+                 * フライス加工の切削条件
+                 */
+                "cutting": string;
+                /**
                  * カウントダウン
                  */
                 "countdown": string;
@@ -20087,6 +20095,10 @@ export interface Locale extends ILocale {
                  * メカトロニクス
                  */
                 "mechatronics": string;
+                /**
+                 * 加工・生産
+                 */
+                "manufacturing": string;
                 /**
                  * 設計・製図・機械要素
                  */
@@ -22128,6 +22140,332 @@ export interface Locale extends ILocale {
              * TL はモーターのトルク Tm と一緒に書いてください
              */
             "tlNeedsTm": string;
+        };
+        "_gcode": {
+            /**
+             * G コードのプレビュー
+             */
+            "title": string;
+            /**
+             * G コードが読めません
+             */
+            "invalid": string;
+            /**
+             * G コードがありません
+             */
+            "empty": string;
+            /**
+             * 文字でないもの（NUL など）が含まれているので読めません
+             */
+            "binary": string;
+            /**
+             * 描く動きがありません（G0〜G3 の移動がありません）
+             */
+            "nothing": string;
+            /**
+             * 長すぎます（{max} 文字まで）
+             */
+            "tooLong": ParameterizedString<"max">;
+            /**
+             * 行が多すぎます（{max} 行まで）
+             */
+            "tooManyLines": ParameterizedString<"max">;
+            /**
+             * {name} という引数はありません。最初の行に書けるのは rapid= だけです
+             */
+            "args": ParameterizedString<"name">;
+            /**
+             * rapid は {min}〜{max} mm/min の数で書いてください（例: rapid=5000）
+             */
+            "rapid": ParameterizedString<"min" | "max">;
+            /**
+             * 円弧を折れ線にすると、線分が {max} 本を超えます（{line} 行目）
+             */
+            "segments": ParameterizedString<"max" | "line">;
+            /**
+             * {line} 行目で止めたので、描く動きがありません。{reason}
+             */
+            "stoppedNothing": ParameterizedString<"line" | "reason">;
+            /**
+             * 工具の通り道の 3D の図。切削 {cut} mm、早送り {rapid} mm
+             */
+            "view": ParameterizedString<"cut" | "rapid">;
+            /**
+             * 点線: 早送り、太い線: 切削、丸: 工具の位置
+             */
+            "legend": string;
+            /**
+             * {t} / {total}
+             */
+            "playTime": ParameterizedString<"t" | "total">;
+            /**
+             * {p} %
+             */
+            "playLength": ParameterizedString<"p">;
+            /**
+             * 切削の範囲: X {x} × Y {y} × Z {z} mm
+             */
+            "sizeCut": ParameterizedString<"x" | "y" | "z">;
+            /**
+             * 移動の範囲: X {x} × Y {y} × Z {z} mm（切削はありません）
+             */
+            "sizeRapid": ParameterizedString<"x" | "y" | "z">;
+            /**
+             * 切削の長さ: {l} mm
+             */
+            "cutLength": ParameterizedString<"l">;
+            /**
+             * 早送りの長さ: {l} mm
+             */
+            "rapidLength": ParameterizedString<"l">;
+            /**
+             * 加工時間の見積もり: {t}（早送り {rapid} mm/min、加減速は考えない）
+             */
+            "time": ParameterizedString<"t" | "rapid">;
+            /**
+             * F の無い切削があるので、加工時間は見積もれません
+             */
+            "timeNone": string;
+            /**
+             * 単位: mm（G21）
+             */
+            "unitsMm": string;
+            /**
+             * 単位: inch（G20）。値は mm に直して表示しています
+             */
+            "unitsInch": string;
+            /**
+             * 形に関係しないので読み飛ばした命令: {list}
+             */
+            "skipped": ParameterizedString<"list">;
+            /**
+             * {code} {line} 行目
+             */
+            "skippedItem": ParameterizedString<"code" | "line">;
+            /**
+             * {line} 行目の {code} で止めました。{reason}。そこまでを描いています
+             */
+            "stopped": ParameterizedString<"line" | "code" | "reason">;
+            /**
+             * {line} 行目が読めないので止めました。{reason}。そこまでを描いています
+             */
+            "syntax": ParameterizedString<"line" | "reason">;
+            /**
+             * 工具径補正は扱いません
+             */
+            "reasonCutterComp": string;
+            /**
+             * 固定サイクルは扱いません
+             */
+            "reasonCycle": string;
+            /**
+             * 原点復帰は扱いません
+             */
+            "reasonHome": string;
+            /**
+             * 座標系の設定は扱いません
+             */
+            "reasonOffset": string;
+            /**
+             * 機械座標系での移動は扱いません
+             */
+            "reasonMachine": string;
+            /**
+             * 注釈の ( が閉じていません
+             */
+            "reasonComment": string;
+            /**
+             * 式 [ ] は扱いません
+             */
+            "reasonExpr": string;
+            /**
+             * 変数 # は扱いません
+             */
+            "reasonVar": string;
+            /**
+             * O コードの呼び出しは扱いません
+             */
+            "reasonOcall": string;
+            /**
+             * {word} と同じ群の G コードが同じ行にあります
+             */
+            "reasonGroup": ParameterizedString<"word">;
+            /**
+             * {word} は扱いません
+             */
+            "reasonUnsupported": ParameterizedString<"word">;
+            /**
+             * {word} 軸は扱いません
+             */
+            "reasonAxis": ParameterizedString<"word">;
+            /**
+             * G0〜G3 を指定する前に座標があります
+             */
+            "reasonMotion": string;
+            /**
+             * 円弧の中心か半径が決まりません
+             */
+            "reasonArc": string;
+            /**
+             * 値が大きすぎるか、送りが負です
+             */
+            "reasonRange": string;
+            /**
+             * {word} の後の数が読めません
+             */
+            "reasonNumber": ParameterizedString<"word">;
+            /**
+             * {word} が読めないか、この行では使えません
+             */
+            "reasonWord": ParameterizedString<"word">;
+            /**
+             * 始点は原点（0, 0, 0）です。工具の径と加減速は考えません。G2 と G3 の向きは、平面に垂直な軸の正の側から見たものです
+             */
+            "note": string;
+        };
+        "_gcodeFile": {
+            /**
+             * G コードを読み取り中 {p} %
+             */
+            "reading": ParameterizedString<"p">;
+            /**
+             * 文字のファイルではないので、G コードとして読めません（NetCDF などのバイナリかもしれません）。ダウンロードはできます
+             */
+            "binary": string;
+            /**
+             * 実線: 切削、薄い点線: 早送り、赤・緑・青の軸: プログラムの原点（X・Y・Z）
+             */
+            "legend": string;
+            /**
+             * 工具の通り道の 3D の図
+             */
+            "viewLoading": string;
+            /**
+             * 円弧を折れ線にした線分が {max} 本を超えるので、{line} 行目で止めました。そこまでを描いています
+             */
+            "truncated": ParameterizedString<"max" | "line">;
+            /**
+             * 読み取りに時間がかかるので、{line} 行目（全 {total} 行）で止めました。そこまでを描いています
+             */
+            "timedOut": ParameterizedString<"line" | "total">;
+        };
+        "_cutting": {
+            /**
+             * フライス加工の切削条件 D {d} mm・刃数 {z}
+             */
+            "title": ParameterizedString<"d" | "z">;
+            /**
+             * 工具を上から見た図。直径 {d} mm の工具の円と、切削幅 ae {ae} mm で削る部分
+             */
+            "figLabel": ParameterizedString<"d" | "ae">;
+            /**
+             * 回転数 n = {n} min⁻¹
+             */
+            "n": ParameterizedString<"n">;
+            /**
+             * 切削速度 vc = {vc} m/min
+             */
+            "vc": ParameterizedString<"vc">;
+            /**
+             * 送り速度 vf = {vf} mm/min
+             */
+            "vf": ParameterizedString<"vf">;
+            /**
+             * 材料除去率 Q = {q} cm³/min
+             */
+            "q": ParameterizedString<"q">;
+            /**
+             * 加工時間 {min} min（{s} s）
+             */
+            "time": ParameterizedString<"min" | "s">;
+            /**
+             * 1 刃あたりの送り fz = {fz} mm、刃数 z = {z}
+             */
+            "feed": ParameterizedString<"fz" | "z">;
+            /**
+             * 切込み ap = {ap} mm
+             */
+            "ap": ParameterizedString<"ap">;
+            /**
+             * 切削幅 ae = {ae} mm（D の {pct}%）
+             */
+            "ae": ParameterizedString<"ae" | "pct">;
+            /**
+             * 切削幅 ae = {ae} mm（D と同じ。溝削り）
+             */
+            "aeFull": ParameterizedString<"ae">;
+            /**
+             * 送りの方向の長さ L = {l} mm
+             */
+            "length": ParameterizedString<"l">;
+            /**
+             * 図は工具を上から見た形です。破線は削る前の面と削った後の面、塗った部分が工具の円のうち削る帯に入る部分、矢印は送りの向きです
+             */
+            "legend": string;
+            /**
+             * 求めた回転数 {v} min⁻¹ は、書ける範囲 {min}〜{max} の外です。条件を見直してください
+             */
+            "warnN": ParameterizedString<"v" | "min" | "max">;
+            /**
+             * 求めた切削速度 {v} m/min は、書ける範囲 {min}〜{max} の外です。条件を見直してください
+             */
+            "warnVc": ParameterizedString<"v" | "min" | "max">;
+            /**
+             * 材料除去率 Q は、ap と ae の両方を書いたときに出します
+             */
+            "noteQ": string;
+            /**
+             * 太字は計算した値です
+             */
+            "noteBold": string;
+            /**
+             * vc = πDn/1000、n = 1000vc/(πD)、vf = fz·z·n、Q = ap·ae·vf/1000 で計算しています（Sandvik Coromant の式）
+             */
+            "noteFormula": string;
+            /**
+             * 加工時間は L/vf です。工具の進入と逃げの長さ、加減速は入れていません
+             */
+            "noteTime": string;
+            /**
+             * D は工具の直径をそのまま使っています。ボールエンドミルなど、切込みの位置で直径が変わる工具では実際の切削速度と違います
+             */
+            "noteDiameter": string;
+            /**
+             * 切削条件の書き方が読めません（例: D=10 z=4 vc=120 fz=0.05 ap=5 ae=2 L=200）
+             */
+            "invalid": string;
+            /**
+             * 長すぎます（{max} 文字まで）
+             */
+            "tooLong": ParameterizedString<"max">;
+            /**
+             * 引数 {name} が読めません（使えるのは D=・z=・vc=・n=・fz=・ap=・ae=・L=）
+             */
+            "option": ParameterizedString<"name">;
+            /**
+             * {name} を書いてください（D・z・fz と、vc か n のどちらかが必要です）
+             */
+            "missing": ParameterizedString<"name">;
+            /**
+             * 切削速度 vc か回転数 n のどちらかを書いてください
+             */
+            "speed": string;
+            /**
+             * 切削速度 vc と回転数 n は、どちらか一方だけを書いてください
+             */
+            "both": string;
+            /**
+             * 刃数 z は整数で書いてください
+             */
+            "integer": string;
+            /**
+             * 切削幅 ae は工具の直径 D 以下にしてください
+             */
+            "aeOverD": string;
+            /**
+             * {name} は {min}〜{max} の範囲で書いてください
+             */
+            "range": ParameterizedString<"name" | "min" | "max">;
         };
     };
 }

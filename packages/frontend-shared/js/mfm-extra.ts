@@ -257,6 +257,10 @@ export const MECH_MFM_LIMITS: Readonly<Record<string, number>> = {
 	dcmotor: 8,
 	stepper: 8,
 	inertia: 8,
+	// G コードのプレビュー（2026.12.0-mech.7）。300 行・線分 2 万本の 3D の図なので 2
+	gcode: 2,
+	// 切削条件（2026.12.0-mech.7）。軽い計算なので 8
+	cutting: 8,
 	step: 4,
 	pid: 4,
 	truss: 4,

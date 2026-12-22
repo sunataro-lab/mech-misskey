@@ -9,7 +9,7 @@
 import { finiteNumber, splitKeyValues } from '@/utility/mech-expr.js';
 
 /** 分野（並べる順） */
-export const MFM_FIELDS = ['common', 'structure', 'composite', 'fracture', 'dynamics', 'thermo', 'heat', 'fluid', 'sph', 'mechanism', 'control', 'mechatronics', 'design', 'tribology', 'acoustics', 'reliability', 'measure', 'aerospace'] as const;
+export const MFM_FIELDS = ['common', 'structure', 'composite', 'fracture', 'dynamics', 'thermo', 'heat', 'fluid', 'sph', 'mechanism', 'control', 'mechatronics', 'manufacturing', 'design', 'tribology', 'acoustics', 'reliability', 'measure', 'aerospace'] as const;
 export type MfmField = typeof MFM_FIELDS[number];
 
 export type MfmCatalogEntry = {
@@ -74,6 +74,8 @@ export const MFM_CATALOG: readonly MfmCatalogEntry[] = [
 	{ name: 'dcmotor', field: 'mechatronics', example: '$[dcmotor V=12 R=1 L=0.5 Kt=0.01 J=0.01 b=0.1]' },
 	{ name: 'stepper', field: 'mechatronics', example: '$[stepper steps=200 micro=16 pps=3200 lead=8]' },
 	{ name: 'inertia', field: 'mechatronics', example: '$[inertia Jm=2e-5 JL=4e-3 N=10 eff=0.9 Tm=0.5 TL=0.2]' },
+	{ name: 'gcode', field: 'manufacturing', example: '$[gcode rapid=5000\nG21 G90 G17 (50x40 R5)\nG0 Z5\nG0 X5 Y0\nG1 Z-1 F200\nG1 X45 F600\nG3 X50 Y5 R5\nG1 Y35\nG3 X45 Y40 R5\nG1 X5\nG3 X0 Y35 R5\nG1 Y5\nG3 X5 Y0 R5\nG0 Z5\nM30]' },
+	{ name: 'cutting', field: 'manufacturing', example: '$[cutting D=10 z=4 vc=120 fz=0.05 ap=5 ae=2 L=200]' },
 	{ name: 'naca', field: 'design', example: '$[naca 2412]' },
 	{ name: 'unit', field: 'design', example: '$[unit 10 N*m to=kgf*m,lbf*ft]' },
 	{ name: 'ra', field: 'design', example: '$[ra 1.6]' },
