@@ -354,15 +354,18 @@ describe('速い極・高次の系（係数の桁が離れたもの）', () => {
 });
 
 describe('解いたあとの確かめ・桁落ちの見積もり', () => {
-	test('z の極の大きさが e^{max Re(p) T} と大きく食い違うときは precision（解く前の見積もりは通るもの）', () => {
-		// 1/(s+1)^6 T=10: Φ を経た係数の誤差で、z の極の大きさが 45% ずれる
-		// 1/(s+1000)^6 T=0.01: 同じく 40% ずれる
+	test('原点のそばに写る重根は、根が散っても差が 1e-3 以下なら通す（係数は正しい）', () => {
+		// 1/(s+1)^6 T=10・1/(s+1000)^6 T=0.01: e^{−10} = 4.5e-5 の 6 重根。根は 45% ほど散るが、大きさの差は 1e-3 よりずっと小さい
 		for (const src of ['1/(s+1)^6 T=10', '1/(s+1000)^6 T=0.01']) {
-			expect(solveRaw(src), src).toEqual({ kind: 'none', reason: 'precision' });
+			const r = solveOk(src);
+			expect(r.stability).toBe('stable');
+			expect(maxAbs(r.poles)).toBeLessThan(1e-3);
 		}
 		// 6 次でも、散りが小さいものは通す
 		expect(solveOk('1/(s+1)^6 T=0.1').stability).toBe('stable');
 		expect(solveOk('1/(s+1)^6 T=1').stability).toBe('stable');
+		// 定数の係数がサブノーマルになるもの（根の尺度合わせがあふれる）も数を返す
+		for (const src of ['1/(s+1)^5 T=150', '1/(s+1)^6 T=200']) expect(solveRaw(src).kind, src).not.toBe('none');
 	});
 
 	test('極が全部原点のそばに写るとき（e^{pT} が 1e-30 より小さい）は、z の極が原点のそばにあることだけを見る', () => {

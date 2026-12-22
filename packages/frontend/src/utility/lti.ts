@@ -356,8 +356,10 @@ export function scaledRoots(p: Poly): Complex[] {
 	const n = q.length - 1;
 	if (n < 1) return zeros;
 	const w0 = Math.abs(q[0] / q[n]) ** (1 / n);
-	const ok = Number.isFinite(w0) && w0 > 0;
-	const scaled = ok ? q.map((c, i) => c * w0 ** (i - n) / q[n]) : q;
+	const scaled0 = Number.isFinite(w0) && w0 > 0 ? q.map((c, i) => c * w0 ** (i - n) / q[n]) : null;
+	// 定数の係数がとても小さいと w0^{−n} があふれるので、そのときは尺度をそろえずに求める
+	const ok = scaled0 != null && scaled0.every(Number.isFinite);
+	const scaled = ok ? scaled0 : q;
 	const k = ok ? w0 : 1;
 	return [...zeros, ...polyRoots(scaled).map(([re, im]): Complex => [re * k, im * k])];
 }

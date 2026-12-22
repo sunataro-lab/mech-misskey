@@ -40,6 +40,8 @@ const MAX_LOSS = 1e-4;
  * （n = 6 で 0.1、n ≤ 3 で 1e-2。z の極の大きさが 50 になったような外れは拾える）
  */
 const POLE_CHECK = 1e-2;
+/** 解いたあとの確かめの絶対の幅（z の極の大きさの差）。単位円のそばの外れ（安定の判定に効くもの）はこれより大きい */
+const POLE_CHECK_ABS = 1e-3;
 const POLE_COEF = 1e-6;
 /**
  * e^{max Re(p) T} がこれより小さいときは、z の極が全部これより小さいことだけを確かめる
@@ -267,7 +269,10 @@ function solve({ tf, t, method }: C2dInput): C2dSolve {
 		const expected = Math.exp(Math.max(...sPoles.map(([re]) => re)) * t);
 		const got = Math.max(...poles.map(([re, im]) => Math.hypot(re, im)));
 		const tol = Math.max(POLE_CHECK, POLE_COEF ** (1 / n));
-		const agrees = expected >= POLE_CHECK_FLOOR ? Math.abs(Math.log(got / expected)) <= tol : got <= POLE_CHECK_FLOOR;
+		// 原点のそばに写る重根（大きく間引いたサンプリング）は根が散るだけで係数は正しいので、差が 1e-3 以下なら通す
+		const agrees = expected >= POLE_CHECK_FLOOR
+			? Math.abs(Math.log(got / expected)) <= tol || Math.abs(got - expected) <= POLE_CHECK_ABS
+			: got <= POLE_CHECK_FLOOR;
 		if (!agrees) return { kind: 'none', reason: 'precision' };
 	}
 

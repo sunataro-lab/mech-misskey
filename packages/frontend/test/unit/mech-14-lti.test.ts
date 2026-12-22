@@ -155,6 +155,12 @@ describe('桁の離れた系（釣り合わせと尺度合わせ）', () => {
 		for (const r of roots) expect(Math.hypot(r[0] + 1000, r[1])).toBeLessThan(20);
 	});
 
+	test('定数の係数がサブノーマルでも数を返す（尺度合わせがあふれるとき）', () => {
+		const roots = scaledRoots([-2.6e-320, 0, 0, 0, 0, 0, 1]);
+		expect(roots.length).toBe(6);
+		for (const [re, im] of roots) expect(Number.isFinite(re) && Number.isFinite(im)).toBe(true);
+	});
+
 	test('0 の根を取り出す', () => {
 		expect(scaledRoots([0, 0, 2, 1]).map(r => Math.round(r[0] * 1e9) / 1e9)).toEqual([0, 0, -2]);
 	});
