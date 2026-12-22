@@ -54,7 +54,7 @@ const MAGICS: number[][] = [
 const CONTROL_RATIO_MAX = 0.01;
 
 /**
- * 先頭の GCODE_FILE_SNIFF_BYTES バイトを見て、文字のファイルでなければ GcodeBinaryError。
+ * 先頭の GCODE_FILE_SNIFF_BYTES バイトを見て、テキストファイルでなければ GcodeBinaryError。
  * NUL が 1 つでもある・NetCDF などの頭で始まる・タブ・改行・改ページ・EOF（0x1A）以外の制御文字が多い、のどれか
  */
 export function checkGcodeText(data: ArrayBuffer | Uint8Array): void {
@@ -73,8 +73,8 @@ export function checkGcodeText(data: ArrayBuffer | Uint8Array): void {
 }
 
 /**
- * バイト列を文字にする。UTF-8 として読み、読めないバイトは置き換え文字にする（注釈の中の Shift_JIS など）。
- * 読む処理は注釈を除いてから語を見るので、注釈の中の読めない字は問題にならない。先頭の BOM は除く
+ * バイト列を文字にする。UTF-8 として読み、読めないバイトは置き換え文字にする（コメントの中の Shift_JIS など）。
+ * 読む処理はコメントを除いてから語を見るので、コメントの中の読めない字は問題にならない。先頭の BOM は除く
  */
 export function decodeGcode(data: ArrayBuffer | Uint8Array): string {
 	return new TextDecoder('utf-8', { fatal: false }).decode(data);
@@ -82,6 +82,7 @@ export function decodeGcode(data: ArrayBuffer | Uint8Array): string {
 
 export type GcodeFileRead = {
 	result: GcodeResult;
+	/** 動きの一覧（keepMoves が false なら空） */
 	moves: readonly GcodeMove[];
 	/** 時間の上限で止めた */
 	timedOut: boolean;
@@ -104,6 +105,8 @@ export type GcodeFileReadOptions = {
 	yieldFn?: () => Promise<void>;
 	/** 時刻 [ms]（試験で差し替える）。既定は performance.now */
 	now?: () => number;
+	/** 動きの一覧を作るか（既定は作る）。再生しない添付では false にして、大きな一覧を持たない */
+	keepMoves?: boolean;
 };
 
 function defaultYield(): Promise<void> {
@@ -127,6 +130,7 @@ export async function readGcodeChunked(text: string, opts: GcodeFileReadOptions 
 	const interp = new GcodeInterpreter({
 		rapid: opts.rapid ?? GCODE_FILE_RAPID,
 		maxSegments: opts.maxSegments ?? GCODE_FILE_MAX_SEGMENTS,
+		keepMoves: opts.keepMoves ?? true,
 	});
 	const lines = gcodeLines(text);
 	const total = lines.length;
@@ -144,8 +148,9 @@ export async function readGcodeChunked(text: string, opts: GcodeFileReadOptions 
 				i = total;
 				break outer;
 			}
-			// 重い行（大きな円弧が続くなど）でも長く止めないよう、時間でも区切る
-			if (((i + 1) & 63) === 0 && now() - t0 > chunkMs) {
+			// 重い行（大きな円弧が続くなど）でも長く止めないよう、毎行の後に時間でも区切る。
+			// 1 行は GCODE_MAX_LINE_LENGTH 字までで、線分も 1 行で数万本までなので、行の途中で長く止まることはない
+			if (now() - t0 > chunkMs) {
 				i++;
 				break;
 			}

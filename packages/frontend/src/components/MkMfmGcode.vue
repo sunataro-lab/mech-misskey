@@ -16,6 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkMfmPlayBar>
 		<span :class="$style.info">
 			<span v-if="sizeText != null"><b>{{ sizeText }}</b></span>
+			<span v-if="partialText != null">{{ partialText }}</span>
 			<span>{{ i18n.tsx._mech._gcode.cutLength({ l: fmt(view.run.result.cutLength, 4) }) }}</span>
 			<span>{{ i18n.tsx._mech._gcode.rapidLength({ l: fmt(view.run.result.rapidLength, 4) }) }}</span>
 			<span>{{ timeText }}</span>
@@ -32,8 +33,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, defineAsyncComponent, ref, useTemplateRef } from 'vue';
 import MkMfmMechCard from '@/components/MkMfmMechCard.vue';
 import MkMfmPlayBar from '@/components/MkMfmPlayBar.vue';
-import { gcodeExtent, gcodeLocate, gcodeRuns, gcodeStopReason, gcodeSyntaxReason, gcodeTimeline, readGcodeMfm, runGcodeMfm } from '@/utility/gcode.js';
-import type { GcodeMfmError, GcodeMove, GcodeNotice, GcodeResult, GcodeRun, Vec3 } from '@/utility/gcode.js';
+import { gcodeClock, gcodeExtent, gcodeLocate, gcodeRuns, gcodeSummary, gcodeTimeline, readGcodeMfm, runGcodeMfm } from '@/utility/gcode.js';
+import type { GcodeMfmError, GcodeMove, GcodeResult, GcodeRun, GcodeSummary, Vec3 } from '@/utility/gcode.js';
+import { gcodePartialText, gcodeSizeText, gcodeSkippedText, gcodeStopText, gcodeStoppedNothingText, gcodeTimeText, gcodeViewLabel } from '@/utility/gcode-text.js';
 import type { View3dLine, View3dPoint } from '@/utility/mech-view3d.js';
 import { usePlayLoop } from '@/utility/mech-anim.js';
 import { fmt } from '@/utility/mech-expr.js';
@@ -56,35 +58,6 @@ const seen = ref(false);
 // 上限・引数は先に確かめる（解くのは見えてから）
 const read = readGcodeMfm(props.source);
 
-function noticeReason(n: GcodeNotice): string {
-	const t = i18n.ts._mech._gcode;
-	const tsx = i18n.tsx._mech._gcode;
-	if (n.kind === 'stopped') {
-		switch (gcodeStopReason(n.code)) {
-			case 'cutterComp': return t.reasonCutterComp;
-			case 'cycle': return t.reasonCycle;
-			case 'home': return t.reasonHome;
-			case 'machine': return t.reasonMachine;
-			default: return t.reasonOffset;
-		}
-	}
-	const { reason, word } = gcodeSyntaxReason(n.code);
-	switch (reason) {
-		case 'comment': return t.reasonComment;
-		case 'expr': return t.reasonExpr;
-		case 'var': return t.reasonVar;
-		case 'ocall': return t.reasonOcall;
-		case 'group': return tsx.reasonGroup({ word });
-		case 'unsupported': return tsx.reasonUnsupported({ word });
-		case 'axis': return tsx.reasonAxis({ word });
-		case 'motion': return t.reasonMotion;
-		case 'arc': return t.reasonArc;
-		case 'range': return t.reasonRange;
-		case 'number': return tsx.reasonNumber({ word });
-		default: return word !== '' ? tsx.reasonWord({ word }) : t.invalid;
-	}
-}
-
 function errorText(e: GcodeMfmError): string {
 	const t = i18n.ts._mech._gcode;
 	const tsx = i18n.tsx._mech._gcode;
@@ -97,7 +70,7 @@ function errorText(e: GcodeMfmError): string {
 		case 'args': return tsx.args({ name: e.name });
 		case 'rapid': return tsx.rapid({ min: e.min, max: e.max });
 		case 'segments': return tsx.segments({ max: e.max, line: e.line });
-		case 'stopped': return tsx.stoppedNothing({ line: e.notice.line, reason: noticeReason(e.notice) });
+		case 'stopped': return gcodeStoppedNothingText(e.notice);
 		default: return t.invalid;
 	}
 }
@@ -153,58 +126,24 @@ const lines = computed((): View3dLine[] => drawn.value.runs.map(r => ({
 
 const points = computed((): View3dPoint[] => [{ p: drawn.value.tool, kind: 'pin' }]);
 
-const ariaLabel = computed(() => {
+/** 図の下の文に要る値 */
+const summary = computed((): GcodeSummary | null => {
 	const r = view.value.run?.result;
-	return r != null ? i18n.tsx._mech._gcode.view({ cut: fmt(r.cutLength, 4), rapid: fmt(r.rapidLength, 4) }) : '';
+	return r != null ? gcodeSummary(r) : null;
 });
 
-/** 分を m:ss（1 時間以上は h:mm:ss）に */
-function clock(min: number): string {
-	const s = Math.max(0, Math.round(min * 60));
-	const h = Math.floor(s / 3600);
-	const m = Math.floor((s % 3600) / 60);
-	const ss = String(s % 60).padStart(2, '0');
-	return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
-}
-
-const sizeText = computed(() => {
-	const r = view.value.run?.result;
-	if (r == null) return null;
-	const b = r.cut.length > 0 ? r.bounds : gcodeExtent(r);
-	if (b == null) return null;
-	const size = { x: fmt(b.max[0] - b.min[0], 4), y: fmt(b.max[1] - b.min[1], 4), z: fmt(b.max[2] - b.min[2], 4) };
-	return r.cut.length > 0 ? i18n.tsx._mech._gcode.sizeCut(size) : i18n.tsx._mech._gcode.sizeRapid(size);
-});
-
-const timeText = computed(() => {
-	if (!('body' in read)) return '';
-	const r = view.value.run?.result;
-	if (r == null || r.timeMin == null) return i18n.ts._mech._gcode.timeNone;
-	return i18n.tsx._mech._gcode.time({ t: clock(r.timeMin), rapid: fmt(read.rapid, 6) });
-});
+const ariaLabel = computed(() => summary.value != null ? gcodeViewLabel(summary.value) : '');
+const sizeText = computed(() => summary.value != null ? gcodeSizeText(summary.value) : null);
+const timeText = computed(() => summary.value != null && 'body' in read ? gcodeTimeText(summary.value, read.rapid) : '');
+const partialText = computed(() => summary.value != null ? gcodePartialText(summary.value) : null);
+const skippedText = computed(() => summary.value != null ? gcodeSkippedText(summary.value) : null);
+const stopText = computed(() => summary.value != null ? gcodeStopText(summary.value) : null);
 
 const playText = computed(() => {
 	const r = view.value.run?.result;
 	if (r == null) return '';
-	if (r.timeMin != null) return i18n.tsx._mech._gcode.playTime({ t: clock(shown.value * r.timeMin), total: clock(r.timeMin) });
+	if (r.timeMin != null) return i18n.tsx._mech._gcode.playTime({ t: gcodeClock(shown.value * r.timeMin), total: gcodeClock(r.timeMin) });
 	return i18n.tsx._mech._gcode.playLength({ p: Math.round(shown.value * 100) });
-});
-
-const skippedText = computed(() => {
-	const r = view.value.run?.result;
-	const list = r?.notices.filter(n => n.kind === 'skipped') ?? [];
-	if (list.length === 0) return null;
-	const items = list.map(n => i18n.tsx._mech._gcode.skippedItem({ code: n.code, line: n.line }));
-	return i18n.tsx._mech._gcode.skipped({ list: items.join(', ') });
-});
-
-const stopText = computed(() => {
-	const r = view.value.run?.result;
-	const n = r?.notices.find(x => x.kind !== 'skipped');
-	if (n == null) return null;
-	return n.kind === 'stopped'
-		? i18n.tsx._mech._gcode.stopped({ line: n.line, code: n.code, reason: noticeReason(n) })
-		: i18n.tsx._mech._gcode.syntax({ line: n.line, reason: noticeReason(n) });
 });
 
 const sceneEl = useTemplateRef('sceneEl');

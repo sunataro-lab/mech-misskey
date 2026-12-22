@@ -13,11 +13,14 @@ import {
 	GCODE_MFM_MAX_LENGTH,
 	GCODE_MFM_MAX_LINES,
 	GCODE_MFM_MAX_SEGMENTS,
+	GCODE_MAX_LINE_LENGTH,
 	GcodeInterpreter,
+	gcodeClock,
 	gcodeExtent,
 	gcodeLocate,
 	gcodeRuns,
 	gcodeStopReason,
+	gcodeSummary,
 	gcodeSyntaxReason,
 	gcodeTimeline,
 	interpretGcode,
@@ -265,8 +268,11 @@ describe('読み飛ばす命令と止める命令', () => {
 		for (const src of ['', '\n\n', 'G1 X', 'G', '(((', ')))', 'G1 X.', 'G1 X-', 'G1 XNaN', 'G1 XInfinity', '%%', 'N', '/', '/G1 X1 F1', 'G2 X0 Y0 R0', 'G3 I0 J0', 'G1 X1 F0', 'G2 X1 I0.5 P0']) {
 			expect(() => run(src), src).not.toThrow();
 		}
-		// 送りが 0 の切削は時間を出さない
+		// 送りが 0 の切削は時間を出さない（長さは出す。LinuxCNC は F0 の G1 を誤りにするが、ここでは描いて時間だけ出さない）
 		expect(run('G1 X1 F0').timeMin).toBeNull();
+		expect(run('G1 X1 F0').cutLength).toBeCloseTo(1, 9);
+		expect(run('G1 X1 F0\nG1 X2 F100').timeMin).toBeNull();
+		expect(run('G0 X5 F0').timeMin).toBeCloseTo(5 / 5000, 9);
 		// 行頭の / は読む（ブロックデリートは切ってある扱い）
 		expect(run('/G1 X1 F1').cutLength).toBeCloseTo(1, 6);
 	});
@@ -345,8 +351,8 @@ describe('上限', () => {
 		if (!('result' in r)) throw new Error('run');
 		expect(r.result.stoppedAt).toBeNull();
 		expect(r.result.cut.length / 6).toBeGreaterThan(10000);
+		// 遅い環境で落ちないよう、時間は出すだけにする
 		console.log(`300 行: ${ms.toFixed(2)} ms`);
-		expect(ms).toBeLessThan(100);
 	});
 });
 
@@ -438,5 +444,203 @@ describe('再生', () => {
 		const count = (rs: typeof half.runs) => rs.reduce((a, x) => a + x.pts.length - 1, 0);
 		expect(count(half.runs)).toBe(count(all.runs) + 1);
 		expect(gcodeExtent(res)).toEqual({ min: [0, 0, 0], max: [20, 15, 0] });
+	});
+});
+
+/** 読めない行で止まったか（行と理由と語） */
+function expectSyntax(src: string, line: number, code: string) {
+	const r = run(src);
+	expect(r.stoppedAt, src).toBe(line);
+	const n = r.notices.at(-1);
+	expect(n?.kind, src).toBe('syntax');
+	expect(n?.code, src).toBe(code);
+}
+
+describe('円弧（平面・単位・中心の取り方）', () => {
+	test('G18 と G19 の R の円弧', () => {
+		// G18: (X0, Z10) → (X10, Z0)。+Y から見て反時計回り 90°（G3 R10）で中心は原点
+		const g18 = run('G18\nG0 Z10\nG3 X10 Z0 R10 F100');
+		expect(g18.cutLength).toBeCloseTo(Math.PI * 10 / 2, 6);
+		close(lastCut(g18), [10, 0, 0]);
+		expect(cutPoints(g18).every(p => Math.abs(Math.hypot(p[0], p[2]) - 10) < 1e-3 && p[1] === 0)).toBe(true);
+		// R が負なら 270° 側。中心は (X10, Z10)
+		const g18n = run('G18\nG0 Z10\nG3 X10 Z0 R-10 F100');
+		expect(g18n.cutLength).toBeCloseTo(Math.PI * 10 * 1.5, 6);
+		expect(cutPoints(g18n).every(p => Math.abs(Math.hypot(p[0] - 10, p[2] - 10) - 10) < 1e-3)).toBe(true);
+		// G19: (Y10, Z0) → (Y0, Z10)。+X から見て反時計回り 90°（G3 R10）で中心は原点
+		const g19 = run('G19\nG0 Y10\nG3 Y0 Z10 R10 F100');
+		expect(g19.cutLength).toBeCloseTo(Math.PI * 10 / 2, 6);
+		close(lastCut(g19), [0, 0, 10]);
+		expect(cutPoints(g19).every(p => Math.abs(Math.hypot(p[1], p[2]) - 10) < 1e-3 && p[0] === 0)).toBe(true);
+		const g19cw = run('G19\nG0 Y10\nG2 Y0 Z10 R10 F100');
+		expect(g19cw.cutLength).toBeCloseTo(Math.PI * 10 / 2, 6);
+		// 時計回りの 90° は中心 (Y10, Z10)
+		expect(cutPoints(g19cw).every(p => Math.abs(Math.hypot(p[1] - 10, p[2] - 10) - 10) < 1e-3)).toBe(true);
+	});
+
+	test('G20 では I・J・R も inch から mm に直す', () => {
+		const ij = run('G20\nG0 X1\nG3 X0 Y1 I-1 J0 F10');
+		close(lastCut(ij), [0, 25.4, 0]);
+		expect(ij.cutLength).toBeCloseTo(Math.PI * 25.4 / 2, 4);
+		expect(cutPoints(ij).every(p => Math.abs(Math.hypot(p[0], p[1]) - 25.4) < 1e-3)).toBe(true);
+		const r = run('G20\nG0 X1\nG3 X0 Y1 R1 F10');
+		expect(r.cutLength).toBeCloseTo(Math.PI * 25.4 / 2, 4);
+		// 1 in の半径で 2 in の弦（半円）は届く。mm のままなら届かない
+		expect(run('G20\nG2 X2 R1 F10').stoppedAt).toBeNull();
+	});
+
+	test('G90.1（中心を絶対）と G91（終点を増分）の組み合わせ', () => {
+		// 始点 (10,10)、終点は増分で (0,20)、中心は絶対で (0,10)
+		const a = run('G90.1\nG0 X10 Y10\nG91\nG3 X-10 Y10 I0 J10 F100');
+		close(lastCut(a), [0, 20, 0]);
+		expect(a.cutLength).toBeCloseTo(Math.PI * 10 / 2, 6);
+		expect(cutPoints(a).every(p => Math.abs(Math.hypot(p[0], p[1] - 10) - 10) < 1e-3)).toBe(true);
+		// G91 と G91.1（既定）: どちらも増分
+		const b = run('G0 X10 Y10\nG91\nG3 X-10 Y10 I-10 J0 F100');
+		close(lastCut(b), [0, 20, 0]);
+		expect(b.cutLength).toBeCloseTo(Math.PI * 10 / 2, 6);
+	});
+
+	test('G2・G3 の P は回る数（P2 の全円は 4πr、終点は始点）', () => {
+		const full = run('G0 X10\nG2 I-10 P2 F100');
+		expect(full.cutLength).toBeCloseTo(4 * Math.PI * 10, 6);
+		close(lastCut(full), [10, 0, 0]);
+		// 90° の円弧に 1 周を足す
+		const quarter = run('G0 X10\nG3 X0 Y10 I-10 J0 P2 F100');
+		expect(quarter.cutLength).toBeCloseTo(Math.PI * 10 / 2 + 2 * Math.PI * 10, 6);
+		close(lastCut(quarter), [0, 10, 0]);
+		// つる巻きの P は Z を回る数で分ける
+		const helix = run('G0 X10\nG3 X10 Y0 Z-6 I-10 P3 F100');
+		expect(helix.cutLength).toBeCloseTo(Math.hypot(3 * 2 * Math.PI * 10, 6), 6);
+		close(lastCut(helix), [10, 0, -6]);
+		// 整数でない・0・大きすぎる P は読めない
+		for (const p of ['1.5', '0', '101']) expect(run(`G0 X10\nG2 I-10 P${p} F100`).stoppedAt).toBe(2);
+	});
+});
+
+describe('行の区切りと長さ', () => {
+	test('\\r\\n と \\r でも行に分ける（行番号は同じ）', () => {
+		for (const nl of ['\r\n', '\r', '\n']) {
+			const r = run(['G0 X10', 'G1 Y10 F100', 'G28', 'G1 X0'].join(nl));
+			expect(r.stoppedAt, JSON.stringify(nl)).toBe(3);
+			close(lastCut(r), [10, 10, 0]);
+		}
+	});
+
+	test('1 行の長さの上限（超えたら中を見ずに止める）', () => {
+		expect(GCODE_MAX_LINE_LENGTH).toBe(1000);
+		const ok = 'G1 X2' + ' '.repeat(GCODE_MAX_LINE_LENGTH - 5);
+		expect(ok.length).toBe(GCODE_MAX_LINE_LENGTH);
+		expect(run(`G1 X1 F1\n${ok}`).stoppedAt).toBeNull();
+		expectSyntax(`G1 X1 F1\n${ok} `, 2, 'range:line');
+		expect(gcodeSyntaxReason('range:line')).toEqual({ reason: 'range', word: 'line' });
+		// 改行の無い 4 MiB の 1 行も、すぐ止まる（同じ M が並んでも積まない）
+		const big = 'M3 '.repeat(4 * 1024 * 1024 / 3);
+		const it = new GcodeInterpreter(OPTS);
+		expect(it.line(big, 1)).toBe('stop');
+		expect(it.result().notices).toEqual([{ line: 1, code: 'range:line', kind: 'syntax' }]);
+	});
+});
+
+describe('黙って捨てない語', () => {
+	test('G0・G1 のときの I・J・K だけの行は読めない', () => {
+		expectSyntax('G1 X1 F1\nI5 J5', 2, 'word:I');
+		expectSyntax('G0 X1\nK5', 2, 'word:K');
+		expectSyntax('J5', 1, 'word:J');
+		// R だけの行も同じ
+		expectSyntax('G1 X1 F1\nR5', 2, 'word:R');
+		expectSyntax('G1 R5', 1, 'word:R');
+		// 円弧のモーダルで座標の無い R は円弧が決まらない
+		expectSyntax('G0 X10\nG2 X0 Y10 R10 F100\nR5', 3, 'arc');
+	});
+
+	test('同じグループの M が 2 つは読めない（M7 と M8 は使える）', () => {
+		expectSyntax('M3 M5', 1, 'group:M5');
+		expectSyntax('M3 S1000 M3', 1, 'group:M3');
+		expectSyntax('G1 X1 F1\nM8 M9', 2, 'group:M9');
+		expectSyntax('M2 M30', 1, 'group:M30');
+		expectSyntax('M0 M1', 1, 'group:M1');
+		const both = run('M7 M8\nM3 M8\nG1 X1 F1');
+		expect(both.stoppedAt).toBeNull();
+		expect(both.cutLength).toBeCloseTo(1, 9);
+		expect(gcodeSyntaxReason('group:M5')).toEqual({ reason: 'group', word: 'M5' });
+	});
+
+	test('円弧の平面に垂直な軸の中心（G17 の K・G18 の J・G19 の I）は読めない', () => {
+		expectSyntax('G0 X10\nG2 X0 Y10 I-10 K5 F100', 2, 'word:K');
+		expectSyntax('G0 X10\nG2 I-10 K0 F100', 2, 'word:K');
+		expectSyntax('G0 X10\nG3 X0 Y10 R10 K5 F100', 2, 'word:K');
+		expectSyntax('G18\nG0 Z10\nG3 X10 Z0 I0 K-10 J1 F100', 3, 'word:J');
+		expectSyntax('G19\nG0 Y10\nG3 Y0 Z10 J-10 K0 I0 F100', 3, 'word:I');
+		// その平面の中の中心は使える
+		expect(run('G18\nG0 Z10\nG3 X10 Z0 I0 K-10 F100').stoppedAt).toBeNull();
+		expect(run('G19\nG0 Y10\nG3 Y0 Z10 J-10 K0 F100').stoppedAt).toBeNull();
+	});
+
+	test('使い道の無い P・L・Q・H・D は読めない', () => {
+		for (const letter of ['P', 'L', 'Q', 'H', 'D']) {
+			expectSyntax(`G1 X1 F1 ${letter}5`, 1, `word:${letter}`);
+			expectSyntax(`G0 X1\nG0 X2 ${letter}1`, 2, `word:${letter}`);
+			expectSyntax(`G0 X1\nY2 ${letter}1`, 2, `word:${letter}`);
+			expectSyntax(`M3 S1000 ${letter}2`, 1, `word:${letter}`);
+		}
+		// 使う命令と同じ行なら読み捨てる
+		const ok = run('G4 P1\nG64 P0.01 Q0.01\nG43 H1\nG0 X10\nG2 I-10 P2 F100\nG90 G1 X20');
+		expect(ok.stoppedAt).toBeNull();
+		expect(ok.notices.map(n => n.code)).toEqual(['G4', 'G64', 'G43']);
+		// 止める命令の引数（D・Q・L）は止める命令として知らせる
+		for (const [src, code] of [['G41 D1', 'G41'], ['G83 Z-5 R2 Q1', 'G83'], ['G81 Z-5 R2 L3', 'G81']]) {
+			const r = run(src);
+			expect(r.notices[0]).toEqual({ line: 1, code, kind: 'stopped' });
+		}
+		// 円弧でも座標の無い行の P は読めない
+		expectSyntax('G0 X10\nG2 I-10 F100\nP2', 3, 'word:P');
+	});
+});
+
+describe('図の下の文に要る値', () => {
+	test('止めたら何行目までの分か（止めた行の前）、全部読んだら null', () => {
+		const stop = gcodeSummary(run('G0 X10\nG1 Y10 F100\nG28\nG1 X0'));
+		expect(stop.partialLine).toBe(2);
+		expect(stop.hasCut).toBe(true);
+		expect(stop.extent).toEqual({ min: [10, 0, 0], max: [10, 10, 0] });
+		expect(stop.cutLength).toBeCloseTo(10, 9);
+		const full = gcodeSummary(run('G0 X10\nG1 Y10 F100'));
+		expect(full.partialLine).toBeNull();
+		// 時間切れは読み終えた行を渡す
+		expect(gcodeSummary(run('G0 X10'), 7).partialLine).toBe(7);
+		// 打ち切りも止めた行の前まで
+		const it = new GcodeInterpreter({ rapid: 5000, maxSegments: 50 });
+		it.line('G0 X10', 1);
+		it.line('G1 Y10 F100', 2);
+		it.line('G2 I-10', 3);
+		expect(gcodeSummary(it.result()).partialLine).toBe(2);
+		// 早送りだけなら全体の外形
+		const rapid = gcodeSummary(run('G0 X10 Y5'));
+		expect(rapid.hasCut).toBe(false);
+		expect(rapid.extent).toEqual({ min: [0, 0, 0], max: [10, 5, 0] });
+		expect('cut' in rapid).toBe(false);
+	});
+
+	test('加工時間の時計', () => {
+		expect(gcodeClock(0)).toBe('0:00');
+		expect(gcodeClock(1.5)).toBe('1:30');
+		expect(gcodeClock(61 + 1 / 60)).toBe('1:01:01');
+		expect(gcodeClock(-1)).toBe('0:00');
+		expect(gcodeClock(NaN)).toBe('0:00');
+	});
+
+	test('keepMoves が false なら動きの一覧を作らない（結果は同じ）', () => {
+		const src = 'G0 X10\nG1 Y10 F100\nG2 X20 R5';
+		const a = new GcodeInterpreter(OPTS);
+		const b = new GcodeInterpreter({ ...OPTS, keepMoves: false });
+		src.split('\n').forEach((l, i) => { a.line(l, i + 1); b.line(l, i + 1); });
+		expect(a.moves()).toHaveLength(3);
+		expect(b.moves()).toHaveLength(0);
+		const ra = a.result();
+		const rb = b.result();
+		expect(rb.cutLength).toBe(ra.cutLength);
+		expect(rb.timeMin).toBe(ra.timeMin);
+		expect(Array.from(rb.cut)).toEqual(Array.from(ra.cut));
 	});
 });

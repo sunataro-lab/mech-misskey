@@ -8,17 +8,25 @@
 //
 // 扱う範囲（RS274NGC の一部。原典: T. R. Kramer, F. M. Proctor, E. Messina, The NIST RS274NGC Interpreter – Version 3,
 // NISTIR 6556, 2000 と LinuxCNC Documentation "G Codes"）:
-//   描く: G0〜G3、G17〜G19、G20/G21、G90/G91、G90.1/G91.1（既定は G91.1）、F、S、M3〜M5、M2/M30（終わり）、N、注釈 ( ) と ;
+//   描く: G0〜G3、G17〜G19、G20/G21、G90/G91、G90.1/G91.1（既定は G91.1）、F、S、M3〜M5、M2/M30（終わり）、N、コメント ( ) と ;
 //   読み飛ばして知らせる: G54〜G59、G43/G49、T、M6、M7〜M9、M0/M1、G94、G64、G40、G80、G4、%、O 番号、E
 //   止める（そこまでを描く）: G41/G42、G81〜G89、G28/G30、G92、G53
-//   式 […]・変数 #・O の呼び出し・知らない命令は読めない行として止める
+//   式 […]・変数 #・O の呼び出し・知らない命令は読めない行として止める。
+//   次も LinuxCNC と同じく読めない行にする: 同じグループの G・M が 1 行に 2 つ（M7 と M8 は同時に使えるので除く）、
+//   円弧の平面に垂直な軸の I・J・K（G17 の K など）、円弧でない行の I・J・K・R、使い道のない P・Q・H・D・L
+//   （P は G4・G64・円弧の回る数、Q は G64、H は G43 のときだけ）、GCODE_MAX_LINE_LENGTH 字を超える行
 // 円弧の向きは「その平面に垂直な軸の正の側から見て」G2 が時計回り、G3 が反時計回り（LinuxCNC の文書）。
 // 平面の座標は G17 が (X, Y)、G18 が (Z, X)、G19 が (Y, Z) で、どれも 1 つ目 × 2 つ目 が垂直な軸の正の向きになる。
 // 始点は原点（0, 0, 0）。工具の径・加減速は考えない。値はすべて mm に直して持つ
 
 export type Vec3 = [number, number, number];
 export type GcodeNotice = { line: number; code: string; kind: 'skipped' | 'stopped' | 'syntax' };
-export type GcodeOptions = { rapid: number /* 早送りの速さ mm/min */; maxSegments: number /* 円弧を折れ線にした後の線分の数の上限 */ };
+export type GcodeOptions = {
+	rapid: number /* 早送りの速さ mm/min */;
+	maxSegments: number /* 円弧を折れ線にした後の線分の数の上限 */;
+	/** 動きの一覧（moves）を作るか。既定は作る。再生しない添付では作らない */
+	keepMoves?: boolean;
+};
 export type GcodeResult = {
 	/** 早送りの線分。[x0,y0,z0,x1,y1,z1, …]（mm） */
 	rapid: Float32Array;
@@ -61,12 +69,12 @@ export type GcodeSyntaxReason =
 	| 'var' // 変数 #
 	| 'ocall' // O の呼び出し
 	| 'word' // 読めない語・同じ語が 2 つ・使い道のない語
-	| 'group' // 同じ群の G が 2 つ
+	| 'group' // 同じグループの G か M が 2 つ（語は G… か M…）
 	| 'unsupported' // 扱わない G・M
 	| 'axis' // A B C U V W の軸
 	| 'motion' // 動きの G が無いのに座標がある
 	| 'arc' // 円弧が決まらない
-	| 'range' // 値が大きすぎる・負の送り
+	| 'range' // 値が大きすぎる・負の送り（語が line なら 1 行が長すぎる）
 	| 'number'; // 数が読めない
 
 /** 止める命令の理由 */
@@ -82,6 +90,8 @@ export const GCODE_RAPID_MIN = 100;
 export const GCODE_RAPID_MAX = 100000;
 /** 座標・円弧の値の上限 [mm]（これを超える値は読めない行にする） */
 export const GCODE_MAX_COORD = 100000;
+/** 1 行の長さの上限 [字]。改行の無い大きなファイルで主スレッドを長く止めないため（超えたら読めない行） */
+export const GCODE_MAX_LINE_LENGTH = 1000;
 /** 円弧を折れ線にするときの弦の誤差の目安 [mm]。1 本あたりの角は 1°〜5° */
 const CHORD_TOL = 0.01;
 const STEP_MIN = Math.PI / 180;
@@ -133,15 +143,20 @@ gdef([64], 'path', 'skip');
 gdef([4], 'nonModal', 'skip');
 gdef([28, 30, 28.1, 30.1, 53, 92, 92.1, 92.2, 92.3], 'nonModal', 'stop');
 
-/** M: 番号 → 扱い */
-const M_TABLE = new Map<number, 'ok' | 'end' | 'skip'>([
-	[0, 'skip'], [1, 'skip'], [2, 'end'], [30, 'end'],
-	[3, 'ok'], [4, 'ok'], [5, 'ok'],
-	[6, 'skip'], [7, 'skip'], [8, 'skip'], [9, 'skip'],
+type MAction = 'ok' | 'end' | 'skip';
+/** M: 番号 → 扱いとグループ（RS274NGC の modal group 4・6・7・8） */
+const M_TABLE = new Map<number, { act: MAction; group: string }>([
+	[0, { act: 'skip', group: 'stopping' }], [1, { act: 'skip', group: 'stopping' }],
+	[2, { act: 'end', group: 'stopping' }], [30, { act: 'end', group: 'stopping' }],
+	[3, { act: 'ok', group: 'spindle' }], [4, { act: 'ok', group: 'spindle' }], [5, { act: 'ok', group: 'spindle' }],
+	[6, { act: 'skip', group: 'toolChange' }],
+	[7, { act: 'skip', group: 'coolant' }], [8, { act: 'skip', group: 'coolant' }], [9, { act: 'skip', group: 'coolant' }],
 ]);
 
-/** 形に関係しないので読み捨てる語（N は行番号。P Q H D L は読み飛ばす・止める命令の引数） */
-const IGNORED_WORDS = new Set(['N', 'S', 'P', 'Q', 'H', 'D', 'L']);
+/** 形に関係しないので読み捨てる語（N は行番号、S は回転数） */
+const IGNORED_WORDS = new Set(['N', 'S']);
+/** 使える命令が同じ行にあるときだけ読み捨てる語（無ければ読めない行） */
+const ARG_WORDS = new Set(['P', 'Q', 'H', 'D', 'L']);
 const AXIS_WORDS = new Set(['A', 'B', 'C', 'U', 'V', 'W']);
 const WORD_RE = /([A-Z])([+-]?(?:\d+\.?\d*|\.\d+))/y;
 
@@ -225,6 +240,8 @@ export class GcodeInterpreter {
 		if (this.halted != null) return this.halted;
 		if (this.ended) return 'ok';
 		this.lineCount++;
+		// とても長い行は中を見ずに止める（改行の無い大きなファイルなど）
+		if (text.length > GCODE_MAX_LINE_LENGTH) return this.stop(lineNo, 'range:line', 'syntax');
 		try {
 			return this.readLine(text, lineNo);
 		} catch (err) {
@@ -233,7 +250,7 @@ export class GcodeInterpreter {
 		}
 	}
 
-	/** 動きの順番（再生に使う） */
+	/** 動きの順番（再生に使う）。keepMoves が false なら空 */
 	moves(): readonly GcodeMove[] {
 		return this.moveList;
 	}
@@ -272,7 +289,7 @@ export class GcodeInterpreter {
 	}
 
 	private readLine(text: string, lineNo: number): 'ok' | 'stop' | 'limit' {
-		// 注釈を除く
+		// コメントを除く
 		let body = '';
 		for (let i = 0; i < text.length; i++) {
 			const ch = text[i];
@@ -342,14 +359,19 @@ export class GcodeInterpreter {
 			groups.add(info.group);
 			infos.push({ v: r, info });
 		}
-		const mActs: { v: number; act: 'ok' | 'end' | 'skip' }[] = [];
+		const mActs: { v: number; act: MAction }[] = [];
+		const mGroups = new Map<string, number>();
 		for (const v of ms) {
-			const act = Number.isInteger(v) ? M_TABLE.get(v) : undefined;
-			if (act == null) throw new LineError(`unsupported:${codeName('M', v)}`);
-			mActs.push({ v, act });
+			const m = Number.isInteger(v) ? M_TABLE.get(v) : undefined;
+			if (m == null) throw new LineError(`unsupported:${codeName('M', v)}`);
+			const prev = mGroups.get(m.group);
+			// M7（ミスト）と M8（フラッド）は同時に使える（RS274NGC の例外）
+			if (prev != null && !(m.group === 'coolant' && prev !== v && prev !== 9 && v !== 9)) throw new LineError(`group:${codeName('M', v)}`);
+			mGroups.set(m.group, v);
+			mActs.push({ v, act: m.act });
 		}
 		for (const letter of words.keys()) {
-			if (letter === 'T' || letter === 'E' || letter === 'F' || IGNORED_WORDS.has(letter)) continue;
+			if (letter === 'T' || letter === 'E' || letter === 'F' || IGNORED_WORDS.has(letter) || ARG_WORDS.has(letter)) continue;
 			if ('XYZIJKR'.includes(letter)) continue;
 			throw new LineError(`word:${letter}`);
 		}
@@ -379,17 +401,15 @@ export class GcodeInterpreter {
 			if (f < 0) throw new LineError('range:F');
 			this.feed = f * k;
 		}
-		let explicitMotion = false;
 		for (const { v } of infos) {
 			if (v === 17 || v === 18 || v === 19) this.plane = v;
 			else if (v === 90) this.absolute = true;
 			else if (v === 91) this.absolute = false;
 			else if (v === 90.1) this.arcAbsolute = true;
 			else if (v === 91.1) this.arcAbsolute = false;
-			else if (v === 0 || v === 1 || v === 2 || v === 3) { this.motion = v; explicitMotion = true; }
+			else if (v === 0 || v === 1 || v === 2 || v === 3) this.motion = v;
 			else if (v === 80) this.motion = null;
 		}
-		const motionGiven = explicitMotion;
 
 		// 値（mm に直す）
 		const val = (letter: string): number | undefined => {
@@ -405,11 +425,27 @@ export class GcodeInterpreter {
 		const hasAxis = axisVals.some(x => x != null);
 		const hasOffset = offVals.some(x => x != null);
 		const isArc = this.motion === 2 || this.motion === 3;
+		const firstOffset = () => OFFSET_LETTER[offVals.findIndex(x => x != null)];
+
+		// P・Q・H・D・L は使う命令が同じ行にあるときだけ（LinuxCNC と同じ。黙って捨てない）
+		const gOn = (g: number) => infos.some(x => x.v === g);
+		const argOk: Record<string, boolean> = {
+			P: gOn(4) || gOn(64) || (isArc && (hasAxis || hasOffset)),
+			Q: gOn(64),
+			H: gOn(43),
+			D: false,
+			L: false,
+		};
+		for (const letter of ARG_WORDS) {
+			if (words.has(letter) && !argOk[letter]) throw new LineError(`word:${letter}`);
+		}
 
 		let result: 'ok' | 'limit' = 'ok';
 		if (hasAxis || (isArc && hasOffset)) {
 			if (this.motion == null) throw new LineError('motion');
-			if (!isArc && (hasOffset || r != null)) throw new LineError(`word:${hasOffset ? OFFSET_LETTER[offVals.findIndex(x => x != null)] : 'R'}`);
+			if (!isArc && (hasOffset || r != null)) throw new LineError(`word:${hasOffset ? firstOffset() : 'R'}`);
+			// 円弧の平面に垂直な軸の中心（G17 の K・G18 の J・G19 の I）は使えない
+			if (isArc && offVals[PLANES[this.plane][2]] != null) throw new LineError(`word:${OFFSET_LETTER[PLANES[this.plane][2]]}`);
 			const target: Vec3 = [0, 1, 2].map(i => {
 				const x = axisVals[i];
 				if (x == null) return this.pos[i];
@@ -418,9 +454,10 @@ export class GcodeInterpreter {
 			if (target.some(x => Math.abs(x) > GCODE_MAX_COORD)) throw new LineError('range');
 			if (isArc) result = this.arc(target, axisVals, offVals, r, words.get('P'), lineNo);
 			else result = this.straight(this.motion === 0 ? 'rapid' : 'cut', target, lineNo);
-		} else if (r != null) {
-			if (isArc || motionGiven) throw new LineError('arc');
-			throw new LineError('word:R');
+		} else if (r != null || hasOffset) {
+			// 座標の無い R、円弧でない行の I・J・K（G1 の次の行の I5 J5 など）は黙って捨てない
+			if (isArc) throw new LineError('arc');
+			throw new LineError(`word:${r != null ? 'R' : firstOffset()}`);
 		}
 		if (result === 'limit') return 'limit';
 
@@ -450,7 +487,7 @@ export class GcodeInterpreter {
 				this.cutNoFeed = true;
 			}
 		}
-		this.moveList.push({ kind, seg0, seg1, length, minutes, line: lineNo });
+		if (this.opts.keepMoves !== false) this.moveList.push({ kind, seg0, seg1, length, minutes, line: lineNo });
 	}
 
 	private straight(kind: 'rapid' | 'cut', target: Vec3, lineNo: number): 'ok' | 'limit' {
@@ -668,6 +705,44 @@ export function segmentAt(a: Float32Array, i: number): [Vec3, Vec3] {
 /** 早送りも含めた全部の線分の外形（無ければ null） */
 export function gcodeExtent(res: GcodeResult): { min: Vec3; max: Vec3 } | null {
 	return boundsOf([res.cut, res.rapid].filter(a => a.length > 0));
+}
+
+/** 図の下の文に要る値だけ（線分の配列は持たない。添付で大きな配列を持ち続けないため） */
+export type GcodeSummary = Pick<GcodeResult, 'cutLength' | 'rapidLength' | 'timeMin' | 'lines' | 'notices' | 'stoppedAt' | 'truncated' | 'units'> & {
+	hasCut: boolean;
+	/** 切削があれば切削の外形、無ければ早送りも含めた外形 */
+	extent: { min: Vec3; max: Vec3 } | null;
+	/**
+	 * 長さと加工時間が途中までの分のとき、何行目までか（止めた・打ち切った行の前の行）。全部読んだら null。
+	 * 時間切れで止めたときは、読み終えた行を partialLine に入れて渡す
+	 */
+	partialLine: number | null;
+};
+
+export function gcodeSummary(res: GcodeResult, timedOutAt: number | null = null): GcodeSummary {
+	const hasCut = res.cut.length > 0;
+	return {
+		cutLength: res.cutLength,
+		rapidLength: res.rapidLength,
+		timeMin: res.timeMin,
+		lines: res.lines,
+		notices: res.notices.slice(),
+		stoppedAt: res.stoppedAt,
+		truncated: res.truncated,
+		units: res.units,
+		hasCut,
+		extent: hasCut ? res.bounds : gcodeExtent(res),
+		partialLine: res.stoppedAt != null ? res.stoppedAt - 1 : timedOutAt,
+	};
+}
+
+/** 分を m:ss（1 時間以上は h:mm:ss）に */
+export function gcodeClock(min: number): string {
+	const s = Number.isFinite(min) ? Math.max(0, Math.round(min * 60)) : 0;
+	const h = Math.floor(s / 3600);
+	const m = Math.floor((s % 3600) / 60);
+	const ss = String(s % 60).padStart(2, '0');
+	return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
 }
 
 /**

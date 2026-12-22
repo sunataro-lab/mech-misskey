@@ -199,6 +199,35 @@ describe('readGcodeChunked', () => {
 		expect(yields).toBeGreaterThan(1);
 	});
 
+	test('時間は毎行の後に見る（重い行が数行続けば画面に返す）', async () => {
+		// 1 行で 20 周（1,440 本）の円。時計は 1 回呼ぶごとに 1 ms 進め、区切りは 3 ms
+		const src = ['G0 X10', 'F1000', ...Array.from({ length: 120 }, () => 'G2 I-10 P20')].join('\n');
+		let t = 0;
+		let yields = 0;
+		const out = await readGcodeChunked(src, { chunkLines: 100000, chunkMs: 3, timeLimitMs: 1e9, now: () => t++, yieldFn: () => { yields++; return Promise.resolve(); } });
+		expect(out!.timedOut).toBe(false);
+		expect(out!.result.truncated).toBe(false);
+		// 4 行ほどごとに返す（64 行ごとに見ていたときは 2 回だった）
+		expect(yields).toBeGreaterThan(20);
+	});
+
+	test('keepMoves が false なら動きの一覧を作らない（結果は同じ）', async () => {
+		const src = program(20);
+		const a = await readGcodeChunked(src, { chunkLines: 13, yieldFn: noYield });
+		const b = await readGcodeChunked(src, { chunkLines: 13, yieldFn: noYield, keepMoves: false });
+		expect(a!.moves.length).toBeGreaterThan(0);
+		expect(b!.moves).toEqual([]);
+		sameResult(b!.result, a!.result);
+	});
+
+	test('改行の無いとても長い 1 行は、中を見ずに 1 行目で止める', async () => {
+		const src = 'G1 X1 F100 '.repeat(400000);
+		const out = await readGcodeChunked(src, { yieldFn: noYield });
+		expect(out!.totalLines).toBe(1);
+		expect(out!.result.stoppedAt).toBe(1);
+		expect(out!.result.notices).toEqual([{ line: 1, code: 'range:line', kind: 'syntax' }]);
+	});
+
 	test('線分の上限で打ち切る', async () => {
 		const src = program(200);
 		const whole = interpretGcode(src, { rapid: GCODE_FILE_RAPID, maxSegments: 500 });

@@ -111,7 +111,7 @@ async function open() {
 		disposeViewer();
 		state.value = 'error';
 	} finally {
-		abort = null;
+		if (abort?.signal === signal) abort = null;
 	}
 }
 

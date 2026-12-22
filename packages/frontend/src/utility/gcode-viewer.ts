@@ -15,14 +15,13 @@ import type { GcodeResult } from '@/utility/gcode.js';
 export type GcodeViewer = {
 	/** 視点を最初の位置に戻す */
 	reset(): void;
-	/** 色を変える（テーマを変えたときなど）。cut は切削、rapid は早送り */
-	setColors(cut: string, rapid: string): void;
 	dispose(): void;
 };
 
 /**
  * canvas に工具の通り道を描く。切削は濃い色の実線、早送りは薄い色の点線。
- * 座標は外形の真ん中を引いてから Float32 に入れる（原点から遠い座標でも線がぶれないように）
+ * 元の座標（Float32Array）から外形の真ん中を引いた写しを描く。描く座標を原点の近くにして、原点から遠いプログラムでも
+ * GPU の計算で線がぶれないようにする（元の Float32Array の丸めはそのまま残る）
  */
 export function createGcodeViewer(canvas: HTMLCanvasElement, container: HTMLElement, res: GcodeResult, cutColor: string, rapidColor: string): GcodeViewer {
 	const ext = gcodeExtent(res);
@@ -117,11 +116,6 @@ export function createGcodeViewer(canvas: HTMLCanvasElement, container: HTMLElem
 	return {
 		reset() {
 			controls.reset();
-			render();
-		},
-		setColors(cut: string, rapid: string) {
-			cutMaterial.color = safeColor(cut, 0x86b300);
-			rapidMaterial.color = safeColor(rapid, 0x888888);
 			render();
 		},
 		dispose() {

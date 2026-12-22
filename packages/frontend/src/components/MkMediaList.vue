@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div :class="$style.root">
 	<template v-for="media in medias.nonPreviewable" :key="media.id">
-		<!-- Mech-Misskey: STL は 3D で見られる帯、CAE のモデル（*.mechcae.json）は解ける帯、粒子法の条件（*.mechsph.json）は工房で開く帯にする -->
+		<!-- Mech-Misskey: STL と G コードは 3D で見られる帯、CAE のモデル（*.mechcae.json）は解ける帯、粒子法の条件（*.mechsph.json）は工房で開く帯にする -->
 		<XModel v-if="isStlFile(media)" :media="media"/>
 		<XGcode v-else-if="isGcodeFile(media)" :media="media"/>
 		<XCae v-else-if="isCaeFile(media)" :media="media"/>

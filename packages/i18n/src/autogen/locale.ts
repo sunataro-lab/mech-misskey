@@ -22191,7 +22191,7 @@ export interface Locale extends ILocale {
              */
             "view": ParameterizedString<"cut" | "rapid">;
             /**
-             * 点線: 早送り、太い線: 切削、丸: 工具の位置
+             * 点線: 早送り、色の付いた線: 削った切削、灰色の線: これから削る切削、丸: 工具の位置
              */
             "legend": string;
             /**
@@ -22223,7 +22223,7 @@ export interface Locale extends ILocale {
              */
             "time": ParameterizedString<"t" | "rapid">;
             /**
-             * F の無い切削があるので、加工時間は見積もれません
+             * F が無いか F0 の切削があるので、加工時間は見積もれません
              */
             "timeNone": string;
             /**
@@ -22271,7 +22271,7 @@ export interface Locale extends ILocale {
              */
             "reasonMachine": string;
             /**
-             * 注釈の ( が閉じていません
+             * コメントの ( が閉じていません
              */
             "reasonComment": string;
             /**
@@ -22287,7 +22287,7 @@ export interface Locale extends ILocale {
              */
             "reasonOcall": string;
             /**
-             * {word} と同じ群の G コードが同じ行にあります
+             * {word} と同じグループの G コードが同じ行にあります
              */
             "reasonGroup": ParameterizedString<"word">;
             /**
@@ -22322,6 +22322,18 @@ export interface Locale extends ILocale {
              * 始点は原点（0, 0, 0）です。工具の径と加減速は考えません。G2 と G3 の向きは、平面に垂直な軸の正の側から見たものです
              */
             "note": string;
+            /**
+             * {word} と同じグループの M コードが同じ行にあります
+             */
+            "reasonGroupM": ParameterizedString<"word">;
+            /**
+             * 1 行が {max} 文字を超えています
+             */
+            "reasonLineLong": ParameterizedString<"max">;
+            /**
+             * 長さと加工時間は {line} 行目までの分です
+             */
+            "partial": ParameterizedString<"line">;
         };
         "_gcodeFile": {
             /**
@@ -22329,7 +22341,7 @@ export interface Locale extends ILocale {
              */
             "reading": ParameterizedString<"p">;
             /**
-             * 文字のファイルではないので、G コードとして読めません（NetCDF などのバイナリかもしれません）。ダウンロードはできます
+             * テキストファイルではないので、G コードとして読めません（NetCDF などのバイナリかもしれません）。ダウンロードはできます
              */
             "binary": string;
             /**
@@ -22348,6 +22360,10 @@ export interface Locale extends ILocale {
              * 読み取りに時間がかかるので、{line} 行目（全 {total} 行）で止めました。そこまでを描いています
              */
             "timedOut": ParameterizedString<"line" | "total">;
+            /**
+             * このプレビューはフライス加工の G コードだけを扱います。3D プリンタの G コードは途中で止まります
+             */
+            "millingOnly": string;
         };
         "_cutting": {
             /**
@@ -22355,7 +22371,7 @@ export interface Locale extends ILocale {
              */
             "title": ParameterizedString<"d" | "z">;
             /**
-             * 工具を上から見た図。直径 {d} mm の工具の円と、切削幅 ae {ae} mm で削る部分
+             * 工具を上から見た図。直径 {d} mm の工具の円と、半径方向切込み ae {ae} mm で削る部分
              */
             "figLabel": ParameterizedString<"d" | "ae">;
             /**
@@ -22383,19 +22399,19 @@ export interface Locale extends ILocale {
              */
             "feed": ParameterizedString<"fz" | "z">;
             /**
-             * 切込み ap = {ap} mm
+             * 軸方向切込み ap = {ap} mm
              */
             "ap": ParameterizedString<"ap">;
             /**
-             * 切削幅 ae = {ae} mm（D の {pct}%）
+             * 半径方向切込み（切削幅）ae = {ae} mm、D の {pct}%
              */
             "ae": ParameterizedString<"ae" | "pct">;
             /**
-             * 切削幅 ae = {ae} mm（D と同じ。溝削り）
+             * 半径方向切込み（切削幅）ae = {ae} mm、D と同じで溝削り
              */
             "aeFull": ParameterizedString<"ae">;
             /**
-             * 送りの方向の長さ L = {l} mm
+             * 加工長さ L = {l} mm
              */
             "length": ParameterizedString<"l">;
             /**
@@ -22403,11 +22419,11 @@ export interface Locale extends ILocale {
              */
             "legend": string;
             /**
-             * 求めた回転数 {v} min⁻¹ は、書ける範囲 {min}〜{max} の外です。条件を見直してください
+             * 求めた回転数 {v} min⁻¹ は、入力できる範囲 {min}〜{max} の外です。条件を見直してください
              */
             "warnN": ParameterizedString<"v" | "min" | "max">;
             /**
-             * 求めた切削速度 {v} m/min は、書ける範囲 {min}〜{max} の外です。条件を見直してください
+             * 求めた切削速度 {v} m/min は、入力できる範囲 {min}〜{max} の外です。条件を見直してください
              */
             "warnVc": ParameterizedString<"v" | "min" | "max">;
             /**
@@ -22459,7 +22475,7 @@ export interface Locale extends ILocale {
              */
             "integer": string;
             /**
-             * 切削幅 ae は工具の直径 D 以下にしてください
+             * 半径方向切込み ae は工具の直径 D 以下にしてください
              */
             "aeOverD": string;
             /**
