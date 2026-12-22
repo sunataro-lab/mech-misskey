@@ -69,6 +69,8 @@ export const MFM_CATALOG: readonly MfmCatalogEntry[] = [
 	{ name: 'pzmap', field: 'control', example: '$[pzmap (s+3)/(s^2+2s+5)]' },
 	{ name: 'pid', field: 'control', example: '$[pid 1/((s+1)(s+2)(s+3)) kp=20]' },
 	{ name: 'pendulum', field: 'control', example: '$[pendulum kp=40 kd=8]' },
+	{ name: 'place', field: 'control', example: '$[place A=0,1;-2,-3 B=0;1 poles=-2+2i,-2-2i]' },
+	{ name: 'c2d', field: 'control', example: '$[c2d 10/(s^2+2s+10) T=0.1]' },
 	{ name: 'naca', field: 'design', example: '$[naca 2412]' },
 	{ name: 'unit', field: 'design', example: '$[unit 10 N*m to=kgf*m,lbf*ft]' },
 	{ name: 'ra', field: 'design', example: '$[ra 1.6]' },

@@ -639,16 +639,16 @@ export function closedLoopPid(plant: TransferFunction, kp: number, ki: number, k
 
 //#region 表示
 
-/** 式の表示（`s^2 + 2s + 10`）。係数は有効数字 4 桁 */
-export function formatPoly(p: Poly): string {
+/** 式の表示（`s^2 + 2s + 10`）。係数は有効数字 4 桁。v は変数の名前（z 変換の式なら 'z'） */
+export function formatPoly(p: Poly, v = 's'): string {
 	const terms: string[] = [];
 	for (let i = p.length - 1; i >= 0; i--) {
 		const c = p[i];
 		if (c === 0) continue;
 		const abs = Math.abs(c);
 		const coef = i > 0 && Math.abs(abs - 1) < 1e-12 ? '' : formatNumber(abs);
-		const v = i === 0 ? '' : i === 1 ? 's' : `s^${i}`;
-		const body = coef + v || '1';
+		const term = i === 0 ? '' : i === 1 ? v : `${v}^${i}`;
+		const body = coef + term || '1';
 		terms.push(terms.length === 0 ? (c < 0 ? `-${body}` : body) : `${c < 0 ? '-' : '+'} ${body}`);
 	}
 	return terms.length === 0 ? '0' : terms.join(' ');

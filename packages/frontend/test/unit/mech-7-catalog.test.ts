@@ -18,6 +18,8 @@ import { parseWindtri } from '@/utility/windtri.js';
 import { parseWbal } from '@/utility/wbal.js';
 import { parseTakeoff } from '@/utility/takeoff.js';
 import { parseCfd } from '@/utility/cfd-cases.js';
+import { parsePlace } from '@/utility/place.js';
+import { parseC2d } from '@/utility/c2d.js';
 
 const byName = (name: string) => {
 	const e = MFM_CATALOG.find(x => x.name === name);
@@ -52,7 +54,7 @@ describe('MFM の一覧', () => {
 		expect(new Set(names).size).toBe(names.length);
 		for (const n of names) expect(MFM_TAGS).toContain(n);
 		for (const n of Object.keys(MECH_MFM_LIMITS)) expect(names).toContain(n);
-		expect(names.length).toBe(84);
+		expect(names.length).toBe(86);
 	});
 
 	test('分野は決めたものだけで、どの分野にも 1 つ以上ある', () => {
@@ -64,11 +66,11 @@ describe('MFM の一覧', () => {
 		for (const e of MFM_CATALOG) expect(exampleBody(e)).not.toBeNull();
 	});
 
-	test('航空宇宙と CFD の見本はそれぞれの読み取りで読める', () => {
+	test('航空宇宙・CFD・制御（mech.7）の見本はそれぞれの読み取りで読める', () => {
 		const parsers: Record<string, (s: string) => unknown> = {
 			atm: parseAtm, orbit: parseOrbit, rocket: parseRocket, nozzle: parseNozzle, aircraft: parseAircraft, wing: parseWing,
 			groundtrack: parseGroundtrack, reentry: parseReentry, attitude: parseAttitude, windtri: parseWindtri, wbal: parseWbal, takeoff: parseTakeoff,
-			cfd: parseCfd,
+			cfd: parseCfd, place: parsePlace, c2d: (src: string) => (parseC2d(src).kind === 'ok' ? src : null),
 		};
 		for (const [name, parse] of Object.entries(parsers)) {
 			const body = exampleBody(byName(name));

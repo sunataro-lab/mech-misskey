@@ -19694,6 +19694,14 @@ export interface Locale extends ILocale {
                  */
                 "pendulum": string;
                 /**
+                 * 状態フィードバックの極配置
+                 */
+                "place": string;
+                /**
+                 * 伝達関数の離散化と z 平面
+                 */
+                "c2d": string;
+                /**
                  * カウントダウン
                  */
                 "countdown": string;
@@ -21478,6 +21486,270 @@ export interface Locale extends ILocale {
              * 計算が数を返しませんでした
              */
             "diverged": string;
+        };
+        "_place": {
+            /**
+             * 状態フィードバックの極配置（状態の数 {n}）
+             */
+            "title": ParameterizedString<"n">;
+            /**
+             * 開ループの極と閉ループの極を並べた複素平面
+             */
+            "planeLabel": string;
+            /**
+             * × は開ループの極（A の固有値）、■ は閉ループの極（A − BK の固有値）です。色の付いた側が左半面です
+             */
+            "legend": string;
+            /**
+             * × は開ループの極（A の固有値）です。色の付いた側が左半面です
+             */
+            "legendOpen": string;
+            /**
+             * 可制御性行列の階数が {rank} で、状態の数 {n} より小さいので不可制御です。極を配置できません
+             */
+            "uncontrollable": ParameterizedString<"rank" | "n">;
+            /**
+             * 計算の途中で数があふれたので解けませんでした
+             */
+            "failed": string;
+            /**
+             * 状態フィードバックのゲイン
+             */
+            "gain": string;
+            /**
+             * 前置ゲイン
+             */
+            "nbar": string;
+            /**
+             * 閉ループの極
+             */
+            "closedPoles": string;
+            /**
+             * 開ループの極
+             */
+            "openPoles": string;
+            /**
+             * 指定した極との食い違い（相対）
+             */
+            "mismatch": string;
+            /**
+             * 可制御性行列の条件数
+             */
+            "cond": string;
+            /**
+             * A − BK の固有値が指定した極から {e}（相対）ずれているか、可制御性行列の条件数 {cond} が大きいので、K の精度が落ちています
+             */
+            "inaccurate": ParameterizedString<"e" | "cond">;
+            /**
+             * 指定した極に重根があります。重根の固有値は計算の誤差が出やすく、食い違いが大きく見えます
+             */
+            "repeated": string;
+            /**
+             * 閉ループの極が虚軸の上にあるので安定限界です
+             */
+            "marginal": string;
+            /**
+             * 閉ループの極が右半面にあるので不安定です
+             */
+            "unstable": string;
+            /**
+             * A − BK が特異（閉ループの極に 0 がある）なので、前置ゲインを出せません
+             */
+            "nbarSingular": string;
+            /**
+             * C(A − BK)⁻¹B が 0 なので、前置ゲインを出せません（出力の直流ゲインが 0）
+             */
+            "nbarZero": string;
+            /**
+             * 参照 r = 1 へのステップ応答 y(t)。u = −Kx + N̄r です
+             */
+            "stepLabel": string;
+            /**
+             * 初期値 x0 からの初期値応答（r = 0）
+             */
+            "initialLabel": string;
+            /**
+             * 前置ゲインを出せないので、参照のステップ応答は描きません
+             */
+            "noStep": string;
+            /**
+             * 応答の計算で数があふれたので、応答は描きません
+             */
+            "responseFailed": string;
+            /**
+             * 実線
+             */
+            "lineSolid": string;
+            /**
+             * 破線
+             */
+            "lineDashed": string;
+            /**
+             * 点線
+             */
+            "lineDotted": string;
+            /**
+             * 一点鎖線
+             */
+            "lineDashDot": string;
+            /**
+             * 薄い実線
+             */
+            "lineMutedSolid": string;
+            /**
+             * 薄い破線
+             */
+            "lineMutedDashed": string;
+            /**
+             * ・
+             */
+            "sep": string;
+            /**
+             * 極配置の書き方が読めません（例: A=0,1;-2,-3 B=0;1 poles=-2+2i,-2-2i）
+             */
+            "invalid": string;
+            /**
+             * 長すぎます（{max} 文字まで）
+             */
+            "tooLong": ParameterizedString<"max">;
+            /**
+             * 引数 {name} が読めません（使えるのは A=・B=・C=・poles=・zeta=・wn=・x0=・t=）
+             */
+            "option": ParameterizedString<"name">;
+            /**
+             * {name}= を書いてください
+             */
+            "missing": ParameterizedString<"name">;
+            /**
+             * A は 1〜6 行の正方行列で書いてください（行は ;、列は ,）
+             */
+            "order": string;
+            /**
+             * {name} の数が状態の数 {n} と合いません（B は B=0;1 のように n 行 1 列、C と x0 は C=1,0 のように n 個）
+             */
+            "size": ParameterizedString<"name" | "n">;
+            /**
+             * {name} の値は大きさ {max} 以下で書いてください
+             */
+            "range": ParameterizedString<"name" | "max">;
+            /**
+             * {name} は {min} より大きく {max} 以下で書いてください
+             */
+            "rangeOpen": ParameterizedString<"name" | "min" | "max">;
+            /**
+             * 極の実部と虚部は大きさ {max} 以下にしてください
+             */
+            "rangePoles": ParameterizedString<"max">;
+            /**
+             * 指定した極が {count} 個です。状態の数 {n} と同じ数だけ書いてください
+             */
+            "poleCount": ParameterizedString<"count" | "n">;
+            /**
+             * 複素数の極は -2+2i,-2-2i のように共役の対で書いてください
+             */
+            "conjugate": string;
+            /**
+             * 極は poles= か、zeta= と wn= の組のどちらか一方で書いてください
+             */
+            "target": string;
+        };
+        "_c2d": {
+            /**
+             * c2d の書き方が読めません（例: 1/(s+1) T=0.1 method=zoh）
+             */
+            "invalid": string;
+            /**
+             * 長すぎます（{max} 文字まで）
+             */
+            "tooLong": ParameterizedString<"max">;
+            /**
+             * 分母は s の 1〜6 次にしてください
+             */
+            "order": string;
+            /**
+             * サンプリング周期 T を {min}〜{max} s の数で書いてください（例: T=0.1）
+             */
+            "period": ParameterizedString<"min" | "max">;
+            /**
+             * method は zoh か tustin です
+             */
+            "method": string;
+            /**
+             * 零次ホールド（ZOH）
+             */
+            "zoh": string;
+            /**
+             * 双一次変換（Tustin）
+             */
+            "tustin": string;
+            /**
+             * {method}、サンプリング周期 T = {t} s
+             */
+            "methodLine": ParameterizedString<"method" | "t">;
+            /**
+             * 不安定な極とサンプリング周期の積が大きすぎて、e^(pT) が計算できません
+             */
+            "overflow": string;
+            /**
+             * サンプリング周期が極の速さに比べて小さすぎて、桁落ちで正しく計算できません。T を大きくしてください
+             */
+            "precision": string;
+            /**
+             * s = 2/T に極があるので、双一次変換では z = ∞ に写ります。T を変えてください
+             */
+            "tustinPole": string;
+            /**
+             * 極が全部単位円の中にあるので安定
+             */
+            "stable": string;
+            /**
+             * 単位円の上に極があるので安定限界
+             */
+            "marginal": string;
+            /**
+             * 単位円の外の極か、単位円の上の重根があるので不安定
+             */
+            "unstable": string;
+            /**
+             * DC ゲイン: 連続 G(0) = {c}、離散 G(1) = {d}
+             */
+            "dc": ParameterizedString<"c" | "d">;
+            /**
+             * 原点に極があるので、DC ゲインはありません
+             */
+            "dcNone": string;
+            /**
+             * z 平面の極と零点
+             */
+            "figPlane": string;
+            /**
+             * 連続と離散のステップ応答
+             */
+            "figStep": string;
+            /**
+             * 点線の円は単位円。極が全部この中にあれば安定
+             */
+            "legendPlane": string;
+            /**
+             * 図の範囲の外にも極か零点があります。値は下の一覧にあります
+             */
+            "outside": string;
+            /**
+             * 灰色の線: 連続 / 階段: 離散
+             */
+            "legendStep": string;
+            /**
+             * サンプリング周期が応答の時間 {span} s に比べて小さいので、ステップ応答は描きません（{need} サンプル、上限 {max}）
+             */
+            "samples": ParameterizedString<"span" | "need" | "max">;
+            /**
+             * 零次ホールドでは、サンプルの時刻で離散の応答が連続の応答と一致します
+             */
+            "noteZoh": string;
+            /**
+             * 双一次変換は s = (2/T)(z − 1)/(z + 1) の代入です。サンプルの時刻でも連続の応答とは少しずれます
+             */
+            "noteTustin": string;
         };
     };
 }

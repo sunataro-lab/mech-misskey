@@ -106,6 +106,8 @@ const MkMfmWindtri = defineAsyncComponent(() => import('@/components/MkMfmWindtr
 const MkMfmWbal = defineAsyncComponent(() => import('@/components/MkMfmWbal.vue'));
 const MkMfmTakeoff = defineAsyncComponent(() => import('@/components/MkMfmTakeoff.vue'));
 const MkMfmCfd = defineAsyncComponent(() => import('@/components/MkMfmCfd.vue'));
+const MkMfmPlace = defineAsyncComponent(() => import('@/components/MkMfmPlace.vue'));
+const MkMfmC2d = defineAsyncComponent(() => import('@/components/MkMfmC2d.vue'));
 const MkMfmWindtunnel = defineAsyncComponent(() => import('@/components/MkMfmWindtunnel.vue'));
 const MkMfmFft = defineAsyncComponent(() => import('@/components/MkMfmFft.vue'));
 const MkMfmCae = defineAsyncComponent(() => import('@/components/MkMfmCae.vue'));
@@ -213,6 +215,8 @@ export default createMfmRenderer<MfmProps>({
 		Wbal: MkMfmWbal,
 		Takeoff: MkMfmTakeoff,
 		Cfd: MkMfmCfd,
+		Place: MkMfmPlace,
+		C2d: MkMfmC2d,
 	}),
 	getOptions: () => ({
 		advancedMfm: prefer.s.advancedMfm,
