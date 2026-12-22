@@ -5679,6 +5679,7 @@ _mech:
     bandTransition: "引き起こし"
     bandClimb: "上昇"
     bar: "離陸距離の内訳: 地上滑走 {ground}、引き起こし {transition}、上昇 {climb}"
+    barNoClimb: "離陸距離の内訳: 地上滑走 {ground}、引き起こし {transition}（障害物は引き起こしの途中で越える）"
     noteTakeoff: "地上滑走は dV/dt = (g/W)[T − μ(W − L) − D] を数値積分しています（T = T₀ − k_T V²、k_T は tk=、地面効果なし）。空中は速度 1.15V_s・n = 1.19 の円弧と直線の上昇です"
     noteLanding: "接地速度 1.3V_s から止まるまでを積分しています。逆噴射は止まるまで一定です。進入とフレアの距離は入れていません"
     legendLines: "横の破線は失速速度 V_s、丸は浮揚（離陸）か接地（着陸）の点です"
@@ -5702,5 +5703,3 @@ _mech:
     noStop: "mu と rev がどちらも 0 なので止まりきりません"
     time: "計算時間の上限（{ms} ms）に達しました"
     diverged: "計算が数を返しませんでした"
-
-    barNoClimb: "離陸距離の内訳: 地上滑走 {ground}、引き起こし {transition}（障害物は引き起こしの途中で越える）"

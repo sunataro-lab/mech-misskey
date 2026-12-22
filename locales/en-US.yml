@@ -5562,6 +5562,7 @@ _mech:
     bandTransition: "Transition"
     bandClimb: "Climb"
     bar: "Takeoff distance: ground roll {ground}, transition {transition}, climb {climb}"
+    barNoClimb: "Takeoff distance: ground roll {ground}, transition {transition} (the obstacle is cleared during the transition)"
     noteTakeoff: "The ground roll integrates dV/dt = (g/W)[T − μ(W − L) − D] (T = T₀ − k_T V², k_T from tk=, no ground effect). The airborne part is an arc at 1.15V_s with n = 1.19, then a straight climb"
     noteLanding: "Integrated from touchdown at 1.3V_s to a stop. Reverse thrust is constant until the stop. Approach and flare distances are not included"
     legendLines: "The dashed line is the stall speed V_s; the circle marks liftoff (takeoff) or touchdown (landing)"
@@ -5585,5 +5586,3 @@ _mech:
     noStop: "With mu and rev both 0 the aircraft never stops"
     time: "Reached the time limit ({ms} ms)"
     diverged: "The calculation did not return a number"
-
-    barNoClimb: "Takeoff distance: ground roll {ground}, transition {transition} (the obstacle is cleared during the transition)"

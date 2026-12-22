@@ -21383,6 +21383,10 @@ export interface Locale extends ILocale {
              */
             "bar": ParameterizedString<"ground" | "transition" | "climb">;
             /**
+             * 離陸距離の内訳: 地上滑走 {ground}、引き起こし {transition}（障害物は引き起こしの途中で越える）
+             */
+            "barNoClimb": ParameterizedString<"ground" | "transition">;
+            /**
              * 地上滑走は dV/dt = (g/W)[T − μ(W − L) − D] を数値積分しています（T = T₀ − k_T V²、k_T は tk=、地面効果なし）。空中は速度 1.15V_s・n = 1.19 の円弧と直線の上昇です
              */
             "noteTakeoff": string;
@@ -21474,10 +21478,6 @@ export interface Locale extends ILocale {
              * 計算が数を返しませんでした
              */
             "diverged": string;
-            /**
-             * 離陸距離の内訳: 地上滑走 {ground}、引き起こし {transition}（障害物は引き起こしの途中で越える）
-             */
-            "barNoClimb": ParameterizedString<"ground" | "transition">;
         };
     };
 }

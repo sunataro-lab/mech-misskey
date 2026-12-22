@@ -55,8 +55,14 @@ function startJob<R, I, S>(
 	maxMs: number,
 	handlers: Handlers<I, S>,
 ): SphJob {
-	// Worker が無く画面の側でも流せないときは、ほかの計算を止めずに返す
-	if (makeRun == null && typeof Worker === 'undefined') {
+	let worker: Worker | null = null;
+	try {
+		worker = typeof Worker === 'undefined' ? null : makeWorker();
+	} catch {
+		worker = null;
+	}
+	// Worker が使えず画面の側でも流せないときは、ほかの計算を止めずに返す
+	if (worker == null && makeRun == null) {
 		return { promise: Promise.resolve<SphEnd>('unsupported'), cancel: () => {} };
 	}
 	current?.stop('replaced');
@@ -78,13 +84,6 @@ function startJob<R, I, S>(
 	};
 	current = me;
 
-	let worker: Worker | null = null;
-	try {
-		worker = typeof Worker === 'undefined' ? null : makeWorker();
-	} catch {
-		worker = null;
-	}
-
 	if (worker != null) {
 		const w = worker;
 		const timer = window.setTimeout(() => me.stop('timeout'), maxMs + WATCHDOG_EXTRA);
@@ -105,7 +104,7 @@ function startJob<R, I, S>(
 		return { promise, cancel: () => me.stop('cancelled') };
 	}
 
-	// Worker が無い環境（とても古いブラウザなど）
+	// Worker が無い環境（とても古いブラウザなど）。makeRun が null のときは上で返しているが、型のために残す
 	if (makeRun == null) {
 		me.stop('unsupported');
 		return { promise, cancel: () => {} };
