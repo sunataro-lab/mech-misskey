@@ -318,8 +318,8 @@ export function rbdR(node: RbdNode): number {
 export type RbdBox = { x: number; y: number; w: number; h: number; node: Exclude<RbdNode, { kind: 'series' | 'parallel' }>; R: number };
 export type RbdLayout = { w: number; h: number; boxes: RbdBox[]; lines: [number, number, number, number][] };
 
-/** ブロックの幅・高さ（図の単位） */
-export const RBD_BOX = { w: 2.4, h: 1, rail: 0.5, stub: 0.25, inset: 0.15 } as const;
+/** ブロックの幅・高さ（図の単位）。k-out-of-n と待機冗長は、箱に書く文字（個数と値）が長いぶん広くする */
+export const RBD_BOX = { w: 2.4, kofnW: 3.1, standbyW: 4.3, h: 1, rail: 0.5, stub: 0.25, inset: 0.15 } as const;
 
 /** ブロック図の配置。左の端子 (x, y + h/2) から右の端子 (x + w, y + h/2) へつながる */
 export function layoutRbd(root: RbdNode): RbdLayout {
@@ -334,7 +334,8 @@ export function layoutRbd(root: RbdNode): RbdLayout {
 			const ss = n.children.map(size);
 			return { w: Math.max(...ss.map(c => c.w)) + 2 * RBD_BOX.rail, h: ss.reduce((s, c) => s + c.h, 0) };
 		}
-		return { w: RBD_BOX.w, h: RBD_BOX.h };
+		const w = n.kind === 'kofn' ? RBD_BOX.kofnW : n.kind === 'standby' ? RBD_BOX.standbyW : RBD_BOX.w;
+		return { w, h: RBD_BOX.h };
 	};
 	const place = (n: RbdNode, x: number, y: number): void => {
 		const { w, h } = size(n);
@@ -447,7 +448,7 @@ export const WEIBULL_PAPER_F = [0.01, 0.05, 0.1, 0.3, 0.5, 0.632, 0.9, 0.99] as 
 export function weibullPaper(fit: WeibullFit): { xRange: [number, number]; yRange: [number, number]; line: [number, number][] } {
 	const yRange: [number, number] = [weibullY(0.01), weibullY(0.99)];
 	const logs = fit.points.map(q => Math.log10(q.t));
-	let lo = Math.floor(Math.min(...logs));
+	const lo = Math.floor(Math.min(...logs));
 	let hi = Math.ceil(Math.max(...logs));
 	if (hi - lo < 1) hi = lo + 1;
 	const xRange: [number, number] = [lo, hi];

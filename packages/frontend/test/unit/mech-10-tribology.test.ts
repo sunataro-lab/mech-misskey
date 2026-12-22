@@ -14,6 +14,7 @@ import {
 import { ARGS_MAX_LENGTH } from '@/utility/mech-args.js';
 import { MFM_CATALOG, exampleBody } from '@/utility/mech-mfm-catalog.js';
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 const rel = (a: number, b: number) => Math.abs(a / b - 1);
 
@@ -262,7 +263,7 @@ describe('工房の見本と上限', () => {
 			expect(parse(exampleBody(e)!)).not.toBeNull();
 		}
 		// 上限の表は mfm-js に頼る（このファイルでは読み込まずに、原文から値を見る）
-		const src = readFileSync(new URL('../../../frontend-shared/js/mfm-extra.ts', import.meta.url), 'utf-8');
+		const src = readFileSync(resolve(import.meta.dirname, '../../../frontend-shared/js/mfm-extra.ts'), 'utf-8');
 		const limit = (name: string) => Number(new RegExp(`\\n\\t${name}: (\\d+),`).exec(src)?.[1]);
 		expect(limit('hertz')).toBe(8);
 		expect(limit('stribeck')).toBe(6);
