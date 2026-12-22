@@ -317,7 +317,7 @@ const warnings = computed(() => {
 
 .pending {
 	display: block;
-	min-height: 260px;
+	min-height: 400px;
 }
 
 .error {
