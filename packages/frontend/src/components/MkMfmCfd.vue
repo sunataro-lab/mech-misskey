@@ -19,14 +19,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:ariaLabel="sceneLabel"
 		/>
 		<span :class="$style.buttons">
-			<button class="_button" :class="$style.button" type="button" :disabled="state === 'unsupported'" @click="state === 'running' ? stop() : run()">
+			<button class="_button" :class="$style.button" type="button" :disabled="state === 'unsupported'" @keydown.enter.stop @click="state === 'running' ? stop() : run()">
 				<i :class="state === 'running' ? 'ti ti-player-stop' : 'ti ti-player-play'"></i> {{ state === 'running' ? i18n.ts._mech._sph.stop : state === 'idle' || state === 'unsupported' ? i18n.ts._mech._sph.run : i18n.ts._mech._sph.rerun }}
 			</button>
 			<span :class="$style.toggles" role="group" :aria-label="i18n.ts._mech._cfd.showBy">
-				<button class="_button" :class="[$style.button, show === 'vort' ? $style.on : null]" type="button" :aria-pressed="show === 'vort'" @click="show = 'vort'">{{ i18n.ts._mech._cfd.showVort }}</button>
-				<button class="_button" :class="[$style.button, show === 'speed' ? $style.on : null]" type="button" :aria-pressed="show === 'speed'" @click="show = 'speed'">{{ i18n.ts._mech._cfd.showSpeed }}</button>
+				<button class="_button" :class="[$style.button, show === 'vort' ? $style.on : null]" type="button" :aria-pressed="show === 'vort'" @keydown.enter.stop @click="show = 'vort'">{{ i18n.ts._mech._cfd.showVort }}</button>
+				<button class="_button" :class="[$style.button, show === 'speed' ? $style.on : null]" type="button" :aria-pressed="show === 'speed'" @keydown.enter.stop @click="show = 'speed'">{{ i18n.ts._mech._cfd.showSpeed }}</button>
 			</span>
-			<button class="_button" :class="[$style.button, streamlines ? $style.on : null]" type="button" :aria-pressed="streamlines" @click="streamlines = !streamlines">{{ i18n.ts._mech._cfd.showStreamlines }}</button>
+			<button class="_button" :class="[$style.button, streamlines ? $style.on : null]" type="button" :aria-pressed="streamlines" @keydown.enter.stop @click="streamlines = !streamlines">{{ i18n.ts._mech._cfd.showStreamlines }}</button>
 		</span>
 		<MkMfmPlot v-bind="view.axes" :series="view.series" :xLabel="view.xLabel" :yLabel="view.yLabel" :ariaLabel="view.plotLabel"/>
 		<span :class="$style.legend">{{ view.legend }}</span>
@@ -106,7 +106,11 @@ function run() {
 }
 
 const time = computed(() => snapshot.value?.t ?? 0);
-const stateText = computed(() => sphStateText(state.value));
+const stateText = computed(() => {
+	const text = sphStateText(state.value);
+	// 翼は迎角が大きく τ が 0.5 に近いと発散しやすいので、変える引数を添える
+	return state.value === 'diverged' && input?.kind === 'naca' ? i18n.tsx._mech._cfd.divergedAirfoil({ text: text ?? '' }) : text;
+});
 
 const sceneLabel = computed(() => {
 	const what = show.value === 'vort' ? i18n.ts._mech._cfd.showVort : i18n.ts._mech._cfd.showSpeed;
@@ -294,7 +298,7 @@ const view = computed(() => {
 }
 
 .ng {
-	color: var(--MI_THEME-error);
+	color: var(--MI_THEME-warn);
 }
 
 .link {

@@ -55,6 +55,10 @@ function startJob<R, I, S>(
 	maxMs: number,
 	handlers: Handlers<I, S>,
 ): SphJob {
+	// Worker が無く画面の側でも流せないときは、ほかの計算を止めずに返す
+	if (makeRun == null && typeof Worker === 'undefined') {
+		return { promise: Promise.resolve<SphEnd>('unsupported'), cancel: () => {} };
+	}
 	current?.stop('replaced');
 	current = null;
 

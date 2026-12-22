@@ -274,7 +274,11 @@ const { info, snapshot, state, prepare, start, stop } = useCfdRun(boxEl, () => i
 });
 
 const running = computed(() => state.value === 'running');
-const stateText = computed(() => sphStateText(state.value));
+const stateText = computed(() => {
+	const text = sphStateText(state.value);
+	// 翼は迎角が大きく τ が 0.5 に近いと発散しやすいので、変える引数を添える
+	return state.value === 'diverged' && (info.value?.kind ?? kind.value) === 'naca' ? i18n.tsx._mech._cfd.divergedAirfoil({ text: text ?? '' }) : text;
+});
 
 function run(): void {
 	if (input.value == null || running.value || state.value === 'unsupported') return;
@@ -549,9 +553,13 @@ definePage(() => ({
 	opacity: 0.8;
 }
 
-.error,
-.ng {
+.error {
 	color: var(--MI_THEME-error);
+	font-size: 85%;
+}
+
+.ng {
+	color: var(--MI_THEME-warn);
 	font-size: 85%;
 }
 </style>

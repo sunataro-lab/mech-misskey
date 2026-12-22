@@ -17363,6 +17363,10 @@ export interface Locale extends ILocale {
              * Mech Lab. で開く
              */
             "openLab": string;
+            /**
+             * {text}。翼では、迎角か Re を下げるか、res を上げると流れることがあります
+             */
+            "divergedAirfoil": ParameterizedString<"text">;
         };
         "_cfdLab": {
             /**
@@ -20851,7 +20855,7 @@ export interface Locale extends ILocale {
              */
             "endStopped": ParameterizedString<"t" | "h">;
             /**
-             * 入口の高度を超えて大気の外へ出ました（スキップアウト。{t} s、速度 {v} km/s）
+             * 入口の高度より上へ戻りました（スキップアウト。{t} s、速度 {v} km/s）
              */
             "endSkip": ParameterizedString<"t" | "v">;
             /**
@@ -21470,6 +21474,10 @@ export interface Locale extends ILocale {
              * 計算が数を返しませんでした
              */
             "diverged": string;
+            /**
+             * 離陸距離の内訳: 地上滑走 {ground}、引き起こし {transition}（障害物は引き起こしの途中で越える）
+             */
+            "barNoClimb": ParameterizedString<"ground" | "transition">;
         };
     };
 }

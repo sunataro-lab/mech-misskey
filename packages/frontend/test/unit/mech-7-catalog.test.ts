@@ -11,6 +11,13 @@ import { MFM_TAGS } from '@@/js/const.js';
 import { MECH_MFM_LIMITS } from '@@/js/mfm-extra.js';
 import { MFM_CATALOG, MFM_FIELDS, builderForm, buildMfm, exampleBody, filterCatalog } from '@/utility/mech-mfm-catalog.js';
 import { parseAircraft, parseAtm, parseNozzle, parseOrbit, parseRocket, parseWing } from '@/utility/aerospace.js';
+import { parseGroundtrack } from '@/utility/groundtrack.js';
+import { parseReentry } from '@/utility/reentry.js';
+import { parseAttitude } from '@/utility/attitude.js';
+import { parseWindtri } from '@/utility/windtri.js';
+import { parseWbal } from '@/utility/wbal.js';
+import { parseTakeoff } from '@/utility/takeoff.js';
+import { parseCfd } from '@/utility/cfd-cases.js';
 
 const byName = (name: string) => {
 	const e = MFM_CATALOG.find(x => x.name === name);
@@ -57,9 +64,11 @@ describe('MFM の一覧', () => {
 		for (const e of MFM_CATALOG) expect(exampleBody(e)).not.toBeNull();
 	});
 
-	test('航空宇宙の見本はそれぞれの読み取りで読める', () => {
+	test('航空宇宙と CFD の見本はそれぞれの読み取りで読める', () => {
 		const parsers: Record<string, (s: string) => unknown> = {
 			atm: parseAtm, orbit: parseOrbit, rocket: parseRocket, nozzle: parseNozzle, aircraft: parseAircraft, wing: parseWing,
+			groundtrack: parseGroundtrack, reentry: parseReentry, attitude: parseAttitude, windtri: parseWindtri, wbal: parseWbal, takeoff: parseTakeoff,
+			cfd: parseCfd,
 		};
 		for (const [name, parse] of Object.entries(parsers)) {
 			const body = exampleBody(byName(name));

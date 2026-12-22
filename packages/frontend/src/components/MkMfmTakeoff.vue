@@ -236,7 +236,7 @@ const view = computed(() => {
 			hlines: [vsOut],
 			bands,
 			segments,
-			barLabel: tsx.bar({ ground: d(g), transition: d(tr), climb: d(cl) }),
+			barLabel: r.air.clearedInArc ? tsx.barNoClimb({ ground: d(g), transition: d(tr) }) : tsx.bar({ ground: d(g), transition: d(tr), climb: d(cl) }),
 			xLabel: `s ${u.dist}`,
 			yLabel: `V ${u.speed}`,
 			lines,

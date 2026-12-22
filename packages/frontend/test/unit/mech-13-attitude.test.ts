@@ -251,6 +251,27 @@ describe('1 軸: 線形の解析解', () => {
 		for (let t = 0; t < 100; t += 0.01) peak = Math.max(peak, f(t).e);
 		expect(peak).toBeCloseTo(Math.exp(-0.7 * Math.PI / Math.sqrt(1 - 0.49)), 6);
 	});
+
+	test('ζ がとても大きい過減衰でも数を返す（ζ² があふれる場合）', () => {
+		// kp=1e-305・kd=1e6・J=1e5 に当たる ωn 1e-155・ζ 5e155。遅い根 −ωn/(2ζ) = −1e-311 なので e はほぼ動かない
+		const f = linearResponse(1e-155, 5e155, 1, 0);
+		for (const t of [0, 1, 100, 1e4]) {
+			const r = f(t);
+			expect(Number.isFinite(r.e) && Number.isFinite(r.de) && Number.isFinite(r.dde)).toBe(true);
+			expect(r.e).toBeCloseTo(1, 9);
+		}
+		// ζ が無限大（kp が 0 にあふれた）ときも初めの角のまま
+		const g = linearResponse(1e-160, Infinity, 1, 0);
+		const gr = g(10);
+		expect(gr.e).toBe(1);
+		expect(gr.de).toBeCloseTo(0, 12);
+		expect(gr.dde).toBeCloseTo(0, 12);
+		// ふつうの過減衰は前と同じ: ζ 2・ωn 1 で e(1) = 1.07735 e^(−0.26795) − 0.07735 e^(−3.73205)
+		const h = linearResponse(1, 2, 1, 0);
+		const r1 = -(2 - Math.sqrt(3)), r2 = -(2 + Math.sqrt(3));
+		const A = -r2 / (r1 - r2);
+		expect(h(1).e).toBeCloseTo(A * Math.exp(r1) + (1 - A) * Math.exp(r2), 12);
+	});
 });
 
 describe('1 軸: 数値解', () => {

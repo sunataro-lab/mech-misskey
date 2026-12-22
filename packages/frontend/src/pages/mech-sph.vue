@@ -442,6 +442,7 @@ const stateText = computed((): string | null => {
 		case 'timeout': return i18n.ts._mech._sphLab.timeout;
 		case 'replaced': return i18n.ts._mech._sph.replaced;
 		case 'cancelled': return i18n.ts._mech._sph.cancelled;
+		case 'unsupported': return i18n.ts._mech._sph.unsupported;
 		case 'invalid':
 		case 'failed':
 			return i18n.ts._mech._sph.failed;

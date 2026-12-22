@@ -312,7 +312,8 @@ export function parseAttitude(src: string): AttitudeInput {
  */
 export function linearResponse(wn: number, zeta: number, e0: number, de0: number): (t: number) => { e: number; de: number; dde: number } {
 	const w2 = wn * wn;
-	const finish = (e: number, de: number): { e: number; de: number; dde: number } => ({ e, de, dde: -2 * zeta * wn * de - w2 * e });
+	// de = 0 のときは ζ が無限大でも 0 × ∞ にならないよう、減衰の項を 0 にする
+	const finish = (e: number, de: number): { e: number; de: number; dde: number } => ({ e, de, dde: (de === 0 ? 0 : -2 * zeta * wn * de) - w2 * e });
 	if (Math.abs(zeta - 1) < 1e-9) {
 		// 臨界: e = (e0 + (de0 + ωn e0) t) e^(−ωn t)
 		const c = de0 + wn * e0;
@@ -335,14 +336,18 @@ export function linearResponse(wn: number, zeta: number, e0: number, de0: number
 			return finish(e, de);
 		};
 	}
-	// 過減衰: 根 r1 = −ωn(ζ − √(ζ²−1))（遅い）、r2 = −ωn(ζ + √(ζ²−1))（速い）
-	const q = Math.sqrt(zeta * zeta - 1);
-	const r1 = -wn * (zeta - q);
-	const r2 = -wn * (zeta + q);
-	const A = (de0 - r2 * e0) / (r1 - r2);
+	// 過減衰: 根 r1 = −ωn(ζ − √(ζ²−1))（遅い）、r2 = −ωn(ζ + √(ζ²−1))（速い）。
+	// ζ が大きいと ζ² があふれ、r1 は桁落ちするので、√(ζ²−1) = ζ√(1 − 1/ζ²) と r1 r2 = ωn² で求める
+	const sum = zeta + zeta * Math.sqrt(1 - 1 / (zeta * zeta));
+	const r2 = -wn * sum;
+	const r1 = -wn / sum;
+	let A = (de0 - r2 * e0) / (r1 - r2);
+	// ζ が無限大（kp が 0 にあふれた）ときは速い根が無限大になる。速い成分は消えたものとして遅い成分だけにする
+	if (!Number.isFinite(A)) A = e0;
 	const B = e0 - A;
 	return (t) => {
 		const x1 = Math.exp(r1 * t);
+		if (B === 0) return finish(A * x1, A * r1 * x1);
 		const x2 = Math.exp(r2 * t);
 		return finish(A * x1 + B * x2, A * r1 * x1 + B * r2 * x2);
 	};

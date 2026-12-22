@@ -4628,6 +4628,7 @@ _mech:
     noteCylinder: "閉塞率 12.5 % の流路なので、まわりが広い流れの円柱（St は Re 100〜200 で 0.16〜0.20 ほど）より C_D と St が大きく出ます。円柱の面は Bouzidi の補間で扱います。res を小さくすると C_D と C_L がずれます"
     noteNaca: "低い Re の 2 次元の流れです。流路が狭く（高さ 2c）格子も粗いので、C_L と C_D は風洞の値や翼型の表とは違って出ます。翼の面は Bouzidi の補間で扱い、後縁の 1 格子より薄いところは正しく表せません"
     openLab: "Mech Lab. で開く"
+    divergedAirfoil: "{text}。翼では、迎角か Re を下げるか、res を上げると流れることがあります"
   _cfdLab:
     title: "格子法（流れ）"
     kind: "題材"
@@ -5544,7 +5545,7 @@ _mech:
     analyticHeatAbove: "解析解: 最大加熱率の点が入口の高度より上になるので、値は出していません"
     endGround: "地表に着きました（{t} s、速度 {v} m/s、水平距離 {s} km）"
     endStopped: "速度がほぼ 0 になりました（{t} s、高度 {h} km）"
-    endSkip: "入口の高度を超えて大気の外へ出ました（スキップアウト。{t} s、速度 {v} km/s）"
+    endSkip: "入口の高度より上へ戻りました（スキップアウト。{t} s、速度 {v} km/s）"
     endSteps: "ステップ数の上限（{max}）に達したので、高度 {h} km までを描いています"
     endTime: "計算時間の上限（{ms} ms）に達したので、高度 {h} km までを描いています"
     endDiverged: "計算が数を返さなくなったので、高度 {h} km までを描いています"
@@ -5701,3 +5702,5 @@ _mech:
     noStop: "mu と rev がどちらも 0 なので止まりきりません"
     time: "計算時間の上限（{ms} ms）に達しました"
     diverged: "計算が数を返しませんでした"
+
+    barNoClimb: "離陸距離の内訳: 地上滑走 {ground}、引き起こし {transition}（障害物は引き起こしの途中で越える）"

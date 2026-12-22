@@ -296,7 +296,8 @@ export type CfdGeometry = {
 	q: Float32Array | null;
 };
 
-export function buildGeometry(input: CfdInput, plan: CfdPlan): CfdGeometry {
+/** withWalls が false なら、壁の補間の割合（Bouzidi の q）を作らない（初めの形を描くだけのとき） */
+export function buildGeometry(input: CfdInput, plan: CfdPlan, withWalls = true): CfdGeometry {
 	const { nx, ny } = plan;
 	const n = nx * ny;
 	const solid = new Uint8Array(n);
@@ -308,7 +309,7 @@ export function buildGeometry(input: CfdInput, plan: CfdPlan): CfdGeometry {
 			if (body.inside(x, y)) solid[y * nx + x] = 1;
 		}
 	}
-	const q = body.interpolate ? wallFractions(nx, ny, solid, body.inside) : null;
+	const q = body.interpolate && withWalls ? wallFractions(nx, ny, solid, body.inside) : null;
 	return { solid, outline: body.outline, q };
 }
 
@@ -383,7 +384,7 @@ export function initialSnapshot(info: CfdInfo): CfdSnapshot {
 export function prepareCfd(input: CfdInput): { info: CfdInfo; snapshot: CfdSnapshot } | null {
 	const p = planCfd(input);
 	if (!p.ok) return null;
-	const info = infoOf(input, p.plan, buildGeometry(input, p.plan));
+	const info = infoOf(input, p.plan, buildGeometry(input, p.plan, false));
 	return { info, snapshot: initialSnapshot(info) };
 }
 
