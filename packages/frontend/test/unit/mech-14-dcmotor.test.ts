@@ -230,3 +230,14 @@ describe('時間の応答', () => {
 		}
 	});
 });
+
+describe('最大効率の桁落ち', () => {
+	test('Kt² ≪ R b でも最大効率の回転数は Kt² V/(2 R b Kt) に近い（1 − k を直接引かない）', () => {
+		const i: DcmotorInput = { V: 1, R: 1e4, L: 1e-7, Kt: 1e-5, J: 1e-6, b: 1e3, TL: 0 };
+		const m = maxEfficiency(i);
+		// k は浮動小数点で 1 ちょうどになるが、1 − k = Kt²/((Kt² + R b)(1 + k)) ≈ Kt²/(2 R b) = 5e-18
+		const approx = (i.Kt * i.Kt / (2 * i.R * i.b)) * i.V / i.Kt;
+		expect(Math.abs(m.omega / approx - 1)).toBeLessThan(1e-12);
+		expect(m.efficiency).toBeGreaterThan(0);
+	});
+});

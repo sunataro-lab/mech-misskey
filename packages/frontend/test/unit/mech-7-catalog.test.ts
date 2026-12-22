@@ -124,14 +124,27 @@ describe('部品の文言のキー', () => {
 	// i18n.tsx は {…} の無い文を作らないので、部品が tsx で呼ぶ _mech のキーは ja-JP でも en-US でも {…} を持つこと
 	function localeValue(lang: string, path: string[]): string | null {
 		const lines = readFileSync(new URL(`../../../../locales/${lang}.yml`, import.meta.url), 'utf8').split('\n');
+		// 親の節の中（字下げが親より深い行のあいだ）だけを探す
 		let from = lines.indexOf('_mech:');
+		let to = lines.findIndex((l, j) => j > from && /^\S/.test(l));
+		if (to < 0) to = lines.length;
 		let indent = 2;
 		for (let i = 0; i < path.length; i++) {
 			const key = path[i];
-			const k = lines.findIndex((l, j) => j > from && (l === ' '.repeat(indent) + key + ':' || l.startsWith(' '.repeat(indent) + key + ': ')));
+			const pre = ' '.repeat(indent) + key;
+			let k = -1;
+			for (let j = from + 1; j < to; j++) {
+				if (lines[j] === pre + ':' || lines[j].startsWith(pre + ': ')) { k = j; break; }
+			}
 			if (k < 0) return null;
-			if (i === path.length - 1) return lines[k].slice(indent + key.length + 2);
+			if (i === path.length - 1) return lines[k].slice(pre.length + 2);
+			let end = to;
+			for (let j = k + 1; j < to; j++) {
+				const l = lines[j];
+				if (l.trim() !== '' && l.length - l.trimStart().length <= indent) { end = j; break; }
+			}
 			from = k;
+			to = end;
 			indent += 2;
 		}
 		return null;
@@ -142,11 +155,16 @@ describe('部品の文言のキー', () => {
 		const bad: string[] = [];
 		for (const f of readdirSync(dir).filter(n => n.startsWith('MkMfm') && n.endsWith('.vue'))) {
 			const src = readFileSync(new URL(f, dir), 'utf8');
-			for (const m of src.matchAll(/i18n\.tsx\._mech\.([A-Za-z0-9_.]+)\(/g)) {
-				const path = m[1].split('.');
+			// const tsx = i18n.tsx._mech._stepper; のような別名も追う
+			const calls = [...src.matchAll(/i18n\.tsx\._mech\.([A-Za-z0-9_.]+)\(/g)].map(m => m[1]);
+			for (const a of src.matchAll(/(?:const|let)\s+(\w+)\s*=\s*i18n\.tsx\._mech((?:\.\w+)+)\s*;/g)) {
+				for (const m of src.matchAll(new RegExp(`(?<![\\w.])${a[1]}\\.([A-Za-z0-9_.]+)\\(`, 'g'))) calls.push(a[2].slice(1) + '.' + m[1]);
+			}
+			for (const call of calls) {
+				const path = call.split('.');
 				for (const lang of ['ja-JP', 'en-US']) {
 					const v = localeValue(lang, path);
-					if (v == null || !/\{\w+\}/.test(v)) bad.push(`${f} ${lang} ${m[1]}`);
+					if (v == null || !/\{\w+\}/.test(v)) bad.push(`${f} ${lang} ${call}`);
 				}
 			}
 		}

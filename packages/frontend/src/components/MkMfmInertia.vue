@@ -111,7 +111,8 @@ function plotOf(inp: InertiaInput, r: InertiaResult): Plot {
 	if (c.kind === 'accel' && r.accel != null) {
 		// 負荷トルクが大きく JL が小さいと、N の小さい側の −TL/JL が範囲を占めて山がつぶれるので、下の端を山の高さの 2 倍で切る
 		const top = Math.max(...ys, 0);
-		const bottom = Math.max(Math.min(...ys, 0), -2 * Math.max(r.accel.alphaOpt, 0));
+		// 今の N の運転点は切らない（加速しない側に大きく出ても図から消えないように）
+		const bottom = Math.max(Math.min(...ys, 0), Math.min(-2 * Math.max(r.accel.alphaOpt, 0), 1.1 * r.accel.alphaL));
 		const yRange = niceRange(Math.min(bottom, 0), top);
 		const xOpt = Math.log10(r.accel.nOpt);
 		return {
