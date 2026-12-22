@@ -56,9 +56,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, ref, useTemplateRef } from 'vue';
+import type { Arm2Pose, Arm2Solution } from '@/utility/arm2.js';
 import MkMfmMechCard from '@/components/MkMfmMechCard.vue';
 import { arm2Det, forwardArm2, inverseArm2, lerpPose, parseArm2 } from '@/utility/arm2.js';
-import type { Arm2Pose, Arm2Solution } from '@/utility/arm2.js';
 import { usePlayLoop } from '@/utility/mech-anim.js';
 import { fmt } from '@/utility/mech-expr.js';
 import { i18n } from '@/i18n.js';
@@ -87,6 +87,7 @@ const scale = input != null ? (Math.min(W, H) / 2 - 10) / (input.L1 + input.L2) 
 function sx(x: number): number {
 	return CX + scale * x;
 }
+
 function sy(y: number): number {
 	return CY - scale * y;
 }

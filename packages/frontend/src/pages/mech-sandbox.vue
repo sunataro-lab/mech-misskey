@@ -1543,6 +1543,7 @@ onMounted(() => {
 
 /** キー操作を受けるか。ほかのページに移ってページが残っている間（KeepAlive）は受けない */
 let listening = false;
+
 function listen(on: boolean) {
 	if (on === listening) return;
 	listening = on;
