@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: syuilo and misskey-project
 SPDX-License-Identifier: AGPL-3.0-only
 -->
 
-<!-- 制御の図（$[nyquist] / $[pzmap]）の、複素平面のグラフ。実軸と虚軸の縮尺をそろえる（Mech-Misskey で追加） -->
+<!-- 制御の図（$[nyquist] / $[pzmap] / $[place] / $[c2d]）の、複素平面のグラフ。実軸と虚軸の縮尺をそろえる。mech.14 で z 平面の単位円（unitCircle）と四角の印（shape 's'）を足した（Mech-Misskey で追加） -->
 <template>
 <svg :class="$style.svg" :viewBox="`0 0 ${W} ${H}`" role="img" :aria-label="ariaLabel">
 	<defs>
@@ -17,7 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<g :clip-path="`url(#${clipId})`">
 		<line :class="$style.axisLine" :x1="L" :x2="W - R" :y1="py(0)" :y2="py(0)"/>
 		<line :class="$style.axisLine" :x1="px(0)" :x2="px(0)" :y1="T" :y2="H - B"/>
-		<circle v-if="unitCircle" :class="$style.unit" :cx="px(0)" :cy="py(0)" :r="view.scale"/>
+		<circle v-if="unitCircle" :class="$style.unit" :cx="px(0)" :cy="py(0)" :r="Math.min(view.scale, 1e4)"/>
 	</g>
 	<rect :class="$style.frame" :x="L" :y="T" :width="W - L - R" :height="H - T - B"/>
 	<text v-for="t in ticks.x" :key="`xl${t.v}`" :class="$style.tick" :x="px(t.v)" :y="H - B + 9" text-anchor="middle">{{ t.label }}</text>

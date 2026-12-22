@@ -109,7 +109,7 @@ function noneText(reason: C2dNone): string {
 		case 'overflow': return t.overflow;
 		case 'precision': return t.precision;
 		case 'tustinPole': return t.tustinPole;
-		default: return t.invalid;
+		default: return t.failed;
 	}
 }
 
@@ -119,7 +119,9 @@ function stabilityText(s: C2dResult['stability']): string {
 }
 
 function dcText(r: C2dResult): string {
-	if (r.dcContinuous == null || r.dcDiscrete == null) return i18n.ts._mech._c2d.dcNone;
+	if (r.dcContinuous == null) return i18n.ts._mech._c2d.dcNone;
+	// 連続にはあるが、離散の極が z = 1（のすぐ近く）にあって G(1) を出さない
+	if (r.dcDiscrete == null) return i18n.tsx._mech._c2d.dcUnitPole({ c: formatNumber(r.dcContinuous) });
 	return i18n.tsx._mech._c2d.dc({ c: formatNumber(r.dcContinuous), d: formatNumber(r.dcDiscrete) });
 }
 
@@ -130,7 +132,7 @@ function markersOf(r: C2dResult): { p: Complex; shape: 'x' | 'o' }[] {
 	];
 }
 
-/** ステップ応答のグラフ（連続は細い灰色の線、離散は階段）。発散するものは ±(DC ゲインの 3 倍か 3) で切る（$[step] と同じ） */
+/** ステップ応答のグラフ（連続は薄い線、離散は階段）。発散するものは ±(DC ゲインの 3 倍か 3) で切る（$[step] と同じ） */
 function plotOf(r: C2dResult): C2dPlot | null {
 	const step = r.step;
 	if (step == null) return null;

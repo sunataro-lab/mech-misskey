@@ -6,7 +6,8 @@
 // $[c2d]（伝達関数の離散化と z 平面）の計算の試験（Mech-Misskey 2026.12.0-mech.7）
 
 import { describe, expect, test } from 'vitest';
-import type { C2dResult } from '@/utility/c2d.js';
+import type { C2dInput, C2dResult } from '@/utility/c2d.js';
+import type { TransferFunction } from '@/utility/control.js';
 import { C2D_MAX_SAMPLES, parseC2d, solveC2d } from '@/utility/c2d.js';
 import { polyRoots } from '@/utility/control.js';
 
@@ -138,7 +139,9 @@ describe('零次ホールド（ZOH）', () => {
 		expect(r.zeros[0][0]).toBeGreaterThan(-1);
 	});
 
-	test('離散のステップ応答の各サンプルは、連続のステップ応答のその時刻の値と一致する', () => {
+	// 自己整合の試験: 連続の線も離散のサンプルも同じ expm（lti.ts）から出しているので、expm 自体の誤りはここでは拾えない。
+	// expm の正しさは解析解との比べ（1 次遅れ・極の位置・下の速い極の試験）と mech-14-lti.test.ts で見る
+	test('離散のステップ応答の各サンプルは、連続のステップ応答のその時刻の値と一致する（自己整合）', () => {
 		for (const [expr, t] of [['10/(s^2+2s+10)', 0.05], ['1/(s+1)^2', 0.3], ['(s+2)/((s+1)(s+3))', 0.2], ['(2s+1)/(s+1)', 0.1]] as const) {
 			const src = `${expr} T=${t}`;
 			const r = solveOk(src);
@@ -197,8 +200,8 @@ describe('双一次変換（Tustin）', () => {
 	});
 });
 
-describe('DC ゲイン・安定性', () => {
-	test('DC ゲインは ZOH・Tustin とも連続の G(0) と同じ', () => {
+describe('直流ゲイン・安定性', () => {
+	test('直流ゲインは ZOH・Tustin とも連続の G(0) と同じ', () => {
 		for (const [src, dc] of [['10/(s^2+2s+10)', 1], ['(s+2)/((s+1)(s+3))', 2 / 3], ['(2s+1)/(s+1)', 1], ['5/((s+1)(s^2+s+4))', 1.25], ['1/(s-2)', -0.5]] as const) {
 			for (const m of ['zoh', 'tustin']) {
 				const r = solveOk(`${src} T=0.1 method=${m}`);
@@ -208,7 +211,7 @@ describe('DC ゲイン・安定性', () => {
 		}
 	});
 
-	test('原点に極があれば DC ゲインは出さず、安定限界（重根なら不安定）', () => {
+	test('原点に極があれば直流ゲインは出さず、安定限界（重根なら不安定）', () => {
 		const r = solveOk('1/(s(s+1)) T=0.1');
 		expect(r.dcContinuous).toBeNull();
 		expect(r.dcDiscrete).toBeNull();
@@ -285,7 +288,7 @@ describe('範囲と上限', () => {
 		expect(r.step!.samples.every(Number.isFinite)).toBe(true);
 	});
 
-	test('6 次の系を ZOH・Tustin で解く（DC ゲインと極の数）', () => {
+	test('6 次の系を ZOH・Tustin で解く（直流ゲインと極の数）', () => {
 		for (const m of ['zoh', 'tustin']) {
 			const r = solveOk(`720/((s+1)(s+2)(s+3)(s+4)(s+5)(s+6)) T=0.1 method=${m}`);
 			expect(r.poles.length).toBe(6);
@@ -304,5 +307,117 @@ describe('範囲と上限', () => {
 		const r = solveOk('3/(2s^2+3s+1) T=0.2 method=tustin');
 		expect(r.gz.den.at(-1)).toBe(1);
 		expect(polyRoots(r.gz.den).length).toBe(2);
+	});
+});
+
+function solveRaw(source: string) {
+	const p = parseC2d(source);
+	if (p.kind !== 'ok') throw new Error(`読めない: ${source} (${p.code})`);
+	return solveC2d(p.input);
+}
+
+/** z の極の大きさの最大 */
+function maxAbs(roots: [number, number][]): number {
+	return Math.max(...roots.map(([re, im]) => Math.hypot(re, im)));
+}
+
+describe('速い極・高次の系（係数の桁が離れたもの）', () => {
+	test('1/(s+1000)^4 T=0.01 と 1/(s+100)^6 T=1e-3 は安定と出て、z の極の大きさは e^{−pT} に近い', () => {
+		for (const [src, p, t, tol] of [['1/(s+1000)^4', 1000, 0.01, 1e-2], ['1/(s+100)^6', 100, 1e-3, 1e-2]] as const) {
+			const r = solveOk(`${src} T=${t}`);
+			expect(r.stability, src).toBe('stable');
+			const e = Math.exp(-p * t);
+			for (const z of r.poles) expect(Math.abs(Math.log(Math.hypot(z[0], z[1]) / e)), src).toBeLessThan(tol);
+			expect(maxAbs(r.poles)).toBeLessThan(1);
+			expect(r.dcDiscrete! / r.dcContinuous! - 1).toBeLessThan(1e-6);
+			expect(r.step!.samples.every(Number.isFinite)).toBe(true);
+		}
+	});
+
+	test('1/(s+1000)^6 は連続の極の根が散っても右半面に出ず、ZOH・Tustin とも安定', () => {
+		for (const m of ['zoh', 'tustin']) {
+			const r = solveOk(`1/(s+1000)^6 T=1e-3 method=${m}`);
+			expect(r.stability, m).toBe('stable');
+			expect(maxAbs(r.poles), m).toBeLessThan(1);
+		}
+		// ZOH の極は e^{−1} のそば
+		expect(Math.abs(Math.log(maxAbs(solveOk('1/(s+1000)^6 T=1e-3').poles) / Math.exp(-1)))).toBeLessThan(0.1);
+	});
+
+	test('多重根の根が収束しきらないときも、同伴行列の固有値で求め直す（(s+100)^6 の極は −100 のそば）', () => {
+		// 安定性は連続の極で決めるので、根が 25% ずれると確かめの e^{max Re(p) T} もずれていた
+		const r = solveOk('1/(s+100)^6 T=0.01 method=tustin');
+		expect(r.stability).toBe('stable');
+		const expected = (1 - 100 * 0.01 / 2) / (1 + 100 * 0.01 / 2);
+		for (const z of r.poles) expect(Math.abs(Math.hypot(z[0], z[1]) - expected)).toBeLessThan(0.01);
+	});
+});
+
+describe('解いたあとの確かめ・桁落ちの見積もり', () => {
+	test('z の極の大きさが e^{max Re(p) T} と大きく食い違うときは precision（解く前の見積もりは通るもの）', () => {
+		// 1/(s+1)^6 T=10: Φ を経た係数の誤差で、z の極の大きさが 45% ずれる
+		// 1/(s+1000)^6 T=0.01: 同じく 40% ずれる
+		for (const src of ['1/(s+1)^6 T=10', '1/(s+1000)^6 T=0.01']) {
+			expect(solveRaw(src), src).toEqual({ kind: 'none', reason: 'precision' });
+		}
+		// 6 次でも、散りが小さいものは通す
+		expect(solveOk('1/(s+1)^6 T=0.1').stability).toBe('stable');
+		expect(solveOk('1/(s+1)^6 T=1').stability).toBe('stable');
+	});
+
+	test('極が全部原点のそばに写るとき（e^{pT} が 1e-30 より小さい）は、z の極が原点のそばにあることだけを見る', () => {
+		const r = solveOk('1/(s+100)^2 T=5');
+		expect(maxAbs(r.poles)).toBeLessThan(1e-30);
+		expect(r.dcDiscrete).toBeCloseTo(1e-4, 12);
+	});
+
+	test('桁落ちの見積もりは n ε / Π min(1, |p T|): 24/((s+1)(s+2)(s+3)(s+4)) T=1e-3 は解け、直流ゲインの誤差は 1e-4 より小さい', () => {
+		const r = solveOk('24/((s+1)(s+2)(s+3)(s+4)) T=1e-3');
+		expect(r.dcContinuous).toBe(1);
+		expect(Math.abs(r.dcDiscrete! - 1)).toBeLessThan(1e-4);
+		// T をさらに小さくすると断る
+		expect(solveRaw('24/((s+1)(s+2)(s+3)(s+4)) T=1e-4')).toEqual({ kind: 'none', reason: 'precision' });
+	});
+});
+
+describe('z = 1 の離散の極', () => {
+	const w = (t: number) => (2 * Math.PI / t) ** 2;
+
+	test('虚軸の上の極の ωT が 2π の整数倍なら、ZOH の極が z = 1 に重なるので離散の直流ゲインは出さない', () => {
+		for (const t of [0.1, 0.3]) {
+			for (const src of [`1/(s^2+${w(t)}) T=${t}`, `1/((s+1)(s^2+${w(t)})) T=${t}`, `1/(s^2+${4 * w(t)}) T=${t}`]) {
+				const r = solveOk(src);
+				expect(r.dcContinuous, src).not.toBeNull();
+				expect(r.dcDiscrete, src).toBeNull();
+				expect(r.stability, src).toBe('marginal');
+			}
+		}
+	});
+
+	test('ωT が 2π の整数倍のごく近く（相対 1e-6 以内）でも出さない（G(1) は 0/0 に近く、桁が合わない）', () => {
+		// (20π)² = 3947.8417…。直す前は 0.0005055 を出していた（連続は 0.0005066）
+		const r = solveOk('1/((s+0.5)(s^2+3947.84)) T=0.1');
+		expect(r.dcContinuous).toBeCloseTo(1 / (0.5 * 3947.84), 12);
+		expect(r.dcDiscrete).toBeNull();
+	});
+
+	test('Tustin では z = 1 に写るのは s = 0 だけなので、同じ系でも離散の直流ゲインを出す', () => {
+		const t = 0.1;
+		const r = solveOk(`1/(s^2+${w(t)}) T=${t} method=tustin`);
+		expect(r.dcDiscrete).toBeCloseTo(1 / w(t), 12);
+	});
+
+	test('ωT が 2π の整数倍から離れていれば出す', () => {
+		const t = 0.1;
+		const r = solveOk(`1/(s^2+${w(t) * 1.21}) T=${t}`);
+		expect(r.dcDiscrete! / r.dcContinuous! - 1).toBeLessThan(1e-9);
+	});
+});
+
+describe('想定外の例外', () => {
+	test('ControlError 以外の例外は failed にする（overflow と言わない）。NaN の係数も failed', () => {
+		const bad = { tf: { num: [1] } as unknown as TransferFunction, t: 0.1, method: 'zoh' } satisfies C2dInput;
+		expect(solveC2d(bad)).toEqual({ kind: 'none', reason: 'failed' });
+		expect(solveC2d({ tf: { num: [1], den: [Number.NaN, 1] }, t: 0.1, method: 'zoh' })).toEqual({ kind: 'none', reason: 'failed' });
 	});
 });

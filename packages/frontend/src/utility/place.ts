@@ -6,12 +6,15 @@
 // MFM の $[place A=0,1;-2,-3 B=0;1 poles=-2+2i,-2-2i]: 状態フィードバック u = −Kx + N̄r の極配置
 // （Mech-Misskey で追加。2026.12.0-mech.7）。
 //
-// 1 入力の系 ẋ = Ax + Bu、y = Cx（状態の数 n は 1〜6）について:
-//   可制御性行列 Wc = [B AB … Aⁿ⁻¹B] の階数を特異値で数え、n より小さければ不可制御として解かない
+// 1 入力の系 ẋ = Ax + Bu、y = Cx（状態変数の数 n は 1〜6）について:
+//   可制御性行列 Wc = [B AB … Aⁿ⁻¹B] の階数を、行と列を 2 のべきで釣り合わせた D₁ Wc D₂ の特異値で数え
+//   （対角の掛け算では階数は変わらない。A = 1000 × 上の対角のように成分の桁が離れているだけの Wc を
+//   不可制御と見なさないため）、n より小さければ不可制御として解かない
 //   Ackermann の式 K = e_nᵀ Wc⁻¹ φ(A)（φ は指定した極の特性多項式 Π(s − pᵢ)）
 //     e_nᵀ Wc⁻¹ は Wcᵀ q = e_n を解いた q として求める（逆行列は作らない）
 //   確かめ: A − BK の固有値を求め、指定した極と照らした食い違いの最大（相対）を出す
-//   前置ゲイン N̄ = −1 / (C (A − BK)⁻¹ B)（参照 r へのステップ応答の最終値を 1 にする）
+//   K は丸めない（積分の鎖に速い極を置くと成分の桁が 15 桁以上離れるが、どれも要る）
+//   前置ゲイン N̄ = −1 / (C (A − BK)⁻¹ B)（目標値 r へのステップ応答の最終値を 1 にする）
 // 指定した極は poles=（実数か a+bi。複素数は共役の対で）か、zeta= と wn= の略記
 // （代表根 −ζωn ± iωn√(1 − ζ²)、ζ ≥ 1 なら実の 2 根 −ωn(ζ ± √(ζ² − 1))。
 //   残りの極は −ζωn の 5・6・7… 倍の実根に離して置く。ζ ≥ 1 でも −ζωn を基準にするので、
@@ -41,8 +44,8 @@ export const PLACE_POLE_MAX = 1e4;
 export const PLACE_ZETA = { min: 0, max: 10 } as const;
 export const PLACE_WN = { min: 0, max: 1e4 } as const;
 
-/** t= の範囲（0 ちょうどは許さない） */
-export const PLACE_T = { min: 0, max: 1e4 } as const;
+/** t= の範囲（両端を含む。下限は目盛りが軸の中に収まる大きさ） */
+export const PLACE_T = { min: 1e-6, max: 1e4 } as const;
 
 /** 時間の応答の刻みの数（点は 1 つ多い） */
 export const PLACE_STEPS = 600;
@@ -58,9 +61,9 @@ export type PlaceErrorCode =
 	| 'option' // 知らない名前・読めない値（detail に名前）
 	| 'missing' // A= か B= が無い（detail に名前）
 	| 'order' // A が 1〜6 行の正方行列でない
-	| 'size' // B・C・x0 の数が状態の数と合わない（detail に名前）
-	| 'range' // 値が範囲の外（detail に名前）
-	| 'poleCount' // 指定した極の数が状態の数と違う
+	| 'size' // B・C・x0 の数が状態変数の数と合わない（detail に名前）
+	| 'range' // 値が範囲の外（detail に名前。zeta= wn= から作った極が範囲の外なら zetaPoles）
+	| 'poleCount' // 指定した極の数が状態変数の数と違う
 	| 'conjugate' // 複素数の極が共役の対になっていない
 	| 'target'; // poles= と zeta=・wn= の両方・どちらも無い・zeta= と wn= の片方だけ
 
@@ -81,7 +84,7 @@ export type PlaceInput = {
 	from: 'poles' | 'zeta';
 	zeta: number | null;
 	wn: number | null;
-	/** 初期値応答の初期値（書かなければ null で、参照のステップ応答を描く） */
+	/** 初期値応答の初期値（書かなければ null で、目標値へのステップ応答を描く） */
 	x0: number[] | null;
 	/** 応答を見る時間（書かなければ null で、閉ループの極から決める） */
 	t: number | null;
@@ -242,7 +245,7 @@ export function parsePlace(src: string): PlaceInput {
 		if (wn == null) throw new PlaceError('option', 'wn');
 		if (!(wn > PLACE_WN.min && wn <= PLACE_WN.max)) throw new PlaceError('range', 'wn');
 		target = polesFromZeta(zeta, wn, n);
-		checkPoleRange(target, 'poles');
+		checkPoleRange(target, 'zetaPoles');
 	}
 
 	// 初期値
@@ -260,7 +263,7 @@ export function parsePlace(src: string): PlaceInput {
 	if (tRaw != null) {
 		t = finiteNumber(tRaw);
 		if (t == null) throw new PlaceError('option', 't');
-		if (!(t > PLACE_T.min && t <= PLACE_T.max)) throw new PlaceError('range', 't');
+		if (!(t >= PLACE_T.min && t <= PLACE_T.max)) throw new PlaceError('range', 't');
 	}
 
 	return { n, a, b, c, target, from: polesRaw != null ? 'poles' : 'zeta', zeta, wn, x0, t };
@@ -271,13 +274,13 @@ export function parsePlace(src: string): PlaceInput {
 //#region 計算
 
 export type PlaceResponse = {
-	/** step: 参照 r = 1 へのステップ応答 y(t)。initial: 初期値 x0 からの状態 x₁…xₙ（r = 0） */
+	/** step: 目標値 r = 1 へのステップ応答 y(t)。initial: 初期値 x0 からの状態 x₁…xₙ（r = 0） */
 	mode: 'step' | 'initial';
 	t: number[];
 	/** step なら [y]、initial なら [x₁, …, xₙ] */
 	series: number[][];
 	tEnd: number;
-	/** 数があふれて途中で打ち切った */
+	/** オーバーフローして途中で打ち切った */
 	truncated: boolean;
 };
 
@@ -291,6 +294,8 @@ export type PlaceResult =
 	}
 	| {
 		kind: 'failed';
+		/** overflow: 途中でオーバーフローした。singular: 階数は n でも Wcᵀ q = e_n を解けなかった */
+		reason: 'overflow' | 'singular';
 		open: Complex[];
 		target: Complex[];
 	}
@@ -309,15 +314,15 @@ export type PlaceResult =
 		/** 開ループの極（A の固有値） */
 		open: Complex[];
 		target: Complex[];
-		/** 閉ループの極と指定した極の食い違いの最大（相対） */
+		/** 閉ループの極と指定した極の相対誤差の最大 */
 		mismatch: number;
-		/** 可制御性行列の条件数（2 ノルム） */
+		/** 行と列を釣り合わせた可制御性行列の条件数（2 ノルム） */
 		cond: number;
-		/** 条件数か食い違いが大きい */
+		/** 条件数か相対誤差が大きい */
 		warn: boolean;
 		/** 指定した極に重根がある（固有値の計算の誤差が出やすい） */
 		repeated: boolean;
-		/** 応答（step で前置ゲインを出せないとき、数があふれたときは null） */
+		/** 応答（step で前置ゲインを出せないとき、オーバーフローしたときは null） */
 		response: PlaceResponse | null;
 		/** 応答を描かなかった理由 */
 		responseReason: 'nbar' | 'overflow' | null;
@@ -335,13 +340,35 @@ export function controllabilityMatrix(a: Mat, b: number[]): Mat {
 	return Array.from({ length: n }, (_, i) => cols.map(col => col[i]));
 }
 
-/** 丸めの残り（いちばん大きい成分の 1e-12 倍以下）を 0 にする */
-function chop(v: number[]): number[] {
-	const s = Math.max(0, ...v.map(Math.abs));
-	return v.map(x => (Math.abs(x) <= 1e-12 * s ? 0 : x));
+/** 2 のべきで最も近い値（丸めを入れずに掛け割りするため。あふれないよう指数は −1074〜1023 に収める） */
+function pow2(v: number): number {
+	return 2 ** Math.min(1023, Math.max(-1074, Math.round(Math.log2(v))));
 }
 
-/** 並べ方を変えて照らし、食い違いの最大（相対）がいちばん小さくなる組み合わせの値（n ≤ 6 なので全部試す） */
+/**
+ * 行と列を 2 のべきの対角で釣り合わせる（D₁ W D₂ の各行・各列の最大の成分を 1 の近くにそろえる）。
+ * 0 だけの行・列はそのまま。階数は変わらない
+ */
+export function equilibrate(w: Mat): Mat {
+	const m = w.map(row => [...row]);
+	for (let round = 0; round < 4; round++) {
+		for (const row of m) {
+			const r = Math.max(...row.map(Math.abs));
+			if (!(r > 0) || !Number.isFinite(r)) continue;
+			const f = pow2(r);
+			for (let j = 0; j < row.length; j++) row[j] /= f;
+		}
+		for (let j = 0; j < m[0].length; j++) {
+			const c = Math.max(...m.map(row => Math.abs(row[j])));
+			if (!(c > 0) || !Number.isFinite(c)) continue;
+			const f = pow2(c);
+			for (const row of m) row[j] /= f;
+		}
+	}
+	return m;
+}
+
+/** 並べ方を変えて照らし、相対誤差の最大がいちばん小さくなる組み合わせの値（n ≤ 6 なので全部試す） */
 export function poleMismatch(got: Complex[], want: Complex[]): number {
 	if (got.length !== want.length) return Infinity;
 	const scale = Math.max(0, ...want.map(([r, i]) => Math.hypot(r, i)));
@@ -378,12 +405,19 @@ function hasRepeated(poles: Complex[]): boolean {
 	return false;
 }
 
-/** 応答を見る時間の自動の値。安定なら最も遅い極の実部から 5/|Re|、そうでなければ 10/(極の大きさの最大)。有効数字 2 桁 */
+/**
+ * 応答を見る時間の自動の値。有効数字 2 桁。
+ * 安定なら最も遅い極の実部 σ から (5 + 1.5(m − 1))/σ。m は実部の大きさが 2σ 以下の極の数（共役の対は 1 つと数える）。
+ * m 重の実根のステップ応答は 1 − e^{−σt}Σ_{k<m}(σt)^k/k! なので、m = 1 で残り 0.7%、m = 6 でも 2% 以下になる
+ * （近くに並んだ別の極も、重根と同じく収まりを遅らせる）。
+ * 安定でなければ 10/(極の大きさの最大)
+ */
 export function autoPlaceTime(poles: Complex[]): number {
 	let tEnd: number;
 	if (poles.length > 0 && poles.every(([re]) => re < 0)) {
 		const slowest = Math.min(...poles.map(([re]) => -re));
-		tEnd = 5 / slowest;
+		const m = poles.filter(([re, im]) => im >= 0 && -re <= 2 * slowest).length;
+		tEnd = (5 + 1.5 * (Math.max(1, m) - 1)) / slowest;
 	} else {
 		const big = Math.max(0, ...poles.map(([r, i]) => Math.hypot(r, i)));
 		tEnd = big > 0 ? 10 / big : 10;
@@ -399,27 +433,33 @@ export function solvePlace(input: PlaceInput): PlaceResult {
 
 	// 可制御性
 	const wc = controllabilityMatrix(a, b);
-	if (!wc.every(row => row.every(Number.isFinite))) return { kind: 'failed', open, target };
-	const sv = singularValues(wc);
+	if (!wc.every(row => row.every(Number.isFinite))) return { kind: 'failed', reason: 'overflow', open, target };
+	const sv = singularValues(equilibrate(wc));
 	const tol = rankTolerance(sv, n, n);
 	const rank = sv.filter(v => v > tol).length;
 	if (rank < n) return { kind: 'uncontrollable', rank, open, target };
 	const cond = sv[0] / sv[n - 1];
 
 	// Ackermann の式 K = e_nᵀ Wc⁻¹ φ(A)
-	const wcT = wc[0].map((_, j) => wc.map(row => row[j]));
+	// Wcᵀ の列（Wc の行）を 2 のべき sᵢ で割ってから解き（y = S q）、q = S⁻¹ y に戻す。
+	// solveMat は行をそろえるので、行と列の両方の桁の離れを吸収する
+	const s = wc.map((row) => {
+		const r = Math.max(...row.map(Math.abs));
+		return r > 0 ? pow2(r) : 1;
+	});
+	const wcT = wc[0].map((_, j) => wc.map((row, i) => row[j] / s[i]));
 	const en = Array.from({ length: n }, (_, i) => [i === n - 1 ? 1 : 0]);
-	const q = solveMat(wcT, en);
-	// 特異値では階数が n でも、消去のピボットが丸めの大きさまで小さいもの（条件数が 1e14 程度より大きい）は不可制御と見る
-	if (q == null) return { kind: 'uncontrollable', rank: Math.min(n - 1, sv.filter(v => v > 1e-13 * sv[0]).length), open, target };
+	const y = solveMat(wcT, en);
+	// 特異値では階数が n でも、消去のピボットが丸めの大きさまで小さければ解けない（不可制御とは言い切れない）
+	if (y == null) return { kind: 'failed', reason: 'singular', open, target };
+	const q = y.map((row, i) => row[0] / s[i]);
 	const phiA = polyOfMatrix(polyFromRoots(target), a);
-	const kRaw = Array.from({ length: n }, (_, j) => q.reduce((s, row, i) => s + row[0] * phiA[i][j], 0));
-	if (!kRaw.every(Number.isFinite)) return { kind: 'failed', open, target };
-	const k = chop(kRaw);
+	const k = Array.from({ length: n }, (_, j) => q.reduce((sum, qi, i) => sum + qi * phiA[i][j], 0));
+	if (!k.every(Number.isFinite)) return { kind: 'failed', reason: 'overflow', open, target };
 
 	// 確かめ: A − BK の固有値
 	const acl = a.map((row, i) => row.map((v, j) => v - b[i] * k[j]));
-	if (!acl.every(row => row.every(Number.isFinite))) return { kind: 'failed', open, target };
+	if (!acl.every(row => row.every(Number.isFinite))) return { kind: 'failed', reason: 'overflow', open, target };
 	const closed = toComplex(eigen(acl).values);
 	const mismatch = poleMismatch(closed, target);
 	const repeated = hasRepeated(target);

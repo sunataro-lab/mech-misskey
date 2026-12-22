@@ -21489,13 +21489,13 @@ export interface Locale extends ILocale {
         };
         "_place": {
             /**
-             * 状態フィードバックの極配置（状態の数 {n}）
+             * 状態フィードバックの極配置（n = {n}）
              */
             "title": ParameterizedString<"n">;
             /**
-             * 開ループの極と閉ループの極を並べた複素平面
+             * {title}。開ループの極と閉ループの極を並べた複素平面です。K = [{k}]
              */
-            "planeLabel": string;
+            "planeLabel": ParameterizedString<"title" | "k">;
             /**
              * × は開ループの極（A の固有値）、■ は閉ループの極（A − BK の固有値）です。色の付いた側が左半面です
              */
@@ -21505,11 +21505,11 @@ export interface Locale extends ILocale {
              */
             "legendOpen": string;
             /**
-             * 可制御性行列の階数が {rank} で、状態の数 {n} より小さいので不可制御です。極を配置できません
+             * 可制御性行列の階数が {rank} で、状態変数の数 {n} より小さいので不可制御です。極を配置できません
              */
             "uncontrollable": ParameterizedString<"rank" | "n">;
             /**
-             * 計算の途中で数があふれたので解けませんでした
+             * 計算の途中でオーバーフローしたので解けませんでした
              */
             "failed": string;
             /**
@@ -21521,27 +21521,27 @@ export interface Locale extends ILocale {
              */
             "nbar": string;
             /**
-             * 閉ループの極
+             * 閉ループの極（■）
              */
             "closedPoles": string;
             /**
-             * 開ループの極
+             * 開ループの極（×）
              */
             "openPoles": string;
             /**
-             * 指定した極との食い違い（相対）
+             * 指定した極との相対誤差
              */
             "mismatch": string;
             /**
-             * 可制御性行列の条件数
+             * 可制御性行列の条件数（行と列の大きさをそろえた値）
              */
             "cond": string;
             /**
-             * A − BK の固有値が指定した極から {e}（相対）ずれているか、可制御性行列の条件数 {cond} が大きいので、K の精度が落ちています
+             * A − BK の固有値と指定した極の相対誤差が {e}、可制御性行列の条件数が {cond} で、どちらかが大きいので K の精度が落ちています
              */
             "inaccurate": ParameterizedString<"e" | "cond">;
             /**
-             * 指定した極に重根があります。重根の固有値は計算の誤差が出やすく、食い違いが大きく見えます
+             * 指定した極に重根があります。重根の固有値は計算の誤差が出やすく、相対誤差が大きく見えます
              */
             "repeated": string;
             /**
@@ -21561,7 +21561,7 @@ export interface Locale extends ILocale {
              */
             "nbarZero": string;
             /**
-             * 参照 r = 1 へのステップ応答 y(t)。u = −Kx + N̄r です
+             * 目標値 r = 1 へのステップ応答 y(t)。u = −Kx + N̄r です
              */
             "stepLabel": string;
             /**
@@ -21569,11 +21569,11 @@ export interface Locale extends ILocale {
              */
             "initialLabel": string;
             /**
-             * 前置ゲインを出せないので、参照のステップ応答は描きません
+             * 前置ゲインを出せないので、目標値へのステップ応答は描きません
              */
             "noStep": string;
             /**
-             * 応答の計算で数があふれたので、応答は描きません
+             * 応答の計算でオーバーフローしたので、応答は描きません
              */
             "responseFailed": string;
             /**
@@ -21625,7 +21625,7 @@ export interface Locale extends ILocale {
              */
             "order": string;
             /**
-             * {name} の数が状態の数 {n} と合いません（B は B=0;1 のように n 行 1 列、C と x0 は C=1,0 のように n 個）
+             * {name} の数が状態変数の数 {n} と合いません（B は B=0;1 のように n 行 1 列、C と x0 は C=1,0 のように n 個）
              */
             "size": ParameterizedString<"name" | "n">;
             /**
@@ -21641,7 +21641,7 @@ export interface Locale extends ILocale {
              */
             "rangePoles": ParameterizedString<"max">;
             /**
-             * 指定した極が {count} 個です。状態の数 {n} と同じ数だけ書いてください
+             * 指定した極が {count} 個です。状態変数の数 {n} と同じ数だけ書いてください
              */
             "poleCount": ParameterizedString<"count" | "n">;
             /**
@@ -21652,6 +21652,22 @@ export interface Locale extends ILocale {
              * 極は poles= か、zeta= と wn= の組のどちらか一方で書いてください
              */
             "target": string;
+            /**
+             * {title}。開ループの極を並べた複素平面です
+             */
+            "planeLabelOpen": ParameterizedString<"title">;
+            /**
+             * 可制御性行列の条件が悪すぎて、K を求められませんでした
+             */
+            "failedSingular": string;
+            /**
+             * {name} は {min} 以上 {max} 以下で書いてください
+             */
+            "rangeClosed": ParameterizedString<"name" | "min" | "max">;
+            /**
+             * ζωn が大きすぎて、zeta= と wn= から作った極が大きさ {max} を超えます（残りの極は −ζωn の 5 倍から外に置きます）
+             */
+            "rangeZeta": ParameterizedString<"max">;
         };
         "_c2d": {
             /**
@@ -21691,7 +21707,7 @@ export interface Locale extends ILocale {
              */
             "overflow": string;
             /**
-             * サンプリング周期が極の速さに比べて小さすぎて、桁落ちで正しく計算できません。T を大きくしてください
+             * サンプリング周期と極の速さの組み合わせでは桁落ちが大きく、正しく計算できません。T を変えてください
              */
             "precision": string;
             /**
@@ -21707,15 +21723,15 @@ export interface Locale extends ILocale {
              */
             "marginal": string;
             /**
-             * 単位円の外の極か、単位円の上の重根があるので不安定
+             * 単位円の外に極があるか、単位円の上に重根があるので不安定
              */
             "unstable": string;
             /**
-             * DC ゲイン: 連続 G(0) = {c}、離散 G(1) = {d}
+             * 直流ゲイン: 連続 G(0) = {c}、離散 G(1) = {d}
              */
             "dc": ParameterizedString<"c" | "d">;
             /**
-             * 原点に極があるので、DC ゲインはありません
+             * 原点に極があるので、直流ゲインはありません
              */
             "dcNone": string;
             /**
@@ -21735,7 +21751,7 @@ export interface Locale extends ILocale {
              */
             "outside": string;
             /**
-             * 灰色の線: 連続 / 階段: 離散
+             * 薄い線: 連続 / 階段: 離散
              */
             "legendStep": string;
             /**
@@ -21750,6 +21766,14 @@ export interface Locale extends ILocale {
              * 双一次変換は s = (2/T)(z − 1)/(z + 1) の代入です。サンプルの時刻でも連続の応答とは少しずれます
              */
             "noteTustin": string;
+            /**
+             * 直流ゲイン: 連続 G(0) = {c}。離散は z = 1 のすぐ近くに極があるので、G(1) は出しません
+             */
+            "dcUnitPole": ParameterizedString<"c">;
+            /**
+             * 計算できませんでした
+             */
+            "failed": string;
         };
     };
 }

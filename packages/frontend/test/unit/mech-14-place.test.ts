@@ -10,7 +10,8 @@ import type { Complex } from '@/utility/control.js';
 import type { Mat } from '@/utility/lti.js';
 import type { PlaceResult } from '@/utility/place.js';
 import { charPoly, polyFromRoots, solveMat } from '@/utility/lti.js';
-import { PlaceError, autoPlaceTime, controllabilityMatrix, parsePlace, parsePole, placePlot, poleMismatch, polesFromZeta, solvePlace } from '@/utility/place.js';
+import { PLACE_STEPS, PLACE_T, PlaceError, autoPlaceTime, controllabilityMatrix, equilibrate, parsePlace, parsePole, placePlot, poleMismatch, polesFromZeta, solvePlace } from '@/utility/place.js';
+import { singularValues } from '@/utility/mech-matrix.js';
 
 function solve(src: string): PlaceResult {
 	return solvePlace(parsePlace(src));
@@ -31,6 +32,34 @@ function errorCode(src: string): string | null {
 		if (err instanceof PlaceError) return err.code;
 		throw err;
 	}
+}
+
+/** 読めないときの理由のコードと detail（読めたら null） */
+function errorWithDetail(src: string): string | null {
+	try {
+		parsePlace(src);
+		return null;
+	} catch (err) {
+		if (err instanceof PlaceError) return `${err.code}:${err.detail}`;
+		throw err;
+	}
+}
+
+/** 6 状態の積分の鎖（A の上の対角が alpha、B = e₆、C = e₁） */
+function chain6(alpha = 1): string {
+	const rows = Array.from({ length: 6 }, (_, i) => Array.from({ length: 6 }, (_, j) => (j === i + 1 ? alpha : 0)).join(','));
+	return `A=${rows.join(';')} B=0;0;0;0;0;1`;
+}
+
+/** 相異なる実根 −p₁…−pₙ の鎖の、目標値へのステップ応答 y(t) = 1 − Σ cᵢ e^{−pᵢt}、cᵢ = Π_{j≠i} pⱼ/(pⱼ − pᵢ) */
+function distinctStep(p: number[], t: number): number {
+	let y = 1;
+	for (let i = 0; i < p.length; i++) {
+		let c = 1;
+		for (let j = 0; j < p.length; j++) if (j !== i) c *= p[j] / (p[j] - p[i]);
+		y -= c * Math.exp(-p[i] * t);
+	}
+	return y;
 }
 
 /**
@@ -381,6 +410,10 @@ describe('初期値応答', () => {
 describe('そのほか', () => {
 	test('応答の時間の自動の値', () => {
 		expect(autoPlaceTime([[-2, 2], [-2, -2]])).toBe(2.5);
+		// 重根や近い極は (5 + 1.5(m − 1))/σ（共役の対は 1 つと数える）
+		expect(autoPlaceTime(Array.from({ length: 6 }, (): Complex => [-1, 0]))).toBe(13);
+		expect(autoPlaceTime([[-1, 0], [-2, 0], [-3, 0]])).toBe(6.5);
+		expect(autoPlaceTime([[-2, 2], [-2, -2], [-10, 0], [-12, 0]])).toBe(2.5);
 		expect(autoPlaceTime([[-1e-6, 0]])).toBe(1e4);
 		expect(autoPlaceTime([[1, 0]])).toBe(10);
 		expect(autoPlaceTime([[0, 0]])).toBe(10);
@@ -418,5 +451,113 @@ describe('そのほか', () => {
 		const r = solve('A=1,0;0,1.000000001 B=1;1 poles=-1,-2');
 		if (r.kind === 'ok') expect(r.warn).toBe(true);
 		else expect(r.kind).toBe('uncontrollable');
+	});
+});
+
+describe('桁の離れた正しいゲイン（積分の鎖）', () => {
+	test('6 状態の鎖に −1000…−6000: K はどれも 0 でなく、φ(s) の係数そのもの（閉ループは可制御正準形）', () => {
+		const poles = [-1000, -2000, -3000, -4000, -5000, -6000];
+		const r = ok(`${chain6()} poles=${poles.join(',')}`);
+		const phi = polyFromRoots(poles.map((p): Complex => [p, 0]));
+		expect(r.k.every(v => v !== 0)).toBe(true);
+		for (let i = 0; i < 6; i++) expect(Math.abs(r.k[i] - phi[i])).toBeLessThan(1e-12 * phi[i]);
+		// 2026-12-22 の計算で 2e-13
+		expect(r.mismatch).toBeLessThan(1e-10);
+		expect(r.warn).toBe(false);
+		const resp = r.response!;
+		resp.t.forEach((t, j) => expect(Math.abs(resp.series[0][j] - distinctStep(poles.map(p => -p), t))).toBeLessThan(1e-9));
+	});
+
+	test('zeta=0.7 wn=1000 でも K の後ろの成分が残り、閉ループの極が指定どおり', () => {
+		const r = ok(`${chain6()} zeta=0.7 wn=1000`);
+		expect(r.k.every(v => v !== 0)).toBe(true);
+		expect(r.mismatch).toBeLessThan(1e-10);
+	});
+
+	test('6 状態の鎖に −100 の 6 重根: ステップ応答は 1 − e^{−pt}Σ_{k<6}(pt)^k/k!', () => {
+		const r = ok(`${chain6()} poles=-100,-100,-100,-100,-100,-100`);
+		const resp = r.response!;
+		// (5 + 1.5 × 5)/100 = 0.125 を有効数字 2 桁で
+		expect(resp.tEnd).toBe(0.13);
+		resp.t.forEach((t, j) => {
+			const pt = 100 * t;
+			let sum = 0;
+			let fact = 1;
+			for (let k = 0; k < 6; k++) {
+				sum += pt ** k / fact;
+				fact *= k + 1;
+			}
+			// 2026-12-22 の計算で 3e-14
+			expect(Math.abs(resp.series[0][j] - (1 - Math.exp(-pt) * sum))).toBeLessThan(1e-9);
+		});
+		// 終わりでほぼ収まっている（6 重根でも残り 2% 以下）
+		expect(resp.series[0][PLACE_STEPS]).toBeGreaterThan(0.98);
+	});
+
+	test('6 状態の鎖に −100…−600: N̄ = Π(−pᵢ) = 7.2e14（閉ループの直流ゲインは 1/k₁ = 1/Π(−pᵢ)）', () => {
+		const poles = [100, 200, 300, 400, 500, 600];
+		const r = ok(`${chain6()} poles=${poles.map(p => -p).join(',')}`);
+		expect(r.nbarReason).toBeNull();
+		expect(Math.abs(r.nbar! - 7.2e14)).toBeLessThan(1e-12 * 7.2e14);
+		const resp = r.response!;
+		resp.t.forEach((t, j) => expect(Math.abs(resp.series[0][j] - distinctStep(poles, t))).toBeLessThan(1e-9));
+		// 実部の大きさが 2σ 以下の極が 2 つなので (5 + 1.5)/100
+		expect(resp.tEnd).toBe(0.065);
+		expect(resp.series[0][PLACE_STEPS]).toBeGreaterThan(0.98);
+	});
+});
+
+describe('成分の桁が離れているだけの可制御な系', () => {
+	test('A = 1000 × 上の対角、B = e₆ は可制御。kᵢ = φ の sⁱ⁻¹ の係数 / 1000⁶⁻ⁱ', () => {
+		const r = ok(`${chain6(1000)} poles=-1,-2,-3,-4,-5,-6`);
+		const phi = polyFromRoots([-1, -2, -3, -4, -5, -6].map((p): Complex => [p, 0]));
+		for (let i = 0; i < 6; i++) {
+			const want = phi[i] / 1000 ** (5 - i);
+			expect(Math.abs(r.k[i] - want)).toBeLessThan(1e-12 * want);
+		}
+		expect(r.mismatch).toBeLessThan(1e-10);
+		expect(r.warn).toBe(false);
+	});
+
+	test('B = [1; 1e-20] も可制御で、K の 2 番目は大きいが極は指定どおり', () => {
+		const r = ok('A=1,0;0,2 B=1;1e-20 poles=-1,-2');
+		// (s − 1)(s − 2) の対角の系: k₁ = (1 + 1)(1 + 2)/(1 − 2) = −6、k₂ b₂ = (2 + 1)(2 + 2)/(2 − 1) = 12
+		expect(r.k[0]).toBeCloseTo(-6, 10);
+		expect(Math.abs(r.k[1] * 1e-20 - 12)).toBeLessThan(1e-10);
+		expect(r.mismatch).toBeLessThan(1e-10);
+	});
+
+	test('釣り合わせで階数は変わらず、本当に不可制御な系は不可制御のまま', () => {
+		const w = [[0, 0, 1e15], [0, 1e3, 0], [1, 0, 0]];
+		const sv = singularValues(equilibrate(w));
+		// 2 のべきで割るので 1 ちょうどにはならないが、2 倍以内にそろう（元は 1e-15）
+		expect(sv[2] / sv[0]).toBeGreaterThan(0.5);
+		expect(equilibrate([[1, 2], [0, 0]])[1]).toEqual([0, 0]);
+		expect(solve('A=1,0;0,1 B=1;1 poles=-1,-2').kind).toBe('uncontrollable');
+		expect(solve(`${chain6(1000).replace('B=0;0;0;0;0;1', 'B=0;0;0;0;1;0')} poles=-1,-2,-3,-4,-5,-6`).kind).toBe('uncontrollable');
+	});
+});
+
+describe('t= と zeta= wn= の範囲', () => {
+	const base = 'A=0,1;-2,-3 B=0;1';
+
+	test(`t= は ${PLACE_T.min} 以上（目盛りが軸の中に収まる）`, () => {
+		expect(errorCode(`${base} poles=-1,-2 t=1e-300`)).toBe('range');
+		expect(errorCode(`${base} poles=-1,-2 t=9e-7`)).toBe('range');
+		expect(errorCode(`${base} poles=-1,-2 t=1e-6`)).toBeNull();
+		expect(errorCode(`${base} poles=-1,-2 t=1e4`)).toBeNull();
+		const r = ok(`${base} poles=-1,-2 t=1e-6`);
+		const plot = placePlot(r.response!, true);
+		for (const tick of plot.xTicks) {
+			expect(tick.v).toBeGreaterThanOrEqual(0);
+			expect(tick.v).toBeLessThanOrEqual(1e-6 * (1 + 1e-9));
+		}
+	});
+
+	test('zeta= wn= から作った極が範囲の外なら、poles= とは別の理由', () => {
+		expect(errorWithDetail('A=0,1,0,0;0,0,1,0;0,0,0,1;0,0,0,0 B=0;0;0;1 zeta=0.5 wn=5000')).toBe('range:zetaPoles');
+		expect(errorWithDetail('A=0,1;0,0 B=0;1 zeta=10 wn=1000')).toBe('range:zetaPoles');
+		expect(errorWithDetail(`${base} poles=-2e4,-1`)).toBe('range:poles');
+		expect(errorWithDetail('A=0,1,0,0;0,0,1,0;0,0,0,1;0,0,0,0 B=0;0;0;1 zeta=0.5 wn=500')).toBeNull();
 	});
 });

@@ -12,38 +12,47 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:series="[]"
 			:markers="view.markers"
 			:shadeLeft="true"
-			:ariaLabel="i18n.ts._mech._place.planeLabel"
+			:ariaLabel="view.planeLabel"
 		/>
-		<span :class="$style.note">{{ view.r.kind === 'uncontrollable' ? i18n.ts._mech._place.legendOpen : i18n.ts._mech._place.legend }}</span>
+		<span :class="$style.note">{{ view.r.kind === 'ok' ? i18n.ts._mech._place.legend : i18n.ts._mech._place.legendOpen }}</span>
 
-		<template v-if="view.r.kind === 'uncontrollable'">
-			<span :class="$style.warn"><i class="ti ti-alert-triangle"></i> {{ i18n.tsx._mech._place.uncontrollable({ rank: view.r.rank, n: input.n }) }}</span>
+		<template v-if="view.r.kind === 'uncontrollable' || view.r.kind === 'failed'">
+			<span v-if="view.r.kind === 'uncontrollable'" :class="$style.warn"><i class="ti ti-alert-triangle"></i> {{ i18n.tsx._mech._place.uncontrollable({ rank: view.r.rank, n: input.n }) }}</span>
+			<span v-else :class="$style.warn"><i class="ti ti-alert-triangle"></i> {{ view.r.reason === 'singular' ? i18n.ts._mech._place.failedSingular : i18n.ts._mech._place.failed }}</span>
 			<span :class="$style.info">
 				<span :class="$style.head">{{ i18n.ts._mech._place.openPoles }}</span>
-				<span v-for="(e, i) in groupRoots(view.r.open)" :key="`o${i}`" :class="$style.entry">{{ rootText(e) }}</span>
+				<span v-for="(e, i) in groupRoots(view.r.open)" :key="`o${i}`" :class="$style.entry">
+					<span :class="$style.num">{{ formatRoot(e) }}</span>
+					<span v-if="multiplicity(e) > 1" :class="$style.sub">（{{ i18n.tsx._mech._pzmap.multiple({ n: multiplicity(e) }) }}）</span>
+				</span>
 			</span>
 		</template>
 
-		<span v-else-if="view.r.kind === 'failed'" :class="$style.warn"><i class="ti ti-alert-triangle"></i> {{ i18n.ts._mech._place.failed }}</span>
-
 		<template v-else>
 			<span :class="$style.info">
-				<span><span :class="$style.head">{{ i18n.ts._mech._place.gain }}</span> K = [{{ view.r.k.map(formatNumber).join(', ') }}]</span>
+				<span><span :class="$style.head">{{ i18n.ts._mech._place.gain }}</span> <span :class="$style.num">K = [{{ view.r.k.map(num).join(', ') }}]</span></span>
 				<span>
 					<span :class="$style.head">{{ i18n.ts._mech._place.nbar }}</span>
-					<template v-if="view.r.nbar != null"> N̄ = {{ formatNumber(view.r.nbar) }}</template>
+					<span v-if="view.r.nbar != null" :class="$style.num"> N̄ = {{ num(view.r.nbar) }}</span>
 					<template v-else> {{ i18n.ts._mech._control.none }}</template>
 				</span>
 				<span :class="$style.head">{{ i18n.ts._mech._place.closedPoles }}</span>
-				<span v-for="(e, i) in groupRoots(view.r.closed)" :key="`c${i}`" :class="$style.entry">{{ rootText(e) }}</span>
+				<span v-for="(e, i) in groupRoots(view.r.closed)" :key="`c${i}`" :class="$style.entry">
+					<span :class="$style.num">{{ formatRoot(e) }}</span>
+					<span v-if="multiplicity(e) > 1" :class="$style.sub">（{{ i18n.tsx._mech._pzmap.multiple({ n: multiplicity(e) }) }}）</span>
+				</span>
 				<span :class="$style.head">{{ i18n.ts._mech._place.openPoles }}</span>
-				<span v-for="(e, i) in groupRoots(view.r.open)" :key="`o${i}`" :class="$style.entry">{{ rootText(e) }}</span>
-				<span><span :class="$style.head">{{ i18n.ts._mech._place.mismatch }}</span> {{ fmt(view.r.mismatch) }}</span>
-				<span><span :class="$style.head">{{ i18n.ts._mech._place.cond }}</span> {{ fmt(view.r.cond) }}</span>
+				<span v-for="(e, i) in groupRoots(view.r.open)" :key="`o${i}`" :class="$style.entry">
+					<span :class="$style.num">{{ formatRoot(e) }}</span>
+					<span v-if="multiplicity(e) > 1" :class="$style.sub">（{{ i18n.tsx._mech._pzmap.multiple({ n: multiplicity(e) }) }}）</span>
+				</span>
+				<span><span :class="$style.head">{{ i18n.ts._mech._place.mismatch }}</span> <span :class="$style.num">{{ num(view.r.mismatch) }}</span></span>
+				<span><span :class="$style.head">{{ i18n.ts._mech._place.cond }}</span> <span :class="$style.num">{{ num(view.r.cond) }}</span></span>
 			</span>
-			<span v-if="view.r.warn" :class="$style.warn"><i class="ti ti-alert-triangle"></i> {{ i18n.tsx._mech._place.inaccurate({ e: fmt(view.r.mismatch), cond: fmt(view.r.cond) }) }}</span>
+			<span v-if="view.r.warn" :class="$style.warn"><i class="ti ti-alert-triangle"></i> {{ i18n.tsx._mech._place.inaccurate({ e: num(view.r.mismatch), cond: num(view.r.cond) }) }}</span>
 			<span v-if="view.r.warn && view.r.repeated" :class="$style.note">{{ i18n.ts._mech._place.repeated }}</span>
-			<span v-if="view.stability !== 'stable'" :class="$style.warn">{{ view.stability === 'marginal' ? i18n.ts._mech._place.marginal : i18n.ts._mech._place.unstable }}</span>
+			<span v-if="view.stability === 'marginal'" :class="$style.warn">{{ i18n.ts._mech._place.marginal }}</span>
+			<span v-else-if="view.stability === 'unstable'" :class="$style.ng">{{ i18n.ts._mech._place.unstable }}</span>
 			<span v-if="view.r.nbarReason != null" :class="$style.note">{{ view.r.nbarReason === 'singular' ? i18n.ts._mech._place.nbarSingular : i18n.ts._mech._place.nbarZero }}</span>
 
 			<template v-if="view.r.response != null && view.plot != null">
@@ -87,7 +96,6 @@ import {
 	placePlot,
 	solvePlace,
 } from '@/utility/place.js';
-import { fmt } from '@/utility/mech-expr.js';
 import { i18n } from '@/i18n.js';
 
 const props = defineProps<{
@@ -119,11 +127,12 @@ function errorText(err: unknown): string {
 		case 'size': return tsx.size({ name: err.detail, n: err.params.n ?? 0 });
 		case 'range': {
 			switch (err.detail) {
-				case 'zeta': return tsx.rangeOpen({ name: 'zeta', min: fmt(PLACE_ZETA.min), max: fmt(PLACE_ZETA.max) });
-				case 'wn': return tsx.rangeOpen({ name: 'wn', min: fmt(PLACE_WN.min), max: fmt(PLACE_WN.max) });
-				case 't': return tsx.rangeOpen({ name: 't', min: fmt(PLACE_T.min), max: fmt(PLACE_T.max) });
-				case 'poles': return tsx.rangePoles({ max: fmt(PLACE_POLE_MAX) });
-				default: return tsx.range({ name: err.detail, max: fmt(PLACE_VALUE_MAX) });
+				case 'zeta': return tsx.rangeOpen({ name: 'zeta', min: num(PLACE_ZETA.min), max: num(PLACE_ZETA.max) });
+				case 'wn': return tsx.rangeOpen({ name: 'wn', min: num(PLACE_WN.min), max: num(PLACE_WN.max) });
+				case 't': return tsx.rangeClosed({ name: 't', min: num(PLACE_T.min), max: num(PLACE_T.max) });
+				case 'poles': return tsx.rangePoles({ max: num(PLACE_POLE_MAX) });
+				case 'zetaPoles': return tsx.rangeZeta({ max: num(PLACE_POLE_MAX) });
+				default: return tsx.range({ name: err.detail, max: num(PLACE_VALUE_MAX) });
 			}
 		}
 		case 'poleCount': return tsx.poleCount({ count: err.params.count ?? 0, n: err.params.n ?? 0 });
@@ -133,9 +142,15 @@ function errorText(err: unknown): string {
 	}
 }
 
-function rootText(e: PoleZeroEntry): string {
-	const mult = e.im === 0 ? e.count : e.count / 2;
-	return mult > 1 ? `${formatRoot(e)}（${i18n.tsx._mech._pzmap.multiple({ n: mult })}）` : formatRoot(e);
+/** 数の書式（formatNumber。無限大は ∞、NaN は —） */
+function num(v: number): string {
+	if (Number.isFinite(v)) return formatNumber(v);
+	return Number.isNaN(v) ? '—' : v > 0 ? '∞' : '−∞';
+}
+
+/** 重根の重なり（共役の対は 1 組で 1） */
+function multiplicity(e: PoleZeroEntry): number {
+	return e.im === 0 ? e.count : e.count / 2;
 }
 
 /** 初期値応答の線の形の説明（x₁ 実線・x₂ 破線 …） */
@@ -152,12 +167,14 @@ type View = {
 	r: PlaceResult | null;
 	bounds: PlaneBounds;
 	markers: { p: Complex; shape: 'x' | 's' }[];
+	/** 複素平面の図の説明（読み上げ用） */
+	planeLabel: string;
 	plot: PlacePlot | null;
 	stability: 'stable' | 'marginal' | 'unstable';
 };
 
 const view = computed<View>(() => {
-	const none: View = { error: null, title: '', r: null, bounds: { x: [-1, 1], y: [-1, 1] }, markers: [], plot: null, stability: 'stable' };
+	const none: View = { error: null, title: '', r: null, bounds: { x: [-1, 1], y: [-1, 1] }, markers: [], planeLabel: '', plot: null, stability: 'stable' };
 	if (input == null) return { ...none, error: parseError ?? i18n.ts._mech._place.invalid };
 	// 計算は見えてから
 	if (!seen.value) return none;
@@ -172,7 +189,10 @@ const view = computed<View>(() => {
 	const sides = r.target.map(rootSide);
 	const stability = sides.includes('right') || hasRepeatedAxisRoot(r.target) ? 'unstable' : sides.includes('axis') ? 'marginal' : 'stable';
 	const plot = r.kind === 'ok' && r.response != null ? placePlot(r.response, stability === 'stable') : null;
-	return { error: null, title, r, bounds: placeBounds([...r.open, ...closed]), markers, plot, stability };
+	const planeLabel = r.kind === 'ok'
+		? i18n.tsx._mech._place.planeLabel({ title, k: r.k.map(num).join(', ') })
+		: i18n.tsx._mech._place.planeLabelOpen({ title });
+	return { error: null, title, r, bounds: placeBounds([...r.open, ...closed]), markers, planeLabel, plot, stability };
 });
 </script>
 
@@ -181,7 +201,6 @@ const view = computed<View>(() => {
 	display: flex;
 	flex-direction: column;
 	font-size: 80%;
-	font-family: monospace;
 	overflow-wrap: anywhere;
 }
 
@@ -191,12 +210,28 @@ const view = computed<View>(() => {
 }
 
 .entry {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 0.6em;
 	padding-left: 0.8em;
+}
+
+.num {
+	font-family: monospace;
+}
+
+.sub {
+	opacity: 0.75;
 }
 
 .warn {
 	font-size: 80%;
 	color: var(--MI_THEME-warn);
+}
+
+.ng {
+	font-size: 80%;
+	color: var(--MI_THEME-error);
 }
 
 .note {

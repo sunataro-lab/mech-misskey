@@ -10,9 +10,10 @@
 import type { Complex, Poly, TransferFunction } from '@/utility/control.js';
 import type { PlaneBounds, PoleZeroEntry } from '@/utility/control-complex.js';
 import type { StateSpace } from '@/utility/lti.js';
-import { ControlError, MAX_SOURCE_LENGTH, autoTimeSpan, degree, formatPoly, parseTransferFunction, polyRoots, splitControlSource, trimPoly } from '@/utility/control.js';
-import { groupRoots, poleZero } from '@/utility/control-complex.js';
-import { MAX_ORDER, c2dTustin, c2dZoh, simulateContinuous, simulateDiscrete, tfToSs, zoh } from '@/utility/lti.js';
+import { ControlError, MAX_SOURCE_LENGTH, degree, evalPolyComplex, formatPoly, parseTransferFunction, splitControlSource, trimPoly } from '@/utility/control.js';
+import { groupRoots, hasRepeatedAxisRoot, rootSide } from '@/utility/control-complex.js';
+import { MAX_ORDER, c2dTustin, c2dZoh, scaledRoots, simulateContinuous, simulateDiscrete, tfToSs, zoh } from '@/utility/lti.js';
+import { eigen } from '@/utility/mech-matrix.js';
 
 export type C2dMethod = 'zoh' | 'tustin';
 
@@ -27,8 +28,30 @@ const MIN_SAMPLES = 10;
 const MAX_POINTS = 600;
 /** e^{Re(p) T} があふれる手前（e^{700} ≈ 1e304） */
 const MAX_EXP = 700;
-/** 桁落ちの見積もり（相対誤差）の上限。表示は有効数字 4 桁 */
+/**
+ * 桁落ちの見積もり n ε / Π min(1, |p T|) の上限（解く前に断る目安。表示は有効数字 4 桁）。
+ * 見積もりは粗いので緩めにして、解いたあとの確かめ（POLE_CHECK）で外れを拾う
+ */
 const MAX_LOSS = 1e-4;
+/**
+ * 解いたあとの確かめ: ZOH の z の極の大きさの最大は e^{max Re(p) T}。両者の比の対数が max(POLE_CHECK, POLE_COEF^{1/n}) を
+ * 超えたら断る。m 重根は係数の相対誤差 η で η^{1/m} ほど散る（G(z) の係数は Φ を経るので ε より大きく、
+ * 1/(s+1)⁶ T=0.1 で 1.4% 散った）。n 次なら最悪 n 重根なので、係数が POLE_COEF まで合っていれば通す幅にする
+ * （n = 6 で 0.1、n ≤ 3 で 1e-2。z の極の大きさが 50 になったような外れは拾える）
+ */
+const POLE_CHECK = 1e-2;
+const POLE_COEF = 1e-6;
+/**
+ * e^{max Re(p) T} がこれより小さいときは、z の極が全部これより小さいことだけを確かめる
+ * （係数が 0 に丸められて根の位置が当てにならない。図では原点と同じ）
+ */
+const POLE_CHECK_FLOOR = 1e-30;
+/** 離散の極が z = 1 にあるとみなす幅（|z − 1| ≤ これ × max(1, |z|)） */
+const UNIT_POLE_TOL = 1e-9;
+/** 虚軸の上の極 ±jω で ωT が 2π の整数倍とみなす幅（相対）。ZOH ではその極が z = 1 に写る */
+const ALIAS_TOL = 1e-6;
+/** $[step] の自動の時間の長さで、速い極に合わせた刻みの数の上限（control.ts の maxAutoSpan と同じ値） */
+const MAX_AUTO_STEPS = 100000;
 /** 図の範囲の半径の上限（これより遠い根は図の外。値は一覧に出す） */
 const MAX_VIEW = 4;
 
@@ -102,7 +125,10 @@ export type C2dResult = {
 	zeroGroups: PoleZeroEntry[];
 	/** 極が全部単位円の中なら stable、単位円の上にあり外に無ければ marginal */
 	stability: 'stable' | 'marginal' | 'unstable';
-	/** 連続の G(0) と離散の G(1)（分母が 0 なら null） */
+	/**
+	 * 連続の G(0) と離散の G(1)。原点に極があれば両方 null。
+	 * 離散だけ null のときは z = 1（のすぐ近く）に離散の極がある（ZOH で虚軸の上の極の ωT が 2π の整数倍のときなど）
+	 */
 	dcContinuous: number | null;
 	dcDiscrete: number | null;
 	/** z 平面の図の範囲（単位円が入る） */
@@ -114,8 +140,11 @@ export type C2dResult = {
 	stepSkipped: { need: number; span: number } | null;
 };
 
-/** 解かない理由: overflow は e^{pT} があふれる、precision は T が極の速さに比べて小さすぎて桁落ちする、tustinPole は s = 2/T に極がある */
-export type C2dNone = 'overflow' | 'precision' | 'tustinPole';
+/**
+ * 解かない理由: overflow は e^{pT} があふれる、precision は桁落ちで正しく計算できない（T が極の速さに比べて小さすぎるか、
+ * 解いた z の極が e^{pT} と合わない）、tustinPole は s = 2/T に極がある、failed は想定していない理由で計算が止まった
+ */
+export type C2dNone = 'overflow' | 'precision' | 'tustinPole' | 'failed';
 
 export type C2dSolve = { kind: 'ok'; result: C2dResult } | { kind: 'none'; reason: C2dNone };
 
@@ -130,33 +159,77 @@ function sum(p: Poly): number {
 	return p.reduce((s, c) => s + c, 0);
 }
 
+/** 根が求まったとみなす後ろ向きの誤差 |p(r)| / Σ|c_i||r|^i の上限 */
+const ROOT_RESIDUAL = 1e-9;
+
 /**
- * 離散化して、z 平面の極・零点・安定性・DC ゲイン・ステップ応答を出す。例外は投げない
+ * 多項式の根。lti.ts の scaledRoots（係数の尺度をそろえてから求める）で求め、収束していない根があれば
+ * （多重根で反復が止まりきらないことがある。(s + 100)⁶ で根が 25% ずれた）、同伴行列の固有値で求め直す
+ */
+function rootsOf(p: Poly): Complex[] {
+	const roots = scaledRoots(p);
+	const ok = roots.every(r => {
+		const [vr, vi] = evalPolyComplex(p, r);
+		const m = Math.hypot(r[0], r[1]);
+		const size = p.reduce((s, c, i) => s + Math.abs(c) * m ** i, 0);
+		return Math.hypot(vr, vi) <= ROOT_RESIDUAL * size;
+	});
+	if (ok) return roots;
+	return companionRoots(p) ?? roots;
+}
+
+/** 同伴行列の固有値（s = ω₀σ で係数をそろえてから。0 の根は先に取り出す）。求まらなければ null */
+function companionRoots(p: Poly): Complex[] | null {
+	let q = trimPoly(p);
+	const out: Complex[] = [];
+	while (q.length > 1 && q[0] === 0) {
+		out.push([0, 0]);
+		q = q.slice(1);
+	}
+	const n = q.length - 1;
+	if (n < 1) return out;
+	const w0 = Math.abs(q[0] / q[n]) ** (1 / n);
+	const k = Number.isFinite(w0) && w0 > 0 ? w0 : 1;
+	const monic = q.map((c, i) => c * k ** (i - n) / q[n]);
+	if (!monic.every(Number.isFinite)) return null;
+	const comp = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => (i === 0 ? -monic[n - 1 - j] : j === i - 1 ? 1 : 0)));
+	const values = eigen(comp).values;
+	for (const { re, im } of values) {
+		if (!Number.isFinite(re) || !Number.isFinite(im)) return null;
+		out.push([re * k, im * k]);
+	}
+	return out;
+}
+
+/**
+ * 離散化して、z 平面の極・零点・安定性・直流ゲイン・ステップ応答を出す。例外は投げない
  * （読めたあとの入力で解けないものは kind: 'none' と理由）
  */
 export function solveC2d(input: C2dInput): C2dSolve {
 	try {
 		return solve(input);
-	} catch {
-		return { kind: 'none', reason: 'overflow' };
+	} catch (e) {
+		return { kind: 'none', reason: e instanceof ControlError ? 'overflow' : 'failed' };
 	}
 }
 
 function solve({ tf, t, method }: C2dInput): C2dSolve {
 	const n = degree(tf.den);
-	const sPoles = polyRoots(tf.den);
+	// 係数の桁が離れた分母（(s + 1000)⁶ など）でも根がずれないよう、尺度をそろえてから求める
+	const sPoles = rootsOf(tf.den);
+	if (sPoles.length !== n || !sPoles.every(([re, im]) => Number.isFinite(re) && Number.isFinite(im))) return { kind: 'none', reason: 'failed' };
 
 	// e^{Re(p) T} があふれる（ZOH の Φ の成分）。Tustin でもステップ応答は同じ速さで伸びるので同じく断る
 	if (sPoles.some(([re]) => re * t > MAX_EXP)) return { kind: 'none', reason: 'overflow' };
 
 	// 桁落ちの見積もり: T が極の速さに比べて小さいと、z の根が 1 のそばに集まり、分母の値 D(1) が
-	// 係数の大きさに比べて Π |p T| ほどに小さくなる。相対誤差 ≈ 4^n ε / Π min(1, |p T|)
+	// 係数の大きさに比べて Π |p T| ほどに小さくなる。相対誤差 ≈ n ε / Π min(1, |p T|)
 	let q = 1;
 	for (const [re, im] of sPoles) {
 		const m = Math.hypot(re, im);
 		if (m > 0) q *= Math.min(1, m * t);
 	}
-	if ((4 ** n) * Number.EPSILON / q > MAX_LOSS) return { kind: 'none', reason: 'precision' };
+	if (n * Number.EPSILON / q > MAX_LOSS) return { kind: 'none', reason: 'precision' };
 
 	const ssC = tfToSs(tf);
 	let gzRaw: TransferFunction;
@@ -179,22 +252,38 @@ function solve({ tf, t, method }: C2dInput): C2dSolve {
 	}
 	if (![...gzRaw.num, ...gzRaw.den].every(Number.isFinite)) return { kind: 'none', reason: 'overflow' };
 
-	const denZ = cleanPoly(gzRaw.den);
+	// 分母の小さい係数は丸めない（速い極の z の根は 0 のそばに集まり、係数が e^{−npT} ほどに小さくても意味がある）
+	const denZ = trimPoly(gzRaw.den);
 	const lead = denZ[denZ.length - 1];
 	const gz: TransferFunction = { num: cleanPoly(gzRaw.num.map(c => c / lead)), den: denZ.map(c => c / lead) };
 	if (![...gz.num, ...gz.den].every(Number.isFinite)) return { kind: 'none', reason: 'overflow' };
 
-	const poles = polyRoots(gz.den);
-	const zeros = gz.num.every(c => c === 0) ? [] : polyRoots(gz.num);
+	const poles = rootsOf(gz.den);
+	const zeros = gz.num.every(c => c === 0) ? [] : rootsOf(gz.num);
+	if (![...poles, ...zeros].every(([re, im]) => Number.isFinite(re) && Number.isFinite(im))) return { kind: 'none', reason: 'failed' };
+
+	// 解いたあとの確かめ（ZOH）: z の極の大きさの最大は e^{max Re(p) T} のはず。食い違えば係数が桁落ちしている
+	if (method === 'zoh') {
+		const expected = Math.exp(Math.max(...sPoles.map(([re]) => re)) * t);
+		const got = Math.max(...poles.map(([re, im]) => Math.hypot(re, im)));
+		const tol = Math.max(POLE_CHECK, POLE_COEF ** (1 / n));
+		const agrees = expected >= POLE_CHECK_FLOOR ? Math.abs(Math.log(got / expected)) <= tol : got <= POLE_CHECK_FLOOR;
+		if (!agrees) return { kind: 'none', reason: 'precision' };
+	}
 
 	// 安定性: ZOH（z = e^{pT}）も Tustin（z = (1 + pT/2)/(1 − pT/2)）も、左半面を単位円の中に、虚軸を単位円の上に写す。
 	// 単位円のそばの根の数値の揺れで判定が変わらないように、連続の極の位置で決める（重根の扱いも pzmap と同じ）
-	const stability = poleZero(tf).stability;
+	const sides = sPoles.map(rootSide);
+	const stability = sides.includes('right') || hasRepeatedAxisRoot(sPoles) ? 'unstable' : sides.includes('axis') ? 'marginal' : 'stable';
 
-	// DC ゲイン。原点に極があれば（分母の定数項が 0）、離散も z = 1 に極があるので出さない
+	// 直流ゲイン。原点に極があれば（分母の定数項が 0）、離散も z = 1 に極があるので出さない。
+	// 離散の極が z = 1 に重なるとき（ZOH で ωT が 2π の整数倍の極）も、G(1) は桁はずれになるので出さない
 	const dcContinuous = tf.den[0] !== 0 ? tf.num[0] / tf.den[0] : null;
+	const unitPole = poles.some(([re, im]) => Math.hypot(re - 1, im) <= UNIT_POLE_TOL * Math.max(1, Math.hypot(re, im)))
+		|| (method === 'zoh' && sPoles.some(p => rootSide(p) === 'axis' && aliasesToOne(p[1] * t)));
 	const dDen = sum(gz.den);
-	const dcDiscrete = dcContinuous != null && dDen !== 0 && Number.isFinite(sum(gz.num) / dDen) ? sum(gz.num) / dDen : null;
+	const dcD = sum(gz.num) / dDen;
+	const dcDiscrete = dcContinuous != null && !unitPole && dDen !== 0 && Number.isFinite(dcD) ? dcD : null;
 
 	const { bounds, outside } = planeBounds([...poles, ...zeros]);
 
@@ -202,7 +291,7 @@ function solve({ tf, t, method }: C2dInput): C2dSolve {
 	let step: C2dStep | null = null;
 	let stepSkipped: C2dResult['stepSkipped'] = null;
 	const allAtOrigin = sPoles.every(([re, im]) => re === 0 && im === 0);
-	const span = allAtOrigin ? 50 * t : autoTimeSpan(tf);
+	const span = allAtOrigin ? 50 * t : timeSpan(sPoles);
 	const need = Math.ceil(span / t - 1e-9);
 	if (need > C2D_MAX_SAMPLES) {
 		stepSkipped = { need, span };
@@ -228,6 +317,24 @@ function solve({ tf, t, method }: C2dInput): C2dSolve {
 			stepSkipped,
 		},
 	};
+}
+
+/** ωT が 2π の 0 でない整数倍か（ZOH で e^{jωT} = 1） */
+function aliasesToOne(wt: number): boolean {
+	const k = Math.abs(wt) / (2 * Math.PI);
+	return k >= 0.5 && Math.abs(k - Math.round(k)) <= ALIAS_TOL * k;
+}
+
+/**
+ * ステップ応答を見る時間（$[step] の autoTimeSpan と同じ決め方。極は尺度をそろえて求めたものを使う）。
+ * 安定なら 6/（いちばん遅い極）、そうでなければ 10/（いちばん速い極）。1e-3〜1e4 s に収める
+ */
+function timeSpan(sPoles: Complex[]): number {
+	const clamp = (x: number) => Math.min(1e4, Math.max(1e-3, x));
+	const fastest = Math.max(...sPoles.map(([re, im]) => Math.hypot(re, im)), 1e-3);
+	const cap = 0.99 * MAX_AUTO_STEPS * 0.5 / fastest;
+	if (sPoles.every(([re]) => re < 0)) return Math.min(clamp(6 / Math.min(...sPoles.map(([re]) => -re))), cap);
+	return Math.min(clamp(10 / fastest), cap);
 }
 
 /**
