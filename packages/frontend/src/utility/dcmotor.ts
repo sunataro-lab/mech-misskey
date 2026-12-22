@@ -151,7 +151,9 @@ export function stallTorque(input: DcmotorInput): number {
 export function maxEfficiency(input: DcmotorInput): { k: number; omega: number; efficiency: number } {
 	const { V, R, Kt, b } = input;
 	const k = Math.sqrt(R * b / (Kt * Kt + R * b));
-	return { k, omega: (V / Kt) * (1 - k), efficiency: (1 - k) / (1 + k) };
+	// 1 − k = (1 − k²)/(1 + k) = Kt²/((Kt² + R b)(1 + k))。k が 1 に近い（Kt² ≪ R b）ときの桁落ちを避ける
+	const oneMinusK = Kt * Kt / ((Kt * Kt + R * b) * (1 + k));
+	return { k, omega: (V / Kt) * oneMinusK, efficiency: oneMinusK / (1 + k) };
 }
 
 /** 一定の負荷トルク TL と釣り合う回転数 (Kt V − R TL) / (Kt² + R b) [rad/s]（0 以下なら回らない） */

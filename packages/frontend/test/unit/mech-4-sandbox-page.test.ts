@@ -79,7 +79,7 @@ describe('工房のページ', () => {
 		// 2026-12-15 から、分野の見出しは開け閉めでき、はじめは全部閉じている。見出しを全部開くと見本のボタンが出る。
 		// 見出しは 2026.12.0-mech.1 の 11 に、複合材料・破壊力学・粒子法を足して 14、2026.12.0-mech.3 のトライボロジー・音響・騒音・信頼性工学を足して 17、2026.12.0-mech.7 のメカトロニクスを足して 18
 		const heads = [...r.container.querySelectorAll('button[aria-expanded="false"]')];
-		assert.equal(heads.length, 17);
+		assert.equal(heads.length, 18);
 		for (const h of heads) await fireEvent.click(h);
 		assert.equal(r.container.querySelectorAll('button[aria-expanded]').length, 18 + 89);
 		// mech.5 で足した CAE のエディタへの入口

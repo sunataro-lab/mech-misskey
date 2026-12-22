@@ -5709,7 +5709,7 @@ _mech:
     accel: "Acceleration torque {t} N·m (uniform acceleration to {rpm} rpm in {acc} ms, angular acceleration {alpha} rad/s²)"
     noAcc: "Add acc= with the acceleration time to get the acceleration torque"
     scene: "Schematic of the excitation of a two-phase stepper motor: phase A and B currents and the rotor direction"
-    stepOne: "One pulse"
+    stepOne: "Step one pulse"
     state: "Pulse {k} / {n}, rotor {theta}°, electrical angle {phase}°"
     legend: "The figure is a schematic motor with 4 steps per revolution, and the rotor arrow shows the electrical angle. The real rotor turns {deg}° per 360° electrical. The animation speed is chosen for viewing and is not related to pps"
     noteMicro: "Microstepping refines the command resolution. The actual stop accuracy depends on the motor and the load"
@@ -5725,6 +5725,7 @@ _mech:
     mode: "mode must be full, half or micro"
     needJ: "To use JL= or acc=, also give the rotor inertia J="
     needPps: "To use acc=, also give the target pulse rate pps="
+    modeMicroTitle: "microstep 1/{n}"
   _inertia:
     title: "Inertia through a reducer: Jm {jm}, JL {jl} kg·m², ratio N {n}"
     plotAccel: "Load angular acceleration versus gear ratio (log horizontal axis)"

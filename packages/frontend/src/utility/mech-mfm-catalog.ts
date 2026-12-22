@@ -9,7 +9,7 @@
 import { finiteNumber, splitKeyValues } from '@/utility/mech-expr.js';
 
 /** 分野（並べる順） */
-export const MFM_FIELDS = ['common', 'structure', 'composite', 'fracture', 'dynamics', 'thermo', 'heat', 'fluid', 'sph', 'mechanism', 'control', 'design', 'tribology', 'acoustics', 'reliability', 'measure', 'aerospace', 'mechatronics'] as const;
+export const MFM_FIELDS = ['common', 'structure', 'composite', 'fracture', 'dynamics', 'thermo', 'heat', 'fluid', 'sph', 'mechanism', 'control', 'mechatronics', 'design', 'tribology', 'acoustics', 'reliability', 'measure', 'aerospace'] as const;
 export type MfmField = typeof MFM_FIELDS[number];
 
 export type MfmCatalogEntry = {

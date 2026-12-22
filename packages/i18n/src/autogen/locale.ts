@@ -19710,7 +19710,7 @@ export interface Locale extends ILocale {
                  */
                 "stepper": string;
                 /**
-                 * 慣性の換算と減速比
+                 * 慣性モーメントの換算と減速比
                  */
                 "inertia": string;
                 /**
@@ -21833,7 +21833,7 @@ export interface Locale extends ILocale {
              */
             "noLoad": string;
             /**
-             * 停動
+             * 停動時
              */
             "stall": string;
             /**
@@ -21857,7 +21857,7 @@ export interface Locale extends ILocale {
              */
             "noRun": ParameterizedString<"tl" | "ts">;
             /**
-             * この模型では負荷が止まっていても同じ向きにかかるので、負荷に逆向きに回されます（ω = {w} rad/s）
+             * このモデルでは負荷が止まっていても同じ向きにかかるので、負荷に逆向きに回されます（ω = {w} rad/s）
              */
             "reverse": ParameterizedString<"w">;
             /**
@@ -21935,7 +21935,7 @@ export interface Locale extends ILocale {
              */
             "outSpeed": ParameterizedString<"rpm" | "w">;
             /**
-             * 送りの速さ {mms} mm/s（{mmmin} mm/min、リード {lead} mm）
+             * 送り速度 {mms} mm/s（{mmmin} mm/min、リード {lead} mm）
              */
             "feed": ParameterizedString<"mms" | "mmmin" | "lead">;
             /**
@@ -21947,11 +21947,11 @@ export interface Locale extends ILocale {
              */
             "jeq": ParameterizedString<"jeq" | "ratio">;
             /**
-             * 加速に要るトルク {t} N·m（{acc} ms で {rpm} rpm まで一様に加速、角加速度 {alpha} rad/s²）
+             * 加速トルク {t} N·m（{acc} ms で {rpm} rpm まで一様に加速、角加速度 {alpha} rad/s²）
              */
             "accel": ParameterizedString<"t" | "acc" | "rpm" | "alpha">;
             /**
-             * acc= に加速の時間を書くと、加速に要るトルクを出します
+             * acc= に加速の時間を書くと、加速トルクを出します
              */
             "noAcc": string;
             /**
@@ -21975,7 +21975,7 @@ export interface Locale extends ILocale {
              */
             "noteMicro": string;
             /**
-             * 加速に要るトルクは慣性の分だけで、摩擦と負荷のトルクは入れていません。モーター軸の慣性は J + JL / 減速比² です
+             * 加速トルクは慣性の分だけで、摩擦と負荷のトルクは入れていません。モーター軸の慣性は J + JL / 減速比² です
              */
             "noteTorque": string;
             /**
@@ -22019,9 +22019,13 @@ export interface Locale extends ILocale {
              */
             "needJ": string;
             /**
-             * acc= を使うときは、目標のパルスの速さ pps= も書いてください
+             * acc= を使うときは、目標のパルス速度 pps= も書いてください
              */
             "needPps": string;
+            /**
+             * マイクロステップ {n} 分割
+             */
+            "modeMicroTitle": ParameterizedString<"n">;
         };
         "_inertia": {
             /**
@@ -22045,7 +22049,7 @@ export interface Locale extends ILocale {
              */
             "reflectedAcc": ParameterizedString<"v" | "eff">;
             /**
-             * 合わせた慣性 Jm + JL/(ηN²) = {v} kg·m²
+             * モーター軸換算の全慣性 Jm + JL/(ηN²) = {v} kg·m²
              */
             "jeq": ParameterizedString<"v">;
             /**

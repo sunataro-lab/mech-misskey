@@ -149,7 +149,7 @@ function modeText(i: StepperInput): string {
 	switch (i.mode) {
 		case 'full': return i18n.ts._mech._stepper.modeFull;
 		case 'half': return i18n.ts._mech._stepper.modeHalf;
-		case 'micro': return i18n.tsx._mech._stepper.modeMicro({ n: i.div });
+		case 'micro': return i18n.tsx._mech._stepper.modeMicroTitle({ n: i.div });
 	}
 }
 
@@ -262,7 +262,6 @@ function reset() {
 
 .note {
 	font-size: 80%;
-	font-family: initial;
 	opacity: 0.7;
 }
 

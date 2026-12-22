@@ -5,7 +5,7 @@
 
 // Mech-Misskey の工房の MFM の一覧（mech.7 で分野ごとに分け、組み立て器の形を足した）の試験
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { MFM_TAGS } from '@@/js/const.js';
 import { MECH_MFM_LIMITS } from '@@/js/mfm-extra.js';
@@ -116,5 +116,40 @@ describe('絞り込み', () => {
 		expect(filterCatalog(MFM_CATALOG, '翼', label).map(e => e.name)).toEqual(['wing']);
 		expect(filterCatalog(MFM_CATALOG, ' ORBIT ', label).map(e => e.name)).toEqual(['orbit']);
 		expect(filterCatalog(MFM_CATALOG, 'zzz', label)).toEqual([]);
+	});
+});
+
+describe('部品の文言のキー', () => {
+	// mech.14 で、下書きの文言に同じキーが 2 つあり、取りまとめで {n} の無い文が残って部品が落ちた。
+	// i18n.tsx は {…} の無い文を作らないので、部品が tsx で呼ぶ _mech のキーは ja-JP でも en-US でも {…} を持つこと
+	function localeValue(lang: string, path: string[]): string | null {
+		const lines = readFileSync(new URL(`../../../../locales/${lang}.yml`, import.meta.url), 'utf8').split('\n');
+		let from = lines.indexOf('_mech:');
+		let indent = 2;
+		for (let i = 0; i < path.length; i++) {
+			const key = path[i];
+			const k = lines.findIndex((l, j) => j > from && (l === ' '.repeat(indent) + key + ':' || l.startsWith(' '.repeat(indent) + key + ': ')));
+			if (k < 0) return null;
+			if (i === path.length - 1) return lines[k].slice(indent + key.length + 2);
+			from = k;
+			indent += 2;
+		}
+		return null;
+	}
+
+	test('tsx で呼ぶ _mech のキーは引数を持つ', () => {
+		const dir = new URL('../../src/components/', import.meta.url);
+		const bad: string[] = [];
+		for (const f of readdirSync(dir).filter(n => n.startsWith('MkMfm') && n.endsWith('.vue'))) {
+			const src = readFileSync(new URL(f, dir), 'utf8');
+			for (const m of src.matchAll(/i18n\.tsx\._mech\.([A-Za-z0-9_.]+)\(/g)) {
+				const path = m[1].split('.');
+				for (const lang of ['ja-JP', 'en-US']) {
+					const v = localeValue(lang, path);
+					if (v == null || !/\{\w+\}/.test(v)) bad.push(`${f} ${lang} ${m[1]}`);
+				}
+			}
+		}
+		expect(bad).toEqual([]);
 	});
 });

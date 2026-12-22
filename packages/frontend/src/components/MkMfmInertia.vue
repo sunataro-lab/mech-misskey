@@ -109,7 +109,10 @@ function plotOf(inp: InertiaInput, r: InertiaResult): Plot {
 	const ys = c.points.map(p => p[1]).filter(Number.isFinite);
 	const xN = Math.log10(inp.N);
 	if (c.kind === 'accel' && r.accel != null) {
-		const yRange = niceRange(Math.min(...ys, 0), Math.max(...ys, 0));
+		// 負荷トルクが大きく JL が小さいと、N の小さい側の −TL/JL が範囲を占めて山がつぶれるので、下の端を山の高さの 2 倍で切る
+		const top = Math.max(...ys, 0);
+		const bottom = Math.max(Math.min(...ys, 0), -2 * Math.max(r.accel.alphaOpt, 0));
+		const yRange = niceRange(Math.min(bottom, 0), top);
 		const xOpt = Math.log10(r.accel.nOpt);
 		return {
 			xRange: c.xRange,
