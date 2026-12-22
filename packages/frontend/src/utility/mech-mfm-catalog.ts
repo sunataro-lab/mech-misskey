@@ -9,7 +9,7 @@
 import { finiteNumber, splitKeyValues } from '@/utility/mech-expr.js';
 
 /** 分野（並べる順） */
-export const MFM_FIELDS = ['common', 'structure', 'composite', 'fracture', 'dynamics', 'thermo', 'heat', 'fluid', 'sph', 'mechanism', 'control', 'design', 'tribology', 'acoustics', 'reliability', 'measure', 'aerospace'] as const;
+export const MFM_FIELDS = ['common', 'structure', 'composite', 'fracture', 'dynamics', 'thermo', 'heat', 'fluid', 'sph', 'mechanism', 'control', 'design', 'tribology', 'acoustics', 'reliability', 'measure', 'aerospace', 'mechatronics'] as const;
 export type MfmField = typeof MFM_FIELDS[number];
 
 export type MfmCatalogEntry = {
@@ -71,6 +71,9 @@ export const MFM_CATALOG: readonly MfmCatalogEntry[] = [
 	{ name: 'pendulum', field: 'control', example: '$[pendulum kp=40 kd=8]' },
 	{ name: 'place', field: 'control', example: '$[place A=0,1;-2,-3 B=0;1 poles=-2+2i,-2-2i]' },
 	{ name: 'c2d', field: 'control', example: '$[c2d 10/(s^2+2s+10) T=0.1]' },
+	{ name: 'dcmotor', field: 'mechatronics', example: '$[dcmotor V=12 R=1 L=0.5 Kt=0.01 J=0.01 b=0.1]' },
+	{ name: 'stepper', field: 'mechatronics', example: '$[stepper steps=200 micro=16 pps=3200 lead=8]' },
+	{ name: 'inertia', field: 'mechatronics', example: '$[inertia Jm=2e-5 JL=4e-3 N=10 eff=0.9 Tm=0.5 TL=0.2]' },
 	{ name: 'naca', field: 'design', example: '$[naca 2412]' },
 	{ name: 'unit', field: 'design', example: '$[unit 10 N*m to=kgf*m,lbf*ft]' },
 	{ name: 'ra', field: 'design', example: '$[ra 1.6]' },

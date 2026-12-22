@@ -19702,6 +19702,18 @@ export interface Locale extends ILocale {
                  */
                 "c2d": string;
                 /**
+                 * 直流モーターの特性と応答
+                 */
+                "dcmotor": string;
+                /**
+                 * ステッピングモーターのステップ角と励磁
+                 */
+                "stepper": string;
+                /**
+                 * 慣性の換算と減速比
+                 */
+                "inertia": string;
+                /**
                  * カウントダウン
                  */
                 "countdown": string;
@@ -20071,6 +20083,10 @@ export interface Locale extends ILocale {
                  * 制御
                  */
                 "control": string;
+                /**
+                 * メカトロニクス
+                 */
+                "mechatronics": string;
                 /**
                  * 設計・製図・機械要素
                  */
@@ -21774,6 +21790,340 @@ export interface Locale extends ILocale {
              * 計算できませんでした
              */
             "failed": string;
+        };
+        "_dcmotor": {
+            /**
+             * dcmotor の書き方が読めません（例: V=12 R=1 L=0.5 Kt=0.01 J=0.01 b=0.1）
+             */
+            "invalid": string;
+            /**
+             * 長すぎます（{max} 文字まで）
+             */
+            "tooLong": ParameterizedString<"max">;
+            /**
+             * {key} は使えない名前か、数として読めません（使える名前: V R L Kt J b TL）
+             */
+            "option": ParameterizedString<"key">;
+            /**
+             * {key} は {min}〜{max} {unit} の範囲で書いてください
+             */
+            "range": ParameterizedString<"key" | "min" | "max" | "unit">;
+            /**
+             * {key} は {min} より大きく {max} {unit} 以下で書いてください
+             */
+            "rangeOpen": ParameterizedString<"key" | "min" | "max" | "unit">;
+            /**
+             * T [N·m]
+             */
+            "torqueAxis": string;
+            /**
+             * ω/ω₀, P/Pmax, η
+             */
+            "curveAxis": string;
+            /**
+             * トルクに対する回転数・出力・効率
+             */
+            "figCurve": string;
+            /**
+             * 実線: 回転数 ω/ω₀ / 破線: 出力 P/Pmax / 点線: 効率 η。点は最大出力・最大効率・運転点
+             */
+            "legendCurve": string;
+            /**
+             * 無負荷
+             */
+            "noLoad": string;
+            /**
+             * 停動
+             */
+            "stall": string;
+            /**
+             * 最大出力
+             */
+            "maxPower": string;
+            /**
+             * 最大効率
+             */
+            "maxEff": string;
+            /**
+             * b = 0 では損失が銅損だけなので、効率は無負荷の点に向かって 100% に近づきます
+             */
+            "maxEffNone": string;
+            /**
+             * 負荷トルク {tl} N·m の運転点
+             */
+            "load": ParameterizedString<"tl">;
+            /**
+             * 負荷トルク {tl} N·m が停動トルク {ts} N·m 以上なので回りません。
+             */
+            "noRun": ParameterizedString<"tl" | "ts">;
+            /**
+             * この模型では負荷が止まっていても同じ向きにかかるので、負荷に逆向きに回されます（ω = {w} rad/s）
+             */
+            "reverse": ParameterizedString<"w">;
+            /**
+             * 電気的時定数 L/R
+             */
+            "tauE": string;
+            /**
+             * 機械的時定数 JR/(Kt² + Rb)
+             */
+            "tauM": string;
+            /**
+             * 極
+             */
+            "poles": string;
+            /**
+             * ω, i（最大で割った値）
+             */
+            "timeAxis": string;
+            /**
+             * 電流と回転数の立ち上がり
+             */
+            "figTime": string;
+            /**
+             * 実線: 回転数 ω（最大 {w} rad/s） / 破線: 電流 i（最大 {i} A）。止まった状態に電圧を加えたときの応答
+             */
+            "legendTime": ParameterizedString<"w" | "i">;
+            /**
+             * 電気と機械の応答の速さの差が大きすぎるので、時間の応答は描きません
+             */
+            "stiff": string;
+            /**
+             * 時間の応答を計算できませんでした
+             */
+            "failed": string;
+            /**
+             * SI 単位ではトルク定数 Kt と逆起電力定数は同じ値です。負荷トルク TL は一定で、止まっていても同じ向きにかかるとしています
+             */
+            "noteModel": string;
+        };
+        "_stepper": {
+            /**
+             * ステッピングモーター（{steps} ステップ・{mode}）
+             */
+            "title": ParameterizedString<"steps" | "mode">;
+            /**
+             * フルステップ・2 相励磁
+             */
+            "modeFull": string;
+            /**
+             * ハーフステップ・1-2 相励磁
+             */
+            "modeHalf": string;
+            /**
+             * mode と micro が合いません。full は micro=1、half は micro=2、micro は micro= に 2 以上を書いてください
+             */
+            "modeMicro": string;
+            /**
+             * ステップ角 {deg}°
+             */
+            "stepAngle": ParameterizedString<"deg">;
+            /**
+             * 1 パルスの角度 {deg}°（1 回転 {n} パルス）
+             */
+            "pulseAngle": ParameterizedString<"deg" | "n">;
+            /**
+             * 出力軸の 1 パルスの角度 {deg}°（1 回転 {n} パルス、減速比 {gear}）
+             */
+            "outAngle": ParameterizedString<"deg" | "n" | "gear">;
+            /**
+             * 回転数 {rpm} rpm（{w} rad/s、{pps} pulse/s）
+             */
+            "speed": ParameterizedString<"rpm" | "w" | "pps">;
+            /**
+             * 出力軸の回転数 {rpm} rpm（{w} rad/s）
+             */
+            "outSpeed": ParameterizedString<"rpm" | "w">;
+            /**
+             * 送りの速さ {mms} mm/s（{mmmin} mm/min、リード {lead} mm）
+             */
+            "feed": ParameterizedString<"mms" | "mmmin" | "lead">;
+            /**
+             * 1 パルスの送り {um} µm
+             */
+            "feedPulse": ParameterizedString<"um">;
+            /**
+             * モーター軸に換算した慣性 {jeq} kg·m²（負荷とロータの慣性の比 {ratio}）
+             */
+            "jeq": ParameterizedString<"jeq" | "ratio">;
+            /**
+             * 加速に要るトルク {t} N·m（{acc} ms で {rpm} rpm まで一様に加速、角加速度 {alpha} rad/s²）
+             */
+            "accel": ParameterizedString<"t" | "acc" | "rpm" | "alpha">;
+            /**
+             * acc= に加速の時間を書くと、加速に要るトルクを出します
+             */
+            "noAcc": string;
+            /**
+             * 2 相ステッピングモーターの励磁の模式図。A 相と B 相の電流とロータの向き
+             */
+            "scene": string;
+            /**
+             * 1 パルス進める
+             */
+            "stepOne": string;
+            /**
+             * パルス {k} / {n}・ロータ {theta}°・電気角 {phase}°
+             */
+            "state": ParameterizedString<"k" | "n" | "theta" | "phase">;
+            /**
+             * 図は 4 ステップで 1 回転する模式で、ロータの矢印は電気角の向きです。実際のロータは電気角 360° で {deg}° 回ります。動きの速さは見やすい速さで、pps とは関係ありません
+             */
+            "legend": ParameterizedString<"deg">;
+            /**
+             * マイクロステップで細かくなるのは指令の分解能です。止まる位置の精度はモーターと負荷で決まります
+             */
+            "noteMicro": string;
+            /**
+             * 加速に要るトルクは慣性の分だけで、摩擦と負荷のトルクは入れていません。モーター軸の慣性は J + JL / 減速比² です
+             */
+            "noteTorque": string;
+            /**
+             * トルク特性（プルイン・プルアウト）は機種ごとの実測なので描きません
+             */
+            "noteCurve": string;
+            /**
+             * ステッピングモーターの書き方が読めません（例: steps=200 micro=16 pps=3200）
+             */
+            "invalid": string;
+            /**
+             * 長すぎます（{max} 文字まで）
+             */
+            "tooLong": ParameterizedString<"max">;
+            /**
+             * 引数 {name} が読めません（使えるのは steps=・micro=・mode=・pps=・gear=・lead=・J=・JL=・acc=）
+             */
+            "option": ParameterizedString<"name">;
+            /**
+             * {name} は {min} 以上 {max} 以下で書いてください
+             */
+            "range": ParameterizedString<"name" | "min" | "max">;
+            /**
+             * {name} は {min} より大きく {max} 以下で書いてください
+             */
+            "rangeOpen": ParameterizedString<"name" | "min" | "max">;
+            /**
+             * steps は 4〜1000 の 4 の倍数の整数で書いてください。2 相のモーターとして励磁の順番を描くためです
+             */
+            "steps": string;
+            /**
+             * micro は 1〜256 の整数で書いてください
+             */
+            "micro": string;
+            /**
+             * mode は full・half・micro のどれかで書いてください
+             */
+            "mode": string;
+            /**
+             * JL= と acc= を使うときは、ロータの慣性 J= も書いてください
+             */
+            "needJ": string;
+            /**
+             * acc= を使うときは、目標のパルスの速さ pps= も書いてください
+             */
+            "needPps": string;
+        };
+        "_inertia": {
+            /**
+             * 減速機を通した慣性 Jm {jm}・JL {jl} kg·m²・減速比 N {n}
+             */
+            "title": ParameterizedString<"jm" | "jl" | "n">;
+            /**
+             * 負荷側の角加速度を減速比の関数として描いた図（横軸は対数）
+             */
+            "plotAccel": string;
+            /**
+             * 慣性比を減速比の関数として描いた図（両軸とも対数）
+             */
+            "plotRatio": string;
+            /**
+             * 負荷の慣性のモーター軸換算 JL/N² = {v} kg·m²
+             */
+            "reflected": ParameterizedString<"v">;
+            /**
+             * 加速のときの換算 JL/(ηN²) = {v} kg·m²（η = {eff}）
+             */
+            "reflectedAcc": ParameterizedString<"v" | "eff">;
+            /**
+             * 合わせた慣性 Jm + JL/(ηN²) = {v} kg·m²
+             */
+            "jeq": ParameterizedString<"v">;
+            /**
+             * 慣性比 JL/(N²Jm) = {v}
+             */
+            "ratio": ParameterizedString<"v">;
+            /**
+             * 慣性比が 1 になる減速比 N* = √(JL/Jm) = {v}
+             */
+            "nStar": ParameterizedString<"v">;
+            /**
+             * 負荷のトルクのモーター軸換算 TL/(ηN) = {v} N·m
+             */
+            "tlReflected": ParameterizedString<"v">;
+            /**
+             * 負荷側の角加速度 αL = {a} rad/s²、モーター側 {am} rad/s²
+             */
+            "alpha": ParameterizedString<"a" | "am">;
+            /**
+             * αL が最大になる減速比 N_opt = {n}、そのときの αL = {a} rad/s²
+             */
+            "nOpt": ParameterizedString<"n" | "a">;
+            /**
+             * ηNTm = {drive} N·m が TL = {tl} N·m 以下なので、この減速比では負荷を加速できません
+             */
+            "noAccel": ParameterizedString<"drive" | "tl">;
+            /**
+             * 曲線は αL = (ηNTm − TL)/(JL + ηN²Jm) です。点は今の N と N_opt、点線は N_opt の位置です
+             */
+            "legendAccel": string;
+            /**
+             * 曲線は慣性比 JL/(N²Jm) です。点は今の N と N*、点線は N* の位置、横の線は慣性比 1 です
+             */
+            "legendRatio": string;
+            /**
+             * TL が 0 でないときや η が 1 より小さいときは、N_opt は N* と違います。N_opt は dαL/dN = 0 の 2 次方程式 ηJmTmN² − 2JmTLN − JLTm = 0 の正の解です
+             */
+            "noteOpt": string;
+            /**
+             * 負荷が慣性だけで η = 1 なので、N_opt は N* と同じです
+             */
+            "noteOptSame": string;
+            /**
+             * η は加速のとき（モーターが負荷を駆動するとき）の効率として、慣性とトルクをモーター軸へ換算するときに η で割っています。減速のときは扱いません。慣性比には η を入れていません
+             */
+            "noteEff": string;
+            /**
+             * 減速機と軸は剛体とし、減速機自身の慣性・バックラッシ・ねじり剛性は入れていません
+             */
+            "noteModel": string;
+            /**
+             * inertia の書き方が読めません（例: Jm=1e-4 JL=0.01 N=5）
+             */
+            "invalid": string;
+            /**
+             * 長すぎます（{max} 文字まで）
+             */
+            "tooLong": ParameterizedString<"max">;
+            /**
+             * 引数 {name} が読めません（使えるのは Jm=・JL=・N=・eff=・Tm=・TL=）
+             */
+            "option": ParameterizedString<"name">;
+            /**
+             * {name} を書いてください（Jm・JL・N は必ず書きます）
+             */
+            "missing": ParameterizedString<"name">;
+            /**
+             * {name} は 0 より大きい値で書いてください
+             */
+            "positive": ParameterizedString<"name">;
+            /**
+             * {name} は {min}〜{max} の範囲で書いてください
+             */
+            "range": ParameterizedString<"name" | "min" | "max">;
+            /**
+             * TL はモーターのトルク Tm と一緒に書いてください
+             */
+            "tlNeedsTm": string;
         };
     };
 }

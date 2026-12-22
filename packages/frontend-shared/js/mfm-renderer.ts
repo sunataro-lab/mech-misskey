@@ -201,6 +201,10 @@ export type MfmRendererConfig = {
 		Place?: Component;
 		/** `$[c2d …]` の伝達関数の離散化と z 平面（props: source = 原文）（Mech-Misskey で追加。2026.12.0-mech.7） */
 		C2d?: Component;
+		/** `$[dcmotor …]` `$[stepper …]` `$[inertia …]` のメカトロニクス（props: source = 原文）（Mech-Misskey で追加。2026.12.0-mech.7） */
+		Dcmotor?: Component;
+		Stepper?: Component;
+		Inertia?: Component;
 	};
 	/** 描画のたびに呼ばれる (設定の変更をリアクティブに反映するため) 。省略時はすべて有効 */
 	getOptions?: () => {
@@ -228,7 +232,7 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 		//provide('linkNavigationBehavior', props.linkNavigationBehavior);
 
 		const props = _props as P & MfmOptionalProps;
-		const { Url, Link, Mention, A, Time, Emoji, CustomEmoji, Code, CodeInline, Search, Sparkle, Math: MathFormula, Naca, Countdown, Sandglass, Linkage, Bode, Step, Pid, Windtunnel, Unit, Gear, Ra, Gdt, Nyquist, Pzmap, Pendulum, Beam, Mohr, Truss, Buckling, Fft, Uncertainty, Bridge, Cae, Cycle, Heat, Fin, Hx, Flow, Pipe, Pump, Vib, Vib2, Dpend, Critspeed, Balance, Atm, Orbit, Rocket, Nozzle, Aircraft, Wing, Mixrule, Laminate, Plyfail, Epolar, Sandwich, Sif, Crackgrowth, Goodman, Miner, Orifice, Poiseuille, Hele, Hertz, Stribeck, Jbearing, Spl, Tube, Aweight, Masslaw, Weibull, Rbd, Mtbf, Cam, Arm2, Planet, Rbearing, Spring, Shaft, Fnplot, Csv, Calc, Matrix, Ode, Frame3d, Arm6, Chladni, Groundtrack, Reentry, Attitude, Windtri, Wbal, Takeoff, Cfd, Place, C2d } = config.components();
+		const { Url, Link, Mention, A, Time, Emoji, CustomEmoji, Code, CodeInline, Search, Sparkle, Math: MathFormula, Naca, Countdown, Sandglass, Linkage, Bode, Step, Pid, Windtunnel, Unit, Gear, Ra, Gdt, Nyquist, Pzmap, Pendulum, Beam, Mohr, Truss, Buckling, Fft, Uncertainty, Bridge, Cae, Cycle, Heat, Fin, Hx, Flow, Pipe, Pump, Vib, Vib2, Dpend, Critspeed, Balance, Atm, Orbit, Rocket, Nozzle, Aircraft, Wing, Mixrule, Laminate, Plyfail, Epolar, Sandwich, Sif, Crackgrowth, Goodman, Miner, Orifice, Poiseuille, Hele, Hertz, Stribeck, Jbearing, Spl, Tube, Aweight, Masslaw, Weibull, Rbd, Mtbf, Cam, Arm2, Planet, Rbearing, Spring, Shaft, Fnplot, Csv, Calc, Matrix, Ode, Frame3d, Arm6, Chladni, Groundtrack, Reentry, Attitude, Windtri, Wbal, Takeoff, Cfd, Place, C2d, Dcmotor, Stepper, Inertia } = config.components();
 
 		const isNote = props.isNote ?? true;
 		const shouldNyaize = props.nyaize ? props.nyaize === 'respect' ? props.author?.isCat : false : false;
@@ -671,9 +675,12 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 						case 'takeoff':
 						case 'cfd':
 						case 'place':
-						case 'c2d': {
+						case 'c2d':
+						case 'dcmotor':
+						case 'stepper':
+						case 'inertia': {
 							// Mech-Misskey（mech.12・2026.12.0-mech.6）: 中身は部品の中で読む
-							const component = { calc: Calc, matrix: Matrix, ode: Ode, frame3d: Frame3d, arm6: Arm6, chladni: Chladni, groundtrack: Groundtrack, reentry: Reentry, attitude: Attitude, windtri: Windtri, wbal: Wbal, takeoff: Takeoff, cfd: Cfd, place: Place, c2d: C2d }[token.props.name];
+							const component = { calc: Calc, matrix: Matrix, ode: Ode, frame3d: Frame3d, arm6: Arm6, chladni: Chladni, groundtrack: Groundtrack, reentry: Reentry, attitude: Attitude, windtri: Windtri, wbal: Wbal, takeoff: Takeoff, cfd: Cfd, place: Place, c2d: C2d, dcmotor: Dcmotor, stepper: Stepper, inertia: Inertia }[token.props.name];
 							if (component == null) break;
 							return h(component, { source: fnChildText(token) });
 						}

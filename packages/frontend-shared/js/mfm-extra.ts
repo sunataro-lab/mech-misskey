@@ -253,6 +253,10 @@ export const MECH_MFM_LIMITS: Readonly<Record<string, number>> = {
 	// 極配置・離散化（2026.12.0-mech.7）。行列の指数関数で応答を出すので軽いが、図が 2 つあるので 4
 	place: 4,
 	c2d: 4,
+	// 直流モーター・ステッピングモーター・慣性の換算（2026.12.0-mech.7）。軽い計算なので 8
+	dcmotor: 8,
+	stepper: 8,
+	inertia: 8,
 	step: 4,
 	pid: 4,
 	truss: 4,

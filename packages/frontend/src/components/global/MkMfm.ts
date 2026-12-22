@@ -108,6 +108,9 @@ const MkMfmTakeoff = defineAsyncComponent(() => import('@/components/MkMfmTakeof
 const MkMfmCfd = defineAsyncComponent(() => import('@/components/MkMfmCfd.vue'));
 const MkMfmPlace = defineAsyncComponent(() => import('@/components/MkMfmPlace.vue'));
 const MkMfmC2d = defineAsyncComponent(() => import('@/components/MkMfmC2d.vue'));
+const MkMfmDcmotor = defineAsyncComponent(() => import('@/components/MkMfmDcmotor.vue'));
+const MkMfmStepper = defineAsyncComponent(() => import('@/components/MkMfmStepper.vue'));
+const MkMfmInertia = defineAsyncComponent(() => import('@/components/MkMfmInertia.vue'));
 const MkMfmWindtunnel = defineAsyncComponent(() => import('@/components/MkMfmWindtunnel.vue'));
 const MkMfmFft = defineAsyncComponent(() => import('@/components/MkMfmFft.vue'));
 const MkMfmCae = defineAsyncComponent(() => import('@/components/MkMfmCae.vue'));
@@ -217,6 +220,9 @@ export default createMfmRenderer<MfmProps>({
 		Cfd: MkMfmCfd,
 		Place: MkMfmPlace,
 		C2d: MkMfmC2d,
+		Dcmotor: MkMfmDcmotor,
+		Stepper: MkMfmStepper,
+		Inertia: MkMfmInertia,
 	}),
 	getOptions: () => ({
 		advancedMfm: prefer.s.advancedMfm,
