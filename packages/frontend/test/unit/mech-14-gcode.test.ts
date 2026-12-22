@@ -644,3 +644,11 @@ describe('図の下の文に要る値', () => {
 		expect(Array.from(rb.cut)).toEqual(Array.from(ra.cut));
 	});
 });
+
+describe('gcode: 長い行の数え方', () => {
+	test('; より後の長いコメントは長さに数えない', () => {
+		const it = new GcodeInterpreter(OPTS);
+		expect(it.line('G1 X1 F100 ;' + 'c'.repeat(2000), 1)).toBe('ok');
+		expect(it.line('G1 X2' + ' '.repeat(1000), 2)).toBe('stop');
+	});
+});

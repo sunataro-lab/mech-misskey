@@ -240,8 +240,9 @@ export class GcodeInterpreter {
 		if (this.halted != null) return this.halted;
 		if (this.ended) return 'ok';
 		this.lineCount++;
-		// とても長い行は中を見ずに止める（改行の無い大きなファイルなど）
-		if (text.length > GCODE_MAX_LINE_LENGTH) return this.stop(lineNo, 'range:line', 'syntax');
+		// とても長い行は中を見ずに止める（改行の無い大きなファイルなど）。; より後のコメントは数えない
+		const semi = text.indexOf(';');
+		if ((semi < 0 ? text.length : semi) > GCODE_MAX_LINE_LENGTH) return this.stop(lineNo, 'range:line', 'syntax');
 		try {
 			return this.readLine(text, lineNo);
 		} catch (err) {

@@ -94,7 +94,7 @@ async function open() {
 		]);
 		if (signal.aborted) return;
 		await nextTick();
-		if (canvasEl.value == null || stageEl.value == null) return;
+		if (signal.aborted || canvasEl.value == null || stageEl.value == null) return;
 		const accent = window.getComputedStyle(stageEl.value).getPropertyValue('--MI_THEME-accent');
 		const v = createStlViewer(canvasEl.value, stageEl.value, buffer, accent);
 		viewer.value = v;

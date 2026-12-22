@@ -22191,7 +22191,7 @@ export interface Locale extends ILocale {
              */
             "view": ParameterizedString<"cut" | "rapid">;
             /**
-             * 点線: 早送り、色の付いた線: 削った切削、灰色の線: これから削る切削、丸: 工具の位置
+             * 点線: 早送り、色の付いた線: 削り終えた経路、灰色の線: これから削る経路、丸: 工具の位置
              */
             "legend": string;
             /**

@@ -5885,7 +5885,7 @@ _mech:
     segments: "円弧を折れ線にすると、線分が {max} 本を超えます（{line} 行目）"
     stoppedNothing: "{line} 行目で止めたので、描く動きがありません。{reason}"
     view: "工具の通り道の 3D の図。切削 {cut} mm、早送り {rapid} mm"
-    legend: "点線: 早送り、色の付いた線: 削った切削、灰色の線: これから削る切削、丸: 工具の位置"
+    legend: "点線: 早送り、色の付いた線: 削り終えた経路、灰色の線: これから削る経路、丸: 工具の位置"
     playTime: "{t} / {total}"
     playLength: "{p} %"
     sizeCut: "切削の範囲: X {x} × Y {y} × Z {z} mm"
