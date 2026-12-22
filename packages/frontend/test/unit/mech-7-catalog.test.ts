@@ -25,6 +25,9 @@ import { parseStepper } from '@/utility/stepper.js';
 import { parseInertia } from '@/utility/inertia.js';
 import { readGcodeMfm } from '@/utility/gcode.js';
 import { parseCutting } from '@/utility/cutting.js';
+import { parseXbar } from '@/utility/xbar.js';
+import { parseCpk } from '@/utility/cpk.js';
+import { runDoe } from '@/utility/doe.js';
 
 const byName = (name: string) => {
 	const e = MFM_CATALOG.find(x => x.name === name);
@@ -59,7 +62,7 @@ describe('MFM の一覧', () => {
 		expect(new Set(names).size).toBe(names.length);
 		for (const n of names) expect(MFM_TAGS).toContain(n);
 		for (const n of Object.keys(MECH_MFM_LIMITS)) expect(names).toContain(n);
-		expect(names.length).toBe(91);
+		expect(names.length).toBe(94);
 	});
 
 	test('分野は決めたものだけで、どの分野にも 1 つ以上ある', () => {
@@ -71,13 +74,15 @@ describe('MFM の一覧', () => {
 		for (const e of MFM_CATALOG) expect(exampleBody(e)).not.toBeNull();
 	});
 
-	test('航空宇宙・CFD・制御・メカトロニクス・加工（mech.7）の見本はそれぞれの読み取りで読める', () => {
+	test('航空宇宙・CFD・制御・メカトロニクス・加工・品質工学（mech.7）の見本はそれぞれの読み取りで読める', () => {
 		const parsers: Record<string, (s: string) => unknown> = {
 			atm: parseAtm, orbit: parseOrbit, rocket: parseRocket, nozzle: parseNozzle, aircraft: parseAircraft, wing: parseWing,
 			groundtrack: parseGroundtrack, reentry: parseReentry, attitude: parseAttitude, windtri: parseWindtri, wbal: parseWbal, takeoff: parseTakeoff,
 			cfd: parseCfd, place: parsePlace, c2d: (src: string) => (parseC2d(src).kind === 'ok' ? src : null),
 			dcmotor: (src: string) => (parseDcmotor(src).kind === 'ok' ? src : null), stepper: parseStepper, inertia: parseInertia,
 			gcode: (src: string) => ('code' in readGcodeMfm(src) ? null : src), cutting: parseCutting,
+			xbar: (src: string) => (parseXbar(src).kind === 'ok' ? src : null), cpk: (src: string) => (parseCpk(src).kind === 'ok' ? src : null),
+			doe: (src: string) => ('code' in runDoe(src) ? null : src),
 		};
 		for (const [name, parse] of Object.entries(parsers)) {
 			const body = exampleBody(byName(name));

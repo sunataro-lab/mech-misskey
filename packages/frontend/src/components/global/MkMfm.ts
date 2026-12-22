@@ -113,6 +113,9 @@ const MkMfmStepper = defineAsyncComponent(() => import('@/components/MkMfmSteppe
 const MkMfmInertia = defineAsyncComponent(() => import('@/components/MkMfmInertia.vue'));
 const MkMfmGcode = defineAsyncComponent(() => import('@/components/MkMfmGcode.vue'));
 const MkMfmCutting = defineAsyncComponent(() => import('@/components/MkMfmCutting.vue'));
+const MkMfmXbar = defineAsyncComponent(() => import('@/components/MkMfmXbar.vue'));
+const MkMfmCpk = defineAsyncComponent(() => import('@/components/MkMfmCpk.vue'));
+const MkMfmDoe = defineAsyncComponent(() => import('@/components/MkMfmDoe.vue'));
 const MkMfmWindtunnel = defineAsyncComponent(() => import('@/components/MkMfmWindtunnel.vue'));
 const MkMfmFft = defineAsyncComponent(() => import('@/components/MkMfmFft.vue'));
 const MkMfmCae = defineAsyncComponent(() => import('@/components/MkMfmCae.vue'));
@@ -227,6 +230,9 @@ export default createMfmRenderer<MfmProps>({
 		Inertia: MkMfmInertia,
 		Gcode: MkMfmGcode,
 		Cutting: MkMfmCutting,
+		Xbar: MkMfmXbar,
+		Cpk: MkMfmCpk,
+		Doe: MkMfmDoe,
 	}),
 	getOptions: () => ({
 		advancedMfm: prefer.s.advancedMfm,

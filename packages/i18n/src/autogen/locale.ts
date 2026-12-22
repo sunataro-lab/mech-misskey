@@ -19722,6 +19722,18 @@ export interface Locale extends ILocale {
                  */
                 "cutting": string;
                 /**
+                 * X̄-R 管理図
+                 */
+                "xbar": string;
+                /**
+                 * 工程能力指数
+                 */
+                "cpk": string;
+                /**
+                 * 直交表による実験計画
+                 */
+                "doe": string;
+                /**
                  * カウントダウン
                  */
                 "countdown": string;
@@ -20099,6 +20111,10 @@ export interface Locale extends ILocale {
                  * 加工・生産
                  */
                 "manufacturing": string;
+                /**
+                 * 品質工学
+                 */
+                "quality": string;
                 /**
                  * 設計・製図・機械要素
                  */
@@ -22482,6 +22498,416 @@ export interface Locale extends ILocale {
              * {name} は {min}〜{max} の範囲で書いてください
              */
             "range": ParameterizedString<"name" | "min" | "max">;
+        };
+        "_xbar": {
+            /**
+             * X̄-R 管理図
+             */
+            "title": string;
+            /**
+             * xbar の書き方が読めません（1 行に 1 つの群の値を , か空白で区切って並べます）
+             */
+            "invalid": string;
+            /**
+             * 長すぎます（{max} 文字まで）
+             */
+            "tooLong": ParameterizedString<"max">;
+            /**
+             * 値がありません
+             */
+            "empty": string;
+            /**
+             * {name} という引数はありません。xbar は引数を取りません
+             */
+            "args": ParameterizedString<"name">;
+            /**
+             * 値は絶対値 {max} 以下にしてください
+             */
+            "value": ParameterizedString<"max">;
+            /**
+             * 群の数は {min}〜{max} にしてください（今は {count}）
+             */
+            "groups": ParameterizedString<"min" | "max" | "count">;
+            /**
+             * 群の大きさは {min}〜{max} 個にしてください（今は {size} 個）
+             */
+            "groupSize": ParameterizedString<"min" | "max" | "size">;
+            /**
+             * 群の大きさがそろっていません。{group} 番目の群は {count} 個で、1 番目の群は {expected} 個です
+             */
+            "uneven": ParameterizedString<"group" | "count" | "expected">;
+            /**
+             * X̄ 管理図
+             */
+            "figX": string;
+            /**
+             * R 管理図
+             */
+            "figR": string;
+            /**
+             * 群の番号
+             */
+            "axisGroup": string;
+            /**
+             * 実線: CL / 破線: UCL・LCL / ■: 管理限界の外の点
+             */
+            "legend": string;
+            /**
+             * 総平均 X̄̄
+             */
+            "grandMean": string;
+            /**
+             * 範囲の平均 R̄
+             */
+            "rBar": string;
+            /**
+             * X̄ 管理図: UCL = {ucl}、LCL = {lcl}
+             */
+            "xLimits": ParameterizedString<"ucl" | "lcl">;
+            /**
+             * R 管理図: UCL = {ucl}、LCL = {lcl}
+             */
+            "rLimits": ParameterizedString<"ucl" | "lcl">;
+            /**
+             * σ の推定 R̄/d2
+             */
+            "sigma": string;
+            /**
+             * 群の大きさ n = {n}、群の数 k = {k}
+             */
+            "size": ParameterizedString<"n" | "k">;
+            /**
+             * 係数（n = {n}）: A2 = {a2}、D3 = {d3}、D4 = {d4}、d2 = {d2}
+             */
+            "constants": ParameterizedString<"n" | "a2" | "d3" | "d4" | "d2">;
+            /**
+             * X̄ 管理図で管理限界の外の点が {count} 個あります（群 {list}）
+             */
+            "outX": ParameterizedString<"count" | "list">;
+            /**
+             * R 管理図で管理限界の外の点が {count} 個あります（群 {list}）
+             */
+            "outR": ParameterizedString<"count" | "list">;
+            /**
+             * 管理限界の外の点はありません
+             */
+            "inControl": string;
+            /**
+             * R̄ = 0（どの群も値が全部同じ）なので、管理限界が CL と重なります
+             */
+            "zeroRange": string;
+            /**
+             * 判定は管理限界の外の点だけです。連などの規則は見ていません
+             */
+            "note": string;
+        };
+        "_cpk": {
+            /**
+             * 工程能力（{spec}）
+             */
+            "title": ParameterizedString<"spec">;
+            /**
+             * cpk の書き方が読めません（例: 最初の行に lsl=9.5 usl=10.5、次の行から値）
+             */
+            "invalid": string;
+            /**
+             * 長すぎます（{max} 文字まで）
+             */
+            "tooLong": ParameterizedString<"max">;
+            /**
+             * 値がありません
+             */
+            "empty": string;
+            /**
+             * {name} という引数はありません。使えるのは lsl と usl です
+             */
+            "args": ParameterizedString<"name">;
+            /**
+             * 規格を lsl= か usl= で書いてください（片方だけでもかまいません）
+             */
+            "spec": string;
+            /**
+             * lsl は usl より小さくしてください
+             */
+            "specOrder": string;
+            /**
+             * {name} の値が読めません
+             */
+            "specValue": ParameterizedString<"name">;
+            /**
+             * 値は絶対値 {max} 以下にしてください
+             */
+            "value": ParameterizedString<"max">;
+            /**
+             * 値は全部で {min}〜{max} 個にしてください（今は {count} 個）
+             */
+            "count": ParameterizedString<"min" | "max" | "count">;
+            /**
+             * ヒストグラムと規格
+             */
+            "fig": string;
+            /**
+             * 値
+             */
+            "axisValue": string;
+            /**
+             * 度数
+             */
+            "axisCount": string;
+            /**
+             * 階段: 度数 / 破線の曲線: 全体の s による正規分布 / 縦線と網かけ: 規格の外
+             */
+            "legend": string;
+            /**
+             * 群の中の σ_w = R̄/d2 = {v}（群の大きさ {n}、群の数 {k}）
+             */
+            "sigmaW": ParameterizedString<"v" | "n" | "k">;
+            /**
+             * 値が全部同じ（s = 0）なので、工程能力指数は出せません
+             */
+            "sigmaZero": string;
+            /**
+             * どの群の中も値が全部同じ（σ_w = 0）なので、Cp・Cpk は出せません
+             */
+            "sigmaWZero": string;
+            /**
+             * 1 行を 1 つの群にして、どの行も同じ個数（2〜10 個）で書くと、群の中の σ_w による Cp・Cpk も出ます
+             */
+            "noGroups": string;
+            /**
+             * 上側の規格だけなので Cpk = CPU
+             */
+            "upperOnly": string;
+            /**
+             * 下側の規格だけなので Cpk = CPL
+             */
+            "lowerOnly": string;
+            /**
+             * 規格の外の割合の期待値
+             */
+            "expected": string;
+            /**
+             * σ_w による
+             */
+            "byWithin": string;
+            /**
+             * s による
+             */
+            "byOverall": string;
+            /**
+             * 上側 {v}
+             */
+            "ppmUpper": ParameterizedString<"v">;
+            /**
+             * 下側 {v}
+             */
+            "ppmLower": ParameterizedString<"v">;
+            /**
+             * 計 {v}
+             */
+            "ppmTotal": ParameterizedString<"v">;
+            /**
+             * {v} ppm 未満
+             */
+            "ppmBelow": ParameterizedString<"v">;
+            /**
+             * 実際に規格の外にある値: {count} 個（上側 {upper}、下側 {lower}、全体 {n} 個）
+             */
+            "actual": ParameterizedString<"count" | "upper" | "lower" | "n">;
+            /**
+             * 規格の外の割合は、正規分布を仮定した値です
+             */
+            "noteNormal": string;
+        };
+        "_doe": {
+            /**
+             * 直交表 {table} による実験計画（因子 {k}、繰り返し {r}）
+             */
+            "title": ParameterizedString<"table" | "k" | "r">;
+            /**
+             * 因子 {list}
+             */
+            "legend": ParameterizedString<"list">;
+            /**
+             * No.
+             */
+            "colNo": string;
+            /**
+             * 空き
+             */
+            "colFree": string;
+            /**
+             * 平均
+             */
+            "colMean": string;
+            /**
+             * 値
+             */
+            "colValue": string;
+            /**
+             * SN 比 (dB)
+             */
+            "colSn": string;
+            /**
+             * 要因効果図
+             */
+            "effectTitle": string;
+            /**
+             * 要因効果図。因子ごとに、水準ごとの平均を折れ線で示した図
+             */
+            "effectLabel": string;
+            /**
+             * 最適水準（SN 比が最大の水準）: {list}
+             */
+            "pickSn": ParameterizedString<"list">;
+            /**
+             * 平均が最大の水準: {list}
+             */
+            "pickValue": ParameterizedString<"list">;
+            /**
+             * 分散分析表
+             */
+            "anovaTitle": string;
+            /**
+             * 要因
+             */
+            "hFactor": string;
+            /**
+             * 自由度
+             */
+            "hDof": string;
+            /**
+             * 寄与率 (%)
+             */
+            "hContrib": string;
+            /**
+             * 誤差 e
+             */
+            "error": string;
+            /**
+             * 誤差の自由度が 0 なので、F と p は出さず寄与率だけを示します。空き列を残すか繰り返しを入れると、F と p を出せます
+             */
+            "noteNoErrorDof": string;
+            /**
+             * 誤差の分散が 0 なので、F と p は出しません
+             */
+            "noteZeroError": string;
+            /**
+             * 誤差は空き列 {cols} の変動と、繰り返しのばらつき（純誤差、自由度 {dof}）の和です
+             */
+            "errorBoth": ParameterizedString<"cols" | "dof">;
+            /**
+             * 誤差は空き列 {cols} の変動の和です
+             */
+            "errorCols": ParameterizedString<"cols">;
+            /**
+             * 誤差は繰り返しのばらつき（純誤差、自由度 {dof}）です
+             */
+            "errorPure": ParameterizedString<"dof">;
+            /**
+             * 寄与率は各要因の変動 S を全変動 ST で割った単純な値です。純変動から求める寄与率とは違います
+             */
+            "noteContrib": string;
+            /**
+             * SN 比は望大特性の η = −10 log₁₀((1/n) Σ 1/y²) です
+             */
+            "snLarger": string;
+            /**
+             * SN 比は望小特性の η = −10 log₁₀((1/n) Σ y²) です
+             */
+            "snSmaller": string;
+            /**
+             * SN 比は望目特性の η = 10 log₁₀(ȳ²/s²) です。s は n − 1 で割った標準偏差です
+             */
+            "snNominal": string;
+            /**
+             * sn= を書いていないので、値そのものを解析しています。望大か望小かが分からないため、平均が大きいほうの水準を示しています
+             */
+            "noteValue": string;
+            /**
+             * 要因効果図の帯の文字は因子、横軸の数は水準、横線は総平均です
+             */
+            "noteEffect": string;
+            /**
+             * L8 の列には 2 因子の交互作用が交絡します。交互作用の解析はしていません
+             */
+            "noteL8": string;
+            /**
+             * 実験計画の書き方が読めません
+             */
+            "invalid": string;
+            /**
+             * 長すぎます（{max} 文字まで）
+             */
+            "tooLong": ParameterizedString<"max">;
+            /**
+             * 1 行目に直交表（L4・L8・L9）を、2 行目から 1 行 1 実験の値を書いてください
+             */
+            "empty": string;
+            /**
+             * 1 行目の先頭に直交表 L4・L8・L9 のどれかを書いてください
+             */
+            "table": string;
+            /**
+             * 引数 {name} が読めません（使えるのは k=・names=・sn=）
+             */
+            "option": ParameterizedString<"name">;
+            /**
+             * k は 1〜{max} の整数で書いてください
+             */
+            "k": ParameterizedString<"max">;
+            /**
+             * names= の名前の数を因子の数 {k} とそろえてください
+             */
+            "names": ParameterizedString<"k">;
+            /**
+             * 因子の名前は {max} 文字までです
+             */
+            "nameLong": ParameterizedString<"max">;
+            /**
+             * sn= は larger（望大）・smaller（望小）・nominal（望目）のどれかで書いてください
+             */
+            "sn": string;
+            /**
+             * 数として読めない値があります
+             */
+            "data": string;
+            /**
+             * 値の大きさは {max} までです
+             */
+            "big": ParameterizedString<"max">;
+            /**
+             * データの行の数は {expected} 行です（今は {got} 行）
+             */
+            "rows": ParameterizedString<"expected" | "got">;
+            /**
+             * {row} 行目の値の数が {got} 個です。どの行も繰り返しの数を {expected} 個にそろえてください
+             */
+            "reps": ParameterizedString<"row" | "got" | "expected">;
+            /**
+             * 1 行の値は 1〜{max} 個です
+             */
+            "repRange": ParameterizedString<"max">;
+            /**
+             * {row} 行目に SN 比を求められない 0 の値があります
+             */
+            "snZero": ParameterizedString<"row">;
+            /**
+             * 望目特性の SN 比には、1 行に 2 個以上の値が要ります
+             */
+            "snReps": string;
+            /**
+             * {row} 行目の値のばらつきが 0 なので、望目特性の SN 比を求められません
+             */
+            "snSpread": ParameterizedString<"row">;
+            /**
+             * {row} 行目の平均が 0 なので、望目特性の SN 比を求められません
+             */
+            "snMean": ParameterizedString<"row">;
+            /**
+             * 解析する値がすべて同じなので、効果を求められません
+             */
+            "constant": string;
         };
     };
 }

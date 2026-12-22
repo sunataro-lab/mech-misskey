@@ -261,6 +261,10 @@ export const MECH_MFM_LIMITS: Readonly<Record<string, number>> = {
 	gcode: 2,
 	// 切削条件（2026.12.0-mech.7）。軽い計算なので 8
 	cutting: 8,
+	// 品質工学の X̄-R 管理図・工程能力指数・直交表（2026.12.0-mech.7）。表と図が大きいので 4
+	xbar: 4,
+	cpk: 4,
+	doe: 4,
 	step: 4,
 	pid: 4,
 	truss: 4,
