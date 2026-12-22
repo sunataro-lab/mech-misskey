@@ -447,7 +447,7 @@ export const WEIBULL_PAPER_F = [0.01, 0.05, 0.1, 0.3, 0.5, 0.632, 0.9, 0.99] as 
 export function weibullPaper(fit: WeibullFit): { xRange: [number, number]; yRange: [number, number]; line: [number, number][] } {
 	const yRange: [number, number] = [weibullY(0.01), weibullY(0.99)];
 	const logs = fit.points.map(q => Math.log10(q.t));
-	let lo = Math.floor(Math.min(...logs));
+	const lo = Math.floor(Math.min(...logs));
 	let hi = Math.ceil(Math.max(...logs));
 	if (hi - lo < 1) hi = lo + 1;
 	const xRange: [number, number] = [lo, hi];
