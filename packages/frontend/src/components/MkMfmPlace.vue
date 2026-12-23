@@ -18,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 		<template v-if="view.r.kind === 'uncontrollable' || view.r.kind === 'failed'">
 			<span v-if="view.r.kind === 'uncontrollable'" :class="$style.warn"><i class="ti ti-alert-triangle"></i> {{ i18n.tsx._mech._place.uncontrollable({ rank: view.r.rank, n: input.n }) }}</span>
-			<span v-else :class="$style.warn"><i class="ti ti-alert-triangle"></i> {{ view.r.reason === 'singular' ? i18n.ts._mech._place.failedSingular : i18n.ts._mech._place.failed }}</span>
+			<span v-else :class="$style.warn"><i class="ti ti-alert-triangle"></i> {{ view.r.reason === 'singular' ? i18n.ts._mech._place.failedSingular : view.r.reason === 'noConverge' ? i18n.ts._mech._place.failedNoConverge : i18n.ts._mech._place.failed }}</span>
 			<span :class="$style.info">
 				<span :class="$style.head">{{ i18n.ts._mech._place.openPoles }}</span>
 				<span v-for="(e, i) in groupRoots(view.r.open)" :key="`o${i}`" :class="$style.entry">

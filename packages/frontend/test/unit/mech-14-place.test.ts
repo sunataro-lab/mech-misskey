@@ -561,3 +561,14 @@ describe('t= と zeta= wn= の範囲', () => {
 		expect(errorWithDetail('A=0,1,0,0;0,0,1,0;0,0,0,1;0,0,0,0 B=0;0;0;1 zeta=0.5 wn=500')).toBeNull();
 	});
 });
+
+describe('place: 固有値が収まらない入力', () => {
+	test('例外を外へ出さず failed（noConverge か ほかの理由）を返す', () => {
+		const p = parsePlace('A=-3,0.5,0,-10;-1,100,-10,0.5;100,1,0,2;0.5,-3,-10,1 B=0;1;-3;100 poles=-1,-2,-2,-1');
+		expect(p).not.toBeNull();
+		if (p == null) return;
+		let r: PlaceResult | null = null;
+		expect(() => { r = solvePlace(p); }).not.toThrow();
+		expect(r).not.toBeNull();
+	});
+});

@@ -294,8 +294,8 @@ export type PlaceResult =
 	}
 	| {
 		kind: 'failed';
-		/** overflow: 途中でオーバーフローした。singular: 階数は n でも Wcᵀ q = e_n を解けなかった */
-		reason: 'overflow' | 'singular';
+		/** overflow: 途中でオーバーフローした。singular: 階数は n でも Wcᵀ q = e_n を解けなかった。noConverge: 固有値の反復が収まらなかった */
+		reason: 'overflow' | 'singular' | 'noConverge';
 		open: Complex[];
 		target: Complex[];
 	}
@@ -428,6 +428,15 @@ export function autoPlaceTime(poles: Complex[]): number {
 
 /** 極を配置する。不可制御なら kind: 'uncontrollable' で、K は求めない */
 export function solvePlace(input: PlaceInput): PlaceResult {
+	// 固有値の QR 法は、重根に近い非正規の行列で収まらずに例外を投げることがある。部品の外へ漏らさない
+	try {
+		return solvePlaceInner(input);
+	} catch {
+		return { kind: 'failed', reason: 'noConverge', open: [], target: input.target };
+	}
+}
+
+function solvePlaceInner(input: PlaceInput): PlaceResult {
 	const { n, a, b, c, target } = input;
 	const open = toComplex(eigen(a).values);
 

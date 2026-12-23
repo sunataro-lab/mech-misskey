@@ -21716,10 +21716,14 @@ export interface Locale extends ILocale {
              * ζωn が大きすぎて、zeta= と wn= から作った極が大きさ {max} を超えます（残りの極は −ζωn の 5 倍から外に置きます）
              */
             "rangeZeta": ParameterizedString<"max">;
+            /**
+             * 固有値の計算が収まらなかったので解けませんでした。目標の極を少しずらすと解けることがあります
+             */
+            "failedNoConverge": string;
         };
         "_c2d": {
             /**
-             * c2d の書き方が読めません（例: 1/(s+1) T=0.1 method=zoh）
+             * 離散化の書き方が読めません（例: 1/(s+1) T=0.1 method=zoh）
              */
             "invalid": string;
             /**
@@ -21825,7 +21829,7 @@ export interface Locale extends ILocale {
         };
         "_dcmotor": {
             /**
-             * dcmotor の書き方が読めません（例: V=12 R=1 L=0.5 Kt=0.01 J=0.01 b=0.1）
+             * 直流モーターの書き方が読めません（例: V=12 R=1 L=0.5 Kt=0.01 J=0.01 b=0.1）
              */
             "invalid": string;
             /**
@@ -22133,7 +22137,7 @@ export interface Locale extends ILocale {
              */
             "noteModel": string;
             /**
-             * inertia の書き方が読めません（例: Jm=1e-4 JL=0.01 N=5）
+             * 慣性の換算の書き方が読めません（例: Jm=1e-4 JL=0.01 N=5）
              */
             "invalid": string;
             /**
@@ -22509,7 +22513,7 @@ export interface Locale extends ILocale {
              */
             "title": string;
             /**
-             * xbar の書き方が読めません（1 行に 1 つの群の値を , か空白で区切って並べます）
+             * 管理図の書き方が読めません（1 行に 1 つの群の値を , か空白で区切って並べます）
              */
             "invalid": string;
             /**
@@ -22607,11 +22611,11 @@ export interface Locale extends ILocale {
         };
         "_cpk": {
             /**
-             * 工程能力（{spec}）
+             * 工程能力指数（{spec}）
              */
             "title": ParameterizedString<"spec">;
             /**
-             * cpk の書き方が読めません（例: 最初の行に lsl=9.5 usl=10.5、次の行から値）
+             * 工程能力指数の書き方が読めません（例: 最初の行に lsl=9.5 usl=10.5、次の行から値）
              */
             "invalid": string;
             /**
