@@ -31,7 +31,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div><dt>{{ i18n.ts._mech._landerPuzzle.padDistance }}</dt><dd>{{ padText }}</dd></div>
 			<div><dt>{{ i18n.ts._mech._landerPuzzle.padWidth }}</dt><dd>{{ num(padWidth) }} m</dd></div>
 			<div><dt>{{ i18n.ts._mech._landerPuzzle.fuel }}</dt><dd>{{ num(puzzle.fuel) }} kg</dd></div>
-			<div v-if="puzzle.maxThrottle != null"><dt>{{ i18n.ts._mech._landerPuzzle.maxThrottle }}</dt><dd>{{ puzzle.maxThrottle }} %</dd></div>
+			<div v-if="puzzle.maxThrottle != null"><dt>{{ i18n.ts._mech._landerPuzzle.maxThrottle }}</dt><dd>{{ puzzle.maxThrottle }}%</dd></div>
 		</dl>
 		<div :class="$style.small">{{ landerText }}</div>
 		<div :class="$style.small">{{ limitsText }}</div>

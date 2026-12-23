@@ -424,3 +424,42 @@ describe('想定外の例外', () => {
 		expect(solveC2d({ tf: { num: [1], den: [Number.NaN, 1] }, t: 0.1, method: 'zoh' })).toEqual({ kind: 'none', reason: 'failed' });
 	});
 });
+
+describe('極の重複度は s 平面で決める', () => {
+	const groups = (src: string) => solveOk(src).poleGroups.map(g => ({ re: g.re, im: g.im, count: g.count }));
+
+	test.each(['zoh', 'tustin'])('%s: 1 のそばに集まる別々の極を、重根にまとめない', (method) => {
+		const g = groups(`1/((s+1)(s+1.2)(s+1.4)(s+1.6)(s+1.8)(s+2)) T=0.02 method=${method}`);
+		expect(g.map(x => x.count)).toEqual([1, 1, 1, 1, 1, 1]);
+		const map = method === 'zoh' ? cexp : tustinMap;
+		[1, 1.2, 1.4, 1.6, 1.8, 2].forEach((p, i) => expect(g[i].re).toBeCloseTo(map([-p, 0], 0.02)[0], 6));
+	});
+
+	test('3 重根は、T が大きくても割れない', () => {
+		const g = groups('1/(s+3)^3 T=1');
+		expect(g).toHaveLength(1);
+		expect(g[0].count).toBe(3);
+		expect(g[0].im).toBe(0);
+		expect(g[0].re).toBeCloseTo(Math.exp(-3), 6);
+	});
+
+	test('共役の組は 1 つの群で、虚部は正。折り返して実軸に乗ると実数の重根になる', () => {
+		const t = 0.1;
+		const [re, im] = cexp([-1, 3], t);
+		const g = groups(`10/(s^2+2s+10) T=${t}`);
+		expect(g).toHaveLength(1);
+		expect(g[0].count).toBe(2);
+		expect(g[0].re).toBeCloseTo(re, 9);
+		expect(g[0].im).toBeCloseTo(im, 9);
+		// ωT = 3.5 rad は負の側に写るが、組なので正の側で表す
+		const h = groups(`10/(s^2+2s+10) T=${3.5 / 3}`);
+		expect(h).toHaveLength(1);
+		expect(h[0].im).toBeGreaterThan(0);
+		// ωT = π
+		const k = groups(`10/(s^2+2s+10) T=${Math.PI / 3}`);
+		expect(k).toHaveLength(1);
+		expect(k[0].im).toBe(0);
+		expect(k[0].count).toBe(2);
+		expect(k[0].re).toBeCloseTo(-Math.exp(-Math.PI / 3), 9);
+	});
+});

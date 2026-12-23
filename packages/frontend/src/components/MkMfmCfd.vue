@@ -45,7 +45,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span v-if="shortenedText != null">{{ shortenedText }}</span>
 			<span :class="$style.note">{{ noteText }}</span>
 		</span>
-		<MkA :class="$style.link" :to="`/mech-cfd?mfm=${encodeURIComponent(source)}`"><i class="ti ti-flask"></i> {{ i18n.ts._mech._cfd.openLab }}</MkA>
+		<MkA :class="$style.link" :to="`/mech-cfd?mfm=${encodeURIComponent(source)}`" @keydown.enter.stop><i class="ti ti-flask"></i> {{ i18n.ts._mech._cfd.openLab }}</MkA>
 	</span>
 </MkMfmMechCard>
 </template>

@@ -6,11 +6,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 <!-- 添付の G コード（.nc・.gcode・.ngc・.tap）を 3D で見る（Mech-Misskey で追加。mech.14）。最初は帯だけで、押したときに three.js とファイルを読む -->
 <template>
 <div :class="$style.root">
-	<div v-if="hide" :class="$style.sensitive" @click="reveal">
+	<button v-if="hide" class="_button" :class="$style.sensitive" type="button" @keydown.enter.stop @click="reveal">
 		<span style="font-size: 1.6em;"><i class="ti ti-alert-triangle"></i></span>
 		<b>{{ i18n.ts.sensitive }}</b>
 		<span>{{ i18n.ts.clickToShow }}</span>
-	</div>
+	</button>
 	<template v-else>
 		<div :class="$style.bar">
 			<span :class="$style.icon"><i class="ti ti-route"></i></span>
@@ -209,6 +209,7 @@ const stopText = computed(() => {
 
 .sensitive {
 	display: flex;
+	width: 100%;
 	align-items: center;
 	gap: 4px;
 	font-size: 12px;

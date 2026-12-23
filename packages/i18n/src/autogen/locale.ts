@@ -21613,7 +21613,7 @@ export interface Locale extends ILocale {
              */
             "notePath": string;
             /**
-             * 重量と重心の書き方が読めません（例: empty=600@2.1 pilot=80@2.0 fuel=100@2.3。項目は 名前=重さ@アーム）
+             * 重量と重心の書き方が読めません（例: empty=600@2.1 pilot=80@2.0 fuel=100@2.3）。項目は 名前=重さ@アーム です
              */
             "invalid": string;
             /**
@@ -22221,11 +22221,11 @@ export interface Locale extends ILocale {
              */
             "legendTime": ParameterizedString<"w" | "i">;
             /**
-             * 電気と機械の応答の速さの差が大きすぎるので、時間の応答は描きません
+             * 電気と機械の応答の速さの差が大きすぎるので、時間応答は描きません
              */
             "stiff": string;
             /**
-             * 時間の応答を計算できませんでした
+             * 時間応答を計算できませんでした
              */
             "failed": string;
             /**
@@ -23335,7 +23335,7 @@ export interface Locale extends ILocale {
              */
             "changeBody": string;
             /**
-             * 記録をノートにする
+             * 記録をノートで共有
              */
             "share": string;
             /**
@@ -23651,7 +23651,7 @@ export interface Locale extends ILocale {
              */
             "starred": string;
             /**
-             * 最初に戻す
+             * リセット
              */
             "reset": string;
             /**
@@ -23663,7 +23663,7 @@ export interface Locale extends ILocale {
              */
             "next": string;
             /**
-             * ノートにする
+             * ノートで共有
              */
             "share": string;
             /**

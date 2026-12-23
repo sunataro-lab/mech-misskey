@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- MFM の $[gcode …]: G コードのプレビュー。工具の通り道を 3D で描き、押すと工具が動く（Mech-Misskey で追加。mech.14） -->
 <template>
-<MkMfmMechCard v-model:seen="seen" :source="source" name="gcode" :pendingHeight="'body' in read ? 430 : undefined" :error="seen ? view.error : null" :title="seen ? i18n.ts._mech._gcode.title : ''">
+<MkMfmMechCard v-model:seen="seen" :source="source" name="gcode" :pendingHeight="'body' in read ? 460 : undefined" :error="seen ? view.error : null" :title="seen ? i18n.ts._mech._gcode.title : ''">
 	<template v-if="view.run != null">
 		<span ref="sceneEl" :class="$style.scene">
 			<MkMech3dView :frame="frame" :lines="lines" :points="points" :ariaLabel="ariaLabel"/>

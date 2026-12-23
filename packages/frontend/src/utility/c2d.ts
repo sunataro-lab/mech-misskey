@@ -52,6 +52,8 @@ const POLE_CHECK_FLOOR = 1e-30;
 const UNIT_POLE_TOL = 1e-9;
 /** 虚軸の上の極 ±jω で ωT が 2π の整数倍とみなす幅（相対）。ZOH ではその極が z = 1 に写る */
 const ALIAS_TOL = 1e-6;
+/** 写した z の極が、実軸の上か、ほかの群と同じ所とみなす幅（相対） */
+const MERGE_TOL = 1e-9;
 /** $[step] の自動の時間の長さで、速い極に合わせた刻みの数の上限（control.ts の maxAutoSpan と同じ値） */
 const MAX_AUTO_STEPS = 100000;
 /** 図の範囲の半径の上限（これより遠い根は図の外。値は一覧に出す） */
@@ -311,7 +313,7 @@ function solve({ tf, t, method }: C2dInput): C2dSolve {
 			gz,
 			poles,
 			zeros,
-			poleGroups: groupRoots(poles),
+			poleGroups: mapPoleGroups(groupRoots(sPoles), t, method),
 			zeroGroups: groupRoots(zeros),
 			stability,
 			dcContinuous,
@@ -322,6 +324,41 @@ function solve({ tf, t, method }: C2dInput): C2dSolve {
 			stepSkipped,
 		},
 	};
+}
+
+/**
+ * z 平面の極の群。z の極は 1 のそばに集まり、そのまま群に集めると別々の極まで重根に見えるので、
+ * s 平面で集めた群を写す（重複度は写しても変わらない）。折り返しで実軸に乗った共役の組は実数の重根にし、同じ所に重なった群は足す
+ */
+function mapPoleGroups(groups: PoleZeroEntry[], t: number, method: C2dInput['method']): PoleZeroEntry[] {
+	const out: PoleZeroEntry[] = [];
+	for (const g of groups) {
+		let re: number;
+		let im: number;
+		if (method === 'zoh') {
+			const m = Math.exp(g.re * t);
+			re = m * Math.cos(g.im * t);
+			im = m * Math.sin(g.im * t);
+		} else {
+			// (1 + pT/2) / (1 − pT/2)
+			const a = g.re * t / 2;
+			const b = g.im * t / 2;
+			const d = (1 - a) * (1 - a) + b * b;
+			re = (1 - a * a - b * b) / d;
+			im = 2 * b / d;
+		}
+		const size = Math.hypot(re, im);
+		im = Math.abs(im) <= MERGE_TOL * size ? 0 : Math.abs(im);
+		if (Math.abs(re) <= MERGE_TOL * size) re = 0;
+		const same = out.find(o => Math.hypot(o.re - re, o.im - im) <= MERGE_TOL * size);
+		if (same != null) {
+			same.count += g.count;
+			continue;
+		}
+		const wn = Math.hypot(re, im);
+		out.push({ re, im, count: g.count, side: rootSide([re, im]), zeta: im > 0 ? -re / wn : null, wn: im > 0 ? wn : null });
+	}
+	return out.sort((a, b) => b.re - a.re || a.im - b.im);
 }
 
 /** ωT が 2π の 0 でない整数倍か（ZOH で e^{jωT} = 1） */

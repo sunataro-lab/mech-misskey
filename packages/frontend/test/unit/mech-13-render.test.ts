@@ -4,7 +4,7 @@
  */
 
 // 目録の見本を全部、ノートと同じ入口（MkMfm）で実際に描く。
-// 部品の初めの読み込みの誤り（宣言の前に触れるなど）と、図の中のボタンの Enter がノートに届く誤りを、部品ごとの試験が無くても見つける
+// 部品の初めの読み込みの誤り（宣言の前に触れるなど）と、図の中のボタンやリンクの Enter がノートに届く誤りを、部品ごとの試験が無くても見つける
 
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/vue';
@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 describe('目録の見本を描く', () => {
-	test('どの見本も警告や誤りなしに描け、中のボタンの Enter は外に届かない', async () => {
+	test('どの見本も警告や誤りなしに描け、中のボタンとリンクの Enter は外に届かない', async () => {
 		// 見えたとすぐ知らせる（見えてから計算する部品も動かす）
 		vi.stubGlobal('IntersectionObserver', class {
 			constructor(private cb: (entries: { isIntersecting: boolean; target: Element }[]) => void) {}
@@ -58,7 +58,7 @@ describe('目録の見本を描く', () => {
 			if ((container.textContent ?? '').includes(`$[${name}`)) problems.push(`${name}: 原文のまま`);
 			let reached = false;
 			container.addEventListener('keydown', () => { reached = true; });
-			for (const b of container.querySelectorAll('button, [role=slider], [role=application]')) {
+			for (const b of container.querySelectorAll('button, a[href], [role=slider], [role=application]')) {
 				buttons++;
 				reached = false;
 				b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
