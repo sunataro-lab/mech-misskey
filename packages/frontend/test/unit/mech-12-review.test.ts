@@ -63,9 +63,9 @@ describe('ボード線図のゲイン余裕', () => {
 	});
 
 	test('右半面の零点の所を、虚軸の上の極と取り違えない', () => {
-		const { gainMargin } = margins('6(s^2-1.4s+12.25)/((s+16)(s+4.6))');
-		// 閉ループ 7K s² … の s の係数が 0 になるゲイン: 20.6 − 8.4K = 0
-		expect(gainMargin?.db).toBeCloseTo(20 * Math.log10(20.6 / 8.4), 6);
+		const { gainMargin } = margins('6.5(s^2-2.4s+36)/((s+17.5)(s+15.4))');
+		// 閉ループの分母 (1 + 6.5K)s² + (32.9 − 15.6K)s + … の s の係数が 0 になるゲイン
+		expect(gainMargin?.db).toBeCloseTo(20 * Math.log10(32.9 / 15.6), 6);
 	});
 
 	test('ふつうの系は今までどおり', () => {
