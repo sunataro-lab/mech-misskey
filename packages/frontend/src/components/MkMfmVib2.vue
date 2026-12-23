@@ -18,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<text :class="$style.label" :x="pos2 + BOX2 / 2" :y="SCENE_H - 10 - BOX2 / 2 + 3" text-anchor="middle">m2</text>
 		</svg>
 		<MkMfmPlayBar :playing="playing" :disabled="elapsed >= MAX_TIME" @toggle="toggle" @reset="reset">
-			<button v-for="(_, i) in view.modes" :key="i" class="_button" :class="[$style.modeButton, mode === i ? $style.active : null]" type="button" @click="mode = i">{{ i18n.tsx._mech._vib2.modeLabel({ n: i + 1 }) }}</button>
+			<button v-for="(_, i) in view.modes" :key="i" class="_button" :class="[$style.modeButton, mode === i ? $style.active : null]" type="button" :aria-pressed="mode === i" @keydown.enter.stop @click="mode = i">{{ i18n.tsx._mech._vib2.modeLabel({ n: i + 1 }) }}</button>
 		</MkMfmPlayBar>
 		<MkMfmPlot
 			:xRange="view.xRange"

@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span>{{ i18n.ts._mech._pump.point }}: <b>Q = {{ fmt(view.op.Q * 1000) }} L/s{{ i18n.ts._mech._punct.sep }}H = {{ fmt(view.op.H) }} m</b></span>
 				<span>{{ i18n.ts._mech._pump.power }}: ρgQH = {{ fmt(view.op.power / 1000) }} kW</span>
 			</template>
-			<span v-else :class="$style.ng">{{ i18n.ts._mech._pump.noFlow }}</span>
+			<span v-else :class="$style.ng">{{ view.beyond ? i18n.ts._mech._pump.beyond : i18n.ts._mech._pump.noFlow }}</span>
 			<span :class="$style.note">{{ i18n.ts._mech._pump.legend }}</span>
 			<span :class="$style.note">{{ i18n.ts._mech._pump.note }}</span>
 		</span>
@@ -34,7 +34,7 @@ import { computed, ref } from 'vue';
 import MkMfmMechCard from '@/components/MkMfmMechCard.vue';
 import MkMfmPlot from '@/components/MkMfmPlot.vue';
 import MkMfmKnob from '@/components/MkMfmKnob.vue';
-import { operatingPoint, parsePump, pumpHead, systemHead } from '@/utility/fluid.js';
+import { noOperatingPoint, operatingPoint, parsePump, pumpHead, systemHead } from '@/utility/fluid.js';
 import { linspace } from '@/utility/mech-args.js';
 import { axesOf } from '@/utility/mech-plot.js';
 import type { PlotAxes } from '@/utility/mech-plot.js';
@@ -51,8 +51,8 @@ const params = parsePump(props.source);
 /** 回転数の比（相似則） */
 const ratio = ref(1);
 
-const view = computed((): { error: string | null; title: string; axes: PlotAxes | null; pump: [number, number][]; system: [number, number][]; op: { Q: number; H: number; power: number } | null } => {
-	const bad = { error: i18n.ts._mech._pump.invalid, title: '', axes: null, pump: [], system: [], op: null };
+const view = computed((): { error: string | null; title: string; axes: PlotAxes | null; pump: [number, number][]; system: [number, number][]; op: { Q: number; H: number; power: number } | null; beyond: boolean } => {
+	const bad = { error: i18n.ts._mech._pump.invalid, title: '', axes: null, pump: [], system: [], op: null, beyond: false };
 	if (params == null) return bad;
 	try {
 		const s = ratio.value;
@@ -71,6 +71,7 @@ const view = computed((): { error: string | null; title: string; axes: PlotAxes 
 			pump,
 			system,
 			op,
+			beyond: noOperatingPoint(params, s) === 'beyond',
 		};
 	} catch {
 		return bad;

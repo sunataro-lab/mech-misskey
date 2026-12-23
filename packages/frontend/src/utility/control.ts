@@ -97,40 +97,48 @@ export function polyRoots(p: Poly): Complex[] {
 	const roots: Complex[] = Array.from({ length: zeros }, () => [0, 0] as Complex);
 	if (m < 1) return roots;
 	const lead = q[m];
-	const monic = q.map(c => c / lead);
 	if (m === 1) {
-		roots.push([-monic[0], 0]);
+		roots.push([-q[0] / lead, 0]);
 		return roots;
 	}
-	// 根の大きさの上限（コーシーの評価）で初期値の円の半径を決める
-	const radius = 1 + Math.max(...monic.slice(0, m).map(Math.abs));
+	// 根の大きさの上限（藤原の評価 2·max|a_{m−k}|^{1/k}）で割って、根を単位円の中に入れる
+	// （桁の違う根があると係数が 1e20 を超え、そのままでは積があふれる）。2 のべきで割るので丸めは入らない
+	const radius = 2 ** Math.ceil(Math.log2(2 * Math.max(...q.slice(0, m).map((c, i) => Math.abs(c / lead) ** (1 / (m - i))))));
+	const monic = q.map((c, i) => c / lead / radius ** (m - i));
 	let z: Complex[] = Array.from({ length: m }, (_, k) => {
 		const angle = (2 * Math.PI * k) / m + 0.4;
-		return [radius * Math.cos(angle), radius * Math.sin(angle)];
+		return [Math.cos(angle), Math.sin(angle)];
 	});
+	// 動きは根の大きさとの比で見る（いちばん大きい根で決めると、桁の違う小さい根が粗いまま止まる）。
+	// 重根では誤差の幅の中をさまようので、いちばん動きの小さかった回の値を使い、良くならなければ打ち切る
+	let best = z;
+	let bestDelta = Infinity;
+	let bestIter = 0;
 	for (let iter = 0; iter < 2000; iter++) {
 		let maxDelta = 0;
 		const next = z.map((zi, i) => {
-			const [vr, vi] = evalPolyComplex(monic, zi);
-			let dr = 1;
-			let di = 0;
+			let [qr, qi] = evalPolyComplex(monic, zi);
 			for (let j = 0; j < m; j++) {
 				if (j === i) continue;
 				const ar = zi[0] - z[j][0];
 				const ai = zi[1] - z[j][1];
-				const nr = dr * ar - di * ai;
-				di = dr * ai + di * ar;
-				dr = nr;
+				const den = ar * ar + ai * ai || 1e-300;
+				const nr = (qr * ar + qi * ai) / den;
+				qi = (qi * ar - qr * ai) / den;
+				qr = nr;
 			}
-			const den = dr * dr + di * di || 1e-300;
-			const qr = (vr * dr + vi * di) / den;
-			const qi = (vi * dr - vr * di) / den;
-			maxDelta = Math.max(maxDelta, Math.hypot(qr, qi));
+			maxDelta = Math.max(maxDelta, Math.hypot(qr, qi) / (Math.hypot(zi[0], zi[1]) || 1e-300));
 			return [zi[0] - qr, zi[1] - qi] as Complex;
 		});
 		z = next;
-		if (maxDelta < 1e-14 * radius) break;
+		if (maxDelta < bestDelta) {
+			best = z;
+			bestDelta = maxDelta;
+			bestIter = iter;
+		}
+		if (maxDelta < 1e-15 || (bestDelta < 1e-2 && iter - bestIter > 100)) break;
 	}
+	z = best.map(([re, im]) => [re * radius, im * radius]);
 	// 虚部がごく小さいものは実数の根にそろえる
 	for (const r of z) {
 		const scale = Math.max(1, Math.hypot(r[0], r[1]));
@@ -399,14 +407,17 @@ export type BodeResult = {
 	phaseMargin: { w: number; deg: number } | null;
 	/** 位相交差（−180°）の角周波数とゲイン余裕（dB）。交差しなければ null */
 	gainMargin: { w: number; db: number } | null;
+	/** ゲインの山（両側より高い所）のうちいちばん高いもの。山が無ければ null。虚軸の上の極なら db は ∞ */
+	peak: { w: number; db: number } | null;
 };
 
 /** 根の大きさから、見る周波数の範囲（10 の何乗から何乗まで）を決める */
 export function autoFrequencyRange(tf: TransferFunction): [number, number] {
 	const mags = [...polyRoots(tf.num), ...polyRoots(tf.den)].map(([r, i]) => Math.hypot(r, i)).filter(m => m > 1e-9);
 	if (mags.length === 0) return [-2, 2];
-	let lo = Math.floor(Math.log10(Math.min(...mags))) - 1;
-	let hi = Math.ceil(Math.log10(Math.max(...mags))) + 1;
+	// 根が 10 のべきちょうどのとき、丸めの誤差で 1 桁ずれないようにする
+	let lo = Math.floor(Math.log10(Math.min(...mags)) + 1e-6) - 1;
+	let hi = Math.ceil(Math.log10(Math.max(...mags)) - 1e-6) + 1;
 	if (hi - lo < 3) {
 		lo -= 1;
 		hi += 1;
@@ -415,55 +426,117 @@ export function autoFrequencyRange(tf: TransferFunction): [number, number] {
 	return [lo, hi];
 }
 
+/** 虚軸の上の極・零点（減衰 0）の近くで、いちばん近づける幅（ω に対する割合） */
+const AXIS_GAP = 1e-4;
+
+/** 虚軸の上の共役の根か（ω に対する実部の割合が、計算の誤差の幅の中） */
+function isUndamped([re, im]: Complex): boolean {
+	return im > 0 && Math.abs(re) <= 1e-7 * im;
+}
+
+/**
+ * 周波数の標本。対数で等間隔の samples 個に、減衰の小さい共役の極・零点の近くの点を足す（小さい順）。
+ * 共振の山と谷の幅は根の実部の大きさ σ ほどで、ζ が 0.01 を切ると等間隔の点のあいだに落ちる。
+ * |G| は (ω − ωd)/σ の関数に近いので、ω = ωd + σ·tan(φ/2) を φ の等間隔で置く（ナイキスト線図の円もなめらかになる）
+ */
+export function frequencySamples(tf: TransferFunction, [lo, hi]: [number, number], samples: number): number[] {
+	const ws = Array.from({ length: samples }, (_, i) => 10 ** (lo + (hi - lo) * i / (samples - 1)));
+	const step = Math.LN10 * (hi - lo) / (samples - 1);
+	const extra: number[] = [];
+	for (const root of [...polyRoots(tf.num), ...polyRoots(tf.den)]) {
+		const [re, im] = root;
+		if (im <= 0) continue;
+		const undamped = isUndamped(root);
+		const sigma = undamped ? AXIS_GAP * im : Math.abs(re);
+		const at = (n: number) => sigma * Math.tan(n * Math.PI / 48);
+		// 等間隔の点のほうが細かければ足さない
+		if (at(1) >= step * im) continue;
+		// 2 次の系の |G| が最大になる ω は √(ωd² − σ²)。虚軸の上の根では |G| が 0 か ∞ なので、真上には置かない
+		if (!undamped) extra.push(im, Math.sqrt(im * im - re * re));
+		const offsets = Array.from({ length: 23 }, (_, i) => at(i + 1)).filter(d => !undamped || d >= sigma);
+		for (let d = 2 * at(23); d < step * im; d *= 2) offsets.push(d);
+		for (const d of offsets) extra.push(im - d, im + d);
+	}
+	const min = ws[0];
+	const max = ws[ws.length - 1];
+	return [...ws, ...extra.filter(w => w > min && w < max)].sort((a, b) => a - b);
+}
+
+/** ゲインの山のうちいちばん高いもの。計算の誤差で波打つだけの所（両側との差が 0.01 dB まで）は除く */
+function gainPeak(points: BodePoint[], poles: Complex[]): BodeResult['peak'] {
+	let peak: BodeResult['peak'] = null;
+	for (let i = 1; i + 1 < points.length; i++) {
+		const db = points[i].gainDb;
+		if (!(db > points[i - 1].gainDb && db >= points[i + 1].gainDb) || (peak != null && db <= peak.db)) continue;
+		// 自分より高い点に当たるまでの、両側のいちばん低い所
+		const floor = (dir: 1 | -1) => {
+			let low = db;
+			for (let j = i + dir; j >= 0 && j < points.length && points[j].gainDb <= db; j += dir) low = Math.min(low, points[j].gainDb);
+			return low;
+		};
+		if (db - Math.max(floor(1), floor(-1)) > 0.01) peak = { w: points[i].w, db };
+	}
+	if (peak == null) return null;
+	const w = peak.w;
+	const axis = poles.find(p => isUndamped(p) && Math.abs(w - p[1]) <= 2 * AXIS_GAP * p[1]);
+	return axis == null ? peak : { w: axis[1], db: Infinity };
+}
+
 /**
  * ボード線図。位相は根ごとの角度の和で出す（鋭い共振でも、隣の点との比べ方で 360° 飛ばない）。
- * 係数が負なら −180° から数える。
+ * 係数が負なら −180° から数える。交差が 2 つ以上あるときの余裕は、0 dB・0° にいちばん近いもの。
  */
 export function bode(tf: TransferFunction, decades: [number, number], samples = 400): BodeResult {
 	const zeros = polyRoots(tf.num);
 	const poles = polyRoots(tf.den);
 	const k = tf.num[tf.num.length - 1] / tf.den[tf.den.length - 1];
 	const base = k < 0 ? -180 : 0;
-	const points: BodePoint[] = [];
-	for (let i = 0; i < samples; i++) {
-		const w = 10 ** (decades[0] + ((decades[1] - decades[0]) * i) / (samples - 1));
+	const at = (w: number): BodePoint => {
 		const [nr, ni] = evalPolyComplex(tf.num, [0, w]);
 		const [dr, di] = evalPolyComplex(tf.den, [0, w]);
-		const mag = Math.hypot(nr, ni) / Math.hypot(dr, di);
 		let phase = base;
 		for (const [zr, zi] of zeros) phase += Math.atan2(w - zi, -zr) * 180 / Math.PI;
 		for (const [pr, pi] of poles) phase -= Math.atan2(w - pi, -pr) * 180 / Math.PI;
-		points.push({ w, gainDb: 20 * Math.log10(mag), phaseDeg: phase });
-	}
+		return { w, gainDb: 20 * Math.log10(Math.hypot(nr, ni) / Math.hypot(dr, di)), phaseDeg: phase };
+	};
+	const points = frequencySamples(tf, decades, samples).map(at);
+	// 線をまたぐ所を、式そのものの二分法で詰める（ゲインの傾きが急な共振の近くでは、直線の補間だと余裕が 1 割ほどずれる）
+	const crossing = (a: BodePoint, b: BodePoint, value: (p: BodePoint) => number): BodePoint => {
+		const above = value(a) >= 0;
+		let [lo, hi] = [a.w, b.w];
+		for (let i = 0; i < 50; i++) {
+			const mid = Math.sqrt(lo * hi);
+			if (value(at(mid)) >= 0 === above) lo = mid; else hi = mid;
+		}
+		return at(Math.sqrt(lo * hi));
+	};
 
 	let phaseMargin: BodeResult['phaseMargin'] = null;
 	let gainMargin: BodeResult['gainMargin'] = null;
 	for (let i = 0; i + 1 < points.length; i++) {
 		const a = points[i];
 		const b = points[i + 1];
-		if (phaseMargin == null && Number.isFinite(a.gainDb) && Number.isFinite(b.gainDb) && (a.gainDb >= 0) !== (b.gainDb >= 0)) {
-			const t = a.gainDb / (a.gainDb - b.gainDb);
-			const w = 10 ** (Math.log10(a.w) + t * (Math.log10(b.w) - Math.log10(a.w)));
-			const phase = a.phaseDeg + t * (b.phaseDeg - a.phaseDeg);
+		if (Number.isFinite(a.gainDb) && Number.isFinite(b.gainDb) && (a.gainDb >= 0) !== (b.gainDb >= 0)) {
+			const { w, phaseDeg } = crossing(a, b, p => p.gainDb);
 			// 余裕は −180° からの差を (−180, 180] にそろえたもの
-			let deg = phase + 180;
-			deg = ((deg + 180) % 360 + 360) % 360 - 180;
-			phaseMargin = { w, deg };
+			const deg = (phaseDeg % 360 + 360) % 360 - 180;
+			if (phaseMargin == null || Math.abs(deg) < Math.abs(phaseMargin.deg)) phaseMargin = { w, deg };
 		}
-		if (gainMargin == null) {
-			// −180° + 360°k の線をまたいだところ
-			const ka = Math.floor((a.phaseDeg + 180) / 360);
-			const kb = Math.floor((b.phaseDeg + 180) / 360);
-			if (ka !== kb) {
-				const line = -180 + 360 * Math.max(ka, kb);
-				const t = (line - a.phaseDeg) / (b.phaseDeg - a.phaseDeg);
-				const w = 10 ** (Math.log10(a.w) + t * (Math.log10(b.w) - Math.log10(a.w)));
-				const db = a.gainDb + t * (b.gainDb - a.gainDb);
-				if (Number.isFinite(db)) gainMargin = { w, db: -db };
-			}
+		// −180° + 360°k の線をまたいだところ
+		const ka = Math.floor((a.phaseDeg + 180) / 360);
+		const kb = Math.floor((b.phaseDeg + 180) / 360);
+		if (ka !== kb) {
+			const line = -180 + 360 * Math.max(ka, kb);
+			const { w, gainDb } = crossing(a, b, p => p.phaseDeg - line);
+			// 虚軸の上の極では位相が跳び、ゲインは ∞ になる（どんなに小さいゲインでも不安定）。虚軸の上の零点は 0 なので余裕に数えない
+			const jump = Math.abs(at(w * (1 + 1e-9)).phaseDeg - at(w * (1 - 1e-9)).phaseDeg) > 90;
+			const atPole = jump && gainDb > a.gainDb && gainDb > b.gainDb;
+			if (jump && !atPole) continue;
+			const db = atPole ? -Infinity : -gainDb;
+			if (!Number.isNaN(db) && (gainMargin == null || Math.abs(db) < Math.abs(gainMargin.db))) gainMargin = { w, db };
 		}
 	}
-	return { points, phaseMargin, gainMargin };
+	return { points, phaseMargin, gainMargin, peak: gainPeak(points, poles) };
 }
 
 //#endregion
@@ -572,6 +645,7 @@ export function stepResponse(tf: TransferFunction, tEnd: number, maxPoints = 600
 	let prevT = 0;
 	let prevR = metric ? output(x) / fv! : 0;
 	let peak = prevR;
+	let prevR2 = prevR;
 	let t10: number | null = metric && prevR >= 0.1 ? 0 : null;
 	let t90: number | null = metric && prevR >= 0.9 ? 0 : null;
 	// ±2% の外にいた最後の刻みの次の時刻（最後の刻みで外なら null）
@@ -595,12 +669,15 @@ export function stepResponse(tf: TransferFunction, tEnd: number, maxPoints = 600
 		if (metric) {
 			const r = y / fv!;
 			if (r > peak) peak = r;
+			// 山の頂は刻みのあいだにあるので、3 点を通る放物線の頂で見る（1 刻みは最大で 0.5 rad ある）
+			if (s > 1 && prevR > prevR2 && prevR >= r) peak = Math.max(peak, prevR - (r - prevR2) ** 2 / (8 * (r - 2 * prevR + prevR2)));
 			if (t10 == null && prevR < 0.1 && r >= 0.1) t10 = prevT + (0.1 - prevR) / (r - prevR) * dt;
 			if (t90 == null && prevR < 0.9 && r >= 0.9) t90 = prevT + (0.9 - prevR) / (r - prevR) * dt;
 			if (Math.abs(r - 1) > 0.02) {
 				lastOut = t;
 				lastOutIsEnd = s === steps;
 			}
+			prevR2 = prevR;
 			prevR = r;
 			prevT = t;
 		}

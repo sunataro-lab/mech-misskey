@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- MFM の $[frame3d tower P=20]: 立体の骨組み（3D のはり要素）の変位・断面力・応力。回して見られる（Mech-Misskey で追加。mech.12） -->
 <template>
-<MkMfmMechCard v-model:seen="seen" :source="source" name="frame3d" :pendingHeight="model != null ? 420 : undefined" :error="seen ? view.error : null" :title="seen ? i18n.ts._mech._frame3d.title : ''">
+<MkMfmMechCard v-model:seen="seen" :source="source" name="frame3d" :pendingHeight="model != null ? 450 : undefined" :error="seen ? view.error : null" :title="seen ? i18n.ts._mech._frame3d.title : ''">
 	<template v-if="model != null && view.res != null">
 		<span :class="$style.modes">
 			<button v-if="hasStress" class="_button" :class="[$style.modeButton, mode === 'stress' ? $style.active : null]" type="button" :aria-pressed="mode === 'stress'" @keydown.enter.stop @click="mode = 'stress'">{{ i18n.ts._mech._frame3d.modeStress }}</button>

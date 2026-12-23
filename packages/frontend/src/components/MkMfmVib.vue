@@ -17,8 +17,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			yLabel="X/(F/k)"
 			:ariaLabel="i18n.ts._mech._vib.resonance"
 		/>
-		<MkMfmKnob v-if="params.F !== 0" v-model="omega" label="ω" :min="0" :max="omegaMax" unit="rad/s"/>
-		<MkMfmKnob v-model="zeta" label="ζ" :min="0" :max="zetaMax"/>
+		<MkMfmKnob v-if="params.F !== 0" v-model="omega" label="ω" :name="i18n.ts._mech._vib.driving" :min="0" :max="omegaMax" unit="rad/s"/>
+		<MkMfmKnob v-model="zeta" label="ζ" :name="i18n.ts._mech._vib.damping" :min="0" :max="zetaMax"/>
 		<span :class="$style.info">
 			<span>ωn = √(k/m) = {{ fmt(view.p.wn) }} rad/s{{ i18n.ts._mech._punct.open }}fn = {{ fmt(view.p.wn / (2 * Math.PI)) }} Hz{{ i18n.ts._mech._punct.close }}</span>
 			<span>ζ = c/(2√(mk)) = {{ fmt(view.p.zeta) }}{{ view.p.zeta < 1 ? `${i18n.ts._mech._punct.sep}ωd = ${fmt(view.p.wd)} rad/s${i18n.ts._mech._punct.sep}δ = ${fmt(view.p.logDec)}` : '' }}{{ i18n.ts._mech._punct.open }}{{ view.p.zeta < 1 ? i18n.ts._mech._vib.under : view.p.zeta === 1 ? i18n.ts._mech._vib.critical : i18n.ts._mech._vib.over }}{{ i18n.ts._mech._punct.close }}</span>

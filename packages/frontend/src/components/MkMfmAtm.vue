@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <MkMfmMechCard v-model:seen="seen" :source="source" name="atm" :pendingHeight="input != null ? 260 : undefined" :error="seen ? view.error : null" :title="seen ? view.title : ''">
 	<template v-if="input != null && view.s != null">
 		<MkMfmPlot v-bind="AXES" :series="[{ points: PROFILE }]" :markers="[[view.s.T, view.s.z / 1000]]" :hlines="[view.s.z / 1000]" xLabel="T K" yLabel="z km" :ariaLabel="i18n.ts._mech._atm.profile"/>
-		<MkMfmKnob v-model="altitude" label="z" :min="0" :max="86" :step="0.1" unit="km"/>
+		<MkMfmKnob v-model="altitude" label="z" :name="i18n.ts._mech._atm.altitude" :min="0" :max="ATM_MAX_ALTITUDE / 1000" :step="0.1" unit="km"/>
 		<span :class="$style.info">
 			<span>{{ i18n.ts._mech._atm.temperature }}: <b>T = {{ fmt(view.s.T) }} K</b>{{ i18n.ts._mech._punct.open }}{{ fmt(view.s.T - 273.15) }} °C{{ i18n.ts._mech._punct.close }}</span>
 			<span>{{ i18n.ts._mech._atm.pressure }}: <b>p = {{ fmt(view.s.p / 1000) }} kPa</b>{{ i18n.ts._mech._punct.open }}p/p₀ = {{ fmt(view.s.p / 101325) }}{{ i18n.ts._mech._punct.close }}</span>
@@ -26,7 +26,7 @@ import { computed, ref } from 'vue';
 import MkMfmMechCard from '@/components/MkMfmMechCard.vue';
 import MkMfmPlot from '@/components/MkMfmPlot.vue';
 import MkMfmKnob from '@/components/MkMfmKnob.vue';
-import { atmProfile, atmosphere, parseAtm } from '@/utility/aerospace.js';
+import { ATM_MAX_ALTITUDE, atmProfile, atmosphere, parseAtm } from '@/utility/aerospace.js';
 import type { AtmState } from '@/utility/aerospace.js';
 import { axesOf } from '@/utility/mech-plot.js';
 import { fmt } from '@/utility/mech-expr.js';

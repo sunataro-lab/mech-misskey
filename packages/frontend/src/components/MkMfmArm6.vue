@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- MFM の $[arm6 x=0.5 y=0.2 z=0.6 pitch=90]: 球面の手首を持つ 6 軸アームの逆運動学（解は 8 つまで）。目標を変えると選んだ解へ動く（Mech-Misskey で追加。mech.12） -->
 <template>
-<MkMfmMechCard v-model:seen="seen" :source="source" name="arm6" :pendingHeight="input != null ? 520 : undefined" :error="seen ? view.error : null" :title="seen ? i18n.ts._mech._arm6.title : ''">
+<MkMfmMechCard v-model:seen="seen" :source="source" name="arm6" :pendingHeight="input != null ? 550 : undefined" :error="seen ? view.error : null" :title="seen ? i18n.ts._mech._arm6.title : ''">
 	<template v-if="input != null && view.ok">
 		<span ref="sceneEl" :class="$style.scene">
 			<MkMech3dView :frame="frame" :lines="lines" :points="points" :ariaLabel="i18n.ts._mech._arm6.viewLabel"/>

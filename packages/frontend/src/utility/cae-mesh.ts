@@ -175,6 +175,11 @@ export function delaunay(pts: Vec2[]): number[][] {
 /** モデルからメッシュを作る。maxNodes を超えそうなら MeshError('tooMany') */
 export function buildMesh(m: CaeModel, opts: { maxNodes?: number } = {}): CaeMesh {
 	const maxNodes = opts.maxNodes ?? 4000;
+	/**
+	 * 隅の節点が v 個（うち境界が b 個）の 6 節点のメッシュの、節点の数。オイラーの式から辺の数は 3v − b − 3 + 3 × 穴の数で、
+	 * 辺ごとに中点が 1 つ付く。内側の点が無ければ v = b なので、境界の点だけで 3b − 3 + 3 × 穴の数 になる
+	 */
+	const nodesOf = (v: number, b: number) => 4 * v - b - 3 + 3 * m.holes.length;
 	const h = m.meshSize ?? autoMeshSize(m);
 	const grade = makeGrader(m, h);
 	const poly = m.outline;
@@ -233,6 +238,7 @@ export function buildMesh(m: CaeModel, opts: { maxNodes?: number } = {}): CaeMes
 	}
 	let nBoundary = pts.length;
 	if (holeTooSmall(m, h)) throw new MeshError('holeSmall');
+	if (nodesOf(nBoundary, nBoundary) > maxNodes) throw new MeshError('tooMany');
 	// 内側の点（粗い升目から細かい升目へ。近くに点が無いものだけ入れる）
 	const hMin = Math.max(1e-9, Math.min(h / 4, ...m.holes.map(ho => Math.min(h, 2 * Math.PI * ho.r / 40))));
 	// 升目は h/16 より小さくしない（大きい半径で探すときに升目を何万も回らない）
@@ -267,12 +273,12 @@ export function buildMesh(m: CaeModel, opts: { maxNodes?: number } = {}): CaeMes
 					if (grid.near(p, s * 0.75)) continue;
 					pts.push(p);
 					grid.add(pts.length - 1);
-					if (pts.length > estimateLimit) throw new MeshError('tooMany');
+					if (pts.length > estimateLimit && nodesOf(pts.length, nBoundary) > maxNodes) throw new MeshError('tooMany');
 				}
 			}
 		}
 	};
-	// 隅の節点の数は全体のおよそ 4 分の 1（6 節点の三角形にすると中点で増える）
+	// 隅の節点の数は全体のおよそ 4 分の 1（6 節点の三角形にすると中点で増える）。境界の点が多い細い形ではそれより多いので、nodesOf でも確かめる
 	interiorCandidates(Math.floor(maxNodes / 3.6));
 
 	// 形の外（穴の中・外形の外）の三角形を捨てる
@@ -338,7 +344,7 @@ export function buildMesh(m: CaeModel, opts: { maxNodes?: number } = {}): CaeMes
 			const cx = (p1[0] + p2[0]) / 2; const cy = (p1[1] + p2[1]) / 2;
 			return Math.hypot(q[0] - cx, q[1] - cy) > Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / 2;
 		}));
-		if (bPts.length + iPts.length > maxNodes / 3.6) throw new MeshError('tooMany');
+		if (bPts.length + iPts.length > maxNodes / 3.6 && nodesOf(bPts.length + iPts.length, bPts.length) > maxNodes) throw new MeshError('tooMany');
 	}
 
 	// 使われなかった点を捨てて番号を詰める（境界の点は残す）

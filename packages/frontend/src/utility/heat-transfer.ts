@@ -38,6 +38,8 @@ export type Heat1d = {
 	/** 区切りの数 */
 	n: number;
 	matName: string | null;
+	/** mat= と一緒に書いて、材料の値から変えたもの */
+	overrides: ('k' | 'rho' | 'c')[];
 };
 
 export const HEAT_MAX_CELLS = 200;
@@ -75,7 +77,12 @@ export function parseHeat(src: string): Heat1d | null {
 	if (left == null || right == null) return null;
 	if (left.kind === 'temp' && left.T < -273) return null;
 	if (right.kind === 'temp' && right.T < -273) return null;
-	return { L: v.L, k: v.k, rho: v.rho, c: v.c, T0: v.T0, left, right, n: v.n, matName: matKey != null || !['k', 'rho', 'c'].some(x => a.kv.has(x)) ? mat.name : null };
+	const given = (['k', 'rho', 'c'] as const).filter(x => a.kv.has(x));
+	return {
+		L: v.L, k: v.k, rho: v.rho, c: v.c, T0: v.T0, left, right, n: v.n,
+		matName: matKey != null || given.length === 0 ? mat.name : null,
+		overrides: matKey != null ? given : [],
+	};
 }
 
 /** 温度伝導率 α [m²/s] と、温度が行き渡るまでの目安の時間 L²/α [s] */
@@ -185,6 +192,9 @@ export function parseFin(src: string): Fin | null {
 	return { L: v.L, d: plate ? null : v.d, t: plate ? v.t : null, h: v.h, k: v.k, Tb: v.Tb, Tinf: v.Tinf, tip };
 }
 
+/** 1 次元のフィンの式を使ってよいビオ数の目安 */
+export const FIN_BI_MAX = 0.1;
+
 /** これより mL が大きいと、cosh・sinh を使わずに指数の形で計算する（cosh(mL) と h/(mk) の積があふれないところ） */
 const FIN_ML_EXP = 300;
 
@@ -198,6 +208,8 @@ export type FinResult = {
 	eta: number;
 	/** フィンの有効度（フィンが無いときの根元の面からの放熱との比） */
 	eff: number;
+	/** 厚さ方向のビオ数 h·δ/k（δ は板なら厚さの半分、ピンなら半径）。0.1 を超えると、断面の中の温度を一様とする 1 次元の仮定が崩れる */
+	bi: number;
 	/** 根元から x [mm] での温度 */
 	temp: (xmm: number) => number;
 };
@@ -238,7 +250,8 @@ export function solveFin(f: Fin, L: number = f.L): FinResult {
 	const eta = qPerTheta == null ? q / (f.h * area * thb) : qPerTheta / (f.h * area);
 	const eff = qPerTheta == null ? q / (f.h * A * thb) : qPerTheta / (f.h * A);
 	const temp = (xmm: number) => f.Tinf + thb * shape(xmm / 1000);
-	return { m, mL, q, eta, eff, temp };
+	const bi = f.h * (f.d ?? f.t as number) / 2 / 1000 / f.k;
+	return { m, mL, q, eta, eff, bi, temp };
 }
 
 // ---- $[hx] ----

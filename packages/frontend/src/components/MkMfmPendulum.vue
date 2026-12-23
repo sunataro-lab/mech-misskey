@@ -47,13 +47,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<span v-if="fallen" :class="$style.ng"><i class="ti ti-alert-triangle"></i> {{ i18n.tsx._mech._pendulum.fallen({ t: state.t.toFixed(1) }) }}</span>
 		<span v-else-if="settled" :class="$style.ok">{{ i18n.ts._mech._pendulum.standing }}</span>
 		<span :class="$style.buttons">
-			<button class="_button" :class="$style.button" type="button" :disabled="fallen" @click="toggle">
+			<button class="_button" :class="$style.button" type="button" :disabled="fallen" @keydown.enter.stop @click="toggle">
 				<i :class="playing ? 'ti ti-player-pause' : 'ti ti-player-play'"></i> {{ playing ? i18n.ts._mech._pendulum.pause : i18n.ts._mech._pendulum.start }}
 			</button>
-			<button class="_button" :class="$style.button" type="button" :disabled="fallen" @click="push">
+			<button class="_button" :class="$style.button" type="button" :disabled="fallen" @keydown.enter.stop @click="push">
 				<i class="ti ti-hand-finger-right"></i> {{ i18n.ts._mech._pendulum.push }}
 			</button>
-			<button class="_button" :class="$style.button" type="button" @click="reset">
+			<button class="_button" :class="$style.button" type="button" @keydown.enter.stop @click="reset">
 				<i class="ti ti-refresh"></i> {{ i18n.ts._mech._pendulum.reset }}
 			</button>
 		</span>
@@ -76,7 +76,7 @@ import type { PendulumState } from '@/utility/pendulum.js';
 import MkMfmPlot from '@/components/MkMfmPlot.vue';
 import { formatNumber } from '@/utility/control.js';
 import { niceRange, niceTicks } from '@/utility/control-plot.js';
-import { controlForce, DEFAULT_PLANT, FALLEN_ANGLE, initialState, minimumKp, parsePendulum, stepPendulum } from '@/utility/pendulum.js';
+import { controlForce, DEFAULT_PLANT, FALLEN_ANGLE, PENDULUM_LIMITS, initialState, minimumKp, parsePendulum, stepPendulum } from '@/utility/pendulum.js';
 import { i18n } from '@/i18n.js';
 
 const props = defineProps<{
@@ -102,19 +102,20 @@ const WINDOW = 10;
 /** この時間を過ぎたら止める（開きっぱなしで回り続けないように） */
 const MAX_TIME = 120;
 
-function knobMax(initial: number): number {
+/** つまみの上限（初めの値の 4 倍か 10 の大きいほうを、1・2・5 の 10 のべき倍に切り上げる。引数で書ける上限まで） */
+function knobMax(initial: number, limit: number): number {
 	const target = Math.max(10, initial * 4);
 	const pow = 10 ** Math.floor(Math.log10(target));
-	return ([1, 2, 5, 10].map(m => m * pow).find(v => v >= target) ?? 10 * pow);
+	return Math.min(limit, [1, 2, 5, 10].map(m => m * pow).find(v => v >= target) ?? 10 * pow);
 }
 
 const kp = ref(params?.kp ?? 40);
 const ki = ref(params?.ki ?? 0);
 const kd = ref(params?.kd ?? 8);
 const knobs: { name: string; label: string; model: Ref<number>; max: number }[] = [
-	{ name: 'kp', label: 'Kp', model: kp, max: knobMax(params?.kp ?? 40) },
-	{ name: 'ki', label: 'Ki', model: ki, max: knobMax(params?.ki ?? 0) },
-	{ name: 'kd', label: 'Kd', model: kd, max: knobMax(params?.kd ?? 8) },
+	{ name: 'kp', label: 'Kp', model: kp, max: knobMax(params?.kp ?? 40, PENDULUM_LIMITS.kp[1]) },
+	{ name: 'ki', label: 'Ki', model: ki, max: knobMax(params?.ki ?? 0, PENDULUM_LIMITS.ki[1]) },
+	{ name: 'kd', label: 'Kd', model: kd, max: knobMax(params?.kd ?? 8, PENDULUM_LIMITS.kd[1]) },
 ];
 const gains = () => ({ kp: kp.value, ki: ki.value, kd: kd.value });
 

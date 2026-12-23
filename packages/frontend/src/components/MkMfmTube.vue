@@ -73,7 +73,7 @@ const view = computed(() => {
 	if (!seen.value) return { ...none, error: null };
 	const r = solveTube(input);
 	if (!Number.isFinite(r.f) || !Number.isFinite(r.Leff)) return { ...none, error: i18n.ts._mech._tube.invalid };
-	const xs = linspace(0, input.L, 120);
+	const xs = linspace(0, input.L, Math.max(120, input.n * 16));
 	return {
 		error: null,
 		r,
@@ -93,7 +93,7 @@ const pressurePath = computed(() => {
 	const r = view.value.r;
 	if (input == null || r == null) return '';
 	const c = Math.cos(phase.value);
-	return linspace(0, input.L, 80).map((x, i) => `${i === 0 ? 'M' : 'L'}${sx(x).toFixed(1)},${(MID - P_AMP * c * tubeShape(input, r, x).p).toFixed(1)}`).join('');
+	return linspace(0, input.L, Math.max(80, input.n * 12)).map((x, i) => `${i === 0 ? 'M' : 'L'}${sx(x).toFixed(1)},${(MID - P_AMP * c * tubeShape(input, r, x).p).toFixed(1)}`).join('');
 });
 
 const dots = computed(() => {

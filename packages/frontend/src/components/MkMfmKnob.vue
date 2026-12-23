@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <label :class="$style.knob">
 	<span :class="$style.name">{{ label }}</span>
-	<input v-model.number="model" :class="$style.range" type="range" :min="min" :max="max" :step="step ?? (max - min) / 500" :aria-label="label"/>
+	<input v-model.number="model" :class="$style.range" type="range" :min="min" :max="max" :step="step ?? (max - min) / 500" :aria-label="name ?? label"/>
 	<span :class="$style.value">{{ fmt(model, 3) }}{{ unit ? ` ${unit}` : '' }}</span>
 </label>
 </template>
@@ -17,6 +17,8 @@ import { fmt } from '@/utility/mech-expr.js';
 
 defineProps<{
 	label: string;
+	/** 読み上げの名前（label が記号だけのとき） */
+	name?: string;
 	min: number;
 	max: number;
 	step?: number;

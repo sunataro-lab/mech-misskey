@@ -5,8 +5,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- MFM の $[gdt position dia0.05 A B C]: 幾何公差の記入枠（JIS B 0021 / ISO 1101）を描く（Mech-Misskey で追加） -->
 <template>
-<span v-if="frame.error != null" :class="$style.error" :title="frame.error">
-	<i class="ti ti-alert-triangle"></i> {{ source }}
+<span v-if="frame.error != null" :class="$style.error">
+	<i class="ti ti-alert-triangle"></i> {{ source }} <span :class="$style.reason">{{ frame.error }}</span>
 </span>
 <span v-else :class="$style.root" :title="frame.title">
 	<svg :class="$style.svg" :viewBox="`0 0 ${frame.width} ${CELL_H + 1}`" :style="{ width: `${frame.width / (CELL_H + 1) * 1.6}em` }" role="img" :aria-label="frame.title">
@@ -126,6 +126,11 @@ const frame = computed(() => {
 }
 
 .error {
+	opacity: 0.8;
+}
+
+.reason {
+	font-size: 75%;
 	opacity: 0.8;
 }
 </style>

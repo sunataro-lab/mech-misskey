@@ -180,7 +180,8 @@ function materialsOf(a: BirdInput): AxiMaterial[] {
 	};
 	return [
 		linearLiquid(a.rhoB, a.cB, BODY_BIRD),
-		linearSolid(a.E * 1e6, a.nu, a.rhoP, a.sy * 1e6, BODY_PLATE, opts),
+		// 破壊を選んだときは、割れた板の破片が箱の外へ飛んで行ける（選ばなければ板は 1 枚のままなので、外に出たら計算が壊れたとみなす）
+		linearSolid(a.E * 1e6, a.nu, a.rhoP, a.sy * 1e6, BODY_PLATE, { ...opts, canLeave: opts.jcFail != null }),
 		// 押さえは動かないので強さも破壊も使わない
 		linearSolid(a.E * 1e6, a.nu, a.rhoP, a.sy * 1e6, BODY_PLATE, { fixed: true }),
 	];
@@ -335,7 +336,8 @@ export function createBird(a: BirdInput, probe: BirdProbe = {}): BirdRun | null 
 	const centerPressure = (): number => {
 		let f = 0;
 		for (let i = 0; i < sys.n; i++) {
-			if (sys.mat[i] !== M_PLATE || sys.x[i] >= rc) continue;
+			// 箱の外へ出た破片は、出たときの力が残っているので数えない
+			if (sys.mat[i] !== M_PLATE || sys.active[i] === 0 || sys.x[i] >= rc) continue;
 			f -= sys.mass[i] * sys.contactAz[i];
 		}
 		return f / (Math.PI * rc * rc);

@@ -23,6 +23,15 @@ export function niceTicks(min: number, max: number, count = 5): Tick[] {
 	return ticks;
 }
 
+/** 刻みの決まった目盛り（ゲインの 20 dB、位相の 45° など）。max 個を超えるなら、刻みを 2 倍ずつ粗くする */
+export function stepTicks(min: number, max: number, step: number, count = 7): Tick[] {
+	let d = step;
+	while (Math.floor(max / d + 1e-9) - Math.ceil(min / d - 1e-9) + 1 > count) d *= 2;
+	const ticks: Tick[] = [];
+	for (let k = Math.ceil(min / d - 1e-9); k * d <= max + d * 1e-9; k++) ticks.push({ v: k * d + 0, label: String(k * d + 0) });
+	return ticks;
+}
+
 /** 範囲をきりのよい値に広げる（目盛りの刻みの倍数に丸める） */
 export function niceRange(min: number, max: number, step?: number): [number, number] {
 	if (!Number.isFinite(min) || !Number.isFinite(max)) return [0, 1];

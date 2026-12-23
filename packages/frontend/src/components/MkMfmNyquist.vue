@@ -24,9 +24,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<span :class="$style.info">
 			<span>{{ i18n.tsx._mech._nyquist.openPoles({ n: view.result.openRight }) }}</span>
 			<span v-if="view.result.openAxis > 0">{{ i18n.tsx._mech._nyquist.openAxis({ n: view.result.openAxis }) }}</span>
-			<span>{{ i18n.tsx._mech._nyquist.encirclements({ n: view.result.encirclements }) }}</span>
-			<span>{{ i18n.tsx._mech._nyquist.closedPoles({ n: view.result.closedRight }) }}</span>
-			<span v-if="view.result.closedAxisRepeated" :class="$style.ng">{{ i18n.ts._mech._control.closedLoopUnstable }}</span>
+			<!-- 線図が −1 を通るときは囲む回数が決まらないので、Z = N + P ではなく、極を数えた結果だけを出す -->
+			<template v-if="view.result.encirclements != null">
+				<span>{{ i18n.tsx._mech._nyquist.encirclements({ n: view.result.encirclements }) }}</span>
+				<span>{{ i18n.tsx._mech._nyquist.closedPoles({ n: view.result.closedRight }) }}</span>
+			</template>
+			<span v-else>{{ i18n.tsx._mech._nyquist.closedAxis({ n: view.result.closedAxis, r: view.result.closedRight }) }}</span>
+			<span v-if="view.result.closedAxisRepeated || (view.result.closedAxis > 0 && view.result.closedRight > 0)" :class="$style.ng">{{ i18n.ts._mech._control.closedLoopUnstable }}</span>
 			<span v-else-if="view.result.closedAxis > 0" :class="$style.warn">{{ i18n.ts._mech._nyquist.marginal }}</span>
 			<span v-else :class="view.result.closedRight === 0 ? $style.ok : $style.ng">{{ view.result.closedRight === 0 ? i18n.ts._mech._control.closedLoopStable : i18n.ts._mech._control.closedLoopUnstable }}</span>
 		</span>

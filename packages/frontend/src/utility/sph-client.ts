@@ -4,19 +4,18 @@
  */
 
 // SPH の計算を Web Worker で走らせる（Mech-Misskey で追加。mech.9）。
-// 同時に走るのは画面全体で 1 つだけ（新しく始めると、前のものは 'replaced' で止まる）。流体の MFM と工房の衝突の題材も合わせて 1 つ。
+// 同時に走るのは画面全体で 1 つだけ（新しく始めると、前のものは 'replaced' で止まる）。流体の MFM と工房の衝突の題材も合わせて 1 つ（衝突は Worker が無ければ流さない）。
 // Worker が使えない環境では、画面の側でコマごとに少しずつ（8 ms まで）進める。どちらも決めた時間（流体 30 秒、衝突 180 秒）で止める
 
 import SphSolver from '@/workers/sph-solver?worker';
 import ImpactSolver from '@/workers/sph-impact-solver?worker';
 import { createRun, SPH_MAX_MS } from '@/utility/sph-cases.js';
 import type { SphInfo, SphRequest, SphSnapshot } from '@/utility/sph-cases.js';
-import { createImpact, impactMaxMs } from '@/utility/sph-impact.js';
 import type { ImpactInfo, ImpactInput, ImpactSnapshot } from '@/utility/sph-impact.js';
 import type { ImpactFrame } from '@/utility/sph-impact-common.js';
 
-/** 終わり方: end（決めた時刻・水位に着いた）、diverged（計算が壊れた）、timeout（時間の上限）、cancelled（止めた）、replaced（ほかの計算を始めた）、invalid（読めない）、failed（Worker が落ちた） */
-export type SphEnd = 'end' | 'diverged' | 'timeout' | 'cancelled' | 'replaced' | 'invalid' | 'failed';
+/** 終わり方: end（決めた時刻・水位に着いた）、diverged（計算が壊れた）、timeout（時間の上限）、cancelled（止めた）、replaced（ほかの計算を始めた）、invalid（読めない）、failed（Worker が落ちた）、unsupported（Worker が無いので流さない） */
+export type SphEnd = 'end' | 'diverged' | 'timeout' | 'cancelled' | 'replaced' | 'invalid' | 'failed' | 'unsupported';
 
 export type SphJob = {
 	promise: Promise<SphEnd>;
@@ -47,10 +46,21 @@ let current: { stop: (end: SphEnd) => void } | null = null;
 function startJob<R, I, S>(
 	req: R,
 	makeWorker: () => Worker,
-	makeRun: (req: R) => LocalRun<I, S> | null,
+	/** Worker が無いときに画面の側で進めるもの。null なら流さない（'unsupported'） */
+	makeRun: ((req: R) => LocalRun<I, S> | null) | null,
 	maxMs: number,
 	handlers: Handlers<I, S>,
 ): SphJob {
+	let worker: Worker | null = null;
+	try {
+		worker = typeof Worker === 'undefined' ? null : makeWorker();
+	} catch {
+		worker = null;
+	}
+	// Worker が使えず画面の側でも流せないときは、ほかの計算を止めずに返す
+	if (worker == null && makeRun == null) {
+		return { promise: Promise.resolve<SphEnd>('unsupported'), cancel: () => {} };
+	}
 	current?.stop('replaced');
 	current = null;
 
@@ -69,13 +79,6 @@ function startJob<R, I, S>(
 		},
 	};
 	current = me;
-
-	let worker: Worker | null = null;
-	try {
-		worker = makeWorker();
-	} catch {
-		worker = null;
-	}
 
 	if (worker != null) {
 		const w = worker;
@@ -97,7 +100,11 @@ function startJob<R, I, S>(
 		return { promise, cancel: () => me.stop('cancelled') };
 	}
 
-	// Worker が無い環境（とても古いブラウザなど）
+	// Worker が無い環境（とても古いブラウザなど）。makeRun が null のときは上で返しているが、型のために残す
+	if (makeRun == null) {
+		me.stop('unsupported');
+		return { promise, cancel: () => {} };
+	}
 	const run = makeRun(JSON.parse(JSON.stringify(req)) as R);
 	if (run == null) {
 		me.stop('invalid');
@@ -132,7 +139,10 @@ export function startSph(req: SphRequest, handlers: Handlers<SphInfo, SphSnapsho
 	return startJob(req, () => new SphSolver(), createRun, SPH_MAX_MS, handlers);
 }
 
-/** 工房の衝突の題材（バードストライク・デブリの衝突）。押してから始める */
-export function startImpact(input: ImpactInput, handlers: Handlers<ImpactInfo, ImpactSnapshot>): SphJob {
-	return startJob(input, () => new ImpactSolver(), createImpact, impactMaxMs(input), handlers);
+/**
+ * 工房の衝突の題材（バードストライク・デブリの衝突）。押してから始める。Worker が無ければ流さない。
+ * maxMs は impactMaxMs（流体の MFM の塊に衝突の計算の芯を入れないよう、呼ぶ側から渡す）
+ */
+export function startImpact(input: ImpactInput, maxMs: number, handlers: Handlers<ImpactInfo, ImpactSnapshot>): SphJob {
+	return startJob(input, () => new ImpactSolver(), null, maxMs, handlers);
 }

@@ -13,6 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
+import { observeResize } from '@/utility/shared-resize-observer.js';
 
 const props = defineProps<{
 	formula: string;
@@ -47,7 +48,7 @@ function render() {
 // 文中の式は、ノートの幅を越えたときだけ横に送れる箱にする（mech.5 の D。mech.1 の要修正 3）。
 // いつも箱にすると、前からのノートの式の高さの揃え方や折り返しの位置が変わるので、越えたものだけにする
 const wide = ref(false);
-let resizeObserver: ResizeObserver | null = null;
+let stopObserving: (() => void) | null = null;
 /** 前に測ったときのノートの幅。幅が変わったときだけ測り直す（高さだけの変化では測らない） */
 let lastBoxWidth = -1;
 
@@ -89,15 +90,12 @@ onMounted(() => {
 			if (el.value != null) measure();
 		});
 	}
-	if (!props.display && el.value != null && typeof ResizeObserver !== 'undefined') {
+	if (!props.display && el.value != null) {
 		const box = blockParent(el.value);
-		if (box != null) {
-			resizeObserver = new ResizeObserver(() => onResize(box));
-			resizeObserver.observe(box);
-		}
+		if (box != null) stopObserving = observeResize(box, () => onResize(box));
 	}
 });
-onUnmounted(() => resizeObserver?.disconnect());
+onUnmounted(() => stopObserving?.());
 watch(() => [props.formula, props.display], renderAndMeasure, { flush: 'post' });
 </script>
 

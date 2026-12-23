@@ -23,7 +23,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkSelect v-model="selectedKey" :items="targetItems" small>
 						<template #label>{{ i18n.ts._mech._caeEditor.pickTarget }}</template>
 					</MkSelect>
-					<template v-if="selected != null">
+					<!-- 選ぶ所や解析を替えたら欄を作り直す（はねた値が、次に選んだ所の欄に残らないように） -->
+					<div v-if="selected != null" :key="`${selectedKey}:${formKey}`" :class="$style.fields">
 						<template v-if="analysis === 'heat'">
 							<div :class="$style.row">
 								<span :class="$style.label">{{ i18n.ts._mech._caeEditor.heatBc }}</span>
@@ -49,6 +50,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 									</MkInput>
 								</template>
 							</div>
+							<div v-for="e in errorsOf('T', 'q', 'h', 'Tinf')" :key="e" role="alert" :class="$style.error">{{ e }}</div>
 							<div :class="$style.note">{{ i18n.ts._mech._caeEditor.heatNote }}</div>
 						</template>
 						<template v-else>
@@ -66,6 +68,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 									<template #suffix>N</template>
 								</MkInput>
 							</div>
+							<div v-for="e in errorsOf('fx', 'fy')" :key="e" role="alert" :class="$style.error">{{ e }}</div>
 							<div :class="$style.note">{{ selected.kind === 'edge' ? i18n.ts._mech._caeEditor.edgeLoadNote : selected.kind === 'hole' ? i18n.ts._mech._caeEditor.holeLoadNote : i18n.ts._mech._caeEditor.vertexLoadNote }}</div>
 						</template>
 						<template v-if="selected.kind === 'vertex' && model.outline[selected.i] != null">
@@ -79,6 +82,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 									<template #suffix>mm</template>
 								</MkInput>
 							</div>
+							<div v-for="e in errorsOf('x', 'y')" :key="e" role="alert" :class="$style.error">{{ e }}</div>
 							<div :class="$style.row">
 								<MkButton small :disabled="model.outline.length >= CAE_LIMITS.outlineVertices" @click="splitEdge(selected.i)"><i class="ti ti-plus"></i> {{ i18n.ts._mech._caeEditor.addVertex }}</MkButton>
 								<MkButton small danger :disabled="model.outline.length <= 3" @click="deleteVertex(selected.i)"><i class="ti ti-trash"></i> {{ i18n.ts._mech._caeEditor.removeVertex }}</MkButton>
@@ -96,14 +100,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 									<template #suffix>mm</template>
 								</MkInput>
 							</div>
+							<div v-for="e in errorsOf('x', 'y', 'r')" :key="e" role="alert" :class="$style.error">{{ e }}</div>
 							<MkButton small danger @click="deleteHole(selected.i)"><i class="ti ti-trash"></i> {{ i18n.ts._mech._caeEditor.removeHole }}</MkButton>
 						</template>
-					</template>
+					</div>
 					<MkButton small :disabled="model.holes.length >= CAE_LIMITS.holes" @click="newHole"><i class="ti ti-circle-plus"></i> {{ i18n.ts._mech._caeEditor.addHole }}</MkButton>
 				</div>
 
 				<!-- 材料と条件 -->
-				<div class="_panel" :class="$style.panel">
+				<div :key="formKey" class="_panel" :class="$style.panel">
 					<div :class="$style.subtitle" role="heading" aria-level="2"><i class="ti ti-atom"></i> {{ i18n.ts._mech._caeEditor.material }}</div>
 					<!-- 等方の材料と直交異方性の材料（mech.8）を同じ並びで選ぶ（mech.2、2026-12-16 のユーザーの要望） -->
 					<div :class="$style.row">
@@ -137,12 +142,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<template #label>{{ i18n.ts._mech._caeEditor.layup }}</template>
 							</MkInput>
 						</div>
+						<div v-for="e in errorsOf('angle')" :key="e" role="alert" :class="$style.error">{{ e }}</div>
 						<div v-if="layupError" :class="$style.error">{{ i18n.ts._mech._caeEditor.layupInvalid }}</div>
 						<div v-else-if="layupInfo != null" :class="$style.note">{{ layupInfo }}</div>
 						<div :class="$style.note">{{ i18n.ts._mech._caeEditor.orthoNote }}</div>
 					</template>
 					<div :class="$style.row">
-						<MkInput :modelValue="model.thickness" type="number" small :class="$style.num" @update:modelValue="v => setNumber('thickness', v, 1e-3, 1e4)">
+						<MkInput :modelValue="model.thickness" type="number" small :class="$style.num" @update:modelValue="v => setNumber('thickness', v, CAE_LENGTH_MIN, 1e4)">
 							<template #label>{{ i18n.ts._mech._caeEditor.thickness }}</template>
 							<template #suffix>mm</template>
 						</MkInput>
@@ -155,6 +161,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<template #suffix>mm</template>
 						</MkInput>
 					</div>
+					<div v-for="e in errorsOf('thickness', 'dT', 'meshSize')" :key="e" role="alert" :class="$style.error">{{ e }}</div>
 					<div :class="$style.note">{{ i18n.ts._mech._caeEditor.meshSizeNote }}</div>
 					<!-- 熱伝導の温度を熱応力に使う（mech.11）。画面の中だけで、*.mechcae.json には保存しない -->
 					<div v-if="thermal != null && analysis === 'static'" :class="$style.coupled">
@@ -166,6 +173,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							</MkInput>
 							<MkButton small @click="thermal = null"><i class="ti ti-x"></i> {{ i18n.ts._mech._caeEditor.uncouple }}</MkButton>
 						</div>
+						<div v-for="e in errorsOf('tRef')" :key="e" role="alert" :class="$style.error">{{ e }}</div>
 						<div :class="$style.note">{{ i18n.ts._mech._caeEditor.coupledNote }}</div>
 					</div>
 					<div :class="$style.row">
@@ -193,14 +201,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<template #suffix>°C</template>
 							</MkInput>
 						</div>
+						<div v-for="e in errorsOf('k', 'c', 'time', 'T0')" :key="e" role="alert" :class="$style.error">{{ e }}</div>
 						<div :class="$style.note">{{ i18n.ts._mech._caeEditor.heatTimeNote }}</div>
 					</template>
-					<div v-if="analysis === 'topology'" :class="$style.row">
-						<MkInput v-model="volFracPercent" type="number" :min="10" :max="90" small :class="$style.num">
-							<template #label>{{ i18n.ts._mech._caeEditor.volFrac }}</template>
-							<template #suffix>%</template>
-						</MkInput>
-					</div>
+					<template v-if="analysis === 'topology'">
+						<div :class="$style.row">
+							<MkInput :modelValue="volFracPercent" type="number" :min="10" :max="90" small :class="$style.num" @update:modelValue="v => setVolFrac(v)">
+								<template #label>{{ i18n.ts._mech._caeEditor.volFrac }}</template>
+								<template #suffix>%</template>
+							</MkInput>
+						</div>
+						<div v-for="e in errorsOf('volFrac')" :key="e" role="alert" :class="$style.error">{{ e }}</div>
+					</template>
 				</div>
 
 				<!-- ひな形 -->
@@ -254,11 +266,11 @@ import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkSelect from '@/components/MkSelect.vue';
 import MkCaePanel from '@/components/MkCaePanel.vue';
-import { CAE_FILE_SUFFIX, CAE_HANDOFF_KEY, CAE_LIMITS, CAE_MATERIAL_EDITED, CAE_MATERIAL_INPUT_SCALE, CAE_MATERIAL_RANGE, CAE_MATERIALS, checkGeometry, densityOf, draftToMaterial, heatDefaults, materialProblem, materialToDraft, orthoLaminate, orthoPreset, validateCaeModel, withOrtho } from '@/utility/cae-model.js';
+import { CAE_FILE_SUFFIX, CAE_HANDOFF_KEY, CAE_LENGTH_MIN, CAE_LIMITS, CAE_MATERIAL_EDITED, CAE_MATERIAL_INPUT_SCALE, CAE_MATERIAL_RANGE, CAE_MATERIALS, checkGeometry, densityOf, draftToMaterial, heatDefaults, materialProblem, materialToDraft, orthoLaminate, orthoPreset, validateCaeModel, withOrtho } from '@/utility/cae-model.js';
 import { LAMINA_PRESETS, isSymmetric } from '@/utility/composite.js';
 import type { LaminaKey } from '@/utility/composite.js';
 import type { CaeHeat, CaeHeatBc, CaeHeatBcSpec, CaeMaterial, CaeMaterialKey, CaeModel, CaeOrtho, CaeTarget } from '@/utility/cae-model.js';
-import { CAE_PRESETS, parseCaeMfm, presetDefaults, presetSource } from '@/utility/cae-presets.js';
+import { CAE_PRESETS, EDITOR_LOAD, parseCaeMfm, presetDefaults, presetSource } from '@/utility/cae-presets.js';
 import type { CaeAnalysis, CaePreset } from '@/utility/cae-presets.js';
 import { addHole, heatBcOf, heatOf, insertVertex, loadOf, nearestTarget, removeHole, removeVertex, setHeatBc, setLoad, setSupport, supportOf } from '@/utility/cae-edit.js';
 import { fmt } from '@/utility/mech-expr.js';
@@ -296,7 +308,7 @@ function initial(): { model: CaeModel; analysis: CaeAnalysis } {
 		const p = parseCaeMfm(props.mfm);
 		if (p != null) return { model: p.model, analysis: p.analysis };
 	}
-	return { model: parseCaeMfm('plate-hole')!.model, analysis: 'static' };
+	return { model: parseCaeMfm(`plate-hole load=${EDITOR_LOAD['plate-hole']}`)!.model, analysis: 'static' };
 }
 
 const start = initial();
@@ -304,7 +316,7 @@ const model = ref<CaeModel>(start.model);
 const analysis = ref<CaeAnalysis>(start.analysis);
 const selected = ref<CaeTarget | null>(null);
 const volFracPercent = ref(50);
-const volFrac = computed(() => Math.min(90, Math.max(10, Number(volFracPercent.value) || 50)) / 100);
+const volFrac = computed(() => volFracPercent.value / 100);
 
 function change(f: (m: CaeModel) => CaeModel): void {
 	model.value = f(model.value);
@@ -338,6 +350,54 @@ function toNumber(v: unknown): number | null {
 	return Number.isFinite(n) ? n : null;
 }
 
+//#region 数の欄の確かめ
+
+/** 欄ごとの、はねた理由（はねた値は使わず、前の値のまま） */
+const fieldErrors = ref<Record<string, string>>({});
+/** 欄を作り直すための番号。はねた値が欄に残ったまま、理由だけが消えないように、両方を一緒に消す */
+const formKey = ref(0);
+
+function resetFields(): void {
+	fieldErrors.value = {};
+	formKey.value++;
+}
+
+function clearErrors(...keys: string[]): void {
+	fieldErrors.value = Object.fromEntries(Object.entries(fieldErrors.value).filter(([k]) => !keys.includes(k)));
+}
+
+function errorsOf(...keys: string[]): string[] {
+	return keys.flatMap(k => (k in fieldErrors.value ? [fieldErrors.value[k]] : []));
+}
+
+/**
+ * 欄の値を数にして範囲を確かめる。数でない（空を含む）か範囲の外なら、理由を出して null。
+ * 範囲はファイルを読むとき（validateCaeModel）と同じにする（ここで入れられた値が、保存したファイルで読めなくならないように）。
+ * zero は、下限より小さくても 0 だけは特別な意味（自動・定常）で許す欄
+ */
+function readField(key: string, name: string, v: unknown, lo: number, hi: number, unit: string, zero = false): number | null {
+	const n = v == null || (typeof v === 'string' && v.trim() === '') ? null : toNumber(v);
+	const ok = n != null && ((n >= lo && n <= hi) || (zero && n === 0));
+	if (ok) {
+		clearErrors(key);
+		return n;
+	}
+	const range = { name, min: fmt(lo), max: fmt(hi), unit };
+	fieldErrors.value = { ...fieldErrors.value, [key]: zero ? i18n.tsx._mech._caeEditor.fieldRangeZero(range) : i18n.tsx._mech._caeEditor.fieldRange(range) };
+	return null;
+}
+
+function setVolFrac(v: unknown): void {
+	const n = readField('volFrac', i18n.ts._mech._caeEditor.volFrac, v, 10, 90, '%');
+	if (n != null) volFracPercent.value = n;
+}
+
+watch(analysis, resetFields);
+// 選んだところの欄だけ作り直すので、その理由だけを消す
+watch(selectedKey, () => clearErrors('fx', 'fy', 'x', 'y', 'r', 'T', 'q', 'h', 'Tinf'));
+
+//#endregion
+
 function setFix(f: 'x' | 'y' | 'xy' | null): void {
 	const t = selected.value;
 	if (t == null) return;
@@ -346,29 +406,33 @@ function setFix(f: 'x' | 'y' | 'xy' | null): void {
 
 function setLoadPart(key: 'fx' | 'fy', v: unknown): void {
 	const t = selected.value;
-	const n = toNumber(v);
-	if (t == null || n == null || Math.abs(n) > CAE_LIMITS.force) return;
+	if (t == null) return;
+	const n = readField(key, key === 'fx' ? 'Fx' : 'Fy', v, -CAE_LIMITS.force, CAE_LIMITS.force, 'N');
+	if (n == null) return;
 	const cur = loadOf(model.value, t);
 	change(m => setLoad(m, t, key === 'fx' ? n : cur.fx, key === 'fy' ? n : cur.fy));
 }
 
 function setVertex(axis: 0 | 1, v: unknown): void {
 	const t = selected.value;
-	const n = toNumber(v);
-	if (t == null || t.kind !== 'vertex' || n == null || Math.abs(n) > CAE_LIMITS.coord) return;
+	if (t == null || t.kind !== 'vertex') return;
+	const name = axis === 0 ? 'x' : 'y';
+	const n = readField(name, name, v, -CAE_LIMITS.coord, CAE_LIMITS.coord, 'mm');
+	if (n == null) return;
 	change(m => ({ ...m, outline: m.outline.map((p, i) => (i === t.i ? (axis === 0 ? [n, p[1]] : [p[0], n]) : p)) }));
 }
 
 function setHole(key: 'x' | 'y' | 'r', v: unknown): void {
 	const t = selected.value;
-	const n = toNumber(v);
-	if (t == null || t.kind !== 'hole' || n == null || Math.abs(n) > CAE_LIMITS.coord || (key === 'r' && !(n > 0))) return;
+	if (t == null || t.kind !== 'hole') return;
+	const n = readField(key, key, v, key === 'r' ? CAE_LENGTH_MIN : -CAE_LIMITS.coord, CAE_LIMITS.coord, 'mm');
+	if (n == null) return;
 	change(m => ({ ...m, holes: m.holes.map((h, i) => (i === t.i ? { ...h, [key]: n } : h)) }));
 }
 
 function setNumber(key: 'thickness' | 'dT', v: unknown, lo: number, hi: number): void {
-	const n = toNumber(v);
-	if (n == null || n < lo || n > hi) return;
+	const n = readField(key, key === 'dT' ? 'ΔT' : i18n.ts._mech._caeEditor.thickness, v, lo, hi, key === 'dT' ? 'K' : 'mm');
+	if (n == null) return;
 	change(m => ({ ...m, [key]: n }));
 }
 
@@ -396,9 +460,8 @@ function onCouple(t: { T: Float64Array; time: number | null; fingerprint: string
 }
 
 function setTRef(v: unknown): void {
-	const n = toNumber(v);
-	if (n == null || n < -273 || n > 1e4) return;
-	tRef.value = n;
+	const n = readField('tRef', i18n.ts._mech._caeEditor.tRef, v, -273, 1e4, '°C');
+	if (n != null) tRef.value = n;
 }
 
 /** 静解析に渡す温度の変化（熱伝導の温度 − 基準温度）。一様な ΔT とは足さない */
@@ -422,35 +485,41 @@ function setHeatKind(kind: CaeHeatBc['kind'] | null): void {
 	if (t == null) return;
 	const cur = heatBcOf(model.value, t);
 	if (cur != null && cur.kind === kind) return;
+	clearErrors('T', 'q', 'h', 'Tinf');
 	const bc = kind === 'temp' ? { kind, T: 100 } : kind === 'flux' ? { kind, q: 1000 } : kind === 'conv' ? { kind, h: 25, Tinf: 20 } : null;
 	change(m => setHeatBc(m, t, bc));
 }
 
 const HEAT_RANGES = { T: [-273, 1e4], q: [-1e9, 1e9], h: [1e-3, 1e6], Tinf: [-273, 1e4] } as const;
+const HEAT_LABELS = { T: ['heatT', '°C'], q: ['heatQ', 'W/m²'], h: ['heatH', 'W/(m²·K)'], Tinf: ['heatTinf', '°C'] } as const;
 
 function setHeatPart(key: keyof typeof HEAT_RANGES, v: unknown): void {
 	const t = selected.value;
-	const n = toNumber(v);
 	const cur = t == null ? null : heatBcOf(model.value, t);
-	if (t == null || cur == null || n == null || n < HEAT_RANGES[key][0] || n > HEAT_RANGES[key][1] || !(key in cur)) return;
+	if (t == null || cur == null || !(key in cur)) return;
+	const [label, unit] = HEAT_LABELS[key];
+	const n = readField(key, i18n.ts._mech._caeEditor[label], v, HEAT_RANGES[key][0], HEAT_RANGES[key][1], unit);
+	if (n == null) return;
 	const { target: _target, ...rest } = cur;
 	change(m => setHeatBc(m, t, { ...rest, [key]: n } as CaeHeatBcSpec));
 }
 
 function setHeatProp(key: 'k' | 'c' | 'T0', v: unknown, lo: number, hi: number): void {
-	const n = toNumber(v);
-	if (n == null || n < lo || n > hi) return;
+	const name = key === 'k' ? i18n.ts._mech._caeEditor.heatK : key === 'c' ? i18n.ts._mech._caeEditor.heatC : i18n.ts._mech._caeEditor.heatT0;
+	const n = readField(key, name, v, lo, hi, key === 'k' ? 'W/(m·K)' : key === 'c' ? 'J/(kg·K)' : '°C');
+	if (n == null) return;
 	change(m => ({ ...m, heat: { ...heatOf(m), [key]: n } as CaeHeat }));
 }
 
 function setHeatTime(v: unknown): void {
-	const n = toNumber(v);
-	if (n == null || n < 0 || n > 1e7) return;
 	// 0 は定常
-	change(m => ({ ...m, heat: { ...heatOf(m), time: n < 1e-3 ? null : n } }));
+	const n = readField('time', i18n.ts._mech._caeEditor.heatTime, v, 1e-3, 1e7, 's', true);
+	if (n == null) return;
+	change(m => ({ ...m, heat: { ...heatOf(m), time: n === 0 ? null : n } }));
 }
 
 function setMaterial(mat: CaeMaterial): void {
+	clearErrors('k', 'c', 'angle');
 	// 熱の条件があれば、熱伝導率と比熱も材料の値にする
 	// 直交異方性の材料を選んでいたら外す（同じ並びで切り替える。mech.2）
 	change(m => withOrtho({ ...m, material: { ...mat }, ...(m.heat != null ? { heat: { ...m.heat, ...heatDefaults(mat) } } : {}) }, null));
@@ -556,17 +625,17 @@ const layupInfo = computed(() => {
 });
 
 function setOrthoAngle(v: unknown): void {
-	const n = toNumber(v);
-	if (n == null || n < -90 || n > 90) return;
+	const n = readField('angle', i18n.ts._mech._caeEditor.orthoAngle, v, -90, 90, '°');
+	if (n == null) return;
 	change(m => (m.ortho != null ? withOrtho(m, { ...m.ortho, angle: n }) : m));
 }
 
 //#endregion
 
 function setMeshSize(v: unknown): void {
-	const n = toNumber(v);
-	if (n == null || n < 0 || n > CAE_LIMITS.coord) return;
 	// 0 は自動
+	const n = readField('meshSize', i18n.ts._mech._caeEditor.meshSize, v, CAE_LENGTH_MIN, CAE_LIMITS.coord, 'mm', true);
+	if (n == null) return;
 	change(m => ({ ...m, meshSize: n === 0 ? null : n }));
 }
 
@@ -586,7 +655,7 @@ function newHole(): void {
 	const size = Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
 	const x = (Math.max(...xs) + Math.min(...xs)) / 2;
 	const y = (Math.max(...ys) + Math.min(...ys)) / 2;
-	change(m => addHole(m, x, y, Math.max(size * 0.1, 1e-3)));
+	change(m => addHole(m, x, y, Math.max(size * 0.1, CAE_LENGTH_MIN)));
 	selected.value = { kind: 'hole', i: model.value.holes.length - 1 };
 }
 
@@ -604,7 +673,7 @@ function pickPreset(p: CaePreset): void {
 	const d = presetDefaults(p);
 	presetPick.value = p;
 	presetDims.value = d.dims;
-	presetLoad.value = d.load;
+	presetLoad.value = EDITOR_LOAD[p];
 	presetError.value = false;
 }
 
@@ -613,7 +682,9 @@ async function buildPreset(): Promise<void> {
 	if (p == null) return;
 	// 熱の解析のときは、ひな形の熱の条件も付ける。読めない・形が成り立たない寸法は、今の形を置き換えない
 	const src = presetSource(p, presetDims.value, presetLoad.value, analysis.value === 'heat');
-	const next = src != null ? parseCaeMfm(src) : null;
+	let next = src != null ? parseCaeMfm(src) : null;
+	// 保存したファイルで読めない寸法（小さすぎる穴など）も断る
+	if (next != null && validateCaeModel(next.model) == null) next = null;
 	presetError.value = next == null;
 	if (next == null) return;
 	const { canceled } = await os.confirm({ type: 'warning', text: i18n.ts._mech._caeEditor.presetConfirm });
@@ -626,6 +697,7 @@ async function buildPreset(): Promise<void> {
 	if (matOpen.value) openMatDraft();
 	selected.value = null;
 	presetPick.value = null;
+	resetFields();
 }
 
 //#region 保存と共有
@@ -684,6 +756,7 @@ function loadText(text: string): void {
 	model.value = next;
 	if (matOpen.value) openMatDraft();
 	selected.value = null;
+	resetFields();
 }
 
 const sharing = ref(false);
@@ -725,6 +798,12 @@ definePage(() => ({
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
+}
+
+.fields {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
 }
 
 .panel {

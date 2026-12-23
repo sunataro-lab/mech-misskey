@@ -6,7 +6,7 @@
 // 複素平面に描く制御の図（$[nyquist …] ナイキスト線図・$[pzmap …] 極・零点の配置）の計算（Mech-Misskey で追加）
 
 import type { Complex, TransferFunction } from '@/utility/control.js';
-import { addPoly, evalPolyComplex, formatNumber, polyRoots } from '@/utility/control.js';
+import { addPoly, evalPolyComplex, formatNumber, frequencySamples, polyRoots } from '@/utility/control.js';
 
 /** 根が虚軸の上にあるとみなす幅（根の大きさに比べて） */
 const AXIS_TOL = 1e-7;
@@ -20,9 +20,10 @@ export function rootSide([re, im]: Complex): RootSide {
 	return 'axis';
 }
 
-function countSides(roots: Complex[]): Record<RootSide, number> {
+/** 群ごとの側で数える（割れた重根の 1 つ 1 つで数えると、虚軸の上の重根が左右に散る） */
+function countSides(groups: PoleZeroEntry[]): Record<RootSide, number> {
 	const c = { left: 0, axis: 0, right: 0 };
-	for (const r of roots) c[rootSide(r)]++;
+	for (const g of groups) c[g.side] += g.count;
 	return c;
 }
 
@@ -39,27 +40,26 @@ export type NyquistResult = {
 	closedAxis: number;
 	/** 閉ループの極に、虚軸の上の重根がある（あれば不安定） */
 	closedAxisRepeated: boolean;
-	/** −1 を時計回りに囲む回数 N = Z − P（ナイキストの安定判別。虚軸の上の極は右に避けて回る） */
-	encirclements: number;
+	/**
+	 * −1 を時計回りに囲む回数 N = Z − P（ナイキストの安定判別。虚軸の上の極は右に避けて回る）。
+	 * 閉ループの極が虚軸の上にあると線図が −1 を通り、囲む回数が決まらないので null
+	 */
+	encirclements: number | null;
 };
 
 export function nyquist(tf: TransferFunction, decades: [number, number], samples = 600): NyquistResult {
-	const [lo, hi] = decades;
-	const points: Complex[] = [];
-	for (let i = 0; i < samples; i++) {
-		const w = 10 ** (lo + (hi - lo) * i / (samples - 1));
-		points.push(evalTf(tf, w));
-	}
-	const openSides = countSides(polyRoots(tf.den));
-	const closed = countSides(polyRoots(addPoly(tf.den, tf.num)));
+	const points = frequencySamples(tf, decades, samples).map(w => evalTf(tf, w));
+	const openSides = countSides(groupRoots(polyRoots(tf.den)));
+	const closedGroups = groupRoots(polyRoots(addPoly(tf.den, tf.num)));
+	const closed = countSides(closedGroups);
 	return {
 		points,
 		openRight: openSides.right,
 		openAxis: openSides.axis,
 		closedRight: closed.right,
 		closedAxis: closed.axis,
-		closedAxisRepeated: hasRepeatedAxisRoot(polyRoots(addPoly(tf.den, tf.num))),
-		encirclements: closed.right - openSides.right,
+		closedAxisRepeated: closedGroups.some(isRepeatedAxis),
+		encirclements: closed.axis > 0 ? null : closed.right - openSides.right,
 	};
 }
 
@@ -111,44 +111,68 @@ export type PoleZeroEntry = {
 	wn: number | null;
 };
 
+/** 重根が割れる幅の目安に掛ける余裕 */
+const SPLIT_MARGIN = 5;
+
+/** m 重根が、倍精度の丸めの誤差 ε で割れる幅（根の大きさに対する割合）。ε の m 乗根ほど */
+function splitWidth(m: number): number {
+	return Math.max(1e-6, SPLIT_MARGIN * Number.EPSILON ** (1 / m));
+}
+
+type RootCluster = { re: number; im: number; count: number; radius: number };
+
+function clusterOf(members: Complex[]): RootCluster {
+	const re = members.reduce((s, m) => s + m[0], 0) / members.length;
+	const im = members.reduce((s, m) => s + m[1], 0) / members.length;
+	return { re, im, count: members.length, radius: Math.max(...members.map(m => Math.hypot(m[0] - re, m[1] - im))) };
+}
+
+/**
+ * 重根の割れた根を群に集める。m 個の根が重心から splitWidth(m) × 重心の大きさ の中にあれば、m 重根が割れたものと見る。
+ * 数の多い群から決める。幅は群ごとの大きさで決まるので、桁の違う大きい根があっても小さい根どうしはまとまらない
+ */
+function clusterRoots(roots: Complex[]): RootCluster[] {
+	const clusters: RootCluster[] = [];
+	let rest = roots;
+	for (let m = roots.length; m > 1; m--) {
+		for (let i = 0; i < rest.length && rest.length >= m;) {
+			const [x, y] = rest[i];
+			const near = [...rest].sort((a, b) => Math.hypot(a[0] - x, a[1] - y) - Math.hypot(b[0] - x, b[1] - y));
+			const c = clusterOf(near.slice(0, m));
+			if (c.radius <= Math.max(splitWidth(m) * Math.hypot(c.re, c.im), AXIS_TOL)) {
+				clusters.push(c);
+				rest = near.slice(m);
+				i = 0;
+			} else {
+				i++;
+			}
+		}
+	}
+	return [...clusters, ...rest.map(r => clusterOf([r]))];
+}
+
 /**
  * 根を、共役の組と重根をまとめて並べる（実部の大きい順）。
- * 重根は数値の計算で少しずれた根に割れる（3 重根なら 1e-5 ほど。共役にもならない）ので、
- * 近い根（その根の大きさの 1e-3 以内）を先に 1 つの群に集め、群の平均（重根の値はこちらのほうが正確）で表す。
- * まとめる幅は根ごとの大きさで決める（いちばん大きい根で決めると、−1 と −1.05 のような離れた小さい根を重根と見る）。
+ * 重根は数値の計算で少しずれた根に割れる（共役にもならない）ので、先に群に集め、
+ * 群の重心（重根の値はこちらのほうが正確）で表す。実数か、虚軸の上かは、重心のずれを群の広がりと比べて決める
  */
 export function groupRoots(roots: Complex[]): PoleZeroEntry[] {
-	const scale = rootScale(roots);
-	const tol = 1e-6 * scale;
-	const clusters: { members: Complex[]; re: number; im: number }[] = [];
-	for (const root of roots) {
-		const c = clusters.find(k => Math.hypot(k.re - root[0], k.im - root[1]) < nearWidth(root, [k.re, k.im], scale, 1e-3));
-		if (c == null) {
-			clusters.push({ members: [root], re: root[0], im: root[1] });
-			continue;
-		}
-		c.members.push(root);
-		c.re = c.members.reduce((s, m) => s + m[0], 0) / c.members.length;
-		c.im = c.members.reduce((s, m) => s + m[1], 0) / c.members.length;
+	const clusters = clusterRoots(roots).map((c) => {
+		const tol = Math.max(AXIS_TOL * Math.max(1, Math.hypot(c.re, c.im)), c.radius / 2);
+		return { ...c, re: Math.abs(c.re) <= tol ? 0 : c.re, im: Math.abs(c.im) <= tol ? 0 : c.im };
+	});
+	// 共役の負の側の群は、いちばん近い正の側の群に足す。写しの無いものは捨てずに残す
+	const list = clusters.filter(c => c.im >= 0);
+	for (const c of clusters.filter(k => k.im < 0)) {
+		const dist = (k: RootCluster) => Math.hypot(k.re - c.re, k.im + c.im);
+		const pair = list.filter(k => k.im > 0 && dist(k) <= 2 * splitWidth(k.count + c.count) * Math.hypot(c.re, c.im)).sort((a, b) => dist(a) - dist(b)).at(0);
+		if (pair == null) list.push({ ...c, im: -c.im });
+		else pair.count += c.count;
 	}
-	const list: PoleZeroEntry[] = [];
-	for (const c of clusters) {
-		// 共役の負の側の群は、正の側の群で 2 つずつ数える
-		if (c.im < -tol) continue;
-		const isComplex = c.im > tol;
-		const re = Math.abs(c.re) < tol ? 0 : c.re;
-		const im = isComplex ? c.im : 0;
+	return list.map(({ re, im, count }): PoleZeroEntry => {
 		const wn = Math.hypot(re, im);
-		list.push({
-			re,
-			im,
-			count: isComplex ? 2 * c.members.length : c.members.length,
-			side: rootSide([re, im]),
-			zeta: isComplex && wn > 0 ? -re / wn : null,
-			wn: isComplex ? wn : null,
-		});
-	}
-	return list.sort((a, b) => b.re - a.re || a.im - b.im);
+		return { re, im, count, side: rootSide([re, im]), zeta: im > 0 ? -re / wn : null, wn: im > 0 ? wn : null };
+	}).sort((a, b) => b.re - a.re || a.im - b.im);
 }
 
 /** 根の表示（`-1 ± 3j`、`-2`） */
@@ -167,41 +191,23 @@ export type PzResult = {
 	bounds: PlaneBounds;
 };
 
-/**
- * 虚軸の上に重根があるか。重根は数値の計算で少しずれた根に割れるので、groupRoots でまとめた群で見る。
- * 実数の根の群は count が重複度、複素の組の群は count / 2 が重複度
- */
+/** 虚軸の上の重根か。実数の根の群は count が重複度、複素の組の群は count / 2 が重複度 */
+function isRepeatedAxis(g: PoleZeroEntry): boolean {
+	return g.side === 'axis' && g.count > (g.im === 0 ? 1 : 2);
+}
+
+/** 虚軸の上に重根があるか。重根は数値の計算で少しずれた根に割れるので、groupRoots でまとめた群で見る */
 export function hasRepeatedAxisRoot(roots: Complex[]): boolean {
-	const scale = rootScale(roots);
-	// 群にまとめる幅（1e-3）は広いので、近いだけの別々の単根（s² + 1 と s² + 1.001 の根など）も 1 つの群に入る。
-	// 重根の割れは 3 重根でも 1e-5 ほどなので、群の中の広がりが 1e-4 以内のものだけを重根と見る（幅は根の大きさから）
-	return groupRoots(roots).some(g => {
-		if (g.side !== 'axis' || (g.im === 0 ? g.count <= 1 : g.count <= 2)) return false;
-		const center: Complex = [g.re, g.im];
-		const members = roots.filter(r => Math.hypot(r[0] - g.re, r[1] - g.im) < nearWidth(r, center, scale, 1e-3));
-		return members.every(r => Math.hypot(r[0] - g.re, r[1] - g.im) < nearWidth(r, center, scale, 1e-4));
-	});
-}
-
-/** 根の大きさの目安（いちばん大きい根。1 より小さくはしない） */
-function rootScale(roots: Complex[]): number {
-	return Math.max(1, ...roots.map(([r, i]) => Math.hypot(r, i)));
-}
-
-/**
- * 2 つの根を同じ群と見る幅: 大きい方の根の大きさ × rel。原点のそばの根は、全体の大きさの 1e-3 を下限にする
- * （0 の重根は割れたあとの大きさが 0 にならないため）
- */
-function nearWidth(a: Complex, b: Complex, scale: number, rel: number): number {
-	return rel * Math.max(Math.hypot(a[0], a[1]), Math.hypot(b[0], b[1]), 1e-3 * scale);
+	return groupRoots(roots).some(isRepeatedAxis);
 }
 
 export function poleZero(tf: TransferFunction): PzResult {
 	const poles = polyRoots(tf.den);
 	const zeros = polyRoots(tf.num);
-	const sides = countSides(poles);
+	const poleGroups = groupRoots(poles);
+	const sides = countSides(poleGroups);
 	// 虚軸の上の極が重根なら、応答が t や t·sin のように伸びるので不安定（単根なら安定限界）
-	const stability = sides.right > 0 || hasRepeatedAxisRoot(poles) ? 'unstable' : sides.axis > 0 ? 'marginal' : 'stable';
+	const stability = sides.right > 0 || poleGroups.some(isRepeatedAxis) ? 'unstable' : sides.axis > 0 ? 'marginal' : 'stable';
 	const all = [...poles, ...zeros];
 	let xMin = 0;
 	let xMax = 0;
@@ -216,7 +222,7 @@ export function poleZero(tf: TransferFunction): PzResult {
 	return {
 		poles,
 		zeros,
-		poleGroups: groupRoots(poles),
+		poleGroups,
 		zeroGroups: groupRoots(zeros),
 		stability,
 		bounds: { x: [xMin - pad, xMax + pad], y: [-yMax - pad, yMax + pad] },

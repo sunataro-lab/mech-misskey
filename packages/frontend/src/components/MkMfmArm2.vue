@@ -20,20 +20,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<circle :class="$style.reach" :cx="CX" :cy="CY" :r="scale * (input.L1 + input.L2)"/>
 			<circle v-if="input.L1 !== input.L2" :class="$style.reach" :cx="CX" :cy="CY" :r="scale * Math.abs(input.L1 - input.L2)"/>
 			<line :class="$style.axis" :x1="CX - 6" :x2="CX + 6" :y1="CY" :y2="CY"/>
-			<polyline v-if="ghost != null" :class="$style.ghost" :points="armPoints(ghost)"/>
-			<polyline :class="$style.arm" :points="armPoints(pose)"/>
+			<polyline v-if="ghost != null" :class="$style.ghost" :points="armPoints(forwardArm2(input.L1, input.L2, ghost))"/>
+			<polyline :class="$style.arm" :points="armPoints(forward)"/>
 			<circle :class="$style.joint" :cx="CX" :cy="CY" r="4"/>
-			<circle :class="$style.joint" :cx="sx(forwardArm2(input.L1, input.L2, pose).elbow[0])" :cy="sy(forwardArm2(input.L1, input.L2, pose).elbow[1])" r="3"/>
+			<circle :class="$style.joint" :cx="sx(forward.elbow[0])" :cy="sy(forward.elbow[1])" r="3"/>
 			<g :class="view.sol.kind === 'out' ? $style.targetOut : $style.target">
 				<line :x1="sx(target[0]) - 5" :x2="sx(target[0]) + 5" :y1="sy(target[1])" :y2="sy(target[1])"/>
 				<line :x1="sx(target[0])" :x2="sx(target[0])" :y1="sy(target[1]) - 5" :y2="sy(target[1]) + 5"/>
 			</g>
 		</svg>
 		<span :class="$style.buttons">
-			<button v-if="view.sol.kind === 'two'" class="_button" :class="$style.button" type="button" @click="switchBranch">
+			<button v-if="view.sol.kind === 'two'" class="_button" :class="$style.button" type="button" @keydown.enter.stop @click="switchBranch">
 				<i class="ti ti-arrows-exchange"></i> {{ branch === 'a' ? i18n.ts._mech._arm2.toB : i18n.ts._mech._arm2.toA }}
 			</button>
-			<button class="_button" :class="$style.button" type="button" @click="resetTarget">
+			<button class="_button" :class="$style.button" type="button" @keydown.enter.stop @click="resetTarget">
 				<i class="ti ti-refresh"></i> {{ i18n.ts._mech._play.reset }}
 			</button>
 		</span>
@@ -121,9 +121,9 @@ const ghost = computed(() => {
 	return branch.value === 'a' ? v.sol.b : v.sol.a;
 });
 
-function armPoints(p: Arm2Pose): string {
-	if (input == null) return '';
-	const f = forwardArm2(input.L1, input.L2, p);
+const forward = computed(() => forwardArm2(input?.L1 ?? 0, input?.L2 ?? 0, pose.value));
+
+function armPoints(f: ReturnType<typeof forwardArm2>): string {
 	return [[0, 0], f.elbow, f.tip].map(q => `${sx(q[0]).toFixed(1)},${sy(q[1]).toFixed(1)}`).join(' ');
 }
 

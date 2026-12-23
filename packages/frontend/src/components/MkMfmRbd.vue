@@ -7,18 +7,29 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <MkMfmMechCard v-model:seen="seen" :source="source" name="rbd" :pendingHeight="pendingHeight" :error="seen ? view.error : null" :title="seen ? i18n.ts._mech._rbd.title : ''">
 	<template v-if="parsed != null && view.layout != null">
-		<div :class="$style.frame" :style="{ maxHeight: `${MAX_FRAME_HEIGHT}px` }">
-			<svg :class="$style.scene" :style="sceneStyle" :viewBox="`${-PAD * S} ${-PAD * S} ${(view.layout.w + 2 * PAD) * S} ${(view.layout.h + 2 * PAD) * S}`" role="img" :aria-label="i18n.tsx._mech._rbd.sceneLabel({ n: parsed.blocks, R: fmt(view.R, 4) })">
+		<!-- 枠の中で送る大きい図は、キーボードでも送れるように焦点を受ける（矢印キーはノートの間の移動に使わせない） -->
+		<div
+			:class="$style.frame"
+			:style="{ maxHeight: `${MAX_FRAME_HEIGHT}px` }"
+			:tabindex="scrollable ? 0 : undefined"
+			:role="scrollable ? 'region' : undefined"
+			:aria-label="scrollable ? i18n.ts._mech._rbd.diagram : undefined"
+			@keydown.up.stop
+			@keydown.down.stop
+			@keydown.left.stop
+			@keydown.right.stop
+		>
+			<svg :class="$style.scene" :style="sceneStyle" :viewBox="`${-PAD * S} ${-PAD * S} ${(view.layout.w + 2 * PAD) * S} ${(view.layout.h + 2 * PAD) * S}`" role="img" :aria-label="i18n.tsx._mech._rbd.sceneLabel({ n: parsed.blocks, R: view.Rtext })">
 				<line v-for="(l, i) in view.layout.lines" :key="`l${i}`" :class="$style.wire" :x1="l[0] * S" :y1="l[1] * S" :x2="l[2] * S" :y2="l[3] * S"/>
 				<g v-for="(b, i) in view.layout.boxes" :key="`b${i}`">
 					<rect :class="$style.box" :x="b.x * S" :y="b.y * S" :width="b.w * S" :height="b.h * S" :rx="0.08 * S"/>
-					<text :class="$style.label" :x="(b.x + b.w / 2) * S" :y="(b.y + b.h * 0.42) * S">{{ boxLabel(b) }}</text>
-					<text :class="$style.value" :x="(b.x + b.w / 2) * S" :y="(b.y + b.h * 0.8) * S">R {{ fmt(b.R, 3) }}</text>
+					<text :class="$style.label" :style="fitText(boxLabel(b), b)" :x="(b.x + b.w / 2) * S" :y="(b.y + b.h * 0.42) * S">{{ boxLabel(b) }}</text>
+					<text :class="$style.value" :style="fitText(boxValue(b), b)" :x="(b.x + b.w / 2) * S" :y="(b.y + b.h * 0.8) * S">{{ boxValue(b) }}</text>
 				</g>
 			</svg>
 		</div>
 		<span :class="$style.info">
-			<span><b>{{ i18n.ts._mech._rbd.system }} R = {{ fmt(view.R, 6) }}</b></span>
+			<span><b>{{ i18n.ts._mech._rbd.system }} R = {{ view.Rtext }}</b></span>
 			<span>{{ i18n.tsx._mech._rbd.count({ n: parsed.blocks }) }}</span>
 			<span :class="$style.note">{{ i18n.ts._mech._rbd.note }}</span>
 		</span>
@@ -29,7 +40,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed, ref } from 'vue';
 import MkMfmMechCard from '@/components/MkMfmMechCard.vue';
-import { layoutRbd, parseRbd, rbdR } from '@/utility/reliability.js';
+import { formatReliability, layoutRbd, parseRbd, rbdQ, rbdR } from '@/utility/reliability.js';
 import type { RbdBox } from '@/utility/reliability.js';
 import { fmt } from '@/utility/mech-expr.js';
 import { i18n } from '@/i18n.js';
@@ -55,9 +66,24 @@ const parsed = parseRbd(props.source);
 function boxLabel(b: RbdBox): string {
 	switch (b.node.kind) {
 		case 'block': return i18n.ts._mech._rbd.block;
-		case 'kofn': return `${b.node.k}/${b.node.n}${i18n.ts._mech._punct.open}R ${fmt(b.node.R, 3)}${i18n.ts._mech._punct.close}`;
+		case 'kofn': return `${b.node.k}/${b.node.n}${i18n.ts._mech._punct.open}R ${formatReliability(b.node.R, 1 - b.node.R, 3, 2)}${i18n.ts._mech._punct.close}`;
 		case 'standby': return i18n.tsx._mech._rbd.standby({ n: b.node.n, lt: fmt(b.node.lt, 3) });
 	}
+}
+
+function boxValue(b: RbdBox): string {
+	return `R ${formatReliability(b.R, rbdQ(b.node), 3, 2)}`;
+}
+
+/** 箱の字の大きさ（座標の単位）と、箱の縁からの余白 */
+const FONT = 26;
+const BOX_MARGIN = 8;
+
+/** 桁の多い値を書いた箱では、字が枠からはみ出さないように小さくする（幅は半角 0.6 em・全角 1 em の見積もり） */
+function fitText(text: string, b: RbdBox): { fontSize: string } | undefined {
+	const em = [...text].reduce((s, c) => s + (c.charCodeAt(0) < 0x2e80 ? 0.6 : 1), 0);
+	const max = (b.w * S - 2 * BOX_MARGIN) / em;
+	return max < FONT ? { fontSize: `${max.toFixed(1)}px` } : undefined;
 }
 
 // 形だけの並べ方は軽い（ブロック 24 個まで）ので、見る前に大きさを決めて場所取りの高さに使う
@@ -69,15 +95,21 @@ const pendingHeight = size != null ? (() => {
 	return Math.round(Math.min(MAX_FRAME_HEIGHT, (size.h + 2 * PAD) * unit) + 64);
 })() : undefined;
 
+/** 図が枠より大きく、枠の中で送ることになるか（幅はカードの中の幅のおおよそで見る） */
+const scrollable = size != null && (
+	(size.w + 2 * PAD) * MIN_UNIT > CARD_INNER_WIDTH ||
+	(size.h + 2 * PAD) * Math.min(UNIT, Math.max(MIN_UNIT, CARD_INNER_WIDTH / (size.w + 2 * PAD))) > MAX_FRAME_HEIGHT
+);
+
 const sceneStyle = computed(() => {
 	const w = (size?.w ?? 1) + 2 * PAD;
 	return { minWidth: `${w * MIN_UNIT}px`, maxWidth: `${w * UNIT}px` };
 });
 
 const view = computed(() => {
-	if (parsed == null) return { error: i18n.ts._mech._rbd.invalid, layout: null, R: 0 };
-	if (!seen.value) return { error: null, layout: null, R: 0 };
-	return { error: null, layout: size, R: rbdR(parsed.root) };
+	if (parsed == null) return { error: i18n.ts._mech._rbd.invalid, layout: null, Rtext: '' };
+	if (!seen.value) return { error: null, layout: null, Rtext: '' };
+	return { error: null, layout: size, Rtext: formatReliability(rbdR(parsed.root), rbdQ(parsed.root), 6) };
 });
 </script>
 

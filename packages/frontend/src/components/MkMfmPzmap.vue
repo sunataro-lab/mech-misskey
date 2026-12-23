@@ -36,7 +36,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</span>
 			<span v-if="view.result.zeroGroups.length === 0" :class="$style.sub">{{ i18n.ts._mech._control.none }}</span>
 			<span :class="view.result.stability === 'stable' ? $style.ok : view.result.stability === 'marginal' ? $style.warn : $style.ng">
-				{{ view.result.stability === 'stable' ? i18n.ts._mech._pzmap.stable : view.result.stability === 'marginal' ? i18n.ts._mech._pzmap.marginal : i18n.ts._mech._pzmap.unstable }}
+				{{ view.result.stability === 'stable' ? i18n.ts._mech._pzmap.stable : view.result.stability === 'marginal' ? i18n.ts._mech._pzmap.marginal : view.result.poleGroups.some(g => g.side === 'right') ? i18n.ts._mech._pzmap.unstable : i18n.ts._mech._pzmap.unstableAxis }}
 			</span>
 		</span>
 	</template>

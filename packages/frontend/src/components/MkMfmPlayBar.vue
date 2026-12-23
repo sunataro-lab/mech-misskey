@@ -6,10 +6,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 <!-- mech.6 の押して動かす MFM の「動かす・止める・初めから」のボタン（Mech-Misskey で追加） -->
 <template>
 <span :class="$style.buttons">
-	<button class="_button" :class="$style.button" type="button" :disabled="disabled" @click="emit('toggle')">
+	<button class="_button" :class="$style.button" type="button" :disabled="disabled" @keydown.enter.stop @click="emit('toggle')">
 		<i :class="playing ? 'ti ti-player-pause' : 'ti ti-player-play'"></i> {{ playing ? i18n.ts._mech._play.pause : i18n.ts._mech._play.start }}
 	</button>
-	<button class="_button" :class="$style.button" type="button" @click="emit('reset')">
+	<button class="_button" :class="$style.button" type="button" @keydown.enter.stop @click="emit('reset')">
 		<i class="ti ti-refresh"></i> {{ i18n.ts._mech._play.reset }}
 	</button>
 	<slot></slot>

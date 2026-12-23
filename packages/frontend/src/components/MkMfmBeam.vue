@@ -52,7 +52,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, ref } from 'vue';
 import MkMfmMechCard from '@/components/MkMfmMechCard.vue';
 import MkMfmPlot from '@/components/MkMfmPlot.vue';
-import { parseBeam, solveBeam } from '@/utility/beam.js';
+import { BEAM_MIN_SPACING, BeamSpacingError, parseBeam, solveBeam } from '@/utility/beam.js';
 import type { BeamParams, BeamResult } from '@/utility/beam.js';
 import { axesOf } from '@/utility/mech-plot.js';
 import type { PlotAxes } from '@/utility/mech-plot.js';
@@ -85,8 +85,8 @@ const view = computed((): {
 	let r: BeamResult;
 	try {
 		r = solveBeam(p);
-	} catch {
-		return { error: i18n.ts._mech._beam.unstable, ...empty };
+	} catch (err) {
+		return { error: err instanceof BeamSpacingError ? i18n.tsx._mech._beam.tooClose({ d: fmt(p.length * BEAM_MIN_SPACING) }) : i18n.ts._mech._beam.unstable, ...empty };
 	}
 	const supports: { x: number; kind: 'fixed' | 'pin' }[] =
 		p.support === 'cantilever' ? [{ x: 0, kind: 'fixed' }]

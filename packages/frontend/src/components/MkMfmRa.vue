@@ -5,8 +5,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- MFM の $[ra 1.6]: 表面性状の図示記号（JIS B 0031 / ISO 1302）を描く（Mech-Misskey で追加） -->
 <template>
-<span v-if="params == null" :class="$style.error" :title="i18n.ts._mech._ra.invalid">
-	<i class="ti ti-alert-triangle"></i> {{ source }}
+<span v-if="params == null" :class="$style.error">
+	<i class="ti ti-alert-triangle"></i> {{ source }} <span :class="$style.reason">{{ i18n.ts._mech._ra.invalid }}</span>
 </span>
 <span v-else :class="$style.root" :title="title">
 	<svg :class="$style.svg" :viewBox="`0 0 ${geo.width} ${geo.height}`" :style="{ width: `${geo.width / geo.height * 2.4}em` }" role="img" :aria-label="title">
@@ -105,6 +105,11 @@ const geo = computed(() => {
 }
 
 .error {
+	opacity: 0.8;
+}
+
+.reason {
+	font-size: 75%;
 	opacity: 0.8;
 }
 </style>

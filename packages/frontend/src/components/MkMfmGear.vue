@@ -41,7 +41,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</template>
 			<span v-for="(w, i) in warnings" :key="`w${i}`" :class="$style.warn"><i class="ti ti-alert-triangle"></i> {{ w }}</span>
 		</span>
-		<button v-if="result.pair != null" :class="$style.button" type="button" @click="toggle">
+		<button v-if="result.pair != null" :class="$style.button" type="button" @keydown.enter.stop @click="toggle">
 			<i :class="playing ? 'ti ti-player-pause' : 'ti ti-player-play'"></i> {{ playing ? i18n.ts._mech._gear.pause : i18n.ts._mech._gear.play }}
 		</button>
 	</template>

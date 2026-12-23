@@ -115,6 +115,15 @@ export function judgeLaminate(p: LaminatePuzzle, plies: readonly number[]): Lami
 	};
 }
 
+/**
+ * 倍率の表示（小数 2 桁）。1 未満は切り捨てて、不合格の 0.996 が合格の 1.00 と同じに見えないようにする
+ */
+export function formatLoadFactor(f: number): string {
+	if (!Number.isFinite(f)) return '∞';
+	if (f >= 100) return '≥ 100';
+	return (f < 1 ? Math.floor(f * 100) / 100 : f).toFixed(2);
+}
+
 export function puzzleStar(p: LaminatePuzzle, v: LaminateVerdict): boolean {
 	return v.solved && v.plies <= p.par;
 }

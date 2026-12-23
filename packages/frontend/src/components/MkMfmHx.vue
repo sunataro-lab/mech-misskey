@@ -19,7 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			/>
 			<span v-if="view.r == null" :class="$style.over">{{ i18n.ts._mech._play.knobOut }}</span>
 		</div>
-		<MkMfmKnob v-model="ua" label="UA" :min="uaMin" :max="uaMax" unit="W/K"/>
+		<MkMfmKnob v-model="ua" label="UA" :name="i18n.ts._mech._hx.ua" :min="uaMin" :max="uaMax" unit="W/K"/>
 		<span :class="[$style.info, { [$style.stale]: view.r == null }]">
 			<span>{{ i18n.ts._mech._hx.heat }}: <b>Q = {{ fmt(shown.r.q / 1000) }} kW</b>{{ i18n.ts._mech._punct.open }}ε = {{ fmt(shown.r.eps) }}{{ i18n.ts._mech._punct.close }}</span>
 			<span>NTU = {{ fmt(shown.r.ntu) }}{{ i18n.ts._mech._punct.sep }}Cr = Cmin/Cmax = {{ fmt(shown.r.cr) }}</span>

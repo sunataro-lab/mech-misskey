@@ -22,7 +22,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import MkMfmMechCard from '@/components/MkMfmMechCard.vue';
 import MkMfmPlot from '@/components/MkMfmPlot.vue';
 import MkMfmKnob from '@/components/MkMfmKnob.vue';
@@ -37,29 +37,32 @@ const props = defineProps<{
 }>();
 
 const seen = ref(false);
-const input = parseSandwich(props.source);
-const tc = ref(input?.tc ?? 20);
-const unitWarnings = input != null ? sandwichUnitWarnings(input) : [];
+// 原文が変わったら読み直し、つまみも書いた値に戻す（ノートの編集やプレビュー）
+const input = computed(() => parseSandwich(props.source));
+const tc = ref(input.value?.tc ?? 20);
+watch(input, (v) => { tc.value = v?.tc ?? 20; });
+const unitWarnings = computed(() => input.value != null ? sandwichUnitWarnings(input.value) : []);
 
 const view = computed(() => {
 	const none = { title: '', r: null, total: [], bend: [], axes: null, tcMin: 0, tcMax: 1, tcStep: 1 };
-	if (input == null) return { ...none, error: i18n.ts._mech._sandwich.invalid };
+	const p = input.value;
+	if (p == null) return { ...none, error: i18n.ts._mech._sandwich.invalid };
 	// つまみと図は、書いた心材の厚さの 1/4〜4 倍
-	const tcMin = input.tc / 4;
-	const tcMax = input.tc * 4;
-	const tcStep = Number((input.tc / 40).toPrecision(2));
+	const tcMin = p.tc / 4;
+	const tcMax = p.tc * 4;
+	const tcStep = Number((p.tc / 40).toPrecision(2));
 	const total: [number, number][] = [];
 	const bend: [number, number][] = [];
 	for (let i = 0; i <= 60; i++) {
 		const t = tcMin + (tcMax - tcMin) * i / 60;
-		const s = solveSandwich({ ...input, tc: t });
+		const s = solveSandwich({ ...p, tc: t });
 		total.push([t, s.w]);
 		bend.push([t, s.wBend]);
 	}
-	const r = solveSandwich({ ...input, tc: tc.value });
+	const r = solveSandwich({ ...p, tc: tc.value });
 	return {
 		error: null,
-		title: i18n.tsx._mech._sandwich.title({ support: input.support === 'simple' ? i18n.ts._mech._sandwich.simple : i18n.ts._mech._sandwich.cantilever }),
+		title: i18n.tsx._mech._sandwich.title({ support: p.support === 'simple' ? i18n.ts._mech._sandwich.simple : i18n.ts._mech._sandwich.cantilever }),
 		r,
 		total,
 		bend,

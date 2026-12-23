@@ -13610,7 +13610,7 @@ export interface Locale extends ILocale {
              */
             "degree": string;
             /**
-             * 分子の次数が分母より大きいので、時間の応答を描けません
+             * 分子の次数が分母より大きいので、時間応答を描けません
              */
             "improper": string;
             /**
@@ -13705,6 +13705,10 @@ export interface Locale extends ILocale {
              * 制御対象
              */
             "plant": string;
+            /**
+             * ゲインのピーク
+             */
+            "peakGain": string;
         };
         "_windtunnel": {
             /**
@@ -13728,7 +13732,7 @@ export interface Locale extends ILocale {
              */
             "cm": string;
             /**
-             * 失速の先です。Cl は簡易のモデルで約 {cl}。流れの絵と Cp は、はがれない流れ（パネル法）のままです
+             * 失速の先です。Cl は簡易のモデルで約 {cl}。流れの絵と Cp は、はく離のない流れ（パネル法）のままです
              */
             "stalled": ParameterizedString<"cl">;
             /**
@@ -13782,7 +13786,7 @@ export interface Locale extends ILocale {
              */
             "again": string;
             /**
-             * 記録をノートする
+             * 記録をノートで共有
              */
             "share": string;
             /**
@@ -13855,6 +13859,10 @@ export interface Locale extends ILocale {
              * 結果が大きすぎるか、数になりません
              */
             "range": string;
+            /**
+             * 1 Hz = 2π rad/s として換算
+             */
+            "hzNote": string;
         };
         "_gear": {
             /**
@@ -14058,9 +14066,13 @@ export interface Locale extends ILocale {
              */
             "closedPoles": ParameterizedString<"n">;
             /**
-             * 閉ループの極が虚軸の上にあります（安定限界。線図が −1 を通ります）
+             * 閉ループの極が虚軸の上にあります（安定限界）
              */
             "marginal": string;
+            /**
+             * 線図が −1 を通るので、囲む回数は決まりません。閉ループの極は、虚軸の上に {n} 個、右半面に {r} 個
+             */
+            "closedAxis": ParameterizedString<"n" | "r">;
         };
         "_pzmap": {
             /**
@@ -14091,6 +14103,10 @@ export interface Locale extends ILocale {
              * 右半面に極があるので不安定
              */
             "unstable": string;
+            /**
+             * 虚軸の上に重極があるので不安定
+             */
+            "unstableAxis": string;
         };
         "_pendulum": {
             /**
@@ -14114,7 +14130,7 @@ export interface Locale extends ILocale {
              */
             "push": string;
             /**
-             * 最初から
+             * リセット
              */
             "reset": string;
             /**
@@ -14168,7 +14184,7 @@ export interface Locale extends ILocale {
              */
             "layer": string;
             /**
-             * 取り消す
+             * 元に戻す
              */
             "undo": string;
             /**
@@ -14396,11 +14412,11 @@ export interface Locale extends ILocale {
              */
             "sharePuzzleText": ParameterizedString<"n" | "title" | "parts">;
             /**
-             * 全部消す
+             * すべて削除
              */
             "clear": string;
             /**
-             * 置いたものを全部消しますか？（取り消すで戻せます）
+             * 置いたものをすべて削除しますか？（「元に戻す」で戻せます）
              */
             "clearConfirm": string;
             /**
@@ -14460,7 +14476,7 @@ export interface Locale extends ILocale {
              */
             "howToUse": string;
             /**
-             * 道具を選んで画面を押すと置きます。「選ぶ・動かす」で部品や軸を押すと選べ、引っ張ると動かせます。何も無い所を引っ張ると画面が動き、ホイールか 2 本指で拡大します
+             * 道具を選んで画面を押すと置きます。「選ぶ・動かす」で部品や軸を押すと選べ、ドラッグで動かせます。何も無い所をドラッグすると画面が動き、ホイールか 2 本指で拡大します
              */
             "howTo1": string;
             /**
@@ -14479,6 +14495,38 @@ export interface Locale extends ILocale {
              * 回転だけを解きます（重さ・摩擦・バックラッシは扱いません）。トルクは効率 100% として、モーターの動力を出力の軸の角速度で割ったものです。歯形は圧力角 20° の標準のもの
              */
             "model": string;
+            /**
+             * 矢印キーで十字を動かし（Shift を押しながらで 10 倍）、Enter か Space で部品を置くか選びます。Delete で十字の位置にあるものを消し、Esc で「選ぶ・動かす」に戻ります
+             */
+            "kbdHelp": string;
+            /**
+             * x {x} mm、y {y} mm
+             */
+            "kbdAt": ParameterizedString<"x" | "y">;
+            /**
+             * {name} を置きました
+             */
+            "kbdPlaced": ParameterizedString<"name">;
+            /**
+             * {name} を選びました
+             */
+            "kbdSelected": ParameterizedString<"name">;
+            /**
+             * {name} を消しました
+             */
+            "kbdDeleted": ParameterizedString<"name">;
+            /**
+             * ここには何もありません
+             */
+            "kbdNothing": string;
+            /**
+             * ここには置けません
+             */
+            "kbdNotPlaced": string;
+            /**
+             * この部品は消せません
+             */
+            "kbdFixed": string;
         };
         "_gearPuzzle": {
             /**
@@ -14571,7 +14619,7 @@ export interface Locale extends ILocale {
                  */
                 "title": string;
                 /**
-                 * 同じ遊星歯車で、今度は内歯車（出力）を逆向きに回します。前の問題とは別のものを止めてみましょう（キャリアは層 2）
+                 * 同じ遊星歯車で、今度は内歯車（出力）を逆向きに回します。前の問題とは別のものを止めます（キャリアは層 2）
                  */
                 "description": string;
             };
@@ -14649,6 +14697,10 @@ export interface Locale extends ILocale {
                  */
                 "propped": string;
             };
+            /**
+             * 支点や荷重の点どうしが近すぎて解けません。{d} m 以上離すか、同じ位置に書いてください
+             */
+            "tooClose": ParameterizedString<"d">;
         };
         "_mohr": {
             /**
@@ -14668,13 +14720,21 @@ export interface Locale extends ILocale {
              */
             "shearAngle": string;
             /**
-             * ミーゼス相当応力（平面応力）
+             * 平面応力のミーゼス相当応力
              */
             "mises": string;
             /**
              * 引張が正。τxy は x 面で y の正の向きを正とし、円の上では時計回りのせん断を上に描きます
              */
             "convention": string;
+            /**
+             * 面内
+             */
+            "inPlane": string;
+            /**
+             * τmax は面内の最大せん断応力です。σ1 と σ2 が同じ符号のときは、面外も含めた最大せん断応力（絶対値の大きい方の主応力の半分）がこれより大きくなります
+             */
+            "tauNote": string;
         };
         "_truss": {
             /**
@@ -14766,7 +14826,7 @@ export interface Locale extends ILocale {
         };
         "_fft": {
             /**
-             * FFT の書き方が読めません（例: sin(2*pi*50*t) fs=1000 n=1024 win=hann、data=0,1,0,-1 fs=4）
+             * FFT の書き方が読めません（例: sin(2*pi*50*t) fs=1000 n=1024 win=hann、data=0,1,0,-1 fs=4）。n は 16〜4096 の 2 のべき乗です
              */
             "invalid": string;
             /**
@@ -14782,15 +14842,15 @@ export interface Locale extends ILocale {
              */
             "signal": string;
             /**
-             * 振幅のスペクトル
+             * 振幅スペクトル
              */
             "spectrum": string;
             /**
-             * 振幅のスペクトル（最大を 0 dB）
+             * 振幅スペクトル（最大を 0 dB）
              */
             "spectrumDb": string;
             /**
-             * 山 {n}
+             * ピーク {n}
              */
             "peak": ParameterizedString<"n">;
             /**
@@ -14801,6 +14861,18 @@ export interface Locale extends ILocale {
              * 片側の振幅（正弦波の振幅がそのまま読めるように、窓の利得で割っています）。fs/2 より上の周波数は折り返して見えます
              */
             "note": string;
+            /**
+             * 周波数の刻み
+             */
+            "binWidth": string;
+            /**
+             * data の {len} 点のうち、先頭の {n} 点だけを使っています
+             */
+            "truncated": ParameterizedString<"len" | "n">;
+            /**
+             * data の {len} 点に 0 を足して {n} 点にしています。Δf は細かくなりますが、近い周波数を見分ける力は {len} 点のままです
+             */
+            "zeroPadded": ParameterizedString<"len" | "n" | "len">;
         };
         "_uncertainty": {
             /**
@@ -14988,11 +15060,11 @@ export interface Locale extends ILocale {
              */
             "safety": string;
             /**
-             * Tsai-Wu の強度比の最大（1/R。1 以上で壊れる）
+             * Tsai-Wu の強度比の逆数 1/R の最大（1 以上で破壊）
              */
             "maxStrength": string;
             /**
-             * 壊れるまでの倍率 R（荷重と温度差を一緒に倍にしたとき）
+             * 破壊までの倍率 R（荷重と温度の変化を一緒に倍にしたとき）
              */
             "strengthFactor": string;
             /**
@@ -15004,7 +15076,7 @@ export interface Locale extends ILocale {
              */
             "reaction": string;
             /**
-             * {iteration} 回の更新で、体積 {volume} %、コンプライアンス {compliance} N·mm
+             * {iteration} 回の更新で、体積 {volume}%、コンプライアンス {compliance} N·mm
              */
             "topoInfo": ParameterizedString<"iteration" | "volume" | "compliance">;
             /**
@@ -15048,7 +15120,7 @@ export interface Locale extends ILocale {
              */
             "safetyNote": string;
             /**
-             * CSV に書き出す
+             * CSV にエクスポート
              */
             "csv": string;
             /**
@@ -15130,6 +15202,14 @@ export interface Locale extends ILocale {
                  * 熱の条件がありません。辺・穴を選んで、温度・熱流束・熱伝達を付けてください
                  */
                 "heatNoLoad": string;
+                /**
+                 * 温度が決まりませんでした。熱伝導率・熱伝達率・要素の大きさの値が極端でないか確かめてください
+                 */
+                "heatSingular": string;
+                /**
+                 * このブラウザでは Web Worker が使えないので、計算できません
+                 */
+                "unsupported": string;
             };
             /**
              * 編集ページで開く
@@ -15140,17 +15220,29 @@ export interface Locale extends ILocale {
              */
             "noteStatic": string;
             /**
-             * 支えの条件のもとの、面内の振動の固有振動数です。面の外へ曲がる振動（板やはりのたわみの振動）は計算しないので、片持ちはりなどでは本当の 1 次よりずっと高い値が 1 次として出ることがあります。0 Hz は、支えが無い向きに動く剛体のモードです。減衰は考えません
+             * 支えの条件のもとの、面内の振動の固有振動数です。面の外へ曲がる振動（板やはりのたわみの振動）は計算しないので、片持ちはりなどでは本当の 1 次よりずっと高い値が 1 次として出ることがあります。0 Hz は、支えが無い向きに動く剛体のモードです。減衰は考えません。未収束と出たモードは、繰り返しの上限で止めた途中の値です
              */
             "noteModal": string;
             /**
-             * 体積を減らしたまま剛さを最も大きくする材料の置き方（SIMP 法）。形の案を考える手がかりで、そのまま作れる形ではありません
+             * 体積を減らしたまま剛性を最も大きくする材料の置き方（SIMP 法）。形の案を考える手がかりで、そのまま作れる形ではありません。温度の変化による荷重は使いません
              */
             "noteTopology": string;
             /**
              * 板の面の中の熱伝導だけを扱います。面からの熱の出入り・放射・温度による材料の値の変化は考えません。条件を付けていない辺と穴は断熱です。非定常は 40 ステップの後退オイラー法です。値は目安です
              */
             "noteHeat": string;
+            /**
+             * 最大は ({x}, {y}) mm の節点です。応力は、まわりの要素の値を節点で平均したものです
+             */
+            "maxAt": ParameterizedString<"x" | "y">;
+            /**
+             * 最大のミーゼス応力が降伏応力を超えています。線形の弾性の計算なので、降伏したあとの応力の値としては読めません
+             */
+            "overYield": string;
+            /**
+             * 未収束
+             */
+            "notConverged": string;
         };
         "_caeEditor": {
             /**
@@ -15218,23 +15310,23 @@ export interface Locale extends ILocale {
              */
             "vertexLoadNote": string;
             /**
-             * 次の辺に頂点を足す
+             * 次の辺に頂点を追加
              */
             "addVertex": string;
             /**
-             * この頂点を消す
+             * この頂点を削除
              */
             "removeVertex": string;
             /**
-             * この辺の中点に頂点を足す
+             * この辺の中点に頂点を追加
              */
             "splitEdge": string;
             /**
-             * 穴を足す
+             * 穴を追加
              */
             "addHole": string;
             /**
-             * この穴を消す
+             * この穴を削除
              */
             "removeHole": string;
             /**
@@ -15334,11 +15426,11 @@ export interface Locale extends ILocale {
              */
             "heatTimeNote": string;
             /**
-             * ひな形から始める
+             * テンプレートから始める
              */
             "presets": string;
             /**
-             * 今の形と条件を捨てて、ひな形にしますか？
+             * 今の形と条件を捨てて、テンプレートにしますか？
              */
             "presetConfirm": string;
             "presetDims": {
@@ -15368,7 +15460,7 @@ export interface Locale extends ILocale {
              */
             "presetBuild": string;
             /**
-             * この寸法では形が作れません。値の範囲（0 より大きく 10 m まで）と、上の条件を確かめてください
+             * この寸法では形が作れません。値の範囲（10 m まで。穴の半径は 0.001 mm から）と、上の条件を確かめてください
              */
             "presetInvalid": string;
             /**
@@ -15481,6 +15573,14 @@ export interface Locale extends ILocale {
              * 温度の変化は、節点ごとの温度から基準温度を引いた値です。一様な ΔT は使いません。この画面の中だけの設定で、ファイルには保存しません。形・穴・メッシュ・熱の条件を変えると外れます
              */
             "coupledNote": string;
+            /**
+             * {name} は {min}〜{max} {unit} の数にしてください（前の値のままです）
+             */
+            "fieldRange": ParameterizedString<"name" | "min" | "max" | "unit">;
+            /**
+             * {name} は 0 か、{min}〜{max} {unit} の数にしてください（前の値のままです）
+             */
+            "fieldRangeZero": ParameterizedString<"name" | "min" | "max" | "unit">;
         };
         "_caeFile": {
             /**
@@ -15510,7 +15610,7 @@ export interface Locale extends ILocale {
              */
             "pause": string;
             /**
-             * 初めから
+             * リセット
              */
             "reset": string;
             /**
@@ -15598,7 +15698,7 @@ export interface Locale extends ILocale {
         };
         "_heat": {
             /**
-             * 熱伝導の書き方が読めません（例: L=100 left=100 right=conv h=25 Tinf=20 mat=al。left / right は温度の数、ins（断熱）、conv（熱伝達））
+             * 熱伝導の書き方が読めません（例: L=100 left=100 right=conv h=25 Tinf=20 mat=al）。left / right は温度の数、ins（断熱）、conv（熱伝達）
              */
             "invalid": string;
             /**
@@ -15683,6 +15783,14 @@ export interface Locale extends ILocale {
              * mL が 3 を超えると、それより長くしても放熱はほとんど増えません
              */
             "tooLong": string;
+            /**
+             * 長さ
+             */
+            "length": string;
+            /**
+             * 断面の方向のビオ数が {bi} で、目安の 0.1 を超えています。断面の中の温度を一様とする 1 次元の計算なので、値は粗くなります
+             */
+            "biNote": ParameterizedString<"bi">;
         };
         "_hx": {
             /**
@@ -15721,6 +15829,10 @@ export interface Locale extends ILocale {
              * 濃い線が高温側、薄い線が低温側です。Ch・Cc は熱容量流量（質量流量 × 比熱）[W/K] です
              */
             "legend": string;
+            /**
+             * 熱通過率と伝熱面積の積
+             */
+            "ua": string;
         };
         "_flow": {
             /**
@@ -15809,6 +15921,14 @@ export interface Locale extends ILocale {
              * 濃い線がこの管の相対粗さ、薄い線が e/D = 0〜0.05 です。乱流はコールブルックの式です。デフォルトの流体は 20 °C の水です
              */
             "note": string;
+            /**
+             * 平均流速
+             */
+            "velocity": string;
+            /**
+             * コールブルックの式とムーディ線図の範囲（Re は 10⁸ まで、e/D は 0.05 まで）の外です。摩擦係数は目安です
+             */
+            "outOfRange": string;
         };
         "_pump": {
             /**
@@ -15851,10 +15971,14 @@ export interface Locale extends ILocale {
              * 揚程曲線は H = H0 − H0(Q/Q0)² の放物線で近づけています。軸動力は水動力を効率で割った値です
              */
             "note": string;
+            /**
+             * 実揚程が負で、ポンプの揚程が 0 になる流量を超えて流れます。この揚程曲線では作動点を出せません
+             */
+            "beyond": string;
         };
         "_vib": {
             /**
-             * 振動の書き方が読めません（例: m=1 k=100 zeta=0.05 F=1 w=8、自由振動は F=0 x0=0.01。c= で減衰係数も書けます。√(k/m) は 0.001〜1000000 rad/s、w は その 100 倍まで、減衰比（c= から出すものも）は 10 まで）
+             * 振動の書き方が読めません（例: m=1 k=100 zeta=0.05 F=1 w=8、自由振動は F=0 x0=0.01）。c= で減衰係数も書けます。√(k/m) は 0.001〜1000000 rad/s、w はその 100 倍まで、減衰比（c= から出すものも）は 10 まで
              */
             "invalid": string;
             /**
@@ -15866,7 +15990,7 @@ export interface Locale extends ILocale {
              */
             "forced": string;
             /**
-             * 変位の時間の応答
+             * 変位の時間応答
              */
             "response": string;
             /**
@@ -15893,6 +16017,14 @@ export interface Locale extends ILocale {
              * 共振のピークの倍率は 1/(2ζ√(1−ζ²)) = {q} 倍です
              */
             "peak": ParameterizedString<"q">;
+            /**
+             * 加振の角振動数
+             */
+            "driving": string;
+            /**
+             * 減衰比
+             */
+            "damping": string;
         };
         "_vib2": {
             /**
@@ -16087,6 +16219,10 @@ export interface Locale extends ILocale {
              * U.S. Standard Atmosphere 1976（国際標準大気と 32 km まで同じ）の層ごとの式です。高さは幾何高度で受け、ジオポテンシャル高度 H に直して解きます。温度は分子量の温度で、80 km より上では運動の温度とわずかに違います
              */
             "note": string;
+            /**
+             * 高度
+             */
+            "altitude": string;
         };
         "_orbit": {
             /**
@@ -16209,6 +16345,10 @@ export interface Locale extends ILocale {
              * 準 1 次元の等エントロピーの流れです（壁の摩擦と熱は入れていません）。衝撃波の前後で全圧が下がり、後ろは亜音速になります
              */
             "note": string;
+            /**
+             * 出口とのどの面積比
+             */
+            "areaRatio": string;
         };
         "_aircraft": {
             /**
@@ -16216,7 +16356,7 @@ export interface Locale extends ILocale {
              */
             "invalid": string;
             /**
-             * 重さ {w} kN・翼面積 {s} m² の飛行機
+             * 重さ {w}・翼面積 {s} m² の飛行機
              */
             "title": ParameterizedString<"w" | "s">;
             /**
@@ -16224,7 +16364,7 @@ export interface Locale extends ILocale {
              */
             "polar": string;
             /**
-             * 必要推力（濃い線）と、形の抗力・誘導抗力（薄い線）
+             * 必要推力（濃い線）と、有害抗力・誘導抗力（薄い線）
              */
             "thrust": string;
             /**
@@ -16243,6 +16383,10 @@ export interface Locale extends ILocale {
              * 揚抗曲線は CD = CD0 + CL²/(πeAR) の放物線です。航続距離は、速さと揚力係数を一定に保つ飛び方（巡航上昇。燃料が減るにつれて高さが上がる）とし、√CL/CD が最大になる揚力係数で飛ぶとしています
              */
             "note": string;
+            /**
+             * 重さ
+             */
+            "weight": string;
         };
         "_wing": {
             /**
@@ -16270,7 +16414,7 @@ export interface Locale extends ILocale {
              */
             "efficiency": string;
             /**
-             * プラントルの揚力線理論をフーリエ級数で解いています（後退角とねじりは入れていません）。楕円の分布に近いほど e が 1 に近く、誘導抗力が小さくなります
+             * プラントルの揚力線理論をフーリエ級数で解いています（後退角・ねじり・失速は入れていません）。楕円の分布に近いほど e が 1 に近く、誘導抗力が小さくなります。迎角が大きいと実際の翼は失速し、揚力はこの値より小さくなります
              */
             "note": string;
         };
@@ -16349,6 +16493,10 @@ export interface Locale extends ILocale {
              * 古典積層理論（平面応力、層どうしは完全に接着）で、z は中央面から測ります。応力は各層の下面と上面の値で、材料の向き（1 が繊維の向き）に直しています
              */
             "note": string;
+            /**
+             * 非対称の積層の等価弾性率は、曲がりを拘束しないときの値です。曲がりを拘束したときの値は、これ以上になります
+             */
+            "moduliNote": string;
         };
         "_plyfail": {
             /**
@@ -16582,7 +16730,7 @@ export interface Locale extends ILocale {
         };
         "_goodman": {
             /**
-             * 疲労の線図の書き方が読めません（例: Su=400 Se=200 Sy=300 sm=100 sa=80。応力は MPa。sn= は Sf,b（振幅 = Sf·(2N)^b）か N,S;N,S… の点で、N= の回数の疲労強度を Se にします。Se ≤ Su、Sy ≤ Su）
+             * 疲労の線図の書き方が読めません（例: Su=400 Se=200 Sy=300 sm=100 sa=80）。応力は MPa。sn= は Sf,b（振幅 = Sf·(2N)^b）か N,S;N,S… の点で、N= の回数の疲労強度を Se にします。Se ≤ Su、Sy ≤ Su
              */
             "invalid": string;
             /**
@@ -16632,7 +16780,7 @@ export interface Locale extends ILocale {
         };
         "_miner": {
             /**
-             * マイナー則の書き方が読めません（例: blocks=200,1e4;150,1e5;100,5e5 sn=900,-0.1。blocks は「応力の振幅 MPa,回数」の組を 12 段まで。sn は Sf,b（振幅 = Sf·(2N)^b）か N,S;N,S… の点）
+             * マイナー則の書き方が読めません（例: blocks=200,1e4;150,1e5;100,5e5 sn=900,-0.1）。blocks は「応力の振幅 MPa,回数」の組を 12 段まで。sn は Sf,b（振幅 = Sf·(2N)^b）か N,S;N,S… の点
              */
             "invalid": string;
             /**
@@ -16725,6 +16873,10 @@ export interface Locale extends ILocale {
              * 計算が長すぎます（粒子の数 × ステップの数の上限を超えます）。速さか寸法を小さくしてください
              */
             "tooLong": string;
+            /**
+             * このブラウザでは Web Worker が使えないので、計算できません
+             */
+            "unsupported": string;
         };
         "_sphLab": {
             /**
@@ -16782,7 +16934,7 @@ export interface Locale extends ILocale {
                 "phase": string;
             };
             /**
-             * 真ん中の圧力と時間（太い線: 板の真ん中が受けた圧力、細い線: 板が受けた力 ÷ 鳥の断面積。どちらも P_s に対して。横線は P_s と P_H（平らな面が剛い壁に当たったときの目安））
+             * 真ん中の圧力と時間。太い線は板の真ん中が受けた圧力、細い線は板が受けた力 ÷ 鳥の断面積で、どちらも P_s に対する比。横線は P_s と P_H（平らな面が剛体の壁に当たったときの目安）
              */
             "plot": string;
             /**
@@ -16859,7 +17011,7 @@ export interface Locale extends ILocale {
             };
             "projNotes": {
                 /**
-                 * 構成則は Johnson & Cook（1983）の値。状態方程式（衝撃の Hugoniot・Tillotson）は 4340 の値が手に入らないので鉄の値を使い、鉄の 13 GPa ほどの相の変わり目は入れていません。破壊則の値（Johnson & Cook（1985））は原論文で確かめられなかったので入れず、破断の圧力（スポール強度）も確かめた値が無いので入れていません。このため、破壊則の選択によらず球は割れません（バンパーと壁は割れます）。構成則が Johnson–Cook のとき（Steinberg–Guinan を選んだときも Johnson–Cook）は、融けると強さを失います。弾完全塑性では、融けても強さを持ったままです
+                 * 構成則は Johnson & Cook（1983）の値。状態方程式（衝撃の Hugoniot・Tillotson）は 4340 の値が手に入らないので鉄の値を使い、鉄の 13 GPa ほどの相の変わり目は入れていません。Johnson & Cook（1985）の破壊則の値は原論文で確かめられなかったので入れず、破断の圧力（スポール強度）も確かめた値が無いので入れていません。このため、破壊則の選択によらず球は割れません（バンパーと壁は割れます）。構成則が Johnson–Cook のとき（Steinberg–Guinan を選んだときも Johnson–Cook）は、融けると強さを失います。弾完全塑性では、融けても強さを持ったままです
                  */
                 "steel4340": string;
                 /**
@@ -16867,7 +17019,7 @@ export interface Locale extends ILocale {
                  */
                 "a2024": string;
                 /**
-                 * 状態方程式は Carter & Marsh（1995）の衝撃の Hugoniot です。20 GPa の変わり目は、低い圧力の枝で 20 GPa に届いてから、体積が約 11 % 減るあいだ圧力を 20 GPa で一定とし、そのあとは高い圧力の枝（C0 2.06 km/s、S 1.39）に乗せています。Grüneisen の係数は確かめた値が無いので 0 とし、状態方程式の選択によらず、圧力は圧縮だけで決まります（気化は扱いません）。構成則は Dwivedi ら（2012）の Johnson–Cook の値で、Steinberg–Guinan を選んでも Johnson–Cook です（融点 562 K は当てはめの値）。破壊則の値は無く、圧力 −0.14 GPa で破断します。相は数えません
+                 * 状態方程式は Carter & Marsh（1995）の衝撃の Hugoniot です。20 GPa の変わり目は、低い圧力の枝で 20 GPa に届いてから、体積が約 11% 減るあいだ圧力を 20 GPa で一定とし、そのあとは高い圧力の枝（C0 2.06 km/s、S 1.39）に乗せています。Grüneisen の係数は確かめた値が無いので 0 とし、状態方程式の選択によらず、圧力は圧縮だけで決まります（気化は扱いません）。構成則は Dwivedi ら（2012）の Johnson–Cook の値で、Steinberg–Guinan を選んでも Johnson–Cook です（融点 562 K は当てはめの値）。破壊則の値は無く、圧力 −0.14 GPa で破断します。相は数えません
                  */
                 "pc": string;
                 /**
@@ -16908,7 +17060,7 @@ export interface Locale extends ILocale {
              */
             "failure": string;
             /**
-             * Tillotson は気化まで扱える形、hybrid は Mie–Grüneisen に、膨らんで熱い所（内部エネルギー 3 MJ/kg を超える所）だけ Tillotson の膨張の式を使う形、理想気体は破断した・融けた粒子が熱いときだけ気体として押す形です。Johnson–Cook の構成則はひずみ・ひずみ速度・温度で降伏応力が変わり、Johnson–Cook の破壊則は塑性ひずみがたまると破断します（圧力の下限も効きます）。Johnson–Cook の構成則は当てはめの融点 792 K（約 0.45 MJ/kg）で 0 になり、膨らんでそこに届いた粒子は引張も持ちません。デフォルトは Mie–Grüneisen＋Tillotson、弾完全塑性、圧力の下限です
+             * Tillotson は気化まで扱える形、Mie–Grüneisen＋Tillotson は、Mie–Grüneisen に、膨らんで熱い所（内部エネルギー 3 MJ/kg を超える所）だけ Tillotson の膨張の式を使う形、Mie–Grüneisen＋理想気体は、破断した・融けた粒子が熱いときだけ気体として押す形です。Johnson–Cook の構成則はひずみ・ひずみ速度・温度で降伏応力が変わり、Johnson–Cook の破壊則は塑性ひずみがたまると破断します（圧力の下限も効きます）。Johnson–Cook の構成則は当てはめの融点 792 K（約 0.45 MJ/kg）で 0 になり、膨らんでそこに届いた粒子は引張も持ちません。デフォルトは Mie–Grüneisen＋Tillotson、弾完全塑性、圧力の下限です
              */
             "modelNote": string;
             "eosKinds": {
@@ -17018,11 +17170,11 @@ export interface Locale extends ILocale {
              */
             "planPressures": ParameterizedString<"pH" | "us" | "pS">;
             /**
-             * 粗い模型です。結果を設計の判断には使わないでください
+             * 粗いモデルです。結果を設計の判断には使わないでください
              */
             "caveat": string;
             /**
-             * 模型の限界
+             * モデルの限界
              */
             "limits": string;
             /**
@@ -17030,7 +17182,7 @@ export interface Locale extends ILocale {
              */
             "detailsOf": ParameterizedString<"name">;
             /**
-             * P_H は平らな面が剛い壁に当たったときの目安で、丸い先が板に当たる圧力はこれよりずっと小さく出ます
+             * P_H は平らな面が剛体の壁に当たったときの目安で、丸い先が板に当たる圧力はこれよりずっと小さく出ます
              */
             "pHShort": string;
             /**
@@ -17177,7 +17329,7 @@ export interface Locale extends ILocale {
             };
             "debrisProblems": {
                 /**
-                 * 範囲の外の値があります（球 1〜20 mm、速さ 1,000〜15,000 m/s、バンパー 0.2〜10 mm、間隔 5〜200 mm、壁 0.5〜20 mm、粒子の数 6〜24 の整数）
+                 * 範囲の外の値があります（球 1〜20 mm、速さ 1,000〜15,000 m/s、バンパー 10 mm まで、間隔 5〜200 mm、壁 0.5〜20 mm、粒子の数 6〜24 の整数）
                  */
                 "range": string;
                 /**
@@ -17192,6 +17344,10 @@ export interface Locale extends ILocale {
                  * 計算が長すぎます（粒子の数 × ステップの数の上限を超えます）。粒子の数を減らすか、間隔を狭くしてください
                  */
                 "tooLong": string;
+                /**
+                 * バンパーの厚さが 0 です。厚さを入れるか、「バンパーを置く」のスイッチを切ってください
+                 */
+                "bumperZero": string;
             };
             /**
              * 計算する
@@ -17246,11 +17402,11 @@ export interface Locale extends ILocale {
              */
             "throughNone": string;
             /**
-             * 軸対称（鳥は円柱、板は円板）の粗い模型です。鳥は泡の無い液体（引張は 0 で切る）、板は弾完全塑性（von Mises）か Johnson–Cook（下で選ぶ）、鳥と板のあいだは滑ってくっつきません。真ん中の圧力は板の側で、鳥の直径の 1/4 の半径の内側が受けた力から出します。P_H は平らな面が剛い壁に当たったときの目安です。鳥の先は丸いので、当たった面は真ん中から少しずつ広がり、この平均は P_H よりずっと小さく出ます（デフォルトで 0.2〜0.3 倍）。先の平らな鳥の真ん中だけを測っても P_H の 0.6〜0.7 倍ほどで、粒子を細かくしても 0.68 倍ほどで止まります（理由は確かめていません）。続く真ん中の圧力は、よどみの圧力 P_s と比べます
+             * 軸対称（鳥は円柱、板は円板）の粗いモデルです。鳥は泡の無い液体（引張は 0 で切る）、板は弾完全塑性（von Mises）か Johnson–Cook（下で選ぶ）、鳥と板のあいだは滑ってくっつきません。真ん中の圧力は板の側で、鳥の直径の 1/4 の半径の内側が受けた力から出します。P_H は平らな面が剛体の壁に当たったときの目安です。鳥の先は丸いので、当たった面は真ん中から少しずつ広がり、この平均は P_H よりずっと小さく出ます（デフォルトで 0.2〜0.3 倍）。先の平らな鳥の真ん中だけを測っても P_H の 0.6〜0.7 倍ほどで、粒子を細かくしても 0.68 倍ほどで止まります（理由は確かめていません）。続く真ん中の圧力は、よどみの圧力 P_s と比べます
              */
             "note": string;
             /**
-             * 軸対称（球が真正面から当たる）の粗い模型です。相は内部エネルギーの目安だけで数えます（アルミは、融けた: 液相線まで温める熱と融解の潜熱の和、約 0.98 MJ/kg。気化し始め: 3 MJ/kg。気化: 約 12.2 MJ/kg。鋼は、融けた: 約 0.96 MJ/kg、気化し始め: 2.4 MJ/kg、気化: 約 7.4 MJ/kg。ポリカーボネートとアルミナは数えません）。圧力による境の変化は入れず、相は戻しません。粒子法の人工粘性の熱が当たった面の近くにたまるので、融けたと気化は多めに出ます（3 km/s でも、バンパーを抜けた直後に球の 1〜2 割が融けたと出ます。このとき球の内部エネルギーの平均は、融けるのに要る量の半分ほどです）。破断した・融けた粒子は引張を持たず、膨らむ向きの圧力は気化の式に入ったときだけ持ちます。破片の雲の広がり方や、壁が抜けるかの境目は、粒子の細かさで大きく変わります
+             * 軸対称（球が真正面から当たる）の粗いモデルです。相は内部エネルギーの目安だけで数えます（アルミは、融けた: 液相線まで温める熱と融解の潜熱の和、約 0.98 MJ/kg。気化し始め: 3 MJ/kg。気化: 約 12.2 MJ/kg。鋼は、融けた: 約 0.96 MJ/kg、気化し始め: 2.4 MJ/kg、気化: 約 7.4 MJ/kg。ポリカーボネートとアルミナは数えません）。圧力による境の変化は入れず、相は戻しません。粒子法の人工粘性の熱が当たった面の近くにたまるので、融けたと気化は多めに出ます（3 km/s でも、バンパーを抜けた直後に球の 1〜2 割が融けたと出ます。このとき球の内部エネルギーの平均は、融けるのに要る量の半分ほどです）。破断した・融けた粒子は引張を持たず、膨らむ向きの圧力は気化の式に入ったときだけ持ちます。破片の雲の広がり方や、壁が抜けるかの境目は、粒子の細かさで大きく変わります
              */
             "noteDebris": string;
             /**
@@ -17305,6 +17461,22 @@ export interface Locale extends ILocale {
              * 粒子法のデブリの超高速衝突の条件
              */
             "shareTextDebris": string;
+            /**
+             * 計算の範囲の外に出た質量
+             */
+            "left": string;
+            /**
+             * 球
+             */
+            "leftProj": string;
+            /**
+             * バンパー
+             */
+            "leftBumper": string;
+            /**
+             * 壁
+             */
+            "leftWall": string;
         };
         "_sphFile": {
             /**
@@ -17334,7 +17506,7 @@ export interface Locale extends ILocale {
         };
         "_orifice": {
             /**
-             * 小孔からの流出の書き方が読めません（例: h=100 d=10 W=60。h は初めの水深 mm（5〜5000）、d はすき間の幅 mm、W は水槽の幅 mm（d の 2 倍以上）。g=（m/s²）、Cd=（解析の線の流量係数、0.1〜1）、nu=（動粘度 mm²/s）も書ける）
+             * 小孔からの流出の書き方が読めません（例: h=100 d=10 W=60）。h は初めの水深 mm（5〜5000）、d はすき間の幅 mm、W は水槽の幅 mm（d の 2 倍以上）。g=（m/s²）、Cd=（解析の線の流量係数、0.1〜1）、nu=（動粘度 mm²/s）も書ける
              */
             "invalid": string;
             /**
@@ -17354,7 +17526,7 @@ export interface Locale extends ILocale {
              */
             "level": string;
             /**
-             * すき間の少し下の噴流の速さ
+             * すき間の中（底の上の面から d/4〜d の深さ）の下向きの速さ
              */
             "jet": string;
             /**
@@ -17376,7 +17548,7 @@ export interface Locale extends ILocale {
         };
         "_poiseuille": {
             /**
-             * 平行平板のあいだの流れの書き方が読めません（例: H=1 nu=1 dpdx=-10。H は板の間隔 mm、nu は動粘度 mm²/s、dpdx は圧力の勾配 Pa/m（負で +x へ流れる。0 は不可）、rho= は密度 kg/m³（デフォルト 1000））
+             * 平行平板のあいだの流れの書き方が読めません（例: H=1 nu=1 dpdx=-10）。H は板の間隔 mm、nu は動粘度 mm²/s、dpdx は圧力の勾配 Pa/m（負で +x へ流れる。0 は不可）、rho= は密度 kg/m³（デフォルト 1000）
              */
             "invalid": string;
             /**
@@ -17434,11 +17606,11 @@ export interface Locale extends ILocale {
              */
             "stableViscous": string;
             /**
-             * 粘度が同じ。境界はほとんど動かない
+             * 粘度が同じ。境界は流れに乗って動き、形はほとんど変わらない
              */
             "neutral": string;
             /**
-             * 板の間隔で平均した流れの式に、粘度に比例する抵抗を足した粒子法の模型です。表面張力は入れていません。指の形・数は格子と初めのゆらぎで変わるので、様子を見るためのもので、実験の値とは比べられません。長さと時間は、周期の長さと初めの速さを 1 にした無次元です
+             * 板の間隔で平均した流れの式に、粘度に比例する抵抗を足した粒子法のモデルです。表面張力は入れていません。指の形・数は格子と初めのゆらぎで変わるので、様子を見るためのもので、実験の値とは比べられません。長さと時間は、周期の長さと初めの速さを 1 にした無次元です
              */
             "note": string;
             /**
@@ -17452,7 +17624,7 @@ export interface Locale extends ILocale {
         };
         "_hertz": {
             /**
-             * ヘルツの接触の書き方が読めません（例: sphere R1=10 F=100。形は sphere（球）か cylinder（円筒）。R1・R2 は mm で、R2 を書かないか R2=flat で平面、負の値で凹面（凹面は R1 より大きい半径だけ）。F は球を押しつける力 N、q は円筒の単位長さあたりの荷重 N/mm。E1・E2 は GPa でデフォルトは 200、nu1・nu2 は 0〜0.5 でデフォルトは 0.3）
+             * ヘルツの接触の書き方が読めません（例: sphere R1=10 F=100）。形は sphere（球）か cylinder（円筒）。R1・R2 は mm で、R2 を書かないか R2=flat で平面、負の値で凹面（凹面は R1 より大きい半径だけ）。F は球を押しつける力 N、q は円筒の単位長さあたりの荷重 N/mm。E1・E2 は GPa でデフォルトは 200、nu1・nu2 は 0〜0.5 でデフォルトは 0.3
              */
             "invalid": string;
             /**
@@ -17514,7 +17686,7 @@ export interface Locale extends ILocale {
         };
         "_stribeck": {
             /**
-             * ストライベック曲線の書き方が読めません（例: mub=0.12 mumin=0.005 hersey=1e-6。mub は境界潤滑の摩擦係数、mumin は最小の摩擦係数で mub より小さい値、hmin は摩擦係数が最小になる軸受特性数でデフォルトは 1e-7。今の点は hersey=（η·N/P、無次元）か、eta=（mPa·s）・n=（rpm）・P=（MPa）の 3 つで、hmin の 10⁻⁸〜10⁴ 倍の範囲で書きます）
+             * ストライベック曲線の書き方が読めません（例: mub=0.12 mumin=0.005 hersey=1e-6）。mub は境界潤滑の摩擦係数、mumin は最小の摩擦係数で mub より小さい値、hmin は摩擦係数が最小になる軸受特性数でデフォルトは 1e-7。今の点は hersey=（η·N/P、無次元）か、eta=（mPa·s）・n=（rpm）・P=（MPa）の 3 つで、hmin の 10⁻⁸〜10⁴ 倍の範囲で書きます
              */
             "invalid": string;
             /**
@@ -17552,7 +17724,7 @@ export interface Locale extends ILocale {
         };
         "_jbearing": {
             /**
-             * すべり軸受の書き方が読めません（例: D=50 L=25 c=0.025 W=2000 n=3000 eta=20。D・L は mm で L/D は 1 まで、c は半径すき間 mm で半径の 5% まで、W は N、n は rpm。粘度は eta=（mPa·s）か vg=（ISO の粘度グレード 2〜1500。rho= で密度 kg/m³、デフォルトは 870））
+             * すべり軸受の書き方が読めません（例: D=50 L=25 c=0.025 W=2000 n=3000 eta=20）。D・L は mm で L/D は 1 まで、c は半径すき間 mm で半径の 5% まで、W は N、n は rpm。粘度は eta=（mPa·s）か vg=（ISO の粘度グレード 2〜1500。rho= で密度 kg/m³、デフォルトは 870）
              */
             "invalid": string;
             /**
@@ -17610,7 +17782,7 @@ export interface Locale extends ILocale {
         };
         "_spl": {
             /**
-             * dB の合成の書き方が読めません（例: L=80,85,90 src=point r=1 to=10。L は音源ごとの値 dB をコンマで 16 個まで、src は point（点音源）か line（線音源）、r は測った距離 m（デフォルトは 1）、to は求める距離 m、bg は暗騒音 dB で、合わせた値より小さい値だけ）
+             * dB の合成の書き方が読めません（例: L=80,85,90 src=point r=1 to=10）。L は音源ごとの値 dB をコンマで 16 個まで、src は point（点音源）か line（線音源）、r は測った距離 m（デフォルトは 1）、to は求める距離 m、bg は暗騒音 dB で、合わせた値より小さい値だけ
              */
             "invalid": string;
             /**
@@ -17664,7 +17836,7 @@ export interface Locale extends ILocale {
         };
         "_tube": {
             /**
-             * 管の共鳴の書き方が読めません（例: open L=0.5 n=3 T=20。open は両端が開いた管、closed は片側（左）を閉じた管。L は長さ m、n は見るモードの番号 1〜20、T は空気の温度 ℃（デフォルトは 20）、d は内径 m で管端補正に使います）
+             * 管の共鳴の書き方が読めません（例: open L=0.5 n=3 T=20）。open は両端が開いた管、closed は片側（左）を閉じた管。L は長さ m、n は見るモードの番号 1〜20、T は空気の温度 ℃（デフォルトは 20）、d は内径 m で管端補正に使います
              */
             "invalid": string;
             /**
@@ -17706,7 +17878,7 @@ export interface Locale extends ILocale {
         };
         "_aweight": {
             /**
-             * A 特性の書き方が読めません（例: 63:70 125:72 250:75 500:73 1k:70 2k:65 4k:60 8k:55。帯の中心周波数の名前 31.5〜16k と値 dB をコロンでつなぎ、28 個まで並べます。c を書くと C 特性も重ねます）
+             * A 特性の書き方が読めません（例: 63:70 125:72 250:75 500:73 1k:70 2k:65 4k:60 8k:55。バンドの中心周波数の名前 31.5〜16k と値 dB をコロンでつなぎ、28 個まで並べます。c を書くと C 特性も重ねます）
              */
             "invalid": string;
             /**
@@ -17714,15 +17886,15 @@ export interface Locale extends ILocale {
              */
             "title": string;
             /**
-             * 周波数（横、対数）と A 特性の補正（縦）。点は書いた帯
+             * 周波数（横、対数）と A 特性の補正（縦）。点は書いたバンド
              */
             "plotWeight": string;
             /**
-             * 周波数（横、対数）と A 特性の補正（濃い線）・C 特性の補正（薄い線）。点は書いた帯
+             * 周波数（横、対数）と A 特性の補正（濃い線）・C 特性の補正（薄い線）。点は書いたバンド
              */
             "plotWeightC": string;
             /**
-             * 帯ごとの値（薄い線）と、A 特性で補正した値（濃い線と点）
+             * バンドごとの値（薄い線）と、A 特性で補正した値（濃い線と点）
              */
             "plotLevels": string;
             /**
@@ -17730,21 +17902,21 @@ export interface Locale extends ILocale {
              */
             "bands": ParameterizedString<"kind" | "n">;
             /**
-             * オクターブ帯
+             * オクターブバンド
              */
             "octave": string;
             /**
-             * 1/3 オクターブ帯
+             * 1/3 オクターブバンド
              */
             "third": string;
             /**
-             * 補正は IEC 61672-1 の式を、帯の正確な中心周波数（1000 × 10 の k/10 乗）で計算しています。帯の中の値は中心周波数の補正で代表させているので、帯の中で音が偏っていると実際の値とずれます
+             * 補正は IEC 61672-1 の式を、バンドの正確な中心周波数（1000 × 10 の k/10 乗）で計算しています。バンドの中の値は中心周波数の補正で代表させているので、バンドの中で音が偏っていると実際の値とずれます
              */
             "note": string;
         };
         "_masslaw": {
             /**
-             * 質量則の書き方が読めません（例: m=20 f=500。m は面密度 kg/m²。m の代わりに t=（厚さ mm）と rho=（密度 kg/m³）でも書けます。E=（ヤング率 GPa）と nu=（ポアソン比、デフォルトは 0.3）を書くとコインシデンスの周波数を出します。f は見る周波数 Hz）
+             * 質量則の書き方が読めません（例: m=20 f=500）。m は面密度 kg/m²。m の代わりに t=（厚さ mm）と rho=（密度 kg/m³）でも書けます。E=（ヤング率 GPa）と nu=（ポアソン比、デフォルトは 0.3）を書くとコインシデンスの周波数を出します。f は見る周波数 Hz
              */
             "invalid": string;
             /**
@@ -17772,13 +17944,13 @@ export interface Locale extends ILocale {
              */
             "dipNote": string;
             /**
-             * 質量則は壁を質量だけの板として扱い、周波数か面密度が 2 倍で約 6 dB 上がります。音場入射は垂直入射から 5 dB 引いた目安です。剛さ・共振・すき間からの漏れは入れていません
+             * 質量則は壁を質量だけの板として扱い、周波数か面密度が 2 倍で約 6 dB 上がります。音場入射は垂直入射から 5 dB 引いた目安です。剛性・共振・すき間からの漏れは入れていません
              */
             "note": string;
         };
         "_weibull": {
             /**
-             * ワイブル分布の書き方が読めません（例: 120,190,250,300,410+,500。寿命のデータを 40 個まで、+ を付けたものは打ち切り（故障していない）。故障は 2 個以上。または beta=（形状パラメータ 0.1〜20）と eta=（尺度パラメータ）で分布の形。t= でその時間の信頼度）
+             * ワイブル分布の書き方が読めません（例: 120,190,250,300,410+,500）。寿命のデータを 40 個まで、+ を付けたものは打ち切り（故障していない）。故障は 2 個以上。または beta=（形状パラメータ 0.1〜20）と eta=（尺度パラメータ）で分布の形。t= でその時間の信頼度
              */
             "invalid": string;
             /**
@@ -17828,7 +18000,7 @@ export interface Locale extends ILocale {
         };
         "_rbd": {
             /**
-             * 系の信頼度の書き方が読めません（例: series(0.95,parallel(0.9,0.9),kofn(2,3,0.98))。series（直列）・parallel（並列）は 4 段まで入れ子にでき、中に信頼度（0〜1）・kofn(k,n,R)（同じ部品 n 個のうち k 個が働けばよい）・standby(n,λt)（待機冗長）を書きます。ブロックは合わせて 24 個まで）
+             * 系の信頼度の書き方が読めません（例: series(0.95,parallel(0.9,0.9),kofn(2,3,0.98))）。series（直列）・parallel（並列）は 4 段まで入れ子にでき、中に信頼度（0〜1）・kofn(k,n,R)（同じ部品 n 個のうち k 個が働けばよい）・standby(n,λt)（待機冗長）を書きます。ブロックは合わせて 24 個まで
              */
             "invalid": string;
             /**
@@ -17859,10 +18031,14 @@ export interface Locale extends ILocale {
              * 部品は互いに独立に壊れるとしています。kofn は同じ信頼度の部品、standby は同じ部品で、切り替えは確実・待機中は壊れないとしています
              */
             "note": string;
+            /**
+             * 信頼性ブロック図
+             */
+            "diagram": string;
         };
         "_mtbf": {
             /**
-             * MTBF の書き方が読めません（例: MTBF=2000 MTTR=8 t=100。MTBF と MTTR は同じ時間の単位で、どちらも必要です。t= でその時間の信頼度、n=（1〜24）と series か parallel で同じものを並べた系）
+             * MTBF の書き方が読めません（例: MTBF=2000 MTTR=8 t=100）。MTBF と MTTR は同じ時間の単位で、どちらも必要です。t= でその時間の信頼度、n=（1〜24）と series か parallel で同じものを並べた系
              */
             "invalid": string;
             /**
@@ -17908,7 +18084,7 @@ export interface Locale extends ILocale {
         };
         "_cam": {
             /**
-             * 板カムの書き方が読めません（例: cycloid h=20 rise=120 top=60 fall=120 rb=40 rr=10。曲線は uniform（等速度）・harmonic（単弦運動）・cycloid（サイクロイド、デフォルト）・poly5（5 次多項式）のどれか。h はリフト mm、rise・top・fall は上がる角・上で止まる角・下がる角 °で、和は 360 まで（残りは下で止まる）。rb は基礎円の半径 mm、rr はローラーの半径 mm（0 でとがり従節）、e は偏心量 mm。rpm= を書くと速度と加速度を時間あたりで出します）
+             * 板カムの書き方が読めません（例: cycloid h=20 rise=120 top=60 fall=120 rb=40 rr=10）。曲線は uniform（等速度）・harmonic（単弦運動）・cycloid（サイクロイド、デフォルト）・poly5（5 次多項式）のどれか。h はリフト mm、rise・top・fall は上がる角・上で止まる角・下がる角 °で、和は 360 まで（残りは下で止まる）。rb は基礎円の半径 mm、rr はローラーの半径 mm（0 でとがり従節）、e は偏心量 mm。rpm= を書くと速度と加速度を時間あたりで出します
              */
             "invalid": string;
             "_curve": {
@@ -18094,7 +18270,7 @@ export interface Locale extends ILocale {
         };
         "_rbearing": {
             /**
-             * 転がり軸受の書き方が読めません（例: ball C=30 Fr=3 Fa=1 X=0.56 Y=1.6 e=0.27 n=1500。ball は玉軸受、roller はころ軸受。C は基本動定格荷重、Fr はラジアル荷重、Fa はアキシアル荷重で、どれも同じ単位で書きます（kN など）。Fa を書くときは、軸受の資料の X・Y・e も書きます。n は回転数 min⁻¹ で、書くと時間の寿命も出します）
+             * 転がり軸受の書き方が読めません（例: ball C=30 Fr=3 Fa=1 X=0.56 Y=1.6 e=0.27 n=1500）。ball は玉軸受、roller はころ軸受。C は基本動定格荷重、Fr はラジアル荷重、Fa はアキシアル荷重で、どれも同じ単位で書きます（kN など）。Fa を書くときは、軸受の資料の X・Y・e も書きます。n は回転数 min⁻¹ で、書くと時間の寿命も出します
              */
             "invalid": string;
             /**
@@ -18228,7 +18404,7 @@ export interface Locale extends ILocale {
         };
         "_plot": {
             /**
-             * グラフの書き方が読めません（例: sin(x);x^2/10 x=-5,5 y=-2,2。x の式を ; で区切って 4 つまで、1 つ 300 字まで書けます。x= と y= は軸の範囲で、log=x・log=y・log=xy で対数の軸にします）
+             * グラフの書き方が読めません（例: sin(x);x^2/10 x=-5,5 y=-2,2。x の式を ; で区切って 4 つまで、1 つ 300 文字まで書けます。x= と y= は軸の範囲で、log=x・log=y・log=xy で対数の軸にします）
              */
             "invalid": string;
             /**
@@ -18250,7 +18426,7 @@ export interface Locale extends ILocale {
         };
         "_csv": {
             /**
-             * 表の書き方が読めません（例: scatter t,v;0,1;1,3;2,4。行は ; か改行、値は , で区切ります。1 行目に数でないものがあれば見出しです。1 列目が横、残りの 1〜4 列が縦の値です。先頭に line（線、デフォルト）・scatter（点）・logx・logy を書けます。行は 200 まで、全体で 2,000 字まで）
+             * 表の書き方が読めません（例: scatter t,v;0,1;1,3;2,4）。行は ; か改行、値は , で区切ります。1 行目に数でないものがあれば見出しです。1 列目が横、残りの 1〜4 列が縦の値です。先頭に line（線、デフォルト）・scatter（点）・logx・logy を書けます。行は 200 まで、全体で 2,000 文字まで
              */
             "invalid": string;
             /**
@@ -18288,7 +18464,7 @@ export interface Locale extends ILocale {
              */
             "pause": string;
             /**
-             * 最初に戻す
+             * リセット
              */
             "reset": string;
             /**
@@ -18388,7 +18564,7 @@ export interface Locale extends ILocale {
              */
             "finish": string;
             /**
-             * 記録をノートにする
+             * 記録をノートで共有
              */
             "share": string;
             /**
@@ -18551,7 +18727,7 @@ export interface Locale extends ILocale {
              */
             "starred": string;
             /**
-             * 最初に戻す
+             * リセット
              */
             "reset": string;
             /**
@@ -18563,7 +18739,7 @@ export interface Locale extends ILocale {
              */
             "next": string;
             /**
-             * ノートにする
+             * ノートで共有
              */
             "share": string;
             /**
@@ -18701,15 +18877,15 @@ export interface Locale extends ILocale {
              */
             "balancedRule": string;
             /**
-             * {a} の層を足す
+             * {a} の層を追加
              */
             "add": ParameterizedString<"a">;
             /**
-             * +45° と −45° を 1 枚ずつ足す
+             * +45° と −45° を 1 枚ずつ追加
              */
             "addPair": string;
             /**
-             * 最後に足した層を消す
+             * 最後に追加した層を削除
              */
             "removeLast": string;
             /**
@@ -18765,7 +18941,7 @@ export interface Locale extends ILocale {
              */
             "starred": string;
             /**
-             * 最初に戻す
+             * リセット
              */
             "reset": string;
             /**
@@ -18777,7 +18953,7 @@ export interface Locale extends ILocale {
              */
             "next": string;
             /**
-             * ノートにする
+             * ノートで共有
              */
             "share": string;
             /**
@@ -19130,7 +19306,7 @@ export interface Locale extends ILocale {
                  */
                 "tooLong": string;
                 /**
-                 * 読めない形です。最初に戻してください
+                 * 読めない形です。リセットしてください
                  */
                 "broken": string;
             };
@@ -19143,7 +19319,7 @@ export interface Locale extends ILocale {
              */
             "starred": string;
             /**
-             * 最初に戻す
+             * リセット
              */
             "reset": string;
             /**
@@ -19155,7 +19331,7 @@ export interface Locale extends ILocale {
              */
             "next": string;
             /**
-             * ノートにする
+             * ノートで共有
              */
             "share": string;
             /**
@@ -19163,7 +19339,7 @@ export interface Locale extends ILocale {
              */
             "shareText": ParameterizedString<"n" | "title" | "cost" | "par" | "star">;
             /**
-             * 節点はピンの平面トラスで、道路だけは単純ばりとして曲げも見ます。車は位置を少しずつ変えて静的に解き、揺れや衝撃は入れません。部材は鋼（SS400）で、圧縮はジョンソンとオイラーの式で座屈を見ます。安全率 {sf} をかけた使用率が、自重だけのときも車のどの位置でも 1 以下なら合格です。崩れる絵は絵だけで、崩れ方は計算していません。作りかけはこの端末に残ります。この画面の中で計算します
+             * 節点はピンの平面トラスで、道路だけは単純ばりとして曲げも見ます。車は位置を少しずつ変えて静的に解き、揺れや衝撃は入れません。部材は鋼（道路とケーブルは SS400、鋼管は STK400）で、圧縮はジョンソンとオイラーの式で座屈を見ます。安全率 {sf} をかけた使用率が、自重だけのときも車のどの位置でも 1 以下なら合格です。崩れる絵は絵だけで、崩れ方は計算していません。作りかけはこの端末に残ります。この画面の中で計算します
              */
             "note": ParameterizedString<"sf">;
             "first": {
@@ -19266,6 +19442,50 @@ export interface Locale extends ILocale {
                  */
                 "description": string;
             };
+            /**
+             * 矢印キーで十字を動かし、Enter か Space で押します。Delete で十字の位置にある部材か節点を消し、Esc で選択を外します
+             */
+            "kbdHelp": string;
+            /**
+             * x {x} m、y {y} m
+             */
+            "kbdAt": ParameterizedString<"x" | "y">;
+            /**
+             * 支点
+             */
+            "kbdAnchor": string;
+            /**
+             * 節点
+             */
+            "kbdNode": string;
+            /**
+             * 部材
+             */
+            "kbdMember": string;
+            /**
+             * 部材の始点を選びました
+             */
+            "kbdStart": string;
+            /**
+             * 選択を外しました
+             */
+            "kbdUnselected": string;
+            /**
+             * 部材を引きました
+             */
+            "kbdAdded": string;
+            /**
+             * 消しました
+             */
+            "kbdErased": string;
+            /**
+             * 材料を変えました
+             */
+            "kbdPainted": string;
+            /**
+             * 変わるものはありません
+             */
+            "kbdNothing": string;
         };
         "_lab": {
             /**
@@ -19635,7 +19855,7 @@ export interface Locale extends ILocale {
                 "chladni": string;
             };
             /**
-             * 名前で絞り込む
+             * 名前でフィルタ
              */
             "filter": string;
             /**
@@ -19663,7 +19883,7 @@ export interface Locale extends ILocale {
              */
             "builderEdit": string;
             /**
-             * {max} 字まで使えます
+             * {max} 文字まで使えます
              */
             "builderEditHint": ParameterizedString<"max">;
             /**
@@ -19771,7 +19991,7 @@ export interface Locale extends ILocale {
                 "dollar": string;
             };
             /**
-             * 数式の中では、@ や # や * は MFM として読まれません。リンク（href など）と 2,000 字を超える式は使えません。書き間違いは赤い字で出ます
+             * 数式の中では、@ や # や * は MFM として読まれません。リンク（href など）と 2,000 文字を超える式は使えません。書き間違いは赤い字で出ます
              */
             "mathNote": string;
             /**
@@ -19782,6 +20002,10 @@ export interface Locale extends ILocale {
              * 日付で変わります。コピーしてノートに貼れます
              */
             "todayDesc": string;
+            /**
+             * {max} 字を超えた {n} 字は使っていません
+             */
+            "builderTooLong": ParameterizedString<"max" | "n">;
         };
         "_tutorial": {
             /**
@@ -19923,7 +20147,7 @@ export interface Locale extends ILocale {
              */
             "noB": string;
             /**
-             * 特異な行列（階数が足りない）なので、逆行列や解はありません
+             * 特異な行列（階数が足りない）なので、逆行列も、1 つに決まる解もありません
              */
             "singular": string;
             /**
@@ -19935,7 +20159,7 @@ export interface Locale extends ILocale {
              */
             "singularNote": string;
             /**
-             * 条件数が大きく（悪条件）、結果の数字は丸めの誤差で大きく変わりえます
+             * 条件数が大きく（悪条件）、結果の数字は丸め誤差で大きく変わりえます
              */
             "illConditioned": string;
             /**
@@ -20019,7 +20243,7 @@ export interface Locale extends ILocale {
              */
             "option": ParameterizedString<"name">;
             /**
-             * t= は始め < 終わりにし、区間を t の大きさに比べて短くしすぎないでください。rtol は 1e-12〜0.1、atol は 1e-15〜1 にしてください
+             * t= は始め < 終わりにし、始めは ±1e12 の中、長さは 1e9 以下で、t の大きさに比べて短すぎない区間にしてください。rtol は 1e-12〜0.1、atol は 1e-15〜1 です
              */
             "range": string;
             /**
@@ -20093,7 +20317,7 @@ export interface Locale extends ILocale {
              */
             "section": string;
             /**
-             * E（GPa）は 0 より大きく、nu は -1 より大きく 0.5 より小さくしてください
+             * E は 0 より大きく 10000 GPa 以下、nu は -1 より大きく 0.5 より小さくしてください
              */
             "material": string;
             /**
@@ -20109,7 +20333,7 @@ export interface Locale extends ILocale {
              */
             "noLoad": string;
             /**
-             * 形が定まりません（支えが足りないか、骨組みが不安定構造（機構）になっています。どの部材にもつながらない節点も同じです）
+             * 形が定まりません。支えが足りないか、骨組みが機構（不安定構造）になっています。どの部材にもつながらない節点があるときも同じです
              */
             "mechanism": string;
             /**
@@ -20129,7 +20353,7 @@ export interface Locale extends ILocale {
              */
             "modeBending": string;
             /**
-             * 色は最大に対する割合（25% 未満・50%・75%・それ以上）。点線は変形前の形
+             * 色は最大に対する割合（25% 未満・50% 未満・75% 未満・75% 以上）。点線は変形前の形
              */
             "legendBins": string;
             /**
@@ -20191,7 +20415,7 @@ export interface Locale extends ILocale {
              */
             "title": string;
             /**
-             * 6 軸のアームの書き方が読めません（例: x=0.5 y=0.2 z=0.6 pitch=90。x・y・z は手先の目標の位置 m、yaw・pitch・roll は手先の向き °（ZYX のオイラー角）。寸法は d1・a2・a3・d4・d6 m で書けます。長さの比は 1000 倍まで）
+             * 6 軸のアームの書き方が読めません（例: x=0.5 y=0.2 z=0.6 pitch=90）。x・y・z は手先の目標の位置 m、yaw・pitch・roll は手先の向き °（ZYX のオイラー角）。寸法は d1・a2・a3・d4・d6 m で書けます。長さの比は 1000 倍まで
              */
             "invalid": string;
             /**
@@ -20269,7 +20493,7 @@ export interface Locale extends ILocale {
              */
             "title": string;
             /**
-             * クラドニ図形の書き方が読めません（例: a=1 b=1 mode=5。a・b は板の辺の長さ m で、比は 5 倍まで。nu はポアソン比 0〜0.49、mode はモードの番号 1〜20。E（GPa）・h（mm）・rho（kg/m³）を 3 つとも書くと Hz を出し、f=振動数 Hz で近いモードを選べます。mode と f は同時に書けません）
+             * クラドニ図形の書き方が読めません（例: a=1 b=1 mode=5）。a・b は板の辺の長さ m で、比は 5 倍まで。nu はポアソン比 0〜0.49、mode はモードの番号 1〜20。E（GPa）・h（mm）・rho（kg/m³）を 3 つとも書くと Hz を出し、f=振動数 Hz で近いモードを選べます。mode と f は同時に書けません
              */
             "invalid": string;
             /**

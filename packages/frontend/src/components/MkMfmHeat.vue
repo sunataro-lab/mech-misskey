@@ -33,7 +33,7 @@ import MkMfmMechCard from '@/components/MkMfmMechCard.vue';
 import MkMfmPlot from '@/components/MkMfmPlot.vue';
 import MkMfmPlayBar from '@/components/MkMfmPlayBar.vue';
 import { diffusivity, parseHeat, steadyHeat, stepHeat } from '@/utility/heat-transfer.js';
-import type { HeatEnd } from '@/utility/heat-transfer.js';
+import type { Heat1d, HeatEnd } from '@/utility/heat-transfer.js';
 import { usePlayLoop } from '@/utility/mech-anim.js';
 import { axesOf } from '@/utility/mech-plot.js';
 import type { PlotAxes } from '@/utility/mech-plot.js';
@@ -88,7 +88,7 @@ const view = computed((): { error: string | null; title: string; axes: PlotAxes 
 	if (params == null || f == null) return { error: i18n.ts._mech._heat.invalid, title: '', axes: null, alpha: 0, tau: 0, initial: [], steady: null, current: [] };
 	return {
 		error: null,
-		title: i18n.tsx._mech._heat.title({ length: fmt(params.L), material: params.matName ?? `k = ${fmt(params.k)}` }),
+		title: i18n.tsx._mech._heat.title({ length: fmt(params.L), material: materialText(params) }),
 		axes: f.axes,
 		alpha: f.alpha,
 		tau: f.tau,
@@ -97,6 +97,14 @@ const view = computed((): { error: string | null; title: string; axes: PlotAxes 
 		current: pts(temps.value),
 	};
 });
+
+const PROP_NAMES = { k: 'k', rho: 'ρ', c: 'c' } as const;
+
+/** 材料の名前。mat= と一緒に k= などを書いたときは、変えた値も並べる */
+function materialText(p: Heat1d): string {
+	if (p.matName == null) return `k = ${fmt(p.k)}`;
+	return [p.matName, ...p.overrides.map(x => `${PROP_NAMES[x]} = ${fmt(p[x])}`)].join(i18n.ts._mech._punct.sep);
+}
 
 function endText(e: HeatEnd): string {
 	if (e.kind === 'temp') return i18n.tsx._mech._heat.endTemp({ t: fmt(e.T) });

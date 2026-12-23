@@ -35,7 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<rect :x="X0" :y="b.y" :width="BAND_W" :height="BAND_H - 2" rx="3" :fill="`url(#${id}-${patternKey(b.angle)})`"/>
 				<rect v-if="b.weakest" :x="X0 - 2" :y="b.y - 2" :width="BAND_W + 4" :height="BAND_H + 2" rx="4" :class="$style.weakest"/>
 				<text :x="X0 - 8" :y="b.y + BAND_H / 2 + 4" text-anchor="end" :class="$style.plyLabel">{{ angleText(b.angle) }}</text>
-				<text :x="X0 + BAND_W + 8" :y="b.y + BAND_H / 2 + 4" :class="$style.plyLabel">{{ factorText(b.factor) }}</text>
+				<text :x="X0 + BAND_W + 8" :y="b.y + BAND_H / 2 + 4" :class="$style.plyLabel">{{ formatLoadFactor(b.factor) }}</text>
 			</g>
 			<g v-if="puzzle.symmetric && bands.length > 0">
 				<line :x1="X0 - 4" :x2="X0 + BAND_W + 4" :y1="midY" :y2="midY" :class="$style.mid"/>
@@ -53,7 +53,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.result">
 			<div v-if="verdict.label !== ''">{{ i18n.ts._mech._laminatePuzzle.layup }}: <b>{{ verdict.label }}</b></div>
 			<div>{{ i18n.ts._mech._laminatePuzzle.plies }}: <b>{{ verdict.plies }}</b>{{ i18n.ts._mech._punct.open }}{{ i18n.ts._mech._laminatePuzzle.par }} {{ puzzle.par }}{{ i18n.ts._mech._punct.close }}</div>
-			<div v-if="verdict.factor != null">{{ i18n.ts._mech._laminatePuzzle.factor }}: <b>{{ factorText(verdict.factor) }}</b></div>
+			<div v-if="verdict.factor != null">{{ i18n.ts._mech._laminatePuzzle.factor }}: <b>{{ formatLoadFactor(verdict.factor) }}</b></div>
 			<div v-if="verdict.weakest != null && verdict.factor != null && Number.isFinite(verdict.factor)">{{ i18n.tsx._mech._laminatePuzzle.weakest({ n: (verdict.weakest + 1).toString(), a: angleText(verdict.angles[verdict.weakest]) }) }}</div>
 			<div v-if="verdict.failure != null && verdict.failure !== 'empty'" :class="$style.bad"><i class="ti ti-alert-triangle"></i> {{ failureText }}</div>
 			<div v-else-if="star" :class="$style.good">★ {{ i18n.ts._mech._laminatePuzzle.starred }}</div>
@@ -72,7 +72,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
 import MkButton from '@/components/MkButton.vue';
-import { LAMINATE_PLY_ANGLES, LAMINATE_PUZZLES, inputLimit, judgeLaminate, puzzleStar } from '@/utility/laminate-puzzles.js';
+import { LAMINATE_PLY_ANGLES, LAMINATE_PUZZLES, formatLoadFactor, inputLimit, judgeLaminate, puzzleStar } from '@/utility/laminate-puzzles.js';
 import { LAMINA_PRESETS } from '@/utility/composite.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { useRouter } from '@/router.js';
@@ -160,11 +160,6 @@ const failureText = computed(() => {
 
 function angleText(a: number): string {
 	return a > 0 && a < 90 ? `+${a}°` : a < 0 ? `−${-a}°` : `${a}°`;
-}
-
-function factorText(f: number): string {
-	if (!Number.isFinite(f)) return '∞';
-	return f >= 100 ? '≥ 100' : f.toFixed(2);
 }
 
 function patternKey(a: number): string {

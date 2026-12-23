@@ -19,12 +19,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 			yLabel="f"
 			:ariaLabel="i18n.ts._mech._pipe.curve"
 		/>
-		<MkMfmKnob v-model="speed" label="V" :min="speedMin" :max="speedMax" unit="m/s"/>
+		<MkMfmKnob v-model="speed" label="V" :name="i18n.ts._mech._pipe.velocity" :min="speedMin" :max="speedMax" unit="m/s"/>
 		<span :class="$style.info">
 			<span>{{ i18n.ts._mech._pipe.loss }}: <b>Δp = {{ fmt(view.r.dp / 1000) }} kPa</b>{{ i18n.ts._mech._punct.open }}hf = {{ fmt(view.r.hf) }} m{{ i18n.ts._mech._punct.close }}</span>
 			<span>Re = {{ fmt(view.r.re) }}{{ i18n.ts._mech._punct.open }}{{ i18n.ts._mech._pipe[view.r.regime] }}{{ i18n.ts._mech._punct.close }}{{ i18n.ts._mech._punct.sep }}f = {{ fmt(view.r.f) }}{{ i18n.ts._mech._punct.sep }}e/D = {{ fmt(params.e / params.D) }}</span>
 			<span>Q = {{ fmt(view.r.Q * 1000) }} L/s{{ params.zeta > 0 ? `${i18n.ts._mech._punct.sep}Σζ = ${fmt(params.zeta)}` : '' }}</span>
 			<span v-if="view.r.regime === 'transition'" :class="$style.note">{{ i18n.ts._mech._pipe.transitionNote }}</span>
+			<span v-if="pipeOutOfRange(view.r.re, params.e / params.D)" :class="$style.warn"><i class="ti ti-alert-triangle"></i> {{ i18n.ts._mech._pipe.outOfRange }}</span>
 			<span :class="$style.note">{{ i18n.ts._mech._pipe.note }}</span>
 		</span>
 	</template>
@@ -36,7 +37,7 @@ import { computed, ref } from 'vue';
 import MkMfmMechCard from '@/components/MkMfmMechCard.vue';
 import MkMfmPlot from '@/components/MkMfmPlot.vue';
 import MkMfmKnob from '@/components/MkMfmKnob.vue';
-import { frictionFactor, parsePipe, solvePipe } from '@/utility/fluid.js';
+import { frictionFactor, parsePipe, pipeOutOfRange, solvePipe } from '@/utility/fluid.js';
 import { decadeTicks } from '@/utility/control-plot.js';
 import { linspace } from '@/utility/mech-args.js';
 import { fmt } from '@/utility/mech-expr.js';
@@ -109,5 +110,10 @@ const view = computed(() => {
 .note {
 	font-family: initial;
 	opacity: 0.7;
+}
+
+.warn {
+	font-family: initial;
+	color: var(--MI_THEME-warn);
 }
 </style>

@@ -18,9 +18,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</template>
 			<circle :class="$style.pivot" :cx="CX" :cy="CY" r="2.5"/>
 		</svg>
-		<MkMfmPlayBar :playing="playing" :disabled="time >= MAX_TIME" @toggle="toggle" @reset="reset"/>
+		<MkMfmPlayBar :playing="playing" :disabled="elapsed >= MAX_TIME" @toggle="toggle" @reset="reset"/>
 		<span :class="$style.info">
-			<span>t = {{ time.toFixed(1) }} s{{ i18n.ts._mech._punct.sep }}Δθ2 = {{ fmt(diffDeg, 3) }}°</span>
+			<span>t = {{ slow ? fmt(time, 3) : time.toFixed(1) }} s{{ i18n.ts._mech._punct.sep }}Δθ2 = {{ fmt(diffDeg, 3) }}°</span>
 			<span>{{ i18n.ts._mech._dpend.energy }}: {{ fmt(drift, 2) }} %</span>
 			<span :class="$style.note">{{ i18n.tsx._mech._dpend.legend({ d: fmt(params.d) }) }}</span>
 		</span>
@@ -32,7 +32,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, ref, shallowRef, useTemplateRef } from 'vue';
 import MkMfmMechCard from '@/components/MkMfmMechCard.vue';
 import MkMfmPlayBar from '@/components/MkMfmPlayBar.vue';
-import { energyDPend, energyDrift, initialDPend, parseDPend, stepDPend, tipDPend } from '@/utility/double-pendulum.js';
+import { dpendStepSize, energyDPend, energyDrift, initialDPend, parseDPend, stepDPend, tipDPend } from '@/utility/double-pendulum.js';
 import type { DPendState } from '@/utility/double-pendulum.js';
 import { usePlayLoop } from '@/utility/mech-anim.js';
 import { fmt } from '@/utility/mech-expr.js';
@@ -49,18 +49,26 @@ const CX = W / 2;
 const CY = SCENE_H / 2;
 /** 腕 2 本の長さの和を何 px にするか */
 const REACH = 90;
-/** 計算のステップ [s] と、止める時間 [s]、軌跡に残す点の数 */
-const DT = 1 / 480;
+/** 1 コマで計算するステップの上限。とても短い腕などで超えるときは、粗くせずにゆっくり動かす */
+const MAX_STEPS = 400;
+/** 止めるまでの動かした時間 [s] と、軌跡に残す点の数 */
 const MAX_TIME = 60;
 const TRAIL = 240;
 
 const seen = ref(false);
 const params = parseDPend(props.source);
+const stepSize = params != null ? dpendStepSize(params) : 1;
+/** 上限にかかって、実際の時間よりゆっくり動く（時刻は桁を細かく出す） */
+const slow = MAX_STEPS * stepSize < 1 / 60;
 const scale = params != null ? REACH / (params.l1 + params.l2) : 1;
 
 const stateA = shallowRef<DPendState>(params != null ? initialDPend(params) : [0, 0, 0, 0]);
 const stateB = shallowRef<DPendState>(params != null ? initialDPend(params, params.d) : [0, 0, 0, 0]);
+/** 振り子の時刻 [s] と、動かした時間 [s] */
 const time = ref(0);
+const elapsed = ref(0);
+/** ステップに満たない残りの時間 [s] */
+let rest = 0;
 const pathA = shallowRef<[number, number][]>([]);
 const pathB = shallowRef<[number, number][]>([]);
 const e0 = params != null ? energyDPend(params, stateA.value) : 0;
@@ -89,18 +97,22 @@ const { playing, toggle, pause } = usePlayLoop(sceneEl, (dt) => {
 	if (params == null) return false;
 	let a = stateA.value;
 	let b = stateB.value;
-	const steps = Math.max(1, Math.round(dt / DT));
+	rest += dt;
+	const steps = Math.min(MAX_STEPS, Math.floor(rest / stepSize));
+	rest = steps === MAX_STEPS ? 0 : rest - steps * stepSize;
+	elapsed.value += dt;
+	if (steps === 0) return elapsed.value < MAX_TIME;
 	for (let i = 0; i < steps; i++) {
-		a = stepDPend(params, a, DT);
-		b = stepDPend(params, b, DT);
+		a = stepDPend(params, a, stepSize);
+		b = stepDPend(params, b, stepSize);
 	}
 	if (!a.every(Number.isFinite) || !b.every(Number.isFinite)) return false;
 	stateA.value = a;
 	stateB.value = b;
-	time.value += steps * DT;
+	time.value += steps * stepSize;
 	pathA.value = [...pathA.value, toScreen(tipDPend(params, a).p2)].slice(-TRAIL);
 	pathB.value = [...pathB.value, toScreen(tipDPend(params, b).p2)].slice(-TRAIL);
-	return time.value < MAX_TIME;
+	return elapsed.value < MAX_TIME;
 });
 
 function reset() {
@@ -109,6 +121,8 @@ function reset() {
 	stateA.value = initialDPend(params);
 	stateB.value = initialDPend(params, params.d);
 	time.value = 0;
+	elapsed.value = 0;
+	rest = 0;
 	pathA.value = [];
 	pathB.value = [];
 }

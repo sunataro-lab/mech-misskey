@@ -13,7 +13,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkMfmPlot v-bind="view.specAxes" :series="[{ points: view.r.spectrum }]" :markers="view.markers" xLabel="f Hz" :ariaLabel="i18n.ts._mech._fft.spectrum"/>
 		<span :class="$style.info">
 			<span v-for="(pk, i) in view.r.peaks" :key="i">{{ i18n.tsx._mech._fft.peak({ n: i + 1 }) }}: {{ fmt(pk.f) }} Hz, {{ fmt(pk.amp) }}</span>
-			<span>Δf = {{ fmt(view.r.df) }} Hz, {{ i18n.ts._mech._fft.mean }} = {{ fmt(view.r.mean) }}</span>
+			<span>{{ i18n.ts._mech._fft.binWidth }} Δf = fs/n = {{ fmt(view.r.df) }} Hz, {{ i18n.ts._mech._fft.mean }} = {{ fmt(view.r.mean) }}</span>
+			<span v-if="view.lengthNote != null" :class="$style.note">{{ view.lengthNote }}</span>
 			<span :class="$style.note">{{ i18n.ts._mech._fft.note }}</span>
 		</span>
 	</template>
@@ -36,7 +37,7 @@ const props = defineProps<{
 	source: string;
 }>();
 
-type View = { error: string | null; title: string; r: FftResult | null; db: boolean; signalAxes: PlotAxes | null; specAxes: PlotAxes | null; markers: [number, number][] };
+type View = { error: string | null; title: string; r: FftResult | null; lengthNote: string | null; db: boolean; signalAxes: PlotAxes | null; specAxes: PlotAxes | null; markers: [number, number][] };
 
 // 見えてから計算する（画面に近づくまで view を読まない）
 const seen = ref(false);
@@ -44,7 +45,7 @@ const seen = ref(false);
 const parsedOk = computed(() => parseFft(props.source) != null);
 
 const view = computed((): View => {
-	const fail = (error: string): View => ({ error, title: '', r: null, db: false, signalAxes: null, specAxes: null, markers: [] });
+	const fail = (error: string): View => ({ error, title: '', r: null, lengthNote: null, db: false, signalAxes: null, specAxes: null, markers: [] });
 	const p = parseFft(props.source);
 	if (p == null) return fail(i18n.ts._mech._fft.invalid);
 	let r: FftResult;
@@ -61,6 +62,10 @@ const view = computed((): View => {
 		error: null,
 		title: i18n.tsx._mech._fft.title({ n: p.n, fs: fmt(p.fs), win: p.window }),
 		r,
+		// data= の数と n が違うとき、切り捨てか 0 の追加をしたことを伝える
+		lengthNote: p.data == null || p.data.length === p.n ? null
+			: p.data.length > p.n ? i18n.tsx._mech._fft.truncated({ len: p.data.length, n: p.n })
+			: i18n.tsx._mech._fft.zeroPadded({ len: p.data.length, n: p.n }),
 		db: p.db,
 		signalAxes: axesOf([r.signal], { zero: true }),
 		specAxes: axesOf([r.spectrum], { zero: !p.db, xRange: [0, p.fs / 2] }),

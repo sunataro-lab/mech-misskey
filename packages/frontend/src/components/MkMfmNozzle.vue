@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template v-if="input != null && view.r != null">
 		<MkMfmPlot v-bind="view.shapeAxes" :series="[{ points: view.r.shape }, { points: view.r.shape.map(([x, a]) => [x, -a]) }]" :markers="view.r.shock != null ? [[view.r.shock.x, 0]] : []" xLabel="x" yLabel="A/A*" :ariaLabel="i18n.ts._mech._nozzle.shape"/>
 		<MkMfmPlot v-bind="view.flowAxes" :series="[{ points: view.r.M }, { points: view.r.p, muted: true }]" xLabel="x" yLabel="M, p/p₀" :ariaLabel="i18n.ts._mech._nozzle.flow"/>
-		<MkMfmKnob v-model="area" label="Ae/A*" :min="areaMin" :max="areaMax" :step="0.01"/>
+		<MkMfmKnob v-model="area" label="Ae/A*" :name="i18n.ts._mech._nozzle.areaRatio" :min="areaMin" :max="areaMax" :step="0.01"/>
 		<span :class="$style.info">
 			<span>{{ i18n.ts._mech._nozzle.exit }}: <b>M = {{ fmt(view.r.Me) }}</b>{{ i18n.ts._mech._punct.sep }}p/p₀ = {{ fmt(view.r.pe) }}{{ i18n.ts._mech._punct.sep }}T/T₀ = {{ fmt(view.r.Te) }}</span>
 			<span v-if="view.r.shock != null">{{ i18n.ts._mech._nozzle.shock }}: M₁ = {{ fmt(view.r.shock.M1) }} → M₂ = {{ fmt(view.r.shock.M2) }}{{ i18n.ts._mech._punct.sep }}p₀₂/p₀₁ = {{ fmt(view.r.shock.p02p01) }}</span>

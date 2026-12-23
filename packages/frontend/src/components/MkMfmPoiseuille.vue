@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<span v-if="input != null && view.error == null" ref="bodyEl" :class="$style.body">
 		<MkMfmSphView v-if="info != null" :info="info" :snapshot="snapshot" :colorMax="Math.abs(umax) * 1.05" :tileX="4" :maxHeight="160" :unitScale="1000" unit="mm/s" :ariaLabel="i18n.ts._mech._poiseuille.scene"/>
 		<span :class="$style.buttons">
-			<button class="_button" :class="$style.button" type="button" @click="state === 'running' ? stop() : start()">
+			<button class="_button" :class="$style.button" type="button" @keydown.enter.stop @click="state === 'running' ? stop() : start()">
 				<i :class="state === 'running' ? 'ti ti-player-stop' : 'ti ti-player-play'"></i> {{ state === 'running' ? i18n.ts._mech._sph.stop : state === 'idle' ? i18n.ts._mech._sph.run : i18n.ts._mech._sph.rerun }}
 			</button>
 		</span>

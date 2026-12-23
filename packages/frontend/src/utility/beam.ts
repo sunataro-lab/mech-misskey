@@ -35,6 +35,11 @@ const MAX_LOAD = 1e9;
 const ELEMENTS = 120;
 /** 節点の間の下限（等分の幅に対する比） */
 const MIN_GAP = 1e-2;
+/**
+ * 支点・荷重の点どうしの間の下限（長さに対する比）。これより近いと、その間の要素の剛性（1/l³）がほかより桁違いに大きくなり、
+ * 反力の桁が落ちるか、解けなくなる（L の 1e-9 倍より近いものは同じ点と見なす）
+ */
+export const BEAM_MIN_SPACING = 5e-5;
 
 const SUPPORTS: Record<string, BeamSupport> = {
 	cantilever: 'cantilever', 片持ち: 'cantilever',
@@ -150,6 +155,13 @@ function supportsOf(p: BeamParams): { x: number; v: boolean; theta: boolean }[] 
 	}
 }
 
+/** 支点・荷重の点どうしが BEAM_MIN_SPACING より近い */
+export class BeamSpacingError extends Error {
+	constructor() {
+		super('beam points are too close');
+	}
+}
+
 export function solveBeam(p: BeamParams): BeamResult {
 	const L = p.length;
 	const supports = supportsOf(p);
@@ -165,7 +177,10 @@ export function solveBeam(p: BeamParams): BeamResult {
 	for (const x of [0, L, ...keyPoints]) {
 		if (!nodes.some(n => Math.abs(n - x) <= L * 1e-9)) nodes.push(x);
 	}
-	const keys = [...nodes];
+	const keys = [...nodes].sort((a, b) => a - b);
+	for (let i = 1; i < keys.length; i++) {
+		if (keys[i] - keys[i - 1] < L * BEAM_MIN_SPACING * (1 - 1e-6)) throw new BeamSpacingError();
+	}
 	for (const x of grid) {
 		if (!keys.some(n => Math.abs(n - x) <= minGap)) nodes.push(x);
 	}

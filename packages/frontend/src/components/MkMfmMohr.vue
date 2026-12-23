@@ -27,12 +27,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</svg>
 		<span :class="$style.info">
 			<span>σ1 = {{ fmt(view.r.s1) }} {{ view.p.unit }}, σ2 = {{ fmt(view.r.s2) }} {{ view.p.unit }}</span>
-			<span>τmax = {{ fmt(view.r.tauMax) }} {{ view.p.unit }}{{ i18n.ts._mech._punct.open }}{{ i18n.ts._mech._mohr.center }} {{ fmt(view.r.center) }}{{ i18n.ts._mech._punct.close }}</span>
+			<span>τmax = {{ fmt(view.r.tauMax) }} {{ view.p.unit }}{{ i18n.ts._mech._punct.open }}{{ i18n.ts._mech._mohr.inPlane }}{{ i18n.ts._mech._punct.sep }}{{ i18n.ts._mech._mohr.center }} {{ fmt(view.r.center) }}{{ i18n.ts._mech._punct.close }}</span>
 			<span>θp = {{ fmt(view.r.thetaP) }}°{{ i18n.ts._mech._punct.open }}{{ i18n.ts._mech._mohr.principalAngle }}{{ i18n.ts._mech._punct.close }}</span>
 			<span>θs = {{ fmt(view.r.thetaS) }}°{{ i18n.ts._mech._punct.open }}{{ i18n.ts._mech._mohr.shearAngle }}{{ i18n.ts._mech._punct.close }}</span>
 			<span>σvM = {{ fmt(view.r.mises) }} {{ view.p.unit }}{{ i18n.ts._mech._punct.open }}{{ i18n.ts._mech._mohr.mises }}{{ i18n.ts._mech._punct.close }}</span>
 		</span>
 		<span :class="$style.note">{{ i18n.ts._mech._mohr.convention }}</span>
+		<span :class="$style.note">{{ i18n.ts._mech._mohr.tauNote }}</span>
 	</template>
 </MkMfmMechCard>
 </template>

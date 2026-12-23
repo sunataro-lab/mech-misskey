@@ -25,30 +25,30 @@ SPDX-License-Identifier: AGPL-3.0-only
 		@stopped="playing = false"
 	/>
 	<div :class="$style.buttons">
-		<button v-if="!running" class="_button" :class="[$style.button, $style.primary]" type="button" :disabled="geometry !== 'ok'" @click="run">
+		<button v-if="!running" class="_button" :class="[$style.button, $style.primary]" type="button" :disabled="geometry !== 'ok'" @keydown.enter.stop @click="run">
 			<i class="ti ti-calculator"></i> {{ result == null ? i18n.ts._mech._cae.solve : i18n.ts._mech._cae.solveAgain }}
 		</button>
-		<button v-else class="_button" :class="$style.button" type="button" @click="cancel">
+		<button v-else class="_button" :class="$style.button" type="button" @keydown.enter.stop @click="cancel">
 			<i class="ti ti-player-stop"></i> {{ i18n.ts._mech._cae.cancel }}
 		</button>
 		<template v-if="result?.ok && result.analysis === 'static'">
-			<button v-for="q in quantities" :key="q" class="_button" :class="[$style.button, show === q ? $style.active : null]" type="button" @click="show = q">{{ i18n.ts._mech._cae.quantity[q] }}</button>
+			<button v-for="q in quantities" :key="q" class="_button" :class="[$style.button, show === q ? $style.active : null]" type="button" :aria-pressed="show === q" @keydown.enter.stop @click="show = q">{{ i18n.ts._mech._cae.quantity[q] }}</button>
 		</template>
 		<template v-if="result?.ok && result.analysis === 'modal'">
-			<button v-for="(m, i) in result.modes" :key="i" class="_button" :class="[$style.button, modeIndex === i ? $style.active : null]" type="button" @click="modeIndex = i; playing = false">f{{ i + 1 }}</button>
-			<button class="_button" :class="$style.button" type="button" @click="playing = !playing">
+			<button v-for="(m, i) in result.modes" :key="i" class="_button" :class="[$style.button, modeIndex === i ? $style.active : null]" type="button" :aria-pressed="modeIndex === i" @keydown.enter.stop @click="modeIndex = i; playing = false">f{{ i + 1 }}</button>
+			<button class="_button" :class="$style.button" type="button" @keydown.enter.stop @click="playing = !playing">
 				<i :class="playing ? 'ti ti-player-pause' : 'ti ti-player-play'"></i> {{ playing ? i18n.ts._mech._cae.stop : i18n.ts._mech._cae.play }}
 			</button>
 		</template>
 		<template v-if="heatResult != null">
-			<button v-for="q in HEAT_QUANTITIES" :key="q" class="_button" :class="[$style.button, show === q ? $style.active : null]" type="button" @click="show = q">{{ i18n.ts._mech._cae.quantity[q] }}</button>
-			<button v-if="heatResult.frames != null" class="_button" :class="$style.button" type="button" @click="toggleHeatPlay">
+			<button v-for="q in HEAT_QUANTITIES" :key="q" class="_button" :class="[$style.button, show === q ? $style.active : null]" type="button" :aria-pressed="show === q" @keydown.enter.stop @click="show = q">{{ i18n.ts._mech._cae.quantity[q] }}</button>
+			<button v-if="heatResult.frames != null" class="_button" :class="$style.button" type="button" @keydown.enter.stop @click="toggleHeatPlay">
 				<i :class="heatPlaying ? 'ti ti-player-pause' : 'ti ti-player-play'"></i> {{ heatPlaying ? i18n.ts._mech._cae.stop : i18n.ts._mech._cae.playHeat }}
 			</button>
 		</template>
 		<label :class="$style.check"><input v-model="showMesh" type="checkbox"/> {{ i18n.ts._mech._cae.showMesh }}</label>
-		<button v-if="csvReady" class="_button" :class="$style.button" type="button" @click="downloadCsv"><i class="ti ti-download"></i> {{ i18n.ts._mech._cae.csv }}</button>
-		<button v-if="canCouple && heatResult != null" class="_button" :class="$style.button" type="button" @click="couple"><i class="ti ti-temperature"></i> {{ i18n.ts._mech._cae.couple }}</button>
+		<button v-if="csvReady" class="_button" :class="$style.button" type="button" @keydown.enter.stop @click="downloadCsv"><i class="ti ti-download"></i> {{ i18n.ts._mech._cae.csv }}</button>
+		<button v-if="canCouple && heatResult != null" class="_button" :class="$style.button" type="button" @keydown.enter.stop @click="couple"><i class="ti ti-temperature"></i> {{ i18n.ts._mech._cae.couple }}</button>
 	</div>
 	<div v-if="probeLines != null" :class="$style.probe" aria-live="polite">
 		<span v-for="(l, i) in probeLines" :key="i">{{ l }}</span>
@@ -67,13 +67,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div v-if="result?.ok" :class="$style.info">
 		<span>{{ i18n.tsx._mech._cae.meshInfo({ nodes: result.mesh.xy.length / 2, elements: result.mesh.tri.length / 6, size: fmt(result.mesh.size, 3) }) }}</span>
 		<template v-if="result.analysis === 'static'">
-			<span v-if="model.ortho != null && result.field.maxStrength != null">{{ i18n.ts._mech._cae.maxStrength }}: <b>{{ fmt(result.field.maxStrength, 3) }}</b>{{ i18n.ts._mech._punct.open }}{{ i18n.ts._mech._cae.strengthFactor }} {{ result.field.maxStrength > 0 ? fmt(1 / result.field.maxStrength, 3) : '∞' }}{{ i18n.ts._mech._punct.close }}</span>
-			<span v-else>{{ i18n.ts._mech._cae.maxMises }}: <b>{{ fmt(result.field.maxMises) }} MPa</b>{{ i18n.ts._mech._punct.open }}{{ i18n.ts._mech._cae.safety }} {{ fmt(model.material.sy / result.field.maxMises, 3) }}{{ i18n.ts._mech._punct.sep }}σy = {{ fmt(model.material.sy) }} MPa{{ i18n.ts._mech._punct.close }}</span>
+			<template v-if="model.ortho != null && result.field.maxStrength != null">
+				<span>{{ i18n.ts._mech._cae.maxStrength }}: <b>{{ fmt(result.field.maxStrength, 3) }}</b></span>
+				<span>{{ i18n.ts._mech._cae.strengthFactor }}: {{ result.field.maxStrength > 0 ? fmt(1 / result.field.maxStrength, 3) : '∞' }}</span>
+			</template>
+			<span v-else>{{ i18n.ts._mech._cae.maxMises }}: <b>{{ fmt(result.field.maxMises) }} MPa</b>{{ i18n.ts._mech._punct.open }}{{ i18n.ts._mech._cae.safety }} {{ result.field.maxMises > 0 ? fmt(model.material.sy / result.field.maxMises, 3) : '∞' }}{{ i18n.ts._mech._punct.sep }}σy = {{ fmt(model.material.sy) }} MPa{{ i18n.ts._mech._punct.close }}</span>
+			<span v-if="maxAt != null">{{ maxAt }}</span>
 			<span>{{ i18n.ts._mech._cae.maxDisp }}: {{ fmt(result.field.maxDisp) }} mm</span>
 			<span>{{ i18n.ts._mech._cae.reaction }}: Rx = {{ fmt(result.field.reaction[0]) }}, Ry = {{ fmt(result.field.reaction[1]) }} N</span>
 		</template>
 		<template v-if="result.analysis === 'modal'">
-			<span v-for="(m, i) in result.modes" :key="i">f{{ i + 1 }} = {{ fmt(m.freq) }} Hz</span>
+			<span v-for="(m, i) in result.modes" :key="i">f{{ i + 1 }} = {{ fmt(m.freq) }} Hz<template v-if="!m.converged">{{ i18n.ts._mech._punct.open }}{{ i18n.ts._mech._cae.notConverged }}{{ i18n.ts._mech._punct.close }}</template></span>
 		</template>
 		<template v-if="result.analysis === 'heat'">
 			<span>{{ i18n.tsx._mech._cae.heatInfo({ min: fmt(result.heat.minT, 4), max: fmt(result.heat.maxT, 4), flux: fmt(result.heat.maxFlux, 3) }) }}</span>
@@ -85,12 +89,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span>{{ i18n.tsx._mech._cae.topoInfo({ iteration: result.topo.iteration, volume: fmt(result.topo.volume * 100, 3), compliance: fmt(result.topo.compliance) }) }}</span>
 		</template>
 	</div>
+	<div v-if="overYield" :class="$style.note"><i class="ti ti-info-circle"></i> {{ i18n.ts._mech._cae.overYield }}</div>
 	<div :class="$style.note">{{ analysis === 'heat' ? i18n.ts._mech._cae.noteHeat : analysis === 'topology' ? i18n.ts._mech._cae.noteTopology : analysis === 'modal' ? i18n.ts._mech._cae.noteModal : i18n.ts._mech._cae.noteStatic }}</div>
 </div>
 </template>
 
 <script lang="ts" setup>
-import { computed, onUnmounted, ref, shallowRef, watch } from 'vue';
+import { computed, onDeactivated, onUnmounted, ref, shallowRef, watch } from 'vue';
 import MkCaeView from '@/components/MkCaeView.vue';
 import { checkGeometry } from '@/utility/cae-model.js';
 import type { CaeModel } from '@/utility/cae-model.js';
@@ -199,6 +204,7 @@ function toggleHeatPlay(): void {
 function errorText(code: CaeErrorCode): string {
 	if (props.analysis === 'heat' && code === 'noSupport') return i18n.ts._mech._cae.errors.heatNoBc;
 	if (props.analysis === 'heat' && code === 'noLoad') return i18n.ts._mech._cae.errors.heatNoLoad;
+	if (props.analysis === 'heat' && code === 'unstable') return i18n.ts._mech._cae.errors.heatSingular;
 	return i18n.ts._mech._cae.errors[code];
 }
 
@@ -259,6 +265,18 @@ function cancel(): void {
 //#region 読み取り・CSV・熱応力の連成（mech.11）
 
 const staticField = computed(() => (result.value?.ok && result.value.analysis === 'static' ? result.value.field : null));
+/** 最大のミーゼス応力（直交異方性では強度比）が出た節点の場所と、値の作り方 */
+const maxAt = computed(() => {
+	const f = staticField.value;
+	if (f == null || !result.value?.ok) return null;
+	const ortho = props.model.ortho != null && f.maxStrength != null;
+	if (!((ortho ? f.maxStrength! : f.maxMises) > 0)) return null;
+	const n = ortho ? f.maxStrengthNode! : f.maxMisesNode;
+	const xy = result.value.mesh.xy;
+	return i18n.tsx._mech._cae.maxAt({ x: fmt(xy[n * 2]), y: fmt(xy[n * 2 + 1]) });
+});
+/** 線形の弾性の範囲を越えているか（等方の材料だけ。直交異方性は強度比で分かる） */
+const overYield = computed(() => staticField.value != null && props.model.ortho == null && staticField.value.maxMises > props.model.material.sy);
 /** 静解析の結果に使った温度の変化（解いたときのもの。解いたあとで替わると結果は捨てる） */
 const usedTemp = computed(() => (staticField.value != null && props.temperature != null && props.temperature.dT.length === staticField.value.mises.length ? props.temperature.dT : null));
 
@@ -348,6 +366,13 @@ function couple(): void {
 	emit('couple', { T: Float64Array.from(fr?.T ?? h.T), time: fr?.t ?? null, fingerprint: meshFingerprint(r.mesh) });
 }
 //#endregion
+
+// 別のページに移って画面から外れたら、計算と動きを止める（出ている結果は残す）
+onDeactivated(() => {
+	stopHeatPlay();
+	playing.value = false;
+	job?.cancel();
+});
 
 onUnmounted(() => {
 	stopHeatPlay();

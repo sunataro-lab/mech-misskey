@@ -20,6 +20,7 @@ export function sphStateText(state: SphState): string | null {
 		case 'hidden': return i18n.ts._mech._sph.hidden;
 		case 'replaced': return i18n.ts._mech._sph.replaced;
 		case 'cancelled': return i18n.ts._mech._sph.cancelled;
+		case 'unsupported': return i18n.ts._mech._sph.unsupported;
 		case 'invalid':
 		case 'failed':
 			return i18n.ts._mech._sph.failed;

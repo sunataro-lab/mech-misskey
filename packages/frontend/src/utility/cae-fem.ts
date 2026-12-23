@@ -277,7 +277,7 @@ export type CaeField = {
 	sy: Float64Array;
 	txy: Float64Array;
 	mises: Float64Array;
-	/** 要素ごとのミーゼス応力の最大（色の段の参考） */
+	/** 節点のミーゼス応力（上の節点で平均した応力から出したもの）の最大と、その節点 */
 	maxMises: number;
 	maxMisesNode: number;
 	/**
@@ -516,13 +516,19 @@ export type CaeMode = {
 	freq: number;
 	/** モードの形（最大の変位が 1 になるようにそろえたもの） */
 	shape: Float64Array;
+	/** 繰り返しの最後の 1 回での固有値の変わり方が MODE_TOL より小さいか（小さくなければ、繰り返しの上限で止めた途中の値） */
+	converged: boolean;
 };
+
+/** 収束したとみなす、固有値の相対の変わり方 */
+const MODE_TOL = 1e-6;
 
 /**
  * 固有振動（K φ = ω² M φ）。小さいほうから count 個。
- * 部分空間法（シフトつきの逆反復＋小さな固有値問題）。支えが無くても、シフトで解く（剛体のモードは 0 Hz で出る）
+ * 部分空間法（シフトつきの逆反復＋小さな固有値問題）。支えが無くても、シフトで解く（剛体のモードは 0 Hz で出る）。
+ * 繰り返しは iters 回まで
  */
-export function solveModes(model: CaeModel, mesh: CaeMesh, count = 4, onProgress?: (p: number) => void): CaeMode[] {
+export function solveModes(model: CaeModel, mesh: CaeMesh, count = 4, onProgress?: (p: number) => void, iters = 30): CaeMode[] {
 	const bc = applyBoundary(model, mesh);
 	const asm = assemble(model, mesh, bc, { mass: true });
 	const n = asm.nFree;
@@ -558,7 +564,8 @@ export function solveModes(model: CaeModel, mesh: CaeMesh, count = 4, onProgress
 	const dot = (a: Float64Array, b: Float64Array) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
 	let values: number[] = [];
 	let vecs: Float64Array[] = [];
-	const iters = 30;
+	// 直前の 1 回での固有値の変わり方（剛体のモードは 0 に近いので、対角の比で決めた下限で割る）
+	let change: number[] = [];
 	for (let it = 0; it < iters; it++) {
 		// Y = (K − σM)^-1 M X
 		const y = x.map(v => solver.solve(mm.mul(v)));
@@ -608,7 +615,8 @@ export function solveModes(model: CaeModel, mesh: CaeMesh, count = 4, onProgress
 			return v;
 		});
 		const nextValues = eig.values.map(v => v + sigma);
-		const converged = values.length > 0 && nextValues.slice(0, count).every((v, i) => Math.abs(v - values[i]) <= 1e-9 * Math.max(Math.abs(v), 1e-6 * Math.abs(ratio)));
+		change = nextValues.slice(0, count).map((v, i) => (values.length > 0 ? Math.abs(v - values[i]) / Math.max(Math.abs(v), 1e-6 * Math.abs(ratio)) : Infinity));
+		const converged = change.every(c => c <= 1e-9);
 		values = nextValues;
 		vecs = x;
 		onProgress?.((it + 1) / iters);
@@ -619,7 +627,7 @@ export function solveModes(model: CaeModel, mesh: CaeMesh, count = 4, onProgress
 		let maxV = 0;
 		for (let k2 = 0; k2 < shape.length / 2; k2++) maxV = Math.max(maxV, Math.hypot(shape[k2 * 2], shape[k2 * 2 + 1]));
 		if (maxV > 0) for (let k2 = 0; k2 < shape.length; k2++) shape[k2] /= maxV;
-		return { freq: Math.sqrt(Math.max(lam, 0)) / (2 * Math.PI), shape };
+		return { freq: Math.sqrt(Math.max(lam, 0)) / (2 * Math.PI), shape, converged: change[i] <= MODE_TOL };
 	});
 }
 
