@@ -54,6 +54,8 @@ const UNIT_POLE_TOL = 1e-9;
 const ALIAS_TOL = 1e-6;
 /** 写した z の極が、実軸の上か、ほかの群と同じ所とみなす幅（相対） */
 const MERGE_TOL = 1e-9;
+/** 双一次で写した極を z = 0 とみなす大きさの下限 */
+const ORIGIN_TOL = 1e-7;
 /** $[step] の自動の時間の長さで、速い極に合わせた刻みの数の上限（control.ts の maxAutoSpan と同じ値） */
 const MAX_AUTO_STEPS = 100000;
 /** 図の範囲の半径の上限（これより遠い根は図の外。値は一覧に出す） */
@@ -292,7 +294,8 @@ function solve({ tf, t, method }: C2dInput): C2dSolve {
 	const dcD = sum(gz.num) / dDen;
 	const dcDiscrete = dcContinuous != null && !unitPole && dDen !== 0 && Number.isFinite(dcD) ? dcD : null;
 
-	const { bounds, outside } = planeBounds([...poles, ...zeros]);
+	const poleGroups = mapPoleGroups(groupRoots(sPoles), t, method);
+	const { bounds, outside } = planeBounds([...groupPoints(poleGroups), ...zeros]);
 
 	// ステップ応答
 	let step: C2dStep | null = null;
@@ -313,7 +316,7 @@ function solve({ tf, t, method }: C2dInput): C2dSolve {
 			gz,
 			poles,
 			zeros,
-			poleGroups: mapPoleGroups(groupRoots(sPoles), t, method),
+			poleGroups,
 			zeroGroups: groupRoots(zeros),
 			stability,
 			dcContinuous,
@@ -328,10 +331,11 @@ function solve({ tf, t, method }: C2dInput): C2dSolve {
 
 /**
  * z 平面の極の群。z の極は 1 のそばに集まり、そのまま群に集めると別々の極まで重根に見えるので、
- * s 平面で集めた群を写す（重複度は写しても変わらない）。折り返しで実軸に乗った共役の組は実数の重根にし、同じ所に重なった群は足す
+ * s 平面で集めた群を写す（重複度は写しても変わらない）。ZOH の折り返しで実軸に乗った共役の組は実数の重根にし、
+ * 折り返しで同じ所に重なった群（実部が同じで虚部だけが違うもの）は足す
  */
 function mapPoleGroups(groups: PoleZeroEntry[], t: number, method: C2dInput['method']): PoleZeroEntry[] {
-	const out: PoleZeroEntry[] = [];
+	const out: (PoleZeroEntry & { sRe: number })[] = [];
 	for (const g of groups) {
 		let re: number;
 		let im: number;
@@ -346,19 +350,27 @@ function mapPoleGroups(groups: PoleZeroEntry[], t: number, method: C2dInput['met
 			const d = (1 - a) * (1 - a) + b * b;
 			re = (1 - a * a - b * b) / d;
 			im = 2 * b / d;
+			// s = −2/T の極は z = 0 に写る。s の重根の重心は ε^(1/重複度) ほどずれるので、その幅は 0 とみなす
+			const multiplicity = g.im === 0 ? g.count : g.count / 2;
+			if (Math.hypot(re, im) <= Math.max(ORIGIN_TOL, Number.EPSILON ** (1 / multiplicity))) re = im = 0;
 		}
 		const size = Math.hypot(re, im);
 		im = Math.abs(im) <= MERGE_TOL * size ? 0 : Math.abs(im);
 		if (Math.abs(re) <= MERGE_TOL * size) re = 0;
-		const same = out.find(o => Math.hypot(o.re - re, o.im - im) <= MERGE_TOL * size);
+		const same = method === 'zoh' ? out.find(o => Math.abs(o.sRe - g.re) <= MERGE_TOL * Math.abs(g.re) && Math.hypot(o.re - re, o.im - im) <= MERGE_TOL * size) : undefined;
 		if (same != null) {
 			same.count += g.count;
 			continue;
 		}
 		const wn = Math.hypot(re, im);
-		out.push({ re, im, count: g.count, side: rootSide([re, im]), zeta: im > 0 ? -re / wn : null, wn: im > 0 ? wn : null });
+		out.push({ re, im, count: g.count, side: rootSide([re, im]), zeta: im > 0 ? -re / wn : null, wn: im > 0 ? wn : null, sRe: g.re });
 	}
-	return out.sort((a, b) => b.re - a.re || a.im - b.im);
+	return out.sort((a, b) => b.re - a.re || a.im - b.im).map(({ sRe: _, ...e }) => e);
+}
+
+/** 群を図の点にする（共役の組は 2 点。重根は 1 点に重なる） */
+export function groupPoints(groups: PoleZeroEntry[]): Complex[] {
+	return groups.flatMap((g): Complex[] => g.im === 0 ? [[g.re, 0]] : [[g.re, g.im], [g.re, -g.im]]);
 }
 
 /** ωT が 2π の 0 でない整数倍か（ZOH で e^{jωT} = 1） */

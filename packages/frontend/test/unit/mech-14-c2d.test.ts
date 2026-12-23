@@ -462,4 +462,24 @@ describe('極の重複度は s 平面で決める', () => {
 		expect(k[0].count).toBe(2);
 		expect(k[0].re).toBeCloseTo(-Math.exp(-Math.PI / 3), 9);
 	});
+
+	test.each([
+		['1/((s+2)(s+5)) T=1', 1],
+		['1/((s+20)(s+3)) T=0.1', 1],
+		['1/(s+10)^2 T=0.2', 2],
+		['1/(s+10)^3 T=0.2', 3],
+		['1/(s+10)^6 T=0.2', 6],
+	])('双一次: s = −2/T の極は、ちょうど z = 0 に出す（%s）', (src, count) => {
+		const at0 = groups(`${src} method=tustin`).filter(g => Math.hypot(g.re, g.im) < 0.01);
+		expect(at0).toEqual([{ re: 0, im: 0, count }]);
+	});
+
+	test('近いだけの別々の極は足さず、折り返しで重なった組は足す', () => {
+		expect(groups('1/(s(s+0.0005)) T=1e-6').map(g => g.count)).toEqual([1, 1]);
+		// ω = 1 と ω = 1 + 2π/T（T = 1）
+		const w = 1 + 2 * Math.PI;
+		const g = groups(`1/((s^2+1)(s^2+${w * w})) T=1`);
+		expect(g).toHaveLength(1);
+		expect(g[0].count).toBe(4);
+	});
 });

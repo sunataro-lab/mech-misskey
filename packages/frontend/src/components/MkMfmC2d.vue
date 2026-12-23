@@ -61,7 +61,7 @@ import { computed, ref } from 'vue';
 import MkMfmMechCard from '@/components/MkMfmMechCard.vue';
 import MkMfmComplexPlane from '@/components/MkMfmComplexPlane.vue';
 import MkMfmPlot from '@/components/MkMfmPlot.vue';
-import { C2D_MAX_SAMPLES, C2D_T_MAX, C2D_T_MIN, formatTfZ, parseC2d, solveC2d } from '@/utility/c2d.js';
+import { C2D_MAX_SAMPLES, C2D_T_MAX, C2D_T_MIN, formatTfZ, groupPoints, parseC2d, solveC2d } from '@/utility/c2d.js';
 import type { C2dErrorCode, C2dInput, C2dNone, C2dResult, C2dSolve } from '@/utility/c2d.js';
 import type { Complex } from '@/utility/control.js';
 import type { Tick } from '@/utility/control-plot.js';
@@ -128,7 +128,7 @@ function dcText(r: C2dResult): string {
 function markersOf(r: C2dResult): { p: Complex; shape: 'x' | 'o' }[] {
 	return [
 		...r.zeros.map(p => ({ p, shape: 'o' as const })),
-		...r.poles.map(p => ({ p, shape: 'x' as const })),
+		...groupPoints(r.poleGroups).map(p => ({ p, shape: 'x' as const })),
 	];
 }
 
