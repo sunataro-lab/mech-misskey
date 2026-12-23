@@ -21557,7 +21557,7 @@ export interface Locale extends ILocale {
              */
             "notePath": string;
             /**
-             * 重量と重心の書き方が読めません（例: empty=600@2.1 pilot=80@2.0 fuel=100@2.3。項目は 名前=重さ@アーム）
+             * 重量と重心の書き方が読めません（例: empty=600@2.1 pilot=80@2.0 fuel=100@2.3）。項目は 名前=重さ@アーム です
              */
             "invalid": string;
             /**

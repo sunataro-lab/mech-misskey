@@ -15,7 +15,7 @@ import type { LbmSolver } from '@/utility/cfd-lbm.js';
 
 /** 格子の点の数の上限（256 × 128） */
 export const CFD_MAX_POINTS = 32_768;
-/** 計算の量（格子の点 × 段）の上限。30 MLUPS ほどで 21 秒（既定の 3 つの題材が収まる大きさ）。mk-dev で測って決め直す前提の仮の値 */
+/** 計算の量（格子の点 × 段）の上限。30 MLUPS ほどで 21 秒（既定の 3 つの題材が収まる大きさ）。実機で測って決め直す前提の仮の値 */
 export const CFD_MAX_WORK = 6.4e8;
 /** 1 回の計算の時間の上限 [ms] */
 export const CFD_MAX_MS = 30_000;
