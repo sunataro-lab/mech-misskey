@@ -63,6 +63,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</div>
 
+			<div class="_panel" :class="$style.panel">
+				<div :class="$style.subtitle" role="heading" aria-level="2"><i class="ti ti-rocket"></i> {{ i18n.ts._mech._landerPuzzle.title }}</div>
+				<div :class="$style.note">{{ i18n.ts._mech._lab.landerPuzzleDesc }}</div>
+				<div :class="$style.puzzles">
+					<MkA v-for="(p, i) in LANDER_PUZZLES" :key="p.key" :to="`/mech-lander?puzzle=${p.key}`" :class="$style.puzzle">
+						<span :class="$style.puzzleNo">{{ i + 1 }}</span>
+						<span>{{ landerPuzzleTitle(p.key) }}</span>
+						<span v-if="landerStarKeys.includes(p.key)" :class="$style.starDone" :title="i18n.ts._mech._lab.starred">★</span>
+						<i v-else-if="landerSolvedKeys.includes(p.key)" class="ti ti-circle-check" :class="$style.done" :aria-label="i18n.ts._mech._lab.done"></i>
+					</MkA>
+				</div>
+			</div>
+
 		</div>
 	</div>
 </PageWithHeader>
@@ -75,11 +88,12 @@ import { GEAR_PUZZLES } from '@/utility/gear-puzzles.js';
 import { ORBIT_PUZZLES } from '@/utility/orbit-puzzles.js';
 import { LAMINATE_PUZZLES } from '@/utility/laminate-puzzles.js';
 import { BRIDGE_PUZZLES } from '@/utility/bridge-puzzles.js';
+import { LANDER_PUZZLES } from '@/utility/lander-puzzles.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
 
-function loadKeys(key: 'miux:mechGearPuzzle' | 'miux:mechGearPuzzleStar' | 'miux:mechOrbitPuzzle' | 'miux:mechOrbitPuzzleStar' | 'miux:mechLaminatePuzzle' | 'miux:mechLaminatePuzzleStar' | 'miux:mechBridgePuzzle' | 'miux:mechBridgePuzzleStar'): string[] {
+function loadKeys(key: 'miux:mechGearPuzzle' | 'miux:mechGearPuzzleStar' | 'miux:mechOrbitPuzzle' | 'miux:mechOrbitPuzzleStar' | 'miux:mechLaminatePuzzle' | 'miux:mechLaminatePuzzleStar' | 'miux:mechBridgePuzzle' | 'miux:mechBridgePuzzleStar' | 'miux:mechLanderPuzzle' | 'miux:mechLanderPuzzleStar'): string[] {
 	try {
 		const v = JSON.parse(miLocalStorage.getItem(key) ?? '[]');
 		return Array.isArray(v) ? v.filter((k): k is string => typeof k === 'string') : [];
@@ -96,6 +110,8 @@ const laminateSolvedKeys = ref(loadKeys('miux:mechLaminatePuzzle'));
 const laminateStarKeys = ref(loadKeys('miux:mechLaminatePuzzleStar'));
 const bridgeSolvedKeys = ref(loadKeys('miux:mechBridgePuzzle'));
 const bridgeStarKeys = ref(loadKeys('miux:mechBridgePuzzleStar'));
+const landerSolvedKeys = ref(loadKeys('miux:mechLanderPuzzle'));
+const landerStarKeys = ref(loadKeys('miux:mechLanderPuzzleStar'));
 
 // 課題を解いて戻ってきたとき（KeepAlive でページが残っている）にも、解いた印と ★ を読み直す
 onActivated(() => {
@@ -107,6 +123,8 @@ onActivated(() => {
 	laminateStarKeys.value = loadKeys('miux:mechLaminatePuzzleStar');
 	bridgeSolvedKeys.value = loadKeys('miux:mechBridgePuzzle');
 	bridgeStarKeys.value = loadKeys('miux:mechBridgePuzzleStar');
+	landerSolvedKeys.value = loadKeys('miux:mechLanderPuzzle');
+	landerStarKeys.value = loadKeys('miux:mechLanderPuzzleStar');
 });
 
 function puzzleTitle(key: string): string {
@@ -123,6 +141,10 @@ function laminatePuzzleTitle(key: string): string {
 
 function bridgePuzzleTitle(key: string): string {
 	return (i18n.ts._mech._bridgePuzzle as unknown as Record<string, { title: string } | undefined>)[key]?.title ?? key;
+}
+
+function landerPuzzleTitle(key: string): string {
+	return (i18n.ts._mech._landerPuzzle as unknown as Record<string, { title: string } | undefined>)[key]?.title ?? key;
 }
 
 definePage(() => ({

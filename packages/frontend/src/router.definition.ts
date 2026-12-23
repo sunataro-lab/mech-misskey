@@ -609,6 +609,16 @@ export const ROUTE_DEF = [{
 	},
 	loginRequired: false,
 }, {
+	// Mech-Misskey: 着陸のゲームと、着陸のパズル（?puzzle=…。?seed=…&body=… は共有された地形。計算は画面だけ。共有はノートで、ログインしているときだけ）
+	path: '/mech-lander',
+	component: page(() => import('@/pages/mech-lander.vue')),
+	query: {
+		puzzle: 'puzzle',
+		seed: 'seed',
+		body: 'body',
+	},
+	loginRequired: false,
+}, {
 	// Mech-Misskey: 積層の設計パズル（?puzzle=…。計算は画面だけ。共有はノートで、ログインしているときだけ）
 	path: '/mech-laminate',
 	component: page(() => import('@/pages/mech-laminate.vue')),

@@ -20178,6 +20178,10 @@ export interface Locale extends ILocale {
              * 日付で変わります。コピーしてノートに貼れます
              */
             "todayDesc": string;
+            /**
+             * 噴射の計画を決めて、月や火星の着地点に降りる問題です。使った燃料を目安以内に抑えると ★
+             */
+            "landerPuzzleDesc": string;
         };
         "_tutorial": {
             /**
@@ -22908,6 +22912,570 @@ export interface Locale extends ILocale {
              * 解析する値がすべて同じなので、効果を求められません
              */
             "constant": string;
+        };
+        "_landerGame": {
+            /**
+             * MECH LANDER
+             */
+            "title": string;
+            /**
+             * 月か火星の地形に、着陸船を燃料を残して降ろします
+             */
+            "description": string;
+            /**
+             * 月
+             */
+            "moon": string;
+            /**
+             * 火星
+             */
+            "mars": string;
+            /**
+             * 重力 {g} m/s²
+             */
+            "gravity": ParameterizedString<"g">;
+            /**
+             * 推力重量比 {twr}
+             */
+            "bodyTwr": ParameterizedString<"twr">;
+            /**
+             * 降りる天体
+             */
+            "chooseBody": string;
+            /**
+             * 地形 {seed}
+             */
+            "terrainSeed": ParameterizedString<"seed">;
+            /**
+             * 共有された地形です
+             */
+            "sharedTerrain": string;
+            /**
+             * 地形を変える
+             */
+            "newTerrain": string;
+            /**
+             * 降下を始める
+             */
+            "start": string;
+            /**
+             * 高度
+             */
+            "altitude": string;
+            /**
+             * 縦の速さ
+             */
+            "vSpeed": string;
+            /**
+             * 横の速さ
+             */
+            "hSpeed": string;
+            /**
+             * 傾き
+             */
+            "tilt": string;
+            /**
+             * 燃料
+             */
+            "fuel": string;
+            /**
+             * 推力重量比
+             */
+            "twr": string;
+            /**
+             * 推力
+             */
+            "throttle": string;
+            /**
+             * 左へ回す
+             */
+            "left": string;
+            /**
+             * 右へ回す
+             */
+            "right": string;
+            /**
+             * 推力を上げる
+             */
+            "throttleUp": string;
+            /**
+             * 推力を下げる
+             */
+            "throttleDown": string;
+            /**
+             * 押している間は全開
+             */
+            "boost": string;
+            /**
+             * 止める
+             */
+            "pause": string;
+            /**
+             * 続ける
+             */
+            "resume": string;
+            /**
+             * 早送り
+             */
+            "warp": string;
+            /**
+             * もう一度
+             */
+            "retry": string;
+            /**
+             * 同じ地形でもう一度
+             */
+            "retrySame": string;
+            /**
+             * 天体を変える
+             */
+            "changeBody": string;
+            /**
+             * 記録をノートにする
+             */
+            "share": string;
+            /**
+             * 記録
+             */
+            "history": string;
+            /**
+             * 着地の上限の内
+             */
+            "inLimit": string;
+            /**
+             * 着地の上限の外
+             */
+            "outLimit": string;
+            /**
+             * 着地点まで {d} m
+             */
+            "padDistance": ParameterizedString<"d">;
+            /**
+             * 着地しました
+             */
+            "landed": string;
+            /**
+             * 燃料の残り {fuel}%
+             */
+            "fuelLeft": ParameterizedString<"fuel">;
+            /**
+             * 下向き {v} m/s で降りて壊れました（上限 {max} m/s）
+             */
+            "crashTooFast": ParameterizedString<"v" | "max">;
+            /**
+             * 横に {v} m/s で動いていて倒れました（上限 {max} m/s）
+             */
+            "crashSideways": ParameterizedString<"v" | "max">;
+            /**
+             * {v}° 傾いていて倒れました（上限 {max}°）
+             */
+            "crashTilt": ParameterizedString<"v" | "max">;
+            /**
+             * 着地点の外に降りました
+             */
+            "crashOffPad": string;
+            /**
+             * 地面にぶつかりました
+             */
+            "crashTerrain": string;
+            /**
+             * 左右の範囲の外へ出ました
+             */
+            "lostSide": string;
+            /**
+             * 上へ飛び去りました
+             */
+            "lostTop": string;
+            /**
+             * 計算できない値になりました
+             */
+            "lostInvalid": string;
+            /**
+             * 遊び方
+             */
+            "howToPlay": string;
+            /**
+             * 天体を選んで「降下を始める」を押します。推力はスライダーか ↑ ↓（W S）で 10% ずつ変え、スペースを押している間は全開です。← →（A D）で船を回します
+             */
+            "howToPlay1": string;
+            /**
+             * 船を傾けると推力が横にも向き、横の速さを変えられます。黄色の着地点の上で船をまっすぐに戻し、ゆっくり降ります
+             */
+            "howToPlay2": string;
+            /**
+             * 下向き {vy} m/s・横 {vx} m/s・傾き {tilt}° 以内で、脚の両端が着地点に入れば着地です。計器の緑は上限の内、赤は上限の外です
+             */
+            "howToPlay3": ParameterizedString<"vy" | "vx" | "tilt">;
+            /**
+             * 着地で ★1、燃料が {two}% 以上残れば ★2、{three}% 以上残れば ★3 です。地形は始めるたびに変わり、記録のノートから同じ地形を開けます
+             */
+            "howToPlay4": ParameterizedString<"two" | "three">;
+            /**
+             * 2 次元で、重力は一様です（月 {moon} m/s²、火星 {mars} m/s²）。火星の大気は無視しています。燃料は推力に比例して減ります（dm/dt = −T/(Isp·g0)、Isp {isp} s、g0 = 9.80665 m/s²）。この画面の中で計算し、記録はサーバーに送りません
+             */
+            "model": ParameterizedString<"moon" | "mars" | "isp">;
+            /**
+             * {body}に着地 {stars} 燃料の残り {fuel}%・下向き {vy} m/s（{time}） 同じ地形: {link}
+             */
+            "shareText": ParameterizedString<"body" | "stars" | "fuel" | "vy" | "time" | "link">;
+        };
+        "_landerPuzzle": {
+            /**
+             * 着陸のパズル
+             */
+            "title": string;
+            /**
+             * 区間ごとに噴射の計画を決めて、着地点に降りる問題です。使った燃料を目安以内に抑えると ★
+             */
+            "description": string;
+            /**
+             * 上へ動き出すと、エンジンはそこで止まります。高さは着地点から測ります。角度は右へ傾けるのが正です。火星の大気は無視します
+             */
+            "commonNote": string;
+            /**
+             * 始めの状態
+             */
+            "start": string;
+            /**
+             * 天体
+             */
+            "body": string;
+            /**
+             * 重力 {g} m/s²
+             */
+            "gravity": ParameterizedString<"g">;
+            /**
+             * 高さ
+             */
+            "height": string;
+            /**
+             * 縦の速さ
+             */
+            "vSpeed": string;
+            /**
+             * 横の速さ
+             */
+            "hSpeed": string;
+            /**
+             * 下へ {v} m/s
+             */
+            "down": ParameterizedString<"v">;
+            /**
+             * 上へ {v} m/s
+             */
+            "up": ParameterizedString<"v">;
+            /**
+             * 右へ {v} m/s
+             */
+            "right": ParameterizedString<"v">;
+            /**
+             * 左へ {v} m/s
+             */
+            "left": ParameterizedString<"v">;
+            /**
+             * 着地点までの横の距離
+             */
+            "padDistance": string;
+            /**
+             * 右へ {d} m
+             */
+            "padRight": ParameterizedString<"d">;
+            /**
+             * 左へ {d} m
+             */
+            "padLeft": ParameterizedString<"d">;
+            /**
+             * 真下
+             */
+            "padBelow": string;
+            /**
+             * 着地点の幅
+             */
+            "padWidth": string;
+            /**
+             * 燃料
+             */
+            "fuel": string;
+            /**
+             * スロットルの上限
+             */
+            "maxThrottle": string;
+            /**
+             * 着陸船: 乾燥質量 {dry} kg、最大推力 {thrust} N、比推力 {isp} s、姿勢を回す速さ {rate}°/s
+             */
+            "lander": ParameterizedString<"dry" | "thrust" | "isp" | "rate">;
+            /**
+             * 着地の上限: 下への速さ {vy} m/s、横の速さ {vx} m/s、傾き {tilt}°
+             */
+            "limits": ParameterizedString<"vy" | "vx" | "tilt">;
+            /**
+             * {title}: 地形と着地点と軌跡の図
+             */
+            "figLabel": ParameterizedString<"title">;
+            /**
+             * 縦と横の縮尺は違います。緑の線が着地点、破線は各区間を始める高さです
+             */
+            "figNote": string;
+            /**
+             * 左右 {w} m
+             */
+            "span": ParameterizedString<"w">;
+            /**
+             * 区間 {n}
+             */
+            "segment": ParameterizedString<"n">;
+            /**
+             * 始める高さ
+             */
+            "segHeight": string;
+            /**
+             * スロットル
+             */
+            "throttle": string;
+            /**
+             * 角度
+             */
+            "angle": string;
+            /**
+             * 最初の区間が始まるまではエンジンを止めて落ちます。区間は高さの順に始まり、次の区間が始まるまで続きます。始めの高さ以上の値にすると最初から始まります。角度へは一定の速さで回します
+             */
+            "segHint": string;
+            /**
+             * 区間 {n} に空の欄か、数でない値があります
+             */
+            "invalidEmpty": ParameterizedString<"n">;
+            /**
+             * 区間 {n} の始める高さは {min}〜{max} m にしてください
+             */
+            "invalidHeight": ParameterizedString<"n" | "min" | "max">;
+            /**
+             * 区間 {n} の始める高さは、前の区間の高さ以下にしてください
+             */
+            "invalidOrder": ParameterizedString<"n">;
+            /**
+             * 区間 {n} のスロットルは {min}〜{max}% にしてください
+             */
+            "invalidThrottle": ParameterizedString<"n" | "min" | "max">;
+            /**
+             * 区間 {n} の角度は {min}〜{max}° にしてください
+             */
+            "invalidAngle": ParameterizedString<"n" | "min" | "max">;
+            /**
+             * 計画が入力の範囲の外です
+             */
+            "inputError": string;
+            /**
+             * 飛ばす
+             */
+            "fly": string;
+            /**
+             * 計画を入れて「飛ばす」を押すと、結果が出ます
+             */
+            "notFlown": string;
+            /**
+             * 着地しました
+             */
+            "landed": string;
+            /**
+             * 下への速さが速すぎて、壊れました
+             */
+            "reasonTooFast": string;
+            /**
+             * 横の速さが速すぎて、倒れました
+             */
+            "reasonSideways": string;
+            /**
+             * 傾きすぎて、倒れました
+             */
+            "reasonTilt": string;
+            /**
+             * 着地点の外に降りました
+             */
+            "reasonOffPad": string;
+            /**
+             * 着地点の外で、地面にぶつかりました
+             */
+            "reasonTerrain": string;
+            /**
+             * 左右の端の外へ出てしまいました
+             */
+            "reasonSide": string;
+            /**
+             * 上へ飛び去ってしまいました
+             */
+            "reasonTop": string;
+            /**
+             * 計算できない値になりました
+             */
+            "reasonInvalid": string;
+            /**
+             * {max} 秒たっても地面に着きませんでした
+             */
+            "timeout": ParameterizedString<"max">;
+            /**
+             * 着いたときの下への速さ
+             */
+            "touchVy": string;
+            /**
+             * 着いたときの横の速さ
+             */
+            "touchVx": string;
+            /**
+             * 着いたときの傾き
+             */
+            "touchTilt": string;
+            /**
+             * 上限
+             */
+            "limit": string;
+            /**
+             * 使った燃料
+             */
+            "fuelUsed": string;
+            /**
+             * 目安
+             */
+            "par": string;
+            /**
+             * かかった時間
+             */
+            "time": string;
+            /**
+             * 上へ動き出したので、{t} 秒でエンジンを止めました
+             */
+            "cut": ParameterizedString<"t">;
+            /**
+             * 解けました。使った燃料が {par} kg 以内なら ★
+             */
+            "solvedHint": ParameterizedString<"par">;
+            /**
+             * 目安以内で解きました
+             */
+            "starred": string;
+            /**
+             * 最初に戻す
+             */
+            "reset": string;
+            /**
+             * 前の問題
+             */
+            "prev": string;
+            /**
+             * 次の問題
+             */
+            "next": string;
+            /**
+             * ノートにする
+             */
+            "share": string;
+            /**
+             * 着陸のパズル {n}「{title}」を燃料 {fuel} kg で解いた{star}
+             */
+            "shareText": ParameterizedString<"n" | "title" | "fuel" | "star">;
+            /**
+             * 一様な重力と推力を、刻み {dt} 秒の RK4 で計算します。燃料の消費は dm/dt = −T/(Isp·g0) です。この画面の中で計算します
+             */
+            "note": ParameterizedString<"dt">;
+            "drop": {
+                /**
+                 * 真下へ
+                 */
+                "title": string;
+                /**
+                 * 月の着地点の真上 1,000 m を、下へ 20 m/s で落ちています。いつ噴き始めるかを決めます
+                 */
+                "desc": string;
+            };
+            "weak": {
+                /**
+                 * 弱ったエンジン
+                 */
+                "title": string;
+                /**
+                 * スロットルは 40% までしか上がりません。月の高さ 1,200 m を下へ 30 m/s で落ちています。早めに噴き始めます
+                 */
+                "desc": string;
+            };
+            "mars": {
+                /**
+                 * 火星へ
+                 */
+                "title": string;
+                /**
+                 * 火星の重力は月の約 2.3 倍です。高さ 1,200 m を下へ 30 m/s で落ちています
+                 */
+                "desc": string;
+            };
+            "fast": {
+                /**
+                 * 速い落下
+                 */
+                "title": string;
+                /**
+                 * 月の高さ 2,500 m を下へ 80 m/s で落ちてきます。燃料は 65 kg しかありません
+                 */
+                "desc": string;
+            };
+            "side": {
+                /**
+                 * 横の速さを消す
+                 */
+                "title": string;
+                /**
+                 * 月の高さ 1,200 m。着地点は 500 m 右で、右へ 25 m/s で動いています。横の速さを消してから降ります
+                 */
+                "desc": string;
+            };
+            "sideMars": {
+                /**
+                 * 火星で横の速さを消す
+                 */
+                "title": string;
+                /**
+                 * 火星の高さ 1,500 m。着地点は 450 m 左で、左へ 30 m/s で動いています
+                 */
+                "desc": string;
+            };
+            "lowFuel": {
+                /**
+                 * 燃料ぎりぎり
+                 */
+                "title": string;
+                /**
+                 * 火星の高さ 1,000 m を下へ 40 m/s で落ちています。燃料は 55 kg だけです
+                 */
+                "desc": string;
+            };
+            "move": {
+                /**
+                 * 着地点まで動く
+                 */
+                "title": string;
+                /**
+                 * 月の高さ 1,500 m。着地点は 300 m 右で、横には動いていません。傾けて横に動き、止めてから降ります
+                 */
+                "desc": string;
+            };
+            "moveMars": {
+                /**
+                 * 火星で着地点まで動く
+                 */
+                "title": string;
+                /**
+                 * 火星の高さ 1,800 m。着地点は 350 m 左で、横には動いていません
+                 */
+                "desc": string;
+            };
+            "final": {
+                /**
+                 * 仕上げ
+                 */
+                "title": string;
+                /**
+                 * 月の高さ 2,000 m。着地点は 400 m 左なのに、右へ 15 m/s で遠ざかりながら、下へ 30 m/s で落ちています。燃料は 80 kg です
+                 */
+                "desc": string;
+            };
         };
     };
 }
