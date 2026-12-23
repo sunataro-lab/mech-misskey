@@ -499,7 +499,8 @@ describe('1 軸: 数値解', () => {
 	test('終わりの時刻を書いたときは、早く止めず、表示も切らない（等しい間隔の点）', () => {
 		for (const src of ['tend=600', 'wn=10 zeta=0.7 J=1 tend=600', 'wn=2 zeta=0.05 tend=600', 'zeta=0 tend=100', 'tend=7.5']) {
 			const p = slew(src);
-			const r = solveSlew(p);
+			// 遅い端末でも時間の上限で切れないよう、時計を止めて解く
+			const r = solveSlew(p, { now: () => 0 });
 			const n = Math.ceil(p.tend / ATTITUDE_DT - 1e-9);
 			expect(r.steps).toBe(n);
 			expect(r.stop).toBe('end');
