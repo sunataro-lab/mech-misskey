@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <MkMfmMechCard v-model:seen="seen" :source="source" name="cam" :pendingHeight="input != null ? 520 : undefined" :error="seen ? view.error : null" :title="seen ? view.title : ''">
 	<template v-if="input != null && view.r != null">
 		<svg ref="sceneEl" :class="$style.scene" :viewBox="`0 0 ${W} ${SCENE_H}`" role="img" :aria-label="i18n.ts._mech._cam.sceneLabel">
-			<path :class="$style.cam" :d="camPath"/>
+			<path :class="$style.cam" :d="camPath" :transform="`rotate(${-angle} ${CX} ${CY})`"/>
 			<circle :class="$style.hub" :cx="CX" :cy="CY" r="3"/>
 			<line :class="$style.stem" :x1="follower[0]" :x2="follower[0]" :y1="follower[1] - scale * input.rr" :y2="4"/>
 			<circle v-if="input.rr > 0" :class="$style.roller" :cx="follower[0]" :cy="follower[1]" :r="scale * input.rr"/>
@@ -16,11 +16,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</svg>
 		<MkMfmPlayBar :playing="playing" :disabled="elapsed >= MAX_TIME" @toggle="toggle" @reset="reset"/>
 		<MkMfmPlot :xRange="[0, 360]" :yRange="[0, input.h * 1.1]" :xTicks="X_TICKS" :yTicks="view.sTicks" :series="[{ points: view.s }]" :markers="[[angle, motion.s]]" xLabel="θ °" yLabel="s mm" :ariaLabel="i18n.ts._mech._cam.plotS"/>
-		<MkMfmPlot :xRange="[0, 360]" :yRange="[-1.1, 1.1]" :xTicks="X_TICKS" :yTicks="Y_TICKS" :series="[{ points: view.v, muted: true }, { points: view.a }]" xLabel="θ °" :yLabel="i18n.ts._mech._cam.normalized" :ariaLabel="i18n.ts._mech._cam.plotVA"/>
+		<MkMfmPlot :xRange="[0, 360]" :yRange="[-1.1, 1.5]" :xTicks="X_TICKS" :yTicks="Y_TICKS" :series="[{ points: view.v, muted: true }, { points: view.a }]" xLabel="θ °" :yLabel="i18n.ts._mech._cam.normalized" :ariaLabel="i18n.ts._mech._cam.plotVA"/>
 		<span :class="$style.info">
-			<span><b>{{ i18n.ts._mech._cam.pressureAngle }} {{ fmt(view.r.phiMax, 3) }}°（θ = {{ fmt(view.r.phiMaxAt, 3) }}°）</b></span>
-			<span v-if="input.rpm == null">v<sub>max</sub> = {{ fmt(view.r.vMax) }} mm/rad、a<sub>max</sub> = <template v-if="view.r.infiniteAccel">∞</template><template v-else>{{ fmt(view.r.aMax) }}</template> mm/rad²</span>
-			<span v-else>v<sub>max</sub> = {{ fmt(view.r.vMax * omega / 1000) }} m/s、a<sub>max</sub> = <template v-if="view.r.infiniteAccel">∞</template><template v-else>{{ fmt(view.r.aMax * omega * omega / 1000) }}</template> m/s²（{{ fmt(input.rpm) }} rpm）</span>
+			<span><b>{{ i18n.ts._mech._cam.pressureAngle }} {{ fmt(view.r.phiMax, 3) }}°{{ i18n.ts._mech._punct.open }}θ = {{ fmt(view.r.phiMaxAt, 3) }}°{{ i18n.ts._mech._punct.close }}</b></span>
+			<span v-if="input.rpm == null">v<sub>max</sub> = {{ fmt(view.r.vMax) }} mm/rad{{ i18n.ts._mech._punct.sep }}a<sub>max</sub> = <template v-if="view.r.infiniteAccel">∞</template><template v-else>{{ fmt(view.r.aMax) }}</template> mm/rad²</span>
+			<span v-else>v<sub>max</sub> = {{ fmt(view.r.vMax * omega / 1000) }} m/s{{ i18n.ts._mech._punct.sep }}a<sub>max</sub> = <template v-if="view.r.infiniteAccel">∞</template><template v-else>{{ fmt(view.r.aMax * omega * omega / 1000) }}</template> m/s²{{ i18n.ts._mech._punct.open }}{{ fmt(input.rpm) }} rpm{{ i18n.ts._mech._punct.close }}</span>
 			<span>{{ i18n.ts._mech._cam.rhoMin }} {{ view.r.rhoMin == null ? '—' : fmt(view.r.rhoMin, 3) }} mm</span>
 			<span v-if="view.r.phiMax > 30" :class="$style.warn">{{ i18n.ts._mech._cam.steep }}</span>
 			<span v-if="view.r.undercut" :class="$style.warn">{{ i18n.ts._mech._cam.undercut }}</span>
@@ -50,8 +50,6 @@ const props = defineProps<{
 const W = 300;
 const SCENE_H = 220;
 const CX = 150;
-/** 描く間隔（1 回転の点を間引く） */
-const DRAW_STEP = 4;
 /** 回す速さ [°/s] */
 const SPIN = 60;
 const MAX_TIME = 60;
@@ -94,23 +92,13 @@ const CY = computed(() => SCENE_H - 6 - scale.value * (view.value.r?.extent ?? 0
 
 const motion = computed(() => input == null ? { s: 0, v: 0, a: 0 } : camMotion(input, angle.value * Math.PI / 180));
 
-/** カムを θ だけ反時計回りに回した形 */
+/** θ = 0 のカムの形（回すのは図の側の transform で行い、点は計算し直さない） */
 const camPath = computed(() => {
 	const r = view.value.r;
 	if (r == null) return '';
-	const t = angle.value * Math.PI / 180;
-	const ct = Math.cos(t);
-	const st = Math.sin(t);
 	const k = scale.value;
 	const cy = CY.value;
-	let d = '';
-	for (let i = 0; i < r.points.length; i += DRAW_STEP) {
-		const [x, y] = r.points[i].surface;
-		const wx = x * ct - y * st;
-		const wy = x * st + y * ct;
-		d += `${i === 0 ? 'M' : 'L'}${(CX + k * wx).toFixed(1)},${(cy - k * wy).toFixed(1)}`;
-	}
-	return d + 'Z';
+	return r.outline.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${(CX + k * x).toFixed(2)},${(cy - k * y).toFixed(2)}`).join('') + 'Z';
 });
 
 /** ローラーの中心（従節は y の向きに動き、偏心 e は x の向き） */
@@ -145,6 +133,7 @@ function reset() {
 	fill: color-mix(in srgb, var(--MI_THEME-accent) 15%, transparent);
 	stroke: var(--MI_THEME-accent);
 	stroke-width: 1.5;
+	stroke-linejoin: round;
 }
 
 .hub {

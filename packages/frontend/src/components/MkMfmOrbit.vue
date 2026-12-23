@@ -24,13 +24,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkMfmKnob v-model="r2" :label="input.kind === 'hohmann' ? 'r₂' : 'rₐ'" :min="knobMin" :max="knobMax" unit="km"/>
 		<span :class="$style.info">
 			<template v-if="view.h != null">
-				<span><b>Δv₁ = {{ fmt(view.h.dv1) }} km/s</b>、<b>Δv₂ = {{ fmt(view.h.dv2) }} km/s</b>（{{ i18n.ts._mech._orbit.total }} {{ fmt(view.h.dv1 + view.h.dv2) }} km/s）</span>
+				<span><b>Δv₁ = {{ fmt(view.h.dv1) }} km/s</b>{{ i18n.ts._mech._punct.sep }}<b>Δv₂ = {{ fmt(view.h.dv2) }} km/s</b>{{ i18n.ts._mech._punct.open }}{{ i18n.ts._mech._orbit.total }} {{ fmt(view.h.dv1 + view.h.dv2) }} km/s{{ i18n.ts._mech._punct.close }}</span>
 				<span>{{ i18n.ts._mech._orbit.tof }}: {{ duration(view.h.tof) }}</span>
-				<span>v₁ = {{ fmt(view.h.v1) }} km/s、v₂ = {{ fmt(view.h.v2) }} km/s、e = {{ fmt(view.h.e) }}</span>
+				<span>v₁ = {{ fmt(view.h.v1) }} km/s{{ i18n.ts._mech._punct.sep }}v₂ = {{ fmt(view.h.v2) }} km/s{{ i18n.ts._mech._punct.sep }}e = {{ fmt(view.h.e) }}</span>
 			</template>
 			<template v-else-if="view.el != null">
-				<span>{{ i18n.ts._mech._orbit.period }}: <b>{{ duration(view.el.period) }}</b>、e = {{ fmt(view.el.e) }}</span>
-				<span>v_p = {{ fmt(view.el.vp) }} km/s、v_a = {{ fmt(view.el.va) }} km/s</span>
+				<span>{{ i18n.ts._mech._orbit.period }}: <b>{{ duration(view.el.period) }}</b>{{ i18n.ts._mech._punct.sep }}e = {{ fmt(view.el.e) }}</span>
+				<span>v_p = {{ fmt(view.el.vp) }} km/s{{ i18n.ts._mech._punct.sep }}v_a = {{ fmt(view.el.va) }} km/s</span>
 			</template>
 			<span :class="$style.note">{{ i18n.ts._mech._orbit.note }}</span>
 		</span>

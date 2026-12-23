@@ -10,10 +10,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkMfmPlot v-bind="view.axes" :series="view.series" :markers="[[view.r.zTau, view.r.tauMax]]" xLabel="z mm" yLabel="σ MPa" :ariaLabel="i18n.ts._mech._hertz.plot"/>
 		<MkMfmKnob v-model="load" :label="input.shape === 'sphere' ? i18n.ts._mech._hertz.F : i18n.ts._mech._hertz.q" :min="knob.min" :max="knob.max" :step="knob.step" :unit="input.shape === 'sphere' ? 'N' : 'N/mm'"/>
 		<span :class="$style.info">
-			<span><b>{{ input.shape === 'sphere' ? i18n.ts._mech._hertz.radius : i18n.ts._mech._hertz.halfWidth }} a = {{ fmt(view.r.a) }} mm、p0 = {{ fmt(view.r.p0) }} MPa</b></span>
-			<span>{{ i18n.ts._mech._hertz.mean }} {{ fmt(view.r.pm) }} MPa<template v-if="view.r.delta != null">、{{ i18n.ts._mech._hertz.approach }} {{ fmt(view.r.delta * 1000) }} µm</template></span>
-			<span>{{ i18n.ts._mech._hertz.tauMax }}: {{ fmt(view.r.tauMax) }} MPa（{{ fmt(view.r.tauMax / view.r.p0, 3) }} p0）、{{ i18n.ts._mech._hertz.depth }} {{ fmt(view.r.zTau) }} mm（{{ fmt(view.r.zTau / view.r.a, 3) }} a）</span>
-			<span>R = {{ fmt(view.r.R) }} mm、E* = {{ fmt(view.r.Estar / 1000) }} GPa</span>
+			<span><b>{{ input.shape === 'sphere' ? i18n.ts._mech._hertz.radius : i18n.ts._mech._hertz.halfWidth }} a = {{ fmt(view.r.a) }} mm{{ i18n.ts._mech._punct.sep }}p0 = {{ fmt(view.r.p0) }} MPa</b></span>
+			<span>{{ i18n.ts._mech._hertz.mean }} {{ fmt(view.r.pm) }} MPa<template v-if="view.r.delta != null">{{ i18n.ts._mech._punct.sep }}{{ i18n.ts._mech._hertz.approach }} {{ fmt(view.r.delta * 1000) }} µm</template></span>
+			<span>{{ i18n.ts._mech._hertz.tauMax }}: {{ fmt(view.r.tauMax) }} MPa{{ i18n.ts._mech._punct.open }}{{ fmt(view.r.tauMax / view.r.p0, 3) }} p0{{ i18n.ts._mech._punct.close }}{{ i18n.ts._mech._punct.sep }}{{ i18n.ts._mech._hertz.depth }} {{ fmt(view.r.zTau) }} mm{{ i18n.ts._mech._punct.open }}{{ fmt(view.r.zTau / view.r.a, 3) }} a{{ i18n.ts._mech._punct.close }}</span>
+			<span>R = {{ fmt(view.r.R) }} mm{{ i18n.ts._mech._punct.sep }}E* = {{ fmt(view.r.Estar / 1000) }} GPa</span>
 			<span v-if="view.r.large" :class="$style.warn">{{ i18n.ts._mech._hertz.large }}</span>
 			<span :class="$style.note">{{ i18n.tsx._mech._hertz.note({ nu: fmt(input.nu1) }) }}</span>
 		</span>

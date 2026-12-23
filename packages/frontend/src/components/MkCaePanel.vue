@@ -67,8 +67,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div v-if="result?.ok" :class="$style.info">
 		<span>{{ i18n.tsx._mech._cae.meshInfo({ nodes: result.mesh.xy.length / 2, elements: result.mesh.tri.length / 6, size: fmt(result.mesh.size, 3) }) }}</span>
 		<template v-if="result.analysis === 'static'">
-			<span v-if="model.ortho != null && result.field.maxStrength != null">{{ i18n.ts._mech._cae.maxStrength }}: <b>{{ fmt(result.field.maxStrength, 3) }}</b>（{{ i18n.ts._mech._cae.strengthFactor }} {{ result.field.maxStrength > 0 ? fmt(1 / result.field.maxStrength, 3) : '∞' }}）</span>
-			<span v-else>{{ i18n.ts._mech._cae.maxMises }}: <b>{{ fmt(result.field.maxMises) }} MPa</b>（{{ i18n.ts._mech._cae.safety }} {{ fmt(model.material.sy / result.field.maxMises, 3) }}、σy = {{ fmt(model.material.sy) }} MPa）</span>
+			<span v-if="model.ortho != null && result.field.maxStrength != null">{{ i18n.ts._mech._cae.maxStrength }}: <b>{{ fmt(result.field.maxStrength, 3) }}</b>{{ i18n.ts._mech._punct.open }}{{ i18n.ts._mech._cae.strengthFactor }} {{ result.field.maxStrength > 0 ? fmt(1 / result.field.maxStrength, 3) : '∞' }}{{ i18n.ts._mech._punct.close }}</span>
+			<span v-else>{{ i18n.ts._mech._cae.maxMises }}: <b>{{ fmt(result.field.maxMises) }} MPa</b>{{ i18n.ts._mech._punct.open }}{{ i18n.ts._mech._cae.safety }} {{ fmt(model.material.sy / result.field.maxMises, 3) }}{{ i18n.ts._mech._punct.sep }}σy = {{ fmt(model.material.sy) }} MPa{{ i18n.ts._mech._punct.close }}</span>
 			<span>{{ i18n.ts._mech._cae.maxDisp }}: {{ fmt(result.field.maxDisp) }} mm</span>
 			<span>{{ i18n.ts._mech._cae.reaction }}: Rx = {{ fmt(result.field.reaction[0]) }}, Ry = {{ fmt(result.field.reaction[1]) }} N</span>
 		</template>

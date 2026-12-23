@@ -21,9 +21,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 		/>
 		<MkMfmKnob v-model="speed" label="V" :min="speedMin" :max="speedMax" unit="m/s"/>
 		<span :class="$style.info">
-			<span>{{ i18n.ts._mech._pipe.loss }}: <b>Δp = {{ fmt(view.r.dp / 1000) }} kPa</b>（hf = {{ fmt(view.r.hf) }} m）</span>
-			<span>Re = {{ fmt(view.r.re) }}（{{ i18n.ts._mech._pipe[view.r.regime] }}）、f = {{ fmt(view.r.f) }}、e/D = {{ fmt(params.e / params.D) }}</span>
-			<span>Q = {{ fmt(view.r.Q * 1000) }} L/s{{ params.zeta > 0 ? `、Σζ = ${fmt(params.zeta)}` : '' }}</span>
+			<span>{{ i18n.ts._mech._pipe.loss }}: <b>Δp = {{ fmt(view.r.dp / 1000) }} kPa</b>{{ i18n.ts._mech._punct.open }}hf = {{ fmt(view.r.hf) }} m{{ i18n.ts._mech._punct.close }}</span>
+			<span>Re = {{ fmt(view.r.re) }}{{ i18n.ts._mech._punct.open }}{{ i18n.ts._mech._pipe[view.r.regime] }}{{ i18n.ts._mech._punct.close }}{{ i18n.ts._mech._punct.sep }}f = {{ fmt(view.r.f) }}{{ i18n.ts._mech._punct.sep }}e/D = {{ fmt(params.e / params.D) }}</span>
+			<span>Q = {{ fmt(view.r.Q * 1000) }} L/s{{ params.zeta > 0 ? `${i18n.ts._mech._punct.sep}Σζ = ${fmt(params.zeta)}` : '' }}</span>
 			<span v-if="view.r.regime === 'transition'" :class="$style.note">{{ i18n.ts._mech._pipe.transitionNote }}</span>
 			<span :class="$style.note">{{ i18n.ts._mech._pipe.note }}</span>
 		</span>

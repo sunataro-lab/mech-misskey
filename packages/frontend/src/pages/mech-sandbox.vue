@@ -1543,6 +1543,7 @@ onMounted(() => {
 
 /** キー操作を受けるか。ほかのページに移ってページが残っている間（KeepAlive）は受けない */
 let listening = false;
+
 function listen(on: boolean) {
 	if (on === listening) return;
 	listening = on;
@@ -1717,7 +1718,7 @@ definePage(() => ({
 }
 
 .belt line {
-	stroke: #3a3f4b;
+	stroke: color-mix(in srgb, var(--MI_THEME-fg) 75%, var(--MI_THEME-panel));
 	stroke-width: 3;
 	stroke-linecap: round;
 	vector-effect: non-scaling-stroke;
@@ -1935,7 +1936,7 @@ definePage(() => ({
 }
 
 .star {
-	color: #e09a00;
+	color: color-mix(in srgb, #e09a00 75%, var(--MI_THEME-fg));
 }
 
 .status {
@@ -1960,7 +1961,7 @@ definePage(() => ({
 
 .solved {
 	background: rgba(47, 179, 107, 0.15);
-	color: #1f8a50;
+	color: color-mix(in srgb, #2fb36b 55%, var(--MI_THEME-fg));
 	font-weight: bold;
 }
 </style>

@@ -118,12 +118,14 @@ export type CamPoint = {
 
 export type CamResult = {
 	points: CamPoint[];
+	/** カムの輪郭 [mm]（カムに固定した座標）。ローラーに削られて残らない所を除いた、交差しない形 */
+	outline: [number, number][];
 	/** 最大の圧力角の大きさ [°] と、その角 */
 	phiMax: number;
 	phiMaxAt: number;
 	vMax: number;
 	aMax: number;
-	/** 凸の所のピッチ曲線の曲率半径の最小 [mm]（凸の所が無ければ null） */
+	/** 凸の所のピッチ曲線の曲率半径の最小 [mm]（凸の所が無ければ null。等速の曲線の凸の角は 0） */
 	rhoMin: number | null;
 	/** 切り下げ（凸の所でピッチ曲線の曲率半径がローラーの半径以下） */
 	undercut: boolean;
@@ -132,6 +134,104 @@ export type CamResult = {
 	/** カムの面の形 [mm] の外接の大きさ（描く範囲） */
 	extent: number;
 };
+
+/** 角の丸みに置く点の間隔 [rad] */
+const CORNER_STEP = Math.PI / 60;
+
+type CamCorner = {
+	/** 角のあるカムの角 [°] */
+	deg: number;
+	/** ピッチ曲線の角の点（カムに固定した座標） */
+	pitch: [number, number];
+	/** 角の点を中心にした、ローラーの丸みの点（手前の面から先の面まで） */
+	arc: [number, number][];
+	/** 凸の角（ローラーに必ず削られる） */
+	convex: boolean;
+};
+
+/** ピッチ曲線の角（速度が跳ぶ所。等速の曲線の区間の両端） */
+function camCorners(c: CamInput, d: number): CamCorner[] {
+	const corners: CamCorner[] = [];
+	if (c.curve !== 'uniform') return corners;
+	const up = c.h / (c.rise * Math.PI / 180);
+	const down = -c.h / (c.fall * Math.PI / 180);
+	const top = c.rise + c.top;
+	const end = top + c.fall;
+	const full = end >= 360 - 1e-9;
+	// [角、s、手前の速度、先の速度]。休みが無い所は、上がりと下がりが直につながる
+	const jumps: [number, number, number, number][] = [
+		[0, 0, full ? down : 0, up],
+		...(c.top > 0 ? [[c.rise, c.h, up, 0], [top, c.h, 0, down]] as [number, number, number, number][] : [[c.rise, c.h, up, down]] as [number, number, number, number][]),
+		...(full ? [] : [[end, 0, down, 0]] as [number, number, number, number][]),
+	];
+	for (const [deg, s, before, after] of jumps) {
+		const t = deg * Math.PI / 180;
+		const y = d + s;
+		const pitch: [number, number] = [c.e * Math.cos(t) + y * Math.sin(t), -c.e * Math.sin(t) + y * Math.cos(t)];
+		// カムの内側へ向く法線は、回した形で (v − e, −y)。カムの座標へは R(−θ) で回すので、向きの角は t だけ減る
+		const from = Math.atan2(-y, before - c.e) - t;
+		const to = Math.atan2(-y, after - c.e) - t;
+		const n = Math.max(1, Math.ceil(Math.abs(to - from) / CORNER_STEP));
+		const arc: [number, number][] = [];
+		for (let i = 0; i <= n; i++) {
+			const q = from + (to - from) * i / n;
+			arc.push([pitch[0] + c.rr * Math.cos(q), pitch[1] + c.rr * Math.sin(q)]);
+		}
+		corners.push({ deg, pitch, arc, convex: after < before });
+	}
+	return corners;
+}
+
+/** 線分 a→b と c→d の交点（交わらなければ null） */
+function segmentCross(a: [number, number], b: [number, number], c: [number, number], d: [number, number]): [number, number] | null {
+	const rx = b[0] - a[0];
+	const ry = b[1] - a[1];
+	const sx = d[0] - c[0];
+	const sy = d[1] - c[1];
+	const den = rx * sy - ry * sx;
+	if (den === 0) return null;
+	const t = ((c[0] - a[0]) * sy - (c[1] - a[1]) * sx) / den;
+	const u = ((c[0] - a[0]) * ry - (c[1] - a[1]) * rx) / den;
+	if (!(t >= 0 && t <= 1 && u >= 0 && u <= 1)) return null;
+	return [a[0] + t * rx, a[1] + t * ry];
+}
+
+/**
+ * カムの輪郭。ピッチ曲線からローラーの半径だけ内側の点のうち、ほかの角度のローラーの内側に入る点は、
+ * 実際のカムでは削られて残らないので除く。除いた所の両側は、面どうしの交点でつなぐ
+ */
+function camOutline(points: CamPoint[], corners: CamCorner[], rr: number): [number, number][] {
+	const face: [number, number][] = [];
+	const centers = points.map(p => p.pitch);
+	let k = 0;
+	for (const p of points) {
+		while (k < corners.length && corners[k].deg <= p.deg) face.push(...corners[k++].arc);
+		face.push(p.surface);
+	}
+	while (k < corners.length) face.push(...corners[k++].arc);
+	if (rr <= 0) return face;
+	centers.push(...corners.map(q => q.pitch));
+
+	const limit = (rr * (1 - 1e-6)) ** 2;
+	const n = face.length;
+	const kept: number[] = [];
+	for (let i = 0; i < n; i++) {
+		const [x, y] = face[i];
+		if (centers.every(q => (q[0] - x) ** 2 + (q[1] - y) ** 2 >= limit)) kept.push(i);
+	}
+	if (kept.length === n || kept.length < 3) return face;
+
+	const outline: [number, number][] = [];
+	for (let j = 0; j < kept.length; j++) {
+		const i = kept[j];
+		const next = kept[(j + 1) % kept.length];
+		outline.push(face[i]);
+		if ((i + 1) % n === next) continue;
+		const cross = segmentCross(face[i], face[(i + 1) % n], face[(next - 1 + n) % n], face[next]);
+		if (cross != null) outline.push(cross);
+	}
+	return outline;
+}
 
 /**
  * 1 回転を CAM_SAMPLES 点で解く。カムは反時計回りに回り、従節は y の向きに動く（偏心 e は x の向き）。
@@ -178,8 +278,11 @@ export function solveCam(c: CamInput): CamResult {
 		if (rho > 0 && Number.isFinite(rho)) rhoMin = rhoMin == null ? rho : Math.min(rhoMin, rho);
 		extent = Math.max(extent, Math.hypot(...pitch) + c.rr);
 	}
+	const corners = camCorners(c, d);
+	if (corners.some(q => q.convex)) rhoMin = 0;
 	return {
 		points,
+		outline: camOutline(points, corners, c.rr),
 		phiMax,
 		phiMaxAt,
 		vMax,

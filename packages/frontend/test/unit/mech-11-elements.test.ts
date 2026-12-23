@@ -10,6 +10,7 @@ import { equivalentLoad, parseRbearing, parseShaft, parseSpring, solveRbearing, 
 import { autoRange, CSV_MAX_LENGTH, csvView, parseCsv, parsePlot, PLOT_MAX_LENGTH, samplePlot } from '@/utility/fn-plot.js';
 import { MFM_CATALOG, builderForm, exampleBody } from '@/utility/mech-mfm-catalog.js';
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 const close = (a: number, b: number, tol = 1e-9) => Math.abs(a - b) <= tol * Math.max(1, Math.abs(b));
 
@@ -242,7 +243,7 @@ describe('工房の見本と上限', () => {
 			['plot', parsePlot, 'common', 4],
 			['csv', parseCsv, 'measure', 4],
 		];
-		const src = readFileSync(new URL('../../../frontend-shared/js/mfm-extra.ts', import.meta.url), 'utf-8');
+		const src = readFileSync(resolve(import.meta.dirname, '../../../frontend-shared/js/mfm-extra.ts'), 'utf-8');
 		const limit = (name: string) => Number(new RegExp(`\\n\\t${name}: (\\d+),`).exec(src)?.[1]);
 		for (const [name, parse, field, max] of cases) {
 			const e = MFM_CATALOG.find(x => x.name === name)!;

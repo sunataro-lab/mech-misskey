@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<code :class="$style.source">{{ source }}</code>
 	</span>
 	<template v-else>
-		<span :class="$style.title">{{ i18n.ts._mech._pendulum.title }}（F = Kp·θ + Ki·∫θdt + Kd·θ̇）</span>
+		<span :class="$style.title">{{ i18n.ts._mech._pendulum.title }}{{ i18n.ts._mech._punct.open }}F = Kp·θ + Ki·∫θdt + Kd·θ̇{{ i18n.ts._mech._punct.close }}</span>
 		<svg :class="$style.scene" :viewBox="`0 0 ${W} ${SCENE_H}`" role="img" :aria-label="`${i18n.ts._mech._pendulum.title}: θ = ${thetaDeg.toFixed(1)}°`">
 			<line :class="$style.ground" x1="0" :x2="W" :y1="GROUND_Y" :y2="GROUND_Y"/>
 			<template v-for="t in groundTicks" :key="t.x">

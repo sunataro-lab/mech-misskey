@@ -18,8 +18,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<span v-else-if="view.reason !== ''" :class="$style.ng">{{ view.reason }}</span>
 		<MkMfmKnob v-model="knob" :label="knobDef.key" :min="knobDef.min" :max="knobDef.max"/>
 		<span v-if="shown != null && shown.r != null" :class="[$style.info, { [$style.stale]: view.r == null }]">
-			<span>{{ i18n.ts._mech._cycle.eta }}: <b>η = {{ fmt(shown.r.eta * 100) }} %</b>（{{ i18n.ts._mech._cycle.etaFormula }} {{ fmt(shown.r.etaFormula * 100) }} %）</span>
-			<span>{{ i18n.ts._mech._cycle.work }}: {{ fmt(shown.r.wNet) }} kJ/kg（{{ i18n.ts._mech._cycle.heatIn }} {{ fmt(shown.r.qIn) }}、{{ i18n.ts._mech._cycle.heatOut }} {{ fmt(shown.r.qOut) }}）</span>
+			<span>{{ i18n.ts._mech._cycle.eta }}: <b>η = {{ fmt(shown.r.eta * 100) }} %</b>{{ i18n.ts._mech._punct.open }}{{ i18n.ts._mech._cycle.etaFormula }} {{ fmt(shown.r.etaFormula * 100) }} %{{ i18n.ts._mech._punct.close }}</span>
+			<span>{{ i18n.ts._mech._cycle.work }}: {{ fmt(shown.r.wNet) }} kJ/kg{{ i18n.ts._mech._punct.open }}{{ i18n.ts._mech._cycle.heatIn }} {{ fmt(shown.r.qIn) }}{{ i18n.ts._mech._punct.sep }}{{ i18n.ts._mech._cycle.heatOut }} {{ fmt(shown.r.qOut) }}{{ i18n.ts._mech._punct.close }}</span>
 			<span>{{ i18n.ts._mech._cycle.mep }}: {{ fmt(shown.r.mep) }} kPa</span>
 			<span v-for="(s, i) in shown.r.states" :key="i">{{ i + 1 }}: p = {{ fmt(s.p) }} kPa, v = {{ fmt(s.v) }} m³/kg, T = {{ fmt(s.T) }} K</span>
 			<span :class="$style.note">{{ i18n.ts._mech._cycle.note }}</span>

@@ -8,12 +8,12 @@
 // 熱応力（一様な温度変化。mech.11 から熱伝導の温度の分布も）、固有振動（部分空間法）、トポロジー最適化（SIMP 法・密度フィルタ・最適性規準法）も扱う。
 // 単位は mm・N・MPa。質量は t（= 1000 kg）にして、振動数が Hz で出るようにする
 
-import { PIVOT_TOL_LOOSE, SingularError, SparseSolver, SparseSym, symmetricEigen } from '@/utility/mech-linear.js';
 import type { CaeMesh } from '@/utility/cae-mesh.js';
 import type { CaeModel } from '@/utility/cae-model.js';
+import type { V3 } from '@/utility/composite.js';
+import { PIVOT_TOL_LOOSE, SingularError, SparseSolver, SparseSym, symmetricEigen } from '@/utility/mech-linear.js';
 import { densityOf, orthoLamina, orthoLaminate } from '@/utility/cae-model.js';
 import { loadFactor, toMaterial } from '@/utility/composite.js';
-import type { V3 } from '@/utility/composite.js';
 
 export class CaeSolveError extends Error {
 	constructor(public code: 'unstable' | 'noSupport' | 'noLoad' | 'tempMismatch') {
@@ -510,7 +510,6 @@ export function solveStatic(model: CaeModel, mesh: CaeMesh, bc: CaeBc = applyBou
 	for (let i = 0; i < bc.fixed.length; i++) if (bc.fixed[i]) reaction[i & 1] -= bc.force[i];
 	return { u, ...stresses(model, mesh, u, temp), maxDisp, reaction };
 }
-
 
 export type CaeMode = {
 	/** 固有振動数 [Hz] */

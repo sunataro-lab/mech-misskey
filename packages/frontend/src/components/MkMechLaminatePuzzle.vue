@@ -52,7 +52,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.note">{{ puzzle.symmetric ? i18n.tsx._mech._laminatePuzzle.halfHint({ n: limit.toString() }) : i18n.tsx._mech._laminatePuzzle.stackHint({ n: limit.toString() }) }}</div>
 		<div :class="$style.result">
 			<div v-if="verdict.label !== ''">{{ i18n.ts._mech._laminatePuzzle.layup }}: <b>{{ verdict.label }}</b></div>
-			<div>{{ i18n.ts._mech._laminatePuzzle.plies }}: <b>{{ verdict.plies }}</b>（{{ i18n.ts._mech._laminatePuzzle.par }} {{ puzzle.par }}）</div>
+			<div>{{ i18n.ts._mech._laminatePuzzle.plies }}: <b>{{ verdict.plies }}</b>{{ i18n.ts._mech._punct.open }}{{ i18n.ts._mech._laminatePuzzle.par }} {{ puzzle.par }}{{ i18n.ts._mech._punct.close }}</div>
 			<div v-if="verdict.factor != null">{{ i18n.ts._mech._laminatePuzzle.factor }}: <b>{{ factorText(verdict.factor) }}</b></div>
 			<div v-if="verdict.weakest != null && verdict.factor != null && Number.isFinite(verdict.factor)">{{ i18n.tsx._mech._laminatePuzzle.weakest({ n: (verdict.weakest + 1).toString(), a: angleText(verdict.angles[verdict.weakest]) }) }}</div>
 			<div v-if="verdict.failure != null && verdict.failure !== 'empty'" :class="$style.bad"><i class="ti ti-alert-triangle"></i> {{ failureText }}</div>

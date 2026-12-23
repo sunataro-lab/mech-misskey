@@ -3617,6 +3617,11 @@ _qr:
 
 # Mech-Misskey で足した機能の文言
 _mech:
+  _punct:
+    open: "（"
+    close: "）"
+    sep: "、"
+    range: "〜"
   _linkage:
     crankRocker: "クランクロッカー（原動節が 1 回転し、従動節が揺れる）"
     rockerCrank: "ロッカークランク（原動節が揺れ、従動節が 1 回転する）"
@@ -3638,6 +3643,7 @@ _mech:
     triangles: "{n} 面"
     close: "閉じる"
   _control:
+    stepLabel: "ステップ応答"
     invalid: "伝達関数の書き方が読めません"
     degree: "次数が大きすぎます（分母・分子とも 10 次まで）"
     improper: "分子の次数が分母より大きいので、時間の応答を描けません"
@@ -3675,6 +3681,8 @@ _mech:
     inviscid: "渦パネル法（粘性なし）で計算しています。抗力と失速はパネル法では出ません"
     unsolvable: "この番号の翼は解けません（輪郭が自分と交わるなど）"
   _glider:
+    newBest: "最高記録！"
+    bestFlag: "最高"
     title: "MECH GLIDER"
     description: "翼型と迎角と投げる速さを選んで、丘の上からグライダーを投げます。どこまで飛ぶでしょうか"
     airfoil: "翼型（NACA 4 桁）"
@@ -3683,8 +3691,6 @@ _mech:
     launch: "投げる"
     again: "もう一度"
     share: "記録をノートする"
-    distance: "飛んだ距離"
-    time: "飛んでいた時間"
     best: "この画面での最高"
     history: "これまでの記録"
     invalidAirfoil: "4 桁の NACA の番号を入れてください（例: 2412）"
@@ -3731,6 +3737,21 @@ _mech:
     notInSeries: "標準数列にない値"
     oldJis: "旧 JIS の仕上げ記号での目安"
   _gdt:
+    kinds:
+      straightness: "真直度"
+      flatness: "平面度"
+      circularity: "真円度"
+      cylindricity: "円筒度"
+      lineProfile: "線の輪郭度"
+      surfaceProfile: "面の輪郭度"
+      parallelism: "平行度"
+      perpendicularity: "直角度"
+      angularity: "傾斜度"
+      position: "位置度"
+      concentricity: "同軸度"
+      symmetry: "対称度"
+      runout: "円周振れ"
+      totalRunout: "全振れ"
     invalid: "幾何公差の書き方が読めません（例: position dia0.05 A B C、平面度 0.01）"
     unknownKind: "幾何特性の種類が分かりません（flatness・perpendicularity・position など、または 平面度・直角度・位置度 など）"
     datumNotAllowed: "形状の公差（真直度・平面度・真円度・円筒度）にはデータムを付けません"
@@ -4097,7 +4118,6 @@ _mech:
     materialRange: "{name} は {min}〜{max} {unit} の数にしてください（材料は前の値のままです）"
     materialSyE: "降伏応力はヤング率より小さくしてください（材料は前の値のままです）"
     materialNote: "今の材料の値から始まります。値を変えた材料は名前に * が付きます。ν は 0〜0.49 です（0.5 以上は平面ひずみの式が成り立たないため。負の ν は扱いません）。熱伝導率と比熱は、熱伝導の解析の欄で入れます。ノートでは mat=al E=70000 nu=0.33 のように書けます"
-    ortho: "直交異方性"
     orthoAngle: "繊維の向き"
     orthoNote: "CFRP・GFRP・AFRP は直交異方性の材料（一方向材の層）です。繊維の向きは x 軸から反時計回りの角度（−90〜90°）で、積層ではどの層にも足されます。積層は (0/±45/90)s・(0/90)2s のように書き（空なら一方向材の 1 枚）、板は面内だけで解くので剛性は A/h、熱のひずみは A⁻¹·N_T·ΔT です（曲げとの連成 B は入れません）。弾性・熱膨張・密度はこの材料の値を使い、平面応力だけで解きます。熱伝導は等方のままで、熱伝導率と比熱は熱伝導の解析の欄の値です。強度は層ごとの応力を Tsai-Wu の式（F12 = −½√(F11·F22)）で比べ、色は一番弱い層の強度比の逆数 1/R です。値は複合材料の MFM と同じ例の値（目安）です。この材料を使ったモデルは version 2 のファイルになり、前の版の Mech-Misskey では開けません"
     layup: "積層"
@@ -4357,6 +4377,7 @@ _mech:
     maxstress: "最大応力"
     note: "最初に壊れる層までを見ています（壊れたあとの剛性の低下は入れていません）。温度差は倍にしません。Tsai-Wu の F12 は f12·√(F11·F22) として、デフォルトは f12 = −0.5 です。倍率は Nx・Ny・Nxy・M をまとめて倍にした値で、包絡線は Nx・Ny だけを動かした線です。Nxy か M があると、点から包絡線までの比は倍率と一致しません"
   _epolar:
+    plies: "{n} 層"
     invalid: "積層の書き方が読めません（例: (0/±45)s mat=cfrp。一方向材は 0 と書きます）"
     title: "{layup} の向きごとの弾性率"
     polar: "向きごとの等価弾性率 Ex（濃い線）とせん断弾性率 Gxy（薄い線）"

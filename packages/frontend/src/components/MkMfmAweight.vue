@@ -10,7 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkMfmPlot :xRange="X_RANGE" :yRange="W_RANGE" :xTicks="view.xTicks" :yTicks="W_TICKS" :series="view.weights" :markers="view.weightMarkers" xLabel="f Hz" yLabel="dB" :ariaLabel="i18n.ts._mech._aweight[input.c ? 'plotWeightC' : 'plotWeight']"/>
 		<MkMfmPlot v-bind="view.levelAxes" :series="[{ points: view.z, muted: true }, { points: view.a }]" :markers="view.a" xLabel="f Hz" yLabel="dB" :ariaLabel="i18n.ts._mech._aweight.plotLevels"/>
 		<span :class="$style.info">
-			<span><b>{{ fmt(view.r.LA, 3) }} dB(A)、{{ fmt(view.r.LZ, 3) }} dB(Z)<template v-if="input.c">、{{ fmt(view.r.LC, 3) }} dB(C)</template></b></span>
+			<span><b>{{ fmt(view.r.LA, 3) }} dB(A){{ i18n.ts._mech._punct.sep }}{{ fmt(view.r.LZ, 3) }} dB(Z)<template v-if="input.c">{{ i18n.ts._mech._punct.sep }}{{ fmt(view.r.LC, 3) }} dB(C)</template></b></span>
 			<span>{{ i18n.tsx._mech._aweight.bands({ n: input.bands.length, kind: input.octave ? i18n.ts._mech._aweight.octave : i18n.ts._mech._aweight.third }) }}</span>
 			<span :class="$style.note">{{ i18n.ts._mech._aweight.note }}</span>
 		</span>

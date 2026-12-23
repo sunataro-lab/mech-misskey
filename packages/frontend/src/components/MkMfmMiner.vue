@@ -27,7 +27,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span :class="view.r.D >= 1 ? $style.ng : undefined"><b>{{ i18n.ts._mech._miner.total }} = {{ fmt(view.r.D) }}</b></span>
 			<span v-if="view.r.D >= 1" :class="$style.ng">{{ i18n.ts._mech._miner.failed }}</span>
 			<span v-else>{{ i18n.ts._mech._miner.repeats }}: {{ fmt(view.r.repeats) }}</span>
-			<span>{{ i18n.ts._mech._miner.sn }}: {{ snLabel(input!.sn) }}<template v-if="input!.snDefault">（{{ i18n.ts._mech._miner.snDefault }}）</template></span>
+			<span>{{ i18n.ts._mech._miner.sn }}: {{ snLabel(input!.sn) }}<template v-if="input!.snDefault">{{ i18n.ts._mech._punct.open }}{{ i18n.ts._mech._miner.snDefault }}{{ i18n.ts._mech._punct.close }}</template></span>
 			<span :class="$style.note">{{ i18n.ts._mech._miner.note }}</span>
 		</span>
 	</template>

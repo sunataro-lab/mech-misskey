@@ -10,10 +10,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkMfmPlot v-bind="view.axes" :series="[{ points: view.total }, { points: view.bend, muted: true }]" :markers="[[tc, view.r.w]]" xLabel="tc mm" yLabel="w mm" :ariaLabel="i18n.ts._mech._sandwich.plot"/>
 		<MkMfmKnob v-model="tc" :label="i18n.ts._mech._sandwich.tc" :min="view.tcMin" :max="view.tcMax" :step="view.tcStep" unit="mm"/>
 		<span :class="$style.info">
-			<span><b>w = {{ fmt(view.r.w) }} mm</b>（{{ i18n.ts._mech._sandwich.bend }} {{ fmt(view.r.wBend) }}、{{ i18n.ts._mech._sandwich.shear }} {{ fmt(view.r.wShear) }}）</span>
-			<span>{{ i18n.ts._mech._sandwich.face }}: <b>σf = {{ fmt(view.r.sigmaF) }} MPa</b>、{{ i18n.ts._mech._sandwich.core }}: τc = {{ fmt(view.r.tauC) }} MPa</span>
-			<span>D = {{ fmt(view.r.D) }} N·mm²、S = {{ fmt(view.r.Sshear) }} N、M = {{ fmt(view.r.M) }} N·mm</span>
-			<span>{{ i18n.ts._mech._sandwich.mass }}: {{ fmt(view.r.massRatio) }}（{{ i18n.ts._mech._sandwich.solid }} {{ fmt(view.r.hSolid) }} mm）</span>
+			<span><b>w = {{ fmt(view.r.w) }} mm</b>{{ i18n.ts._mech._punct.open }}{{ i18n.ts._mech._sandwich.bend }} {{ fmt(view.r.wBend) }}{{ i18n.ts._mech._punct.sep }}{{ i18n.ts._mech._sandwich.shear }} {{ fmt(view.r.wShear) }}{{ i18n.ts._mech._punct.close }}</span>
+			<span>{{ i18n.ts._mech._sandwich.face }}: <b>σf = {{ fmt(view.r.sigmaF) }} MPa</b>{{ i18n.ts._mech._punct.sep }}{{ i18n.ts._mech._sandwich.core }}: τc = {{ fmt(view.r.tauC) }} MPa</span>
+			<span>D = {{ fmt(view.r.D) }} N·mm²{{ i18n.ts._mech._punct.sep }}S = {{ fmt(view.r.Sshear) }} N{{ i18n.ts._mech._punct.sep }}M = {{ fmt(view.r.M) }} N·mm</span>
+			<span>{{ i18n.ts._mech._sandwich.mass }}: {{ fmt(view.r.massRatio) }}{{ i18n.ts._mech._punct.open }}{{ i18n.ts._mech._sandwich.solid }} {{ fmt(view.r.hSolid) }} mm{{ i18n.ts._mech._punct.close }}</span>
 			<span v-for="w in unitWarnings" :key="w" :class="$style.warn"><i class="ti ti-alert-triangle"></i> {{ w === 'ef' ? i18n.ts._mech._sandwich.lowEf : i18n.ts._mech._sandwich.lowGc }}</span>
 			<span :class="$style.note">{{ i18n.ts._mech._sandwich.note }}</span>
 		</span>
@@ -86,10 +86,5 @@ const view = computed(() => {
 .note {
 	font-family: initial;
 	opacity: 0.7;
-}
-
-.ng {
-	font-size: 85%;
-	color: var(--MI_THEME-error);
 }
 </style>

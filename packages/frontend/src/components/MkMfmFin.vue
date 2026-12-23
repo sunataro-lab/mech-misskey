@@ -15,8 +15,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkMfmKnob v-model="length" label="L" :min="lengthMin" :max="lengthMax" unit="mm"/>
 		<span :class="[$style.info, { [$style.stale]: view.r == null }]">
 			<span>{{ i18n.ts._mech._fin.heat }}: <b>q = {{ fmt(shown.r.q) }} W</b>{{ params.d == null ? ` ${i18n.ts._mech._fin.perWidth}` : '' }}</span>
-			<span>{{ i18n.ts._mech._fin.efficiency }}: η = {{ fmt(shown.r.eta * 100) }} %、{{ i18n.ts._mech._fin.effectiveness }}: ε = {{ fmt(shown.r.eff) }}</span>
-			<span>m = {{ fmt(shown.r.m) }} 1/m、mL = {{ fmt(shown.r.mL) }}、T(L) = {{ fmt(shown.r.temp(shown.length)) }} °C</span>
+			<span>{{ i18n.ts._mech._fin.efficiency }}: η = {{ fmt(shown.r.eta * 100) }} %{{ i18n.ts._mech._punct.sep }}{{ i18n.ts._mech._fin.effectiveness }}: ε = {{ fmt(shown.r.eff) }}</span>
+			<span>m = {{ fmt(shown.r.m) }} 1/m{{ i18n.ts._mech._punct.sep }}mL = {{ fmt(shown.r.mL) }}{{ i18n.ts._mech._punct.sep }}T(L) = {{ fmt(shown.r.temp(shown.length)) }} °C</span>
 			<span :class="$style.note">{{ params.tip === 'ins' ? i18n.ts._mech._fin.tipIns : i18n.ts._mech._fin.tipConv }}</span>
 			<span v-if="shown.r.mL > 3" :class="$style.note">{{ i18n.ts._mech._fin.tooLong }}</span>
 		</span>

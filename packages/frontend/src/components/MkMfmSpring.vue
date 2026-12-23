@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<template v-if="view.r.tau != null && view.r.tau0 != null && view.r.delta != null">
 				<span>{{ i18n.ts._mech._spring.tau0 }} τ0 = {{ fmt(view.r.tau0) }} MPa</span>
 				<span><b>{{ i18n.ts._mech._spring.tau }} τ = κτ0 = {{ fmt(view.r.tau) }} MPa</b></span>
-				<span><b>{{ i18n.ts._mech._spring.deflection }} δ = F/k = {{ fmt(view.r.delta) }} mm</b>（F = {{ fmt(input.F!) }} N）</span>
+				<span><b>{{ i18n.ts._mech._spring.deflection }} δ = F/k = {{ fmt(view.r.delta) }} mm</b>{{ i18n.ts._mech._punct.open }}F = {{ fmt(input.F!) }} N{{ i18n.ts._mech._punct.close }}</span>
 			</template>
 			<span v-if="view.r.indexOutside" :class="$style.warn">{{ i18n.ts._mech._spring.indexOutside }}</span>
 			<span :class="$style.note">{{ i18n.ts._mech._spring.legend }}</span>

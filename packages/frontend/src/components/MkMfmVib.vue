@@ -20,9 +20,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkMfmKnob v-if="params.F !== 0" v-model="omega" label="ω" :min="0" :max="omegaMax" unit="rad/s"/>
 		<MkMfmKnob v-model="zeta" label="ζ" :min="0" :max="zetaMax"/>
 		<span :class="$style.info">
-			<span>ωn = √(k/m) = {{ fmt(view.p.wn) }} rad/s（fn = {{ fmt(view.p.wn / (2 * Math.PI)) }} Hz）</span>
-			<span>ζ = c/(2√(mk)) = {{ fmt(view.p.zeta) }}{{ view.p.zeta < 1 ? `、ωd = ${fmt(view.p.wd)} rad/s、δ = ${fmt(view.p.logDec)}` : '' }}（{{ view.p.zeta < 1 ? i18n.ts._mech._vib.under : view.p.zeta === 1 ? i18n.ts._mech._vib.critical : i18n.ts._mech._vib.over }}）</span>
-			<span v-if="params.F !== 0">{{ i18n.ts._mech._vib.steady }}: <b>X = {{ fmt(view.p.X * 1000) }} mm</b>、φ = {{ fmt(view.p.phase * 180 / Math.PI) }}°</span>
+			<span>ωn = √(k/m) = {{ fmt(view.p.wn) }} rad/s{{ i18n.ts._mech._punct.open }}fn = {{ fmt(view.p.wn / (2 * Math.PI)) }} Hz{{ i18n.ts._mech._punct.close }}</span>
+			<span>ζ = c/(2√(mk)) = {{ fmt(view.p.zeta) }}{{ view.p.zeta < 1 ? `${i18n.ts._mech._punct.sep}ωd = ${fmt(view.p.wd)} rad/s${i18n.ts._mech._punct.sep}δ = ${fmt(view.p.logDec)}` : '' }}{{ i18n.ts._mech._punct.open }}{{ view.p.zeta < 1 ? i18n.ts._mech._vib.under : view.p.zeta === 1 ? i18n.ts._mech._vib.critical : i18n.ts._mech._vib.over }}{{ i18n.ts._mech._punct.close }}</span>
+			<span v-if="params.F !== 0">{{ i18n.ts._mech._vib.steady }}: <b>X = {{ fmt(view.p.X * 1000) }} mm</b>{{ i18n.ts._mech._punct.sep }}φ = {{ fmt(view.p.phase * 180 / Math.PI) }}°</span>
 			<span v-if="params.F !== 0 && view.p.zeta > 0 && view.p.zeta < Math.SQRT1_2" :class="$style.note">{{ i18n.tsx._mech._vib.peak({ q: fmt(1 / (2 * view.p.zeta * Math.sqrt(1 - view.p.zeta ** 2))) }) }}</span>
 		</span>
 	</template>

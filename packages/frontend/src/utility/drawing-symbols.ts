@@ -113,21 +113,21 @@ export type GdtKind =
 /** データムの要否: none = 付けない、required = 1 つ以上要る、optional = どちらでもよい */
 type DatumRule = 'none' | 'required' | 'optional';
 
-export const GDT_KINDS: Record<GdtKind, { names: string[]; datum: DatumRule; ja: string }> = {
-	straightness: { names: ['straightness', '真直度'], datum: 'none', ja: '真直度' },
-	flatness: { names: ['flatness', '平面度'], datum: 'none', ja: '平面度' },
-	circularity: { names: ['circularity', 'roundness', '真円度'], datum: 'none', ja: '真円度' },
-	cylindricity: { names: ['cylindricity', '円筒度'], datum: 'none', ja: '円筒度' },
-	lineProfile: { names: ['line', 'lineprofile', '線の輪郭度'], datum: 'optional', ja: '線の輪郭度' },
-	surfaceProfile: { names: ['surface', 'surfaceprofile', 'profile', '面の輪郭度'], datum: 'optional', ja: '面の輪郭度' },
-	parallelism: { names: ['parallelism', '平行度'], datum: 'required', ja: '平行度' },
-	perpendicularity: { names: ['perpendicularity', '直角度'], datum: 'required', ja: '直角度' },
-	angularity: { names: ['angularity', '傾斜度'], datum: 'required', ja: '傾斜度' },
-	position: { names: ['position', '位置度'], datum: 'optional', ja: '位置度' },
-	concentricity: { names: ['concentricity', 'coaxiality', '同軸度', '同心度'], datum: 'required', ja: '同軸度' },
-	symmetry: { names: ['symmetry', '対称度'], datum: 'required', ja: '対称度' },
-	runout: { names: ['runout', 'circularrunout', '円周振れ'], datum: 'required', ja: '円周振れ' },
-	totalRunout: { names: ['totalrunout', '全振れ'], datum: 'required', ja: '全振れ' },
+export const GDT_KINDS: Record<GdtKind, { names: string[]; datum: DatumRule }> = {
+	straightness: { names: ['straightness', '真直度'], datum: 'none' },
+	flatness: { names: ['flatness', '平面度'], datum: 'none' },
+	circularity: { names: ['circularity', 'roundness', '真円度'], datum: 'none' },
+	cylindricity: { names: ['cylindricity', '円筒度'], datum: 'none' },
+	lineProfile: { names: ['line', 'lineprofile', '線の輪郭度'], datum: 'optional' },
+	surfaceProfile: { names: ['surface', 'surfaceprofile', 'profile', '面の輪郭度'], datum: 'optional' },
+	parallelism: { names: ['parallelism', '平行度'], datum: 'required' },
+	perpendicularity: { names: ['perpendicularity', '直角度'], datum: 'required' },
+	angularity: { names: ['angularity', '傾斜度'], datum: 'required' },
+	position: { names: ['position', '位置度'], datum: 'optional' },
+	concentricity: { names: ['concentricity', 'coaxiality', '同軸度', '同心度'], datum: 'required' },
+	symmetry: { names: ['symmetry', '対称度'], datum: 'required' },
+	runout: { names: ['runout', 'circularrunout', '円周振れ'], datum: 'required' },
+	totalRunout: { names: ['totalrunout', '全振れ'], datum: 'required' },
 };
 
 const KIND_BY_NAME = new Map<string, GdtKind>(

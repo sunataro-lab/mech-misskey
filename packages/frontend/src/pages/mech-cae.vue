@@ -10,7 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.layout">
 			<div class="_panel" :class="[$style.panel, $style.main]">
 				<div :class="$style.tabs">
-					<button v-for="a in ANALYSES" :key="a" class="_button" :class="[$style.tab, analysis === a ? $style.active : null]" type="button" @click="analysis = a">{{ i18n.ts._mech._cae.analysis[a] }}</button>
+					<button v-for="a in ANALYSES" :key="a" class="_button" :class="[$style.tab, analysis === a ? $style.active : null]" :aria-pressed="analysis === a" type="button" @click="analysis = a">{{ i18n.ts._mech._cae.analysis[a] }}</button>
 				</div>
 				<MkCaePanel :model="model" :analysis="analysis" :volFrac="volFrac" :highlight="selected" :ariaLabel="i18n.ts._mech._caeEditor.title" :temperature="temperature" canCouple @pick="onPick" @couple="onCouple"/>
 				<div :class="$style.hint">{{ i18n.ts._mech._caeEditor.pickHint }}</div>
@@ -27,7 +27,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<template v-if="analysis === 'heat'">
 							<div :class="$style.row">
 								<span :class="$style.label">{{ i18n.ts._mech._caeEditor.heatBc }}</span>
-								<button v-for="k in heatKindsFor(selected)" :key="k ?? 'none'" class="_button" :class="[$style.chip, (selectedHeat?.kind ?? null) === k ? $style.active : null]" type="button" @click="setHeatKind(k)">{{ i18n.ts._mech._caeEditor.heatKinds[k ?? 'none'] }}</button>
+								<button v-for="k in heatKindsFor(selected)" :key="k ?? 'none'" class="_button" :class="[$style.chip, (selectedHeat?.kind ?? null) === k ? $style.active : null]" :aria-pressed="(selectedHeat?.kind ?? null) === k" type="button" @click="setHeatKind(k)">{{ i18n.ts._mech._caeEditor.heatKinds[k ?? 'none'] }}</button>
 							</div>
 							<div v-if="selectedHeat != null" :class="$style.row">
 								<MkInput v-if="selectedHeat.kind === 'temp'" :modelValue="selectedHeat.T" type="number" small :class="$style.num" @update:modelValue="v => setHeatPart('T', v)">
@@ -54,7 +54,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<template v-else>
 							<div :class="$style.row">
 								<span :class="$style.label">{{ i18n.ts._mech._caeEditor.support }}</span>
-								<button v-for="f in FIXES" :key="f ?? 'none'" class="_button" :class="[$style.chip, supportOf(model, selected) === f ? $style.active : null]" type="button" @click="setFix(f)">{{ f == null ? i18n.ts._mech._caeEditor.free : i18n.ts._mech._caeEditor.fix[f] }}</button>
+								<button v-for="f in FIXES" :key="f ?? 'none'" class="_button" :class="[$style.chip, supportOf(model, selected) === f ? $style.active : null]" :aria-pressed="supportOf(model, selected) === f" type="button" @click="setFix(f)">{{ f == null ? i18n.ts._mech._caeEditor.free : i18n.ts._mech._caeEditor.fix[f] }}</button>
 							</div>
 							<div :class="$style.row">
 								<MkInput :modelValue="loadOf(model, selected).fx" type="number" small :class="$style.num" @update:modelValue="v => setLoadPart('fx', v)">
@@ -107,10 +107,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div :class="$style.subtitle" role="heading" aria-level="2"><i class="ti ti-atom"></i> {{ i18n.ts._mech._caeEditor.material }}</div>
 					<!-- 等方の材料と直交異方性の材料（mech.8）を同じ並びで選ぶ（mech.2、2026-12-16 のユーザーの要望） -->
 					<div :class="$style.row">
-						<button v-for="(mat, key) in CAE_MATERIALS" :key="key" class="_button" :class="[$style.chip, model.ortho == null && model.material.name === mat.name ? $style.active : null]" type="button" @click="setMaterial(mat)">{{ mat.name }}</button>
-						<button v-for="key in ORTHO_KEYS" :key="key" class="_button" :class="[$style.chip, model.ortho?.name === LAMINA_PRESETS[key].name ? $style.active : null]" type="button" @click="setOrtho(key)">{{ key.toUpperCase() }}</button>
+						<button v-for="(mat, key) in CAE_MATERIALS" :key="key" class="_button" :class="[$style.chip, model.ortho == null && model.material.name === mat.name ? $style.active : null]" :aria-pressed="model.ortho == null && model.material.name === mat.name" type="button" @click="setMaterial(mat)">{{ mat.name }}</button>
+						<button v-for="key in ORTHO_KEYS" :key="key" class="_button" :class="[$style.chip, model.ortho?.name === LAMINA_PRESETS[key].name ? $style.active : null]" :aria-pressed="model.ortho?.name === LAMINA_PRESETS[key].name" type="button" @click="setOrtho(key)">{{ key.toUpperCase() }}</button>
 						<!-- 材料の定数を自分で入れる（mech.6）。今の材料の値から始め、変えた材料は名前に * が付く。直交異方性の間は使えない -->
-						<button v-if="model.ortho == null" class="_button" :class="[$style.chip, matOpen || model.material.name.endsWith(CAE_MATERIAL_EDITED) ? $style.active : null]" type="button" @click="toggleMatEdit"><i class="ti ti-pencil"></i> {{ i18n.ts._mech._caeEditor.materialCustom }}</button>
+						<button v-if="model.ortho == null" class="_button" :class="[$style.chip, matOpen || model.material.name.endsWith(CAE_MATERIAL_EDITED) ? $style.active : null]" :aria-pressed="matOpen || model.material.name.endsWith(CAE_MATERIAL_EDITED)" type="button" @click="toggleMatEdit"><i class="ti ti-pencil"></i> {{ i18n.ts._mech._caeEditor.materialCustom }}</button>
 					</div>
 					<template v-if="model.ortho == null">
 						<div :class="$style.note">{{ model.material.name }}: E = {{ fmt(model.material.E) }} MPa, ν = {{ fmt(model.material.nu) }}, ρ = {{ fmt(model.material.rho) }} kg/m³, α = {{ fmt(model.material.alpha) }} /K, σy = {{ fmt(model.material.sy) }} MPa</div>
@@ -170,7 +170,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 					<div :class="$style.row">
 						<span :class="$style.label">{{ i18n.ts._mech._caeEditor.plane }}</span>
-						<button v-for="p in PLANES" :key="p" class="_button" :class="[$style.chip, model.plane === p ? $style.active : null]" type="button" :disabled="p === 'strain' && model.ortho != null" @click="change(m => ({ ...m, plane: p }))">{{ i18n.ts._mech._caeEditor.planes[p] }}</button>
+						<button v-for="p in PLANES" :key="p" class="_button" :class="[$style.chip, model.plane === p ? $style.active : null]" :aria-pressed="model.plane === p" type="button" :disabled="p === 'strain' && model.ortho != null" @click="change(m => ({ ...m, plane: p }))">{{ i18n.ts._mech._caeEditor.planes[p] }}</button>
 					</div>
 					<template v-if="analysis === 'heat'">
 						<div :class="$style.row">
@@ -207,7 +207,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div class="_panel" :class="$style.panel">
 					<div :class="$style.subtitle" role="heading" aria-level="2"><i class="ti ti-template"></i> {{ i18n.ts._mech._caeEditor.presets }}</div>
 					<div :class="$style.row">
-						<button v-for="p in CAE_PRESETS" :key="p" class="_button" :class="[$style.chip, presetPick === p ? $style.active : null]" type="button" @click="pickPreset(p)">{{ i18n.ts._mech._cae.presets[p] }}</button>
+						<button v-for="p in CAE_PRESETS" :key="p" class="_button" :class="[$style.chip, presetPick === p ? $style.active : null]" :aria-pressed="presetPick === p" type="button" @click="pickPreset(p)">{{ i18n.ts._mech._cae.presets[p] }}</button>
 					</div>
 					<!-- 選んだひな形の寸法と荷重を入れて作る（$[cae] と同じ読み方で確かめる） -->
 					<template v-if="presetPick != null">

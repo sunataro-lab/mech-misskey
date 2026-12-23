@@ -20,7 +20,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</svg>
 		<MkMfmPlayBar :playing="playing" :disabled="time >= MAX_TIME" @toggle="toggle" @reset="reset"/>
 		<span :class="$style.info">
-			<span>t = {{ time.toFixed(1) }} s、Δθ2 = {{ fmt(diffDeg, 3) }}°</span>
+			<span>t = {{ time.toFixed(1) }} s{{ i18n.ts._mech._punct.sep }}Δθ2 = {{ fmt(diffDeg, 3) }}°</span>
 			<span>{{ i18n.ts._mech._dpend.energy }}: {{ fmt(drift, 2) }} %</span>
 			<span :class="$style.note">{{ i18n.tsx._mech._dpend.legend({ d: fmt(params.d) }) }}</span>
 		</span>

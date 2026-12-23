@@ -13,6 +13,7 @@ import {
 import { ARGS_MAX_LENGTH } from '@/utility/mech-args.js';
 import { MFM_CATALOG, builderForm, exampleBody } from '@/utility/mech-mfm-catalog.js';
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 const rel = (a: number, b: number) => Math.abs(a / b - 1);
 
@@ -203,6 +204,17 @@ describe('系の信頼度', () => {
 			expect(b.x + b.w).toBeLessThanOrEqual(big.w + 1e-9);
 			expect(b.y + b.h).toBeLessThanOrEqual(big.h + 1e-9);
 		}
+		// 文字の長い k-out-of-n と待機冗長は箱を広くする。並べても隣と重ならない
+		const wide = layoutRbd(parseRbd('series(standby(12,0.123),standby(3,1.5),kofn(2,9,0.123))')!.root);
+		expect(wide.w).toBeCloseTo(2 * RBD_BOX.standbyW + RBD_BOX.kofnW, 12);
+		for (let k = 1; k < wide.boxes.length; k++) {
+			expect(wide.boxes[k].x).toBeGreaterThan(wide.boxes[k - 1].x + wide.boxes[k - 1].w);
+		}
+		// 幅の違うものを並列にしても、狭いほうの線は右の縦の線まで届く
+		const mixed = layoutRbd(parseRbd('parallel(0.9,standby(2,0.1))')!.root);
+		const right = mixed.w - RBD_BOX.rail / 2;
+		expect(mixed.w).toBeCloseTo(RBD_BOX.standbyW + 2 * RBD_BOX.rail, 12);
+		expect(mixed.lines.filter(l => l[1] === l[3] && l[0] < right && Math.abs(l[2] - right) < 1e-9).length).toBe(2);
 		// 箱に書く信頼度は、その部分の値
 		expect(big.boxes.find(b => b.node.kind === 'kofn')!.R).toBeCloseTo(kofnR(2, 3, 0.98), 12);
 	});
@@ -252,7 +264,7 @@ describe('工房の見本と上限', () => {
 		expect(builderForm(MFM_CATALOG.find(x => x.name === 'mtbf')!)).not.toBeNull();
 		expect(builderForm(MFM_CATALOG.find(x => x.name === 'weibull')!)).toBeNull();
 		expect(builderForm(MFM_CATALOG.find(x => x.name === 'rbd')!)).toBeNull();
-		const src = readFileSync(new URL('../../../frontend-shared/js/mfm-extra.ts', import.meta.url), 'utf-8');
+		const src = readFileSync(resolve(import.meta.dirname, '../../../frontend-shared/js/mfm-extra.ts'), 'utf-8');
 		const limit = (name: string) => Number(new RegExp(`\\n\\t${name}: (\\d+),`).exec(src)?.[1]);
 		expect(limit('weibull')).toBe(4);
 		expect(limit('rbd')).toBe(6);

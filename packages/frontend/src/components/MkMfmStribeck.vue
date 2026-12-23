@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template v-if="input != null && view.axes != null">
 		<MkMfmPlot v-bind="view.axes" :series="[{ points: view.curve }]" :bands="view.bands" :markers="view.marker" xLabel="ηN/P" yLabel="μ" :ariaLabel="i18n.ts._mech._stribeck.plot"/>
 		<span :class="$style.info">
-			<span v-if="view.point != null"><b>ηN/P = {{ fmt(view.point.H) }}: μ = {{ fmt(view.point.mu, 3) }}（{{ i18n.ts._mech._stribeck[view.point.regime] }}）</b></span>
+			<span v-if="view.point != null"><b>ηN/P = {{ fmt(view.point.H) }}: μ = {{ fmt(view.point.mu, 3) }}{{ i18n.ts._mech._punct.open }}{{ i18n.ts._mech._stribeck[view.point.regime] }}{{ i18n.ts._mech._punct.close }}</b></span>
 			<span v-else>{{ i18n.ts._mech._stribeck.noPoint }}</span>
 			<span>{{ i18n.tsx._mech._stribeck.params({ mub: fmt(input.mub), mumin: fmt(input.mumin), hmin: fmt(input.hmin) }) }}</span>
 			<span :class="$style.note">{{ i18n.ts._mech._stribeck.note }}</span>

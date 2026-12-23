@@ -290,6 +290,7 @@ export function insideAirfoil(sol: AirfoilSolution, x: number, y: number): boole
 /** パネルの向きの三角関数（流れの場を出すたびに 80 パネル × 6 回の三角関数を呼ばないよう、解ごとに 1 回だけ出す） */
 type PanelTrig = { cos: Float64Array; sin: Float64Array; cos2: Float64Array; sin2: Float64Array };
 const panelTrigCache = new WeakMap<AirfoilSolution, PanelTrig>();
+
 function panelTrig(sol: AirfoilSolution): PanelTrig {
 	let t = panelTrigCache.get(sol);
 	if (t != null) return t;

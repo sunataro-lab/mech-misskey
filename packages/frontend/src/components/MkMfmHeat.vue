@@ -18,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</span>
 		<MkMfmPlayBar :playing="playing" :disabled="finished" @toggle="toggle" @reset="reset"/>
 		<span :class="$style.info">
-			<span>t = {{ fmt(time) }} s（τ = L²/α = {{ fmt(view.tau) }} s）</span>
+			<span>t = {{ fmt(time) }} s{{ i18n.ts._mech._punct.open }}τ = L²/α = {{ fmt(view.tau) }} s{{ i18n.ts._mech._punct.close }}</span>
 			<span>α = k/(ρc) = {{ fmt(view.alpha) }} m²/s</span>
 			<span>{{ i18n.ts._mech._heat.left }}: {{ endText(params.left) }} / {{ i18n.ts._mech._heat.right }}: {{ endText(params.right) }}</span>
 			<span :class="$style.note">{{ i18n.ts._mech._heat.note }}</span>

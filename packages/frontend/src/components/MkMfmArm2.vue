@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			ref="sceneEl"
 			:class="$style.scene"
 			:viewBox="`0 0 ${W} ${H}`"
-			role="img"
+			role="application"
 			tabindex="0"
 			:aria-label="i18n.ts._mech._arm2.sceneLabel"
 			@pointerdown="onPointer"
@@ -38,12 +38,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</button>
 		</span>
 		<span :class="$style.info">
-			<span><b>x = {{ fmt(target[0], 3) }}、y = {{ fmt(target[1], 3) }}（r = {{ fmt(Math.hypot(target[0], target[1]), 3) }}）</b></span>
+			<span><b>x = {{ fmt(target[0], 3) }}{{ i18n.ts._mech._punct.sep }}y = {{ fmt(target[1], 3) }}{{ i18n.ts._mech._punct.open }}r = {{ fmt(Math.hypot(target[0], target[1]), 3) }}{{ i18n.ts._mech._punct.close }}</b></span>
 			<template v-if="view.sol.kind === 'two'">
-				<span :class="branch === 'a' ? $style.current : undefined">{{ i18n.ts._mech._arm2.solA }}: θ1 = {{ deg(view.sol.a.t1) }}°、θ2 = {{ deg(view.sol.a.t2) }}°</span>
-				<span :class="branch === 'b' ? $style.current : undefined">{{ i18n.ts._mech._arm2.solB }}: θ1 = {{ deg(view.sol.b.t1) }}°、θ2 = {{ deg(view.sol.b.t2) }}°</span>
+				<span :class="branch === 'a' ? $style.current : undefined">{{ i18n.ts._mech._arm2.solA }}: θ1 = {{ deg(view.sol.a.t1) }}°{{ i18n.ts._mech._punct.sep }}θ2 = {{ deg(view.sol.a.t2) }}°</span>
+				<span :class="branch === 'b' ? $style.current : undefined">{{ i18n.ts._mech._arm2.solB }}: θ1 = {{ deg(view.sol.b.t1) }}°{{ i18n.ts._mech._punct.sep }}θ2 = {{ deg(view.sol.b.t2) }}°</span>
 			</template>
-			<span v-else-if="view.sol.kind === 'edge'">θ1 = {{ deg(view.sol.a.t1) }}°、θ2 = {{ deg(view.sol.a.t2) }}°</span>
+			<span v-else-if="view.sol.kind === 'edge'">θ1 = {{ deg(view.sol.a.t1) }}°{{ i18n.ts._mech._punct.sep }}θ2 = {{ deg(view.sol.a.t2) }}°</span>
 			<span>{{ i18n.ts._mech._arm2.det }} = {{ fmt(arm2Det(input.L1, input.L2, pose), 3) }}</span>
 			<span v-if="view.sol.kind === 'edge'" :class="$style.warn">{{ i18n.ts._mech._arm2.edge }}</span>
 			<span v-if="view.sol.kind === 'origin'" :class="$style.warn">{{ i18n.ts._mech._arm2.origin }}</span>
@@ -56,9 +56,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, ref, useTemplateRef } from 'vue';
+import type { Arm2Pose, Arm2Solution } from '@/utility/arm2.js';
 import MkMfmMechCard from '@/components/MkMfmMechCard.vue';
 import { arm2Det, forwardArm2, inverseArm2, lerpPose, parseArm2 } from '@/utility/arm2.js';
-import type { Arm2Pose, Arm2Solution } from '@/utility/arm2.js';
 import { usePlayLoop } from '@/utility/mech-anim.js';
 import { fmt } from '@/utility/mech-expr.js';
 import { i18n } from '@/i18n.js';
@@ -87,6 +87,7 @@ const scale = input != null ? (Math.min(W, H) / 2 - 10) / (input.L1 + input.L2) 
 function sx(x: number): number {
 	return CX + scale * x;
 }
+
 function sy(y: number): number {
 	return CY - scale * y;
 }
@@ -169,6 +170,8 @@ function onKey(ev: KeyboardEvent) {
 	const s = step[ev.key];
 	if (s == null) return;
 	ev.preventDefault();
+	// ノートのホットキー（前後のノートへの移動）に届かないようにする
+	ev.stopPropagation();
 	const lim = 1.2 * (input.L1 + input.L2);
 	target.value = [Math.max(-lim, Math.min(lim, target.value[0] + s[0])), Math.max(-lim, Math.min(lim, target.value[1] + s[1]))];
 	moveTo();

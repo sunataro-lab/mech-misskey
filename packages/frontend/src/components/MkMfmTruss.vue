@@ -49,11 +49,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<line :x1="X(view.m.nodes[l.node][0]) - arrow(l).ux" :y1="Y(view.m.nodes[l.node][1]) - arrow(l).uy" :x2="X(view.m.nodes[l.node][0])" :y2="Y(view.m.nodes[l.node][1])" vector-effect="non-scaling-stroke"/>
 			</g>
 		</svg>
-		<span :class="$style.legend"><span :class="$style.tensionText">■ {{ i18n.ts._mech._truss.tension }}</span> <span :class="$style.compressionText">■ {{ i18n.ts._mech._truss.compression }}</span>（kN、{{ i18n.ts._mech._truss.dashed }}）</span>
+		<span :class="$style.legend"><span :class="$style.tensionText">■ {{ i18n.ts._mech._truss.tension }}</span> <span :class="$style.compressionText">■ {{ i18n.ts._mech._truss.compression }}</span>{{ i18n.ts._mech._punct.open }}kN{{ i18n.ts._mech._punct.sep }}{{ i18n.ts._mech._truss.dashed }}{{ i18n.ts._mech._punct.close }}</span>
 		<span :class="$style.info">
 			<span>{{ i18n.ts._mech._truss.maxTension }}: {{ fmt(Math.max(0, ...view.r.forces)) }} kN</span>
 			<span>{{ i18n.ts._mech._truss.maxCompression }}: {{ fmt(Math.min(0, ...view.r.forces)) }} kN</span>
-			<span>{{ i18n.ts._mech._truss.maxDisplacement }}: {{ fmt(view.r.maxDisplacement) }} mm（EA = {{ fmt(view.m.ea) }} kN）</span>
+			<span>{{ i18n.ts._mech._truss.maxDisplacement }}: {{ fmt(view.r.maxDisplacement) }} mm{{ i18n.ts._mech._punct.open }}EA = {{ fmt(view.m.ea) }} kN{{ i18n.ts._mech._punct.close }}</span>
 			<span v-for="re in view.r.reactions" :key="`r${re.node}`">{{ i18n.tsx._mech._truss.reaction({ n: re.node + 1 }) }}: Rx = {{ fmt(re.rx) }}, Ry = {{ fmt(re.ry) }} kN</span>
 			<span :class="$style.note">{{ view.r.degree === 0 ? i18n.ts._mech._truss.determinate : i18n.tsx._mech._truss.indeterminate({ n: view.r.degree }) }}</span>
 		</span>

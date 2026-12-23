@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span :class="$style.pill"><i class="ti ti-arrow-up"></i> {{ liveHeight.toFixed(1) }} m</span>
 			</div>
 			<div v-if="flight != null && !flying" :key="flight.id" :class="$style.result">
-				<div v-if="isNewBest" :class="$style.newBest">NEW BEST!</div>
+				<div v-if="isNewBest" :class="$style.newBest">{{ i18n.ts._mech._glider.newBest }}</div>
 				<div :class="$style.resultDistance">{{ flight.result.distance.toFixed(1) }}<span :class="$style.unit">m</span></div>
 				<div v-if="flight.result.stalled" :class="$style.resultStall"><i class="ti ti-alert-triangle"></i> {{ i18n.ts._mech._glider.stalled }}</div>
 			</div>
@@ -300,7 +300,7 @@ function draw() {
 	const best = records.value.find(r => r.id === bestId.value);
 	if (best != null && best.id !== f.id && best.distance > 0) {
 		flag(ctx, px(best.distance), groundY, ratio, COLOR.best);
-		label(ctx, `BEST ${best.distance.toFixed(0)} m`, px(best.distance), groundY - 44 * ratio, ratio, COLOR.best, COLOR.ink);
+		label(ctx, `${i18n.ts._mech._glider.bestFlag} ${best.distance.toFixed(0)} m`, px(best.distance), groundY - 44 * ratio, ratio, COLOR.best, COLOR.ink);
 	}
 
 	// 軌跡（ここまで飛んだ分。白い縁どりの上に濃い色）

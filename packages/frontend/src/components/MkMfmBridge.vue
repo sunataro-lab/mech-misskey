@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</svg>
 		<span :class="$style.info">
 			<span>{{ i18n.ts._mech._bridge.output }}: <b>{{ fmt(view.exact) }} mV</b></span>
-			<span>{{ i18n.ts._mech._bridge.linear }}: {{ fmt(view.linear) }} mV（{{ i18n.ts._mech._bridge.error }} {{ fmt(view.err, 3) }} %）</span>
+			<span>{{ i18n.ts._mech._bridge.linear }}: {{ fmt(view.linear) }} mV{{ i18n.ts._mech._punct.open }}{{ i18n.ts._mech._bridge.error }} {{ fmt(view.err, 3) }} %{{ i18n.ts._mech._punct.close }}</span>
 			<span :class="$style.note">{{ i18n.ts._mech._bridge.note }}</span>
 		</span>
 	</template>

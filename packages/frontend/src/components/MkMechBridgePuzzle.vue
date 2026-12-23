@@ -96,7 +96,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.note">{{ modeHint }}</div>
 		<div v-if="message !== ''" :class="$style.bad"><i class="ti ti-alert-triangle"></i> {{ message }}</div>
 		<div :class="$style.result">
-			<div>{{ i18n.ts._mech._bridgePuzzle.cost }}: <b>{{ costText(cost) }}</b>（{{ i18n.ts._mech._bridgePuzzle.par }} {{ puzzle.par }}）</div>
+			<div>{{ i18n.ts._mech._bridgePuzzle.cost }}: <b>{{ costText(cost) }}</b>{{ i18n.ts._mech._punct.open }}{{ i18n.ts._mech._bridgePuzzle.par }} {{ puzzle.par }}{{ i18n.ts._mech._punct.close }}</div>
 			<div :class="$style.small">{{ i18n.tsx._mech._bridgePuzzle.counts({ nodes: design.nodes.length.toString(), maxNodes: BRIDGE_LIMITS.nodes.toString(), members: design.members.length.toString(), maxMembers: BRIDGE_LIMITS.members.toString() }) }}</div>
 		</div>
 		<div :class="$style.buttons">
@@ -110,7 +110,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div v-if="result.failure != null" :class="$style.bad"><i class="ti ti-alert-triangle"></i> {{ failureText }}</div>
 			<template v-else>
 				<div v-if="worstText !== ''">{{ worstText }}</div>
-				<div>{{ i18n.ts._mech._bridgePuzzle.maxDisp }}: <b>{{ (result.maxDisp * 1000).toFixed(1) }} mm</b><span v-if="showDeform && deformScale > 1">（{{ i18n.tsx._mech._bridgePuzzle.deformScale({ k: deformScale.toFixed(0) }) }}）</span></div>
+				<div>{{ i18n.ts._mech._bridgePuzzle.maxDisp }}: <b>{{ (result.maxDisp * 1000).toFixed(1) }} mm</b><span v-if="showDeform && deformScale > 1">{{ i18n.ts._mech._punct.open }}{{ i18n.tsx._mech._bridgePuzzle.deformScale({ k: deformScale.toFixed(0) }) }}{{ i18n.ts._mech._punct.close }}</span></div>
 				<div v-if="!result.pass" :class="$style.bad"><i class="ti ti-alert-triangle"></i> {{ i18n.ts._mech._bridgePuzzle.overloaded }}</div>
 				<div v-else-if="star" :class="$style.good">★ {{ i18n.ts._mech._bridgePuzzle.starred }}</div>
 				<div v-else :class="$style.good"><i class="ti ti-circle-check"></i> {{ i18n.tsx._mech._bridgePuzzle.solvedHint({ par: puzzle.par.toString() }) }}</div>

@@ -180,7 +180,7 @@ describe('粒子法の小さな部品', async () => {
 	});
 
 	test('4340 鋼の値の向き（融ける < 気化し始め < 気化、G は 80 GPa 台）', () => {
-		const [melt, vapStart, vap] = STEEL4340.phaseE;
+		const [melt, vapStart, vap] = STEEL4340.phaseE!;
 		expect(melt).toBeGreaterThan(0);
 		expect(vapStart).toBeGreaterThan(melt);
 		expect(vap).toBeGreaterThan(vapStart);

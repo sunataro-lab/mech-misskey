@@ -17,7 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkMfmPlot v-if="view.curve != null" v-bind="view.curve.axes" :series="[{ points: view.curve.points }]" :markers="[[view.r.stages.length, view.r.total / 1000]]" :xLabel="i18n.ts._mech._rocket.stages" yLabel="Δv km/s" :ariaLabel="i18n.ts._mech._rocket.staging"/>
 		<span :class="$style.info">
 			<span>{{ i18n.ts._mech._rocket.total }}: <b>Δv = {{ fmt(view.r.total / 1000) }} km/s</b></span>
-			<span v-for="(m, i) in view.r.mr" :key="i">{{ i + 1 }}: Isp = {{ fmt(input.isp[i]) }} s、m₀/m_f = {{ fmt(m) }}</span>
+			<span v-for="(m, i) in view.r.mr" :key="i">{{ i + 1 }}: Isp = {{ fmt(input.isp[i]) }} s{{ i18n.ts._mech._punct.sep }}m₀/m_f = {{ fmt(m) }}</span>
 			<span :class="$style.note">{{ input.kind === 'split' ? i18n.ts._mech._rocket.noteSplit : i18n.ts._mech._rocket.note }}</span>
 		</span>
 	</template>
