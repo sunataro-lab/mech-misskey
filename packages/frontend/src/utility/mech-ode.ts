@@ -235,7 +235,7 @@ export function solveOde(input: OdeInput, opts: OdeOptions = {}): OdeResult {
 	const ds: number[][] = [];
 
 	let t = t0;
-	let y = [...input.y0];
+	const y = [...input.y0];
 	const k1 = new Array<number>(n);
 	const k2 = new Array<number>(n);
 	const k3 = new Array<number>(n);

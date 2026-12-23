@@ -11,9 +11,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkMech3dView :frame="frame" :lines="lines" :points="points" :ariaLabel="i18n.ts._mech._arm6.viewLabel"/>
 		</span>
 		<span :class="$style.buttons">
-			<button class="_button" :class="[$style.button, branch.shoulder === 1 ? $style.active : null]" type="button" @keydown.enter.stop :aria-pressed="branch.shoulder === 1" @click="flip('shoulder')">{{ i18n.ts._mech._arm6.flipShoulder }}</button>
-			<button class="_button" :class="[$style.button, branch.elbow === 1 ? $style.active : null]" type="button" @keydown.enter.stop :aria-pressed="branch.elbow === 1" @click="flip('elbow')">{{ i18n.ts._mech._arm6.flipElbow }}</button>
-			<button class="_button" :class="[$style.button, branch.wrist === 1 ? $style.active : null]" type="button" @keydown.enter.stop :aria-pressed="branch.wrist === 1" @click="flip('wrist')">{{ i18n.ts._mech._arm6.flipWrist }}</button>
+			<button class="_button" :class="[$style.button, branch.shoulder === 1 ? $style.active : null]" type="button" :aria-pressed="branch.shoulder === 1" @keydown.enter.stop @click="flip('shoulder')">{{ i18n.ts._mech._arm6.flipShoulder }}</button>
+			<button class="_button" :class="[$style.button, branch.elbow === 1 ? $style.active : null]" type="button" :aria-pressed="branch.elbow === 1" @keydown.enter.stop @click="flip('elbow')">{{ i18n.ts._mech._arm6.flipElbow }}</button>
+			<button class="_button" :class="[$style.button, branch.wrist === 1 ? $style.active : null]" type="button" :aria-pressed="branch.wrist === 1" @keydown.enter.stop @click="flip('wrist')">{{ i18n.ts._mech._arm6.flipWrist }}</button>
 			<button class="_button" :class="$style.button" type="button" @keydown.enter.stop @click="resetTarget">
 				<i class="ti ti-refresh"></i> {{ i18n.ts._mech._play.reset }}
 			</button>
@@ -81,6 +81,7 @@ function span(c: number, v: number): [number, number] {
 	const r = 1.1 * reach;
 	return [Math.min(c - r, v), Math.max(c + r, v)];
 }
+
 const ranges = input != null
 	? { x: span(0, input.x), y: span(0, input.y), z: span(input.d1, input.z) }
 	: { x: [0, 1] as [number, number], y: [0, 1] as [number, number], z: [0, 1] as [number, number] };
