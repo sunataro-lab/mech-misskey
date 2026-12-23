@@ -139,7 +139,7 @@ export function parseDoe(src: string): DoeInput | DoeError {
 			if (!(Number.isInteger(v) && v >= 1 && v <= columns)) return { code: 'k', max: columns };
 			k = v;
 		} else if (key === 'names') {
-			const list = value.split(',').map(s => s.trim());
+			const list = value.split(/[,、]/).map(s => s.trim());
 			if (list.some(s => s === '') || list.length > columns) return { code: 'names', k: k ?? columns };
 			if (list.some(s => [...s].length > DOE_NAME_MAX)) return { code: 'nameLong', max: DOE_NAME_MAX };
 			names = list;

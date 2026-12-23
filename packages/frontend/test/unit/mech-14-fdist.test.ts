@@ -105,3 +105,20 @@ describe('fdist: F 分布の上側の確率', () => {
 		expect(Number.isFinite(fTail(1.1, FDIST_DOF_MAX, FDIST_DOF_MAX))).toBe(true);
 	});
 });
+
+describe('fdist: 裏返しの行き来', () => {
+	test('x と 1 − x の丸めで両方の条件が成り立つ組でも止まる', () => {
+		const p = fTail(2.6842105263157894, 1, 17);
+		expect(Number.isFinite(p)).toBe(true);
+		expect(p).toBeGreaterThan(0);
+		expect(p).toBeLessThan(1);
+		for (let d1 = 1; d1 <= 60; d1++) {
+			for (let d2 = 1; d2 <= 60; d2++) {
+				for (const f of [0.05, 0.5, 1, 2.6842105263157894, 4, 30]) {
+					const q = fTail(f, d1, d2);
+					expect(q >= 0 && q <= 1).toBe(true);
+				}
+			}
+		}
+	});
+});

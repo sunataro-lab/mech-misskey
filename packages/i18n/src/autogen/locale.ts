@@ -22549,11 +22549,11 @@ export interface Locale extends ILocale {
              */
             "axisGroup": string;
             /**
-             * 実線: CL / 破線: UCL・LCL / ■: 管理限界の外の点
+             * 実線: CL / 破線: UCL・LCL / ■: 管理限界外の点
              */
             "legend": string;
             /**
-             * 総平均 X̄̄
+             * 総平均 X̿
              */
             "grandMean": string;
             /**
@@ -22581,15 +22581,15 @@ export interface Locale extends ILocale {
              */
             "constants": ParameterizedString<"n" | "a2" | "d3" | "d4" | "d2">;
             /**
-             * X̄ 管理図で管理限界の外の点が {count} 個あります（群 {list}）
+             * X̄ 管理図で管理限界外の点が {count} 個あります（群 {list}）
              */
             "outX": ParameterizedString<"count" | "list">;
             /**
-             * R 管理図で管理限界の外の点が {count} 個あります（群 {list}）
+             * R 管理図で管理限界外の点が {count} 個あります（群 {list}）
              */
             "outR": ParameterizedString<"count" | "list">;
             /**
-             * 管理限界の外の点はありません
+             * 管理限界外の点はありません
              */
             "inControl": string;
             /**
@@ -22597,7 +22597,7 @@ export interface Locale extends ILocale {
              */
             "zeroRange": string;
             /**
-             * 判定は管理限界の外の点だけです。連などの規則は見ていません
+             * 判定は管理限界外の点だけです。連などの規則は見ていません
              */
             "note": string;
         };
@@ -22655,11 +22655,11 @@ export interface Locale extends ILocale {
              */
             "axisCount": string;
             /**
-             * 階段: 度数 / 破線の曲線: 全体の s による正規分布 / 縦線と網かけ: 規格の外
+             * 階段: 度数 / 破線の曲線: 全体の s による正規分布 / 縦線と網かけ: 規格外
              */
             "legend": string;
             /**
-             * 群の中の σ_w = R̄/d2 = {v}（群の大きさ {n}、群の数 {k}）
+             * 群内の σ_w = R̄/d2 = {v}（群の大きさ {n}、群の数 {k}）
              */
             "sigmaW": ParameterizedString<"v" | "n" | "k">;
             /**
@@ -22667,11 +22667,11 @@ export interface Locale extends ILocale {
              */
             "sigmaZero": string;
             /**
-             * どの群の中も値が全部同じ（σ_w = 0）なので、Cp・Cpk は出せません
+             * どの群も群内の値が全部同じ（σ_w = 0）なので、Cp・Cpk は出せません
              */
             "sigmaWZero": string;
             /**
-             * 1 行を 1 つの群にして、どの行も同じ個数（2〜10 個）で書くと、群の中の σ_w による Cp・Cpk も出ます
+             * 1 行を 1 つの群にして、どの行も同じ個数（2〜10 個）で書くと、群内の σ_w による Cp・Cpk も出ます
              */
             "noGroups": string;
             /**
@@ -22683,7 +22683,7 @@ export interface Locale extends ILocale {
              */
             "lowerOnly": string;
             /**
-             * 規格の外の割合の期待値
+             * 規格外れ率の推定値
              */
             "expected": string;
             /**
@@ -22711,11 +22711,11 @@ export interface Locale extends ILocale {
              */
             "ppmBelow": ParameterizedString<"v">;
             /**
-             * 実際に規格の外にある値: {count} 個（上側 {upper}、下側 {lower}、全体 {n} 個）
+             * 実際に規格外の値: {count} 個（上側 {upper}、下側 {lower}、全体 {n} 個）
              */
             "actual": ParameterizedString<"count" | "upper" | "lower" | "n">;
             /**
-             * 規格の外の割合は、正規分布を仮定した値です
+             * 規格外れ率は、正規分布を仮定した値です
              */
             "noteNormal": string;
         };

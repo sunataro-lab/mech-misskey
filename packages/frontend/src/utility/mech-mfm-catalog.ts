@@ -78,7 +78,7 @@ export const MFM_CATALOG: readonly MfmCatalogEntry[] = [
 	{ name: 'cutting', field: 'manufacturing', example: '$[cutting D=10 z=4 vc=120 fz=0.05 ap=5 ae=2 L=200]' },
 	{ name: 'xbar', field: 'quality', example: '$[xbar 10.2 10.4 9.8 10.0 10.1\n10.3 10.1 10.0 9.9 10.2\n9.9 10.0 10.2 10.1 10.0\n10.1 10.3 10.0 9.8 10.1\n10.0 10.2 10.1 10.0 9.9\n10.4 10.6 10.5 10.3 10.6]' },
 	{ name: 'cpk', field: 'quality', example: '$[cpk lsl=9.5 usl=10.5\n10.2 10.4 9.8 10.0 10.1\n10.3 10.1 10.0 9.9 10.2\n9.9 10.0 10.2 10.1 10.0\n10.1 10.3 10.0 9.8 10.1\n10.0 10.2 10.1 10.0 9.9]' },
-	{ name: 'doe', field: 'quality', example: '$[doe L4 sn=larger\n12.1 12.5\n11.8 11.9\n13.0 13.4\n12.2 12.0]' },
+	{ name: 'doe', field: 'quality', example: '$[doe L4 k=2 sn=larger\n12.1 12.5\n11.8 11.9\n13.0 13.4\n12.2 12.0]' },
 	{ name: 'naca', field: 'design', example: '$[naca 2412]' },
 	{ name: 'unit', field: 'design', example: '$[unit 10 N*m to=kgf*m,lbf*ft]' },
 	{ name: 'ra', field: 'design', example: '$[ra 1.6]' },

@@ -73,14 +73,15 @@ function betaContinuedFraction(x: number, a: number, b: number): number {
  * 正則化された不完全ベータ関数 I_x(a,b)（2a・2b は正の整数）。
  * xc に 1 − x を渡すと、x が 1 に近いときの桁落ちを避けられる。
  */
-export function betaRegularized(x: number, a: number, b: number, xc: number = 1 - x): number {
+export function betaRegularized(x: number, a: number, b: number, xc: number = 1 - x, flipped = false): number {
 	if (Number.isNaN(x) || Number.isNaN(xc)) return NaN;
 	const lnB = lnBetaHalf(a, b);
 	if (Number.isNaN(lnB)) return NaN;
 	if (x <= 0) return 0;
 	if (xc <= 0) return 1;
 	// DLMF 8.17.4 で裏返す
-	if (x > (a + 1) / (a + b + 2)) return 1 - betaRegularized(xc, b, a, x);
+	// 裏返すのは 1 回だけ（x と xc の丸めで両方の条件が成り立つと、行き来が止まらないため）
+	if (!flipped && x > (a + 1) / (a + b + 2)) return 1 - betaRegularized(xc, b, a, x, true);
 	const front = Math.exp(a * Math.log(x) + b * Math.log(xc) - lnB - Math.log(a));
 	return front / betaContinuedFraction(x, a, b);
 }

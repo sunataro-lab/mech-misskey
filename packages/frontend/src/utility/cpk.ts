@@ -158,7 +158,10 @@ export function solveCpk(input: CpkInput): CpkResult {
 	const { spec, groups } = input;
 	const values = groups.flat();
 	const mu = mean(values);
-	const s = sampleStd(values);
+	// 同じ値を並べても平均の丸めで s がわずかに 0 でなくなるので、値の大きさの 1e-12 倍以下は 0 とみなす
+	const sRaw = sampleStd(values);
+	const scale = values.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+	const s = sRaw <= scale * 1e-12 ? 0 : sRaw;
 	const n = subgroupSize(groups);
 	const sigmaW = n != null ? mean(groups.map(g => range(g))) / CONTROL_CHART_CONSTANTS[n].d2 : null;
 	let outUpper = 0;

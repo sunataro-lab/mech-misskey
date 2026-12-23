@@ -191,3 +191,15 @@ describe('cpk: 読めない・範囲の外', () => {
 		expect(code(null as unknown as string)).toEqual({ code: 'invalid' });
 	});
 });
+
+describe('cpk: 丸めだけの s', () => {
+	test('同じ値を並べると s は 0 として扱う', () => {
+		const p = parseCpk('lsl=0 usl=1\n0.1 0.1 0.1');
+		expect(p.kind).toBe('ok');
+		if (p.kind !== 'ok') return;
+		const r = solveCpk(p.input);
+		expect(r.s).toBe(0);
+		expect(r.overall).toBeNull();
+		expect(r.histogram).toBeNull();
+	});
+});

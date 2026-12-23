@@ -227,3 +227,13 @@ describe('doe: 原文を読む', () => {
 		expect('code' in r).toBe(false);
 	});
 });
+
+describe('doe: names の区切り', () => {
+	test('全角の 、 でも区切れる', () => {
+		const r = parseDoe('L4 names=温度、圧力\n1\n2\n3\n4');
+		expect('code' in r).toBe(false);
+		if ('code' in r) return;
+		expect(r.names).toEqual(['温度', '圧力']);
+		expect(r.k).toBe(2);
+	});
+});
