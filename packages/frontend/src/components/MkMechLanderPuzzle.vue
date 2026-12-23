@@ -24,7 +24,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div class="_panel" :class="$style.panel">
 		<div :class="$style.subtitle">{{ i18n.ts._mech._landerPuzzle.start }}</div>
 		<dl :class="$style.facts">
-			<div><dt>{{ i18n.ts._mech._landerPuzzle.body }}</dt><dd>{{ bodyName }}（{{ i18n.tsx._mech._landerPuzzle.gravity({ g: gravity.toFixed(2) }) }}）</dd></div>
+			<div><dt>{{ i18n.ts._mech._landerPuzzle.body }}</dt><dd>{{ i18n.tsx._mech._landerPuzzle.bodyGravity({ body: bodyName, g: gravity.toFixed(2) }) }}</dd></div>
 			<div><dt>{{ i18n.ts._mech._landerPuzzle.height }}</dt><dd>{{ num(puzzle.start.height) }} m</dd></div>
 			<div><dt>{{ i18n.ts._mech._landerPuzzle.vSpeed }}</dt><dd>{{ vText(puzzle.start.vy) }}</dd></div>
 			<div><dt>{{ i18n.ts._mech._landerPuzzle.hSpeed }}</dt><dd>{{ hText(puzzle.start.vx) }}</dd></div>
@@ -75,27 +75,32 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</MkInput>
 			</div>
 		</div>
-		<div :class="$style.note">{{ i18n.ts._mech._landerPuzzle.segHint }}</div>
-		<div v-if="problem != null" :class="$style.bad" aria-live="polite"><i class="ti ti-alert-triangle"></i> {{ problem }}</div>
+		<!-- aria-live は常にある要素に付ける（v-if の要素に付けると、現れたときに読み上げられないことがある） -->
+		<div class="_gaps_s" aria-live="polite">
+			<div :class="$style.note">{{ i18n.ts._mech._landerPuzzle.segHint }}</div>
+			<div v-if="problem != null" :class="$style.bad"><i class="ti ti-alert-triangle"></i> {{ problem }}</div>
+		</div>
 		<div :class="$style.buttons">
 			<MkButton primary rounded type="button" :disabled="problem != null" @keydown.enter.stop @click="fly"><i class="ti ti-rocket"></i> {{ i18n.ts._mech._landerPuzzle.fly }}</MkButton>
 		</div>
 
-		<div v-if="result != null" :class="$style.result" aria-live="polite">
-			<div v-if="result.landed" :class="$style.good"><i class="ti ti-circle-check"></i> {{ i18n.ts._mech._landerPuzzle.landed }}</div>
-			<div v-else :class="$style.bad"><i class="ti ti-alert-triangle"></i> {{ outcomeText }}</div>
-			<template v-if="result.touchdown != null">
-				<div :class="{ [$style.bad]: touch.vy > LANDING.vy }">{{ i18n.ts._mech._landerPuzzle.touchVy }}: <b>{{ touch.vy.toFixed(2) }} m/s</b>（{{ i18n.ts._mech._landerPuzzle.limit }} {{ LANDING.vy }} m/s）</div>
-				<div :class="{ [$style.bad]: touch.vx > LANDING.vx }">{{ i18n.ts._mech._landerPuzzle.touchVx }}: <b>{{ touch.vx.toFixed(2) }} m/s</b>（{{ i18n.ts._mech._landerPuzzle.limit }} {{ LANDING.vx }} m/s）</div>
-				<div :class="{ [$style.bad]: touch.tilt > tiltLimitDeg }">{{ i18n.ts._mech._landerPuzzle.touchTilt }}: <b>{{ touch.tilt.toFixed(1) }}°</b>（{{ i18n.ts._mech._landerPuzzle.limit }} {{ tiltLimitDeg }}°）</div>
-			</template>
-			<div>{{ i18n.ts._mech._landerPuzzle.fuelUsed }}: <b>{{ result.fuelUsed.toFixed(1) }} kg</b>（{{ i18n.ts._mech._landerPuzzle.par }} {{ par }} kg）</div>
-			<div>{{ i18n.ts._mech._landerPuzzle.time }}: {{ result.time.toFixed(1) }} s</div>
-			<div v-if="result.cutAt != null">{{ i18n.tsx._mech._landerPuzzle.cut({ t: result.cutAt.toFixed(1) }) }}</div>
-			<div v-if="star" :class="$style.good">★ {{ i18n.ts._mech._landerPuzzle.starred }}</div>
-			<div v-else-if="result.landed" :class="$style.good">{{ i18n.tsx._mech._landerPuzzle.solvedHint({ par: par.toString() }) }}</div>
+		<div aria-live="polite">
+			<div v-if="result != null" :class="$style.result">
+				<div v-if="result.landed" :class="$style.good"><i class="ti ti-circle-check"></i> {{ i18n.ts._mech._landerPuzzle.landed }}</div>
+				<div v-else :class="$style.bad"><i class="ti ti-alert-triangle"></i> {{ outcomeText }}</div>
+				<template v-if="result.touchdown != null">
+					<div :class="{ [$style.bad]: touch.vy > LANDING.vy }">{{ i18n.ts._mech._landerPuzzle.touchVy }}: <b>{{ touch.vy.toFixed(2) }} m/s</b>{{ i18n.tsx._mech._landerPuzzle.limitNote({ max: `${LANDING.vy} m/s` }) }}</div>
+					<div :class="{ [$style.bad]: touch.vx > LANDING.vx }">{{ i18n.ts._mech._landerPuzzle.touchVx }}: <b>{{ touch.vx.toFixed(2) }} m/s</b>{{ i18n.tsx._mech._landerPuzzle.limitNote({ max: `${LANDING.vx} m/s` }) }}</div>
+					<div :class="{ [$style.bad]: touch.tilt > tiltLimitDeg }">{{ i18n.ts._mech._landerPuzzle.touchTilt }}: <b>{{ touch.tilt.toFixed(1) }}°</b>{{ i18n.tsx._mech._landerPuzzle.limitNote({ max: `${tiltLimitDeg}°` }) }}</div>
+				</template>
+				<div>{{ i18n.ts._mech._landerPuzzle.fuelUsed }}: <b>{{ result.fuelUsed.toFixed(1) }} kg</b>{{ i18n.tsx._mech._landerPuzzle.parNote({ par: `${par} kg` }) }}</div>
+				<div>{{ i18n.ts._mech._landerPuzzle.time }}: {{ result.time.toFixed(1) }} s</div>
+				<div v-if="result.cutAt != null">{{ i18n.tsx._mech._landerPuzzle.cut({ t: result.cutAt.toFixed(1) }) }}</div>
+				<div v-if="star" :class="$style.good">★ {{ i18n.ts._mech._landerPuzzle.starred }}</div>
+				<div v-else-if="result.landed" :class="$style.good">{{ i18n.tsx._mech._landerPuzzle.solvedHint({ par: par.toString() }) }}</div>
+			</div>
+			<div v-else :class="$style.note">{{ i18n.ts._mech._landerPuzzle.notFlown }}</div>
 		</div>
-		<div v-else :class="$style.note">{{ i18n.ts._mech._landerPuzzle.notFlown }}</div>
 
 		<div :class="$style.buttons">
 			<MkButton rounded type="button" @keydown.enter.stop @click="resetInputs"><i class="ti ti-refresh"></i> {{ i18n.ts._mech._landerPuzzle.reset }}</MkButton>

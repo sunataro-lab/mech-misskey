@@ -63,7 +63,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			><i class="ti ti-rotate-2"></i></button>
 			<button
 				class="_button" type="button" :class="$style.hold" :disabled="!active" :aria-label="i18n.ts._mech._landerGame.throttleDown"
-				@keydown.enter.stop @click="bumpThrottle(-10)"
+				@keydown.enter.stop @click="bumpThrottle(-10); releaseFocus($event)"
 			><i class="ti ti-minus"></i></button>
 			<button
 				class="_button" type="button" :class="[$style.hold, $style.boost, boost ? $style.holdOn : null]" :disabled="!active"
@@ -72,7 +72,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			><i class="ti ti-flame"></i></button>
 			<button
 				class="_button" type="button" :class="$style.hold" :disabled="!active" :aria-label="i18n.ts._mech._landerGame.throttleUp"
-				@keydown.enter.stop @click="bumpThrottle(10)"
+				@keydown.enter.stop @click="bumpThrottle(10); releaseFocus($event)"
 			><i class="ti ti-plus"></i></button>
 			<button
 				class="_button" type="button" :class="[$style.hold, turn === 1 ? $style.holdOn : null]" :disabled="!active"
@@ -81,15 +81,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 			><i class="ti ti-rotate-clockwise-2"></i></button>
 		</div>
 		<MkRange v-model="throttle" :min="0" :max="100" :step="5" :disabled="!active" :textConverter="(v) => `${v}%`" continuousUpdate>
-			<template #label>{{ i18n.ts._mech._landerGame.throttle }}<template v-if="boost"> · {{ i18n.ts._mech._landerGame.boost }}</template></template>
+			<template #label>{{ i18n.ts._mech._landerGame.throttle }}<template v-if="boost"> · {{ i18n.ts._mech._landerGame.boostOn }}</template></template>
 		</MkRange>
 		<div :class="$style.buttons">
-			<MkButton rounded :disabled="ended" @click="paused = !paused"><i :class="paused ? 'ti ti-player-play' : 'ti ti-player-pause'"></i> {{ paused ? i18n.ts._mech._landerGame.resume : i18n.ts._mech._landerGame.pause }}</MkButton>
+			<MkButton rounded :disabled="ended" @click="togglePause($event)"><i :class="paused ? 'ti ti-player-play' : 'ti ti-player-pause'"></i> {{ paused ? i18n.ts._mech._landerGame.resume : i18n.ts._mech._landerGame.pause }}</MkButton>
 			<span :class="$style.small">{{ i18n.ts._mech._landerGame.warp }}</span>
 			<button
 				v-for="w in WARPS" :key="w"
 				class="_button" type="button" :class="[$style.warp, warp === w ? $style.warpOn : null]" :aria-pressed="warp === w"
-				@keydown.enter.stop @click="warp = w"
+				@keydown.enter.stop @click="warp = w; releaseFocus($event)"
 			>×{{ w }}</button>
 		</div>
 		<div v-if="ended" :class="$style.buttons">
@@ -318,7 +318,8 @@ function backToSelect() {
 
 /** URL の共有された地形が変わったとき（同じページのまま別のノートのリンクを開いたなど）。飛んでいる間は変えない */
 watch(() => [props.seed, props.body], () => {
-	if (active.value) return;
+	// active は一時停止の間は偽なので、started と ended で見る
+	if (started.value && !ended.value) return;
 	const seed = parseSeed(props.seed);
 	const b = parseBody(props.body);
 	if (seed == null && b == null) return;
@@ -419,7 +420,9 @@ function onKey(ev: KeyboardEvent, down: boolean) {
 	}
 	if (!active.value) return;
 	const t = ev.target as HTMLElement | null;
-	if (t != null && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+	// 文字を打つ欄では受けない。範囲の入力（type=range）は ← → ↑ ↓ が船とスロットルに行くよう、ゲームに渡す
+	// （いまのスライダー MkRange はフォーカスを持たないが、input の range にフォーカスが残ったときのため）
+	if (t != null && ((t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'range') || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
 	// フォーカスがゲームの外（メニュー・ダイアログ・ほかのリンクなど）にあるときは受けない
 	const doc = window.document;
 	if (t != null && t !== doc.body && t !== doc.documentElement && !(rootEl.value?.contains(t) ?? false)) return;
@@ -434,7 +437,8 @@ function onKey(ev: KeyboardEvent, down: boolean) {
 	} else if (k === 'ArrowDown' || k === 's') {
 		if (down) bumpThrottle(-10);
 	} else if (isBoost) {
-		// ボタンにフォーカスがあるときは、そのボタンの操作に任せる
+		// ボタンにフォーカスがあるときは、そのボタンの操作に任せる（軌道のゲームと同じ）。マウスやタッチで押した
+		// 一時停止・早送り・スロットルの ± のボタンは releaseFocus でフォーカスを外すので、スペースは全開に使える
 		if (t != null && t.tagName === 'BUTTON') return;
 		if (down) boost.value = true;
 	} else {
@@ -443,6 +447,27 @@ function onKey(ev: KeyboardEvent, down: boolean) {
 	ev.preventDefault();
 	ev.stopPropagation();
 }
+
+/** マウスやタッチで押したボタンからフォーカスを外す（キーボードで押したときは detail が 0 なので残す） */
+function releaseFocus(ev: MouseEvent) {
+	if (ev.detail > 0 && ev.currentTarget instanceof HTMLElement) ev.currentTarget.blur();
+}
+
+function togglePause(ev: MouseEvent) {
+	paused.value = !paused.value;
+	releaseFocus(ev);
+}
+
+// 一時停止の間はコマ送り（requestAnimationFrame）を止め、止めた絵を 1 回描く。続けるときに動かし直す。
+// 止めている間の描き直しは、大きさが変わったとき（ResizeObserver）だけ要る。色はテーマに依らない
+watch(paused, v => {
+	if (v) {
+		stopLoop();
+		draw();
+	} else if (started.value && !ended.value) {
+		startLoop();
+	}
+});
 
 const onKeyDown = (ev: KeyboardEvent) => onKey(ev, true);
 const onKeyUp = (ev: KeyboardEvent) => onKey(ev, false);
@@ -745,7 +770,7 @@ onDeactivated(() => {
 
 onActivated(() => {
 	attachKeys();
-	if (started.value && !ended.value) startLoop();
+	if (started.value && !ended.value && !paused.value) startLoop();
 	else draw();
 });
 

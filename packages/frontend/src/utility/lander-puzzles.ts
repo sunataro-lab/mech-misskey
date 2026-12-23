@@ -20,7 +20,7 @@ export type LanderPlanSegment = {
 	height: number;
 	/** スロットル [%]（0〜100） */
 	throttle: number;
-	/** 姿勢の角度 [°]。0 が真上向き、正が右（推力が +x へ傾く）。この角度へ一定の速さで回す */
+	/** 姿勢の角度 [°]。0 が真上向き、正が右（推力が +x へ傾く）。この角度へ一定の角速度で回す */
 	angle: number;
 };
 
@@ -73,10 +73,10 @@ export const LANDER_PUZZLES: LanderPuzzle[] = [
 	// 速く落ちてくる。燃料が少ない
 	{ key: 'fast', body: 'moon', seed: 14, pad: 0, start: { offset: 0, height: 2500, vx: 0, vy: -80 }, fuel: 65, segments: 2,
 		plan: [{ height: 629, throttle: 50, angle: -8 }, { height: 504, throttle: 100, angle: 0 }] },
-	// 横の速さを消してから降りる
+	// 水平速度を消してから降りる
 	{ key: 'side', body: 'moon', seed: 15, pad: 0, start: { offset: -500, height: 1200, vx: 25, vy: -10 }, fuel: 300, segments: 2,
 		plan: [{ height: 1142, throttle: 8, angle: -62 }, { height: 299, throttle: 54, angle: -1 }] },
-	// 火星で横の速さを消す
+	// 火星で水平速度を消す
 	{ key: 'sideMars', body: 'mars', seed: 17, pad: 0, start: { offset: 450, height: 1500, vx: -30, vy: -10 }, fuel: 400, segments: 2,
 		plan: [{ height: 1507, throttle: 11, angle: 60 }, { height: 524, throttle: 100, angle: 0 }] },
 	// 火星で燃料がぎりぎり

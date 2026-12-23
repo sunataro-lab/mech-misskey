@@ -22963,11 +22963,11 @@ export interface Locale extends ILocale {
              */
             "altitude": string;
             /**
-             * 縦の速さ
+             * 垂直速度
              */
             "vSpeed": string;
             /**
-             * 横の速さ
+             * 水平速度
              */
             "hSpeed": string;
             /**
@@ -22983,7 +22983,7 @@ export interface Locale extends ILocale {
              */
             "twr": string;
             /**
-             * 推力
+             * スロットル
              */
             "throttle": string;
             /**
@@ -22995,11 +22995,11 @@ export interface Locale extends ILocale {
              */
             "right": string;
             /**
-             * 推力を上げる
+             * スロットルを上げる
              */
             "throttleUp": string;
             /**
-             * 推力を下げる
+             * スロットルを下げる
              */
             "throttleDown": string;
             /**
@@ -23063,7 +23063,7 @@ export interface Locale extends ILocale {
              */
             "crashTooFast": ParameterizedString<"v" | "max">;
             /**
-             * 横に {v} m/s で動いていて倒れました（上限 {max} m/s）
+             * 水平速度 {v} m/s で倒れました（上限 {max} m/s）
              */
             "crashSideways": ParameterizedString<"v" | "max">;
             /**
@@ -23095,15 +23095,15 @@ export interface Locale extends ILocale {
              */
             "howToPlay": string;
             /**
-             * 天体を選んで「降下を始める」を押します。推力はスライダーか ↑ ↓（W S）で 10% ずつ変え、スペースを押している間は全開です。← →（A D）で船を回します
+             * 天体を選んで「降下を始める」を押します。スロットルはスライダーか ↑ ↓（W S）で 10% ずつ変え、スペースを押している間は全開です。← →（A D）で船を回します
              */
             "howToPlay1": string;
             /**
-             * 船を傾けると推力が横にも向き、横の速さを変えられます。黄色の着地点の上で船をまっすぐに戻し、ゆっくり降ります
+             * 船を傾けると推力が横にも向き、水平速度を変えられます。黄色の着地点の上で船をまっすぐに戻し、ゆっくり降ります
              */
             "howToPlay2": string;
             /**
-             * 下向き {vy} m/s・横 {vx} m/s・傾き {tilt}° 以内で、脚の両端が着地点に入れば着地です。計器の緑は上限の内、赤は上限の外です
+             * 下向きの垂直速度 {vy} m/s・水平速度 {vx} m/s・傾き {tilt}° 以内で、脚の両端が着地点に入れば着地です。計器の緑は上限の内、赤は上限の外です
              */
             "howToPlay3": ParameterizedString<"vy" | "vx" | "tilt">;
             /**
@@ -23115,9 +23115,15 @@ export interface Locale extends ILocale {
              */
             "model": ParameterizedString<"moon" | "mars" | "isp">;
             /**
-             * {body}に着地 {stars} 燃料の残り {fuel}%・下向き {vy} m/s（{time}） 同じ地形: {link}
+             * {body}に着地 {stars}
+             * 燃料の残り {fuel}%・下向き {vy} m/s（{time}）
+             * 同じ地形: {link}
              */
             "shareText": ParameterizedString<"body" | "stars" | "fuel" | "vy" | "time" | "link">;
+            /**
+             * 全開
+             */
+            "boostOn": string;
         };
         "_landerPuzzle": {
             /**
@@ -23141,19 +23147,15 @@ export interface Locale extends ILocale {
              */
             "body": string;
             /**
-             * 重力 {g} m/s²
-             */
-            "gravity": ParameterizedString<"g">;
-            /**
              * 高さ
              */
             "height": string;
             /**
-             * 縦の速さ
+             * 垂直速度
              */
             "vSpeed": string;
             /**
-             * 横の速さ
+             * 水平速度
              */
             "hSpeed": string;
             /**
@@ -23173,7 +23175,7 @@ export interface Locale extends ILocale {
              */
             "left": ParameterizedString<"v">;
             /**
-             * 着地点までの横の距離
+             * 着地点までの水平距離
              */
             "padDistance": string;
             /**
@@ -23201,11 +23203,11 @@ export interface Locale extends ILocale {
              */
             "maxThrottle": string;
             /**
-             * 着陸船: 乾燥質量 {dry} kg、最大推力 {thrust} N、比推力 {isp} s、姿勢を回す速さ {rate}°/s
+             * 着陸船: 乾燥質量 {dry} kg、最大推力 {thrust} N、比推力 {isp} s、姿勢変更の角速度 {rate}°/s
              */
             "lander": ParameterizedString<"dry" | "thrust" | "isp" | "rate">;
             /**
-             * 着地の上限: 下への速さ {vy} m/s、横の速さ {vx} m/s、傾き {tilt}°
+             * 着地の上限: 降下速度 {vy} m/s、水平速度 {vx} m/s、傾き {tilt}°
              */
             "limits": ParameterizedString<"vy" | "vx" | "tilt">;
             /**
@@ -23237,7 +23239,7 @@ export interface Locale extends ILocale {
              */
             "angle": string;
             /**
-             * 最初の区間が始まるまではエンジンを止めて落ちます。区間は高さの順に始まり、次の区間が始まるまで続きます。始めの高さ以上の値にすると最初から始まります。角度へは一定の速さで回します
+             * 最初の区間が始まるまではエンジンを止めて落ちます。区間は高さの順に始まり、次の区間が始まるまで続きます。始めの高さ以上の値にすると最初から始まります。角度へは一定の角速度で回します
              */
             "segHint": string;
             /**
@@ -23277,11 +23279,11 @@ export interface Locale extends ILocale {
              */
             "landed": string;
             /**
-             * 下への速さが速すぎて、壊れました
+             * 降下速度が速すぎて、壊れました
              */
             "reasonTooFast": string;
             /**
-             * 横の速さが速すぎて、倒れました
+             * 水平速度が速すぎて、倒れました
              */
             "reasonSideways": string;
             /**
@@ -23313,11 +23315,11 @@ export interface Locale extends ILocale {
              */
             "timeout": ParameterizedString<"max">;
             /**
-             * 着いたときの下への速さ
+             * 着いたときの降下速度
              */
             "touchVy": string;
             /**
-             * 着いたときの横の速さ
+             * 着いたときの水平速度
              */
             "touchVx": string;
             /**
@@ -23325,17 +23327,9 @@ export interface Locale extends ILocale {
              */
             "touchTilt": string;
             /**
-             * 上限
-             */
-            "limit": string;
-            /**
              * 使った燃料
              */
             "fuelUsed": string;
-            /**
-             * 目安
-             */
-            "par": string;
             /**
              * かかった時間
              */
@@ -23418,17 +23412,17 @@ export interface Locale extends ILocale {
             };
             "side": {
                 /**
-                 * 横の速さを消す
+                 * 水平速度を消す
                  */
                 "title": string;
                 /**
-                 * 月の高さ 1,200 m。着地点は 500 m 右で、右へ 25 m/s で動いています。横の速さを消してから降ります
+                 * 月の高さ 1,200 m。着地点は 500 m 右で、右へ 25 m/s で動いています。水平速度を消してから降ります
                  */
                 "desc": string;
             };
             "sideMars": {
                 /**
-                 * 火星で横の速さを消す
+                 * 火星で水平速度を消す
                  */
                 "title": string;
                 /**
@@ -23476,6 +23470,18 @@ export interface Locale extends ILocale {
                  */
                 "desc": string;
             };
+            /**
+             * {body}（重力 {g} m/s²）
+             */
+            "bodyGravity": ParameterizedString<"body" | "g">;
+            /**
+             * （上限 {max}）
+             */
+            "limitNote": ParameterizedString<"max">;
+            /**
+             * （目安 {par}）
+             */
+            "parNote": ParameterizedString<"par">;
         };
     };
 }
