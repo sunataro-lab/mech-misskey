@@ -14,6 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:tabindex="scrollable ? 0 : undefined"
 			:role="scrollable ? 'region' : undefined"
 			:aria-label="scrollable ? i18n.ts._mech._rbd.diagram : undefined"
+			@keydown.enter.stop
 			@keydown.up.stop
 			@keydown.down.stop
 			@keydown.left.stop

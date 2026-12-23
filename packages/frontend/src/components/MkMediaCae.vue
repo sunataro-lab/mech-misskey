@@ -28,7 +28,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<i class="ti ti-x"></i> {{ i18n.ts._mech._caeFile.close }}
 				</button>
 			</template>
-			<a :class="$style.action" :href="media.url" :title="media.name" :download="media.name" @click.stop>
+			<a :class="$style.action" :href="media.url" :title="media.name" :download="media.name" @keydown.enter.stop @click.stop>
 				<i class="ti ti-download"></i>
 			</a>
 		</div>

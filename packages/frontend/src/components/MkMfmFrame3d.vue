@@ -133,10 +133,14 @@ const view = computed(() => {
 	if ('error' in s) return { ...none, error: s.error };
 	const res = s.res;
 	const fix = new Set(model.supports.filter(x => x.kind === 'fix').map(x => x.node));
+	// 丸めの残り（いちばん大きい反力の 1e-9 倍まで）は 0 と出す
+	const cut = (from: number, to: number) => 1e-9 * Math.max(...res.reactions.flatMap(r => r.r.slice(from, to).map(Math.abs)));
+	const [cutF, cutM] = [cut(0, 3), cut(3, 6)];
+	const chop = (v: number, eps: number) => Math.abs(v) <= eps ? 0 : v;
 	const reactions = res.reactions.slice(0, REACTION_ROWS).map(r => ({
 		node: r.node + 1,
-		r: r.r,
-		m: fix.has(r.node) ? fmt(Math.hypot(r.r[3], r.r[4], r.r[5]), 3) : '—',
+		r: r.r.slice(0, 3).map(v => chop(v, cutF)),
+		m: fix.has(r.node) ? fmt(chop(Math.hypot(r.r[3], r.r[4], r.r[5]), cutM), 3) : '—',
 	}));
 	return {
 		error: null,

@@ -14468,7 +14468,7 @@ export interface Locale extends ILocale {
              */
             "nextPuzzle": string;
             /**
-             * 最初から
+             * リセット
              */
             "resetPuzzle": string;
             /**
@@ -20003,7 +20003,7 @@ export interface Locale extends ILocale {
              */
             "todayDesc": string;
             /**
-             * {max} 字を超えた {n} 字は使っていません
+             * {max} 文字を超えた {n} 文字は使っていません
              */
             "builderTooLong": ParameterizedString<"max" | "n">;
         };
@@ -20483,7 +20483,7 @@ export interface Locale extends ILocale {
              */
             "dims": ParameterizedString<"d1" | "a2" | "a3" | "d4" | "d6">;
             /**
-             * Denavit–Hartenberg の表で寸法を決め、Pieper の分け方（手首の中心から θ1〜θ3、残りの向きから θ4〜θ6）で解いています。肩・肘・手首のボタンで 8 つの解を切り替えます。関節の制限と干渉は入れていません。動きは関節の角を補間しています
+             * Denavit–Hartenberg の表で寸法を決め、Pieper の分け方（手首の中心から θ1〜θ3、残りの向きから θ4〜θ6）で解いています。肩・肘・手首のボタンで 8 つの解を切り替えます。関節の制限と干渉は入れていません。動きは関節の角を補間しています。図の座標軸は手先と目標の 2 組で、届けば重なります。赤い方が目標です
              */
             "legend": string;
         };

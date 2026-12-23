@@ -15,6 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			tabindex="0"
 			:aria-label="i18n.ts._mech._arm2.sceneLabel"
 			@pointerdown="onPointer"
+			@keydown.enter.stop
 			@keydown="onKey"
 		>
 			<circle :class="$style.reach" :cx="CX" :cy="CY" :r="scale * (input.L1 + input.L2)"/>

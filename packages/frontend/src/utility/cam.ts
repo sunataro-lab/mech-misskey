@@ -277,9 +277,25 @@ function camOutline(points: CamPoint[], corners: CamCorner[], rr: number): [numb
 	const limit = (rr * (1 - 1e-6)) ** 2;
 	const n = face.length;
 	const kept: number[] = [];
+	// 点の数の 2 乗の手間なので、配列に並べて数だけで比べ、前の点を削った中心から先に調べる（隣の点は同じ中心に削られることが多い）
+	const cx = Float64Array.from(centers, q => q[0]);
+	const cy = Float64Array.from(centers, q => q[1]);
+	const m = cx.length;
+	let hint = 0;
 	for (let i = 0; i < n; i++) {
+		if (cut.has(i)) continue;
 		const [x, y] = face[i];
-		if (!cut.has(i) && centers.every(q => (q[0] - x) ** 2 + (q[1] - y) ** 2 >= limit)) kept.push(i);
+		let j = 0;
+		if ((cx[hint] - x) ** 2 + (cy[hint] - y) ** 2 >= limit) {
+			while (j < m) {
+				const dx = cx[j] - x;
+				const dy = cy[j] - y;
+				if (dx * dx + dy * dy < limit) break;
+				j++;
+			}
+			if (j === m) kept.push(i);
+			else hint = j;
+		}
 	}
 	if (kept.length === n || kept.length < 3) return face;
 

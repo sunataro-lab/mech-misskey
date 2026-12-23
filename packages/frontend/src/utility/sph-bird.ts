@@ -342,7 +342,12 @@ export function createBird(a: BirdInput, probe: BirdProbe = {}): BirdRun | null 
 		}
 		return f / (Math.PI * rc * rc);
 	};
-	const deflection = () => centerIdx >= 0 ? z0Center - sys.y[centerIdx] : 0;
+	// 真ん中が割れて箱の外へ出たら、出る前の最後の値のまま（出た位置は箱の深さで決まるだけなので、たわみに数えない）
+	let lastDefl = 0;
+	const deflection = () => {
+		if (centerIdx >= 0 && sys.dmg[centerIdx] === 0) lastDefl = z0Center - sys.y[centerIdx];
+		return lastDefl;
+	};
 	// 板は −z の向きに押されるので、力の符号を変える
 	const plateForce = () => -sys.contactFz[BODY_PLATE];
 	const history: BirdHistory = { t: [], pc: [], pAvg: [], defl: [], peakPc: 0, peakT: 0, maxDefl: 0 };

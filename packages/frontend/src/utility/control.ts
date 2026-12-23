@@ -440,10 +440,14 @@ function isUndamped([re, im]: Complex): boolean {
  * |G| は (ω − ωd)/σ の関数に近いので、ω = ωd + σ·tan(φ/2) を φ の等間隔で置く（ナイキスト線図の円もなめらかになる）
  */
 export function frequencySamples(tf: TransferFunction, [lo, hi]: [number, number], samples: number): number[] {
-	const ws = Array.from({ length: samples }, (_, i) => 10 ** (lo + (hi - lo) * i / (samples - 1)));
+	const roots = [...polyRoots(tf.num), ...polyRoots(tf.den)];
+	const axis = roots.filter(isUndamped).map(([, im]) => im);
+	// 虚軸の上の根の真上（|G| が 0 か ∞、位相が決まらない）に当たる点は使わない
+	const ws = Array.from({ length: samples }, (_, i) => 10 ** (lo + (hi - lo) * i / (samples - 1)))
+		.filter(w => axis.every(im => Math.abs(w - im) > 0.5 * AXIS_GAP * im));
 	const step = Math.LN10 * (hi - lo) / (samples - 1);
 	const extra: number[] = [];
-	for (const root of [...polyRoots(tf.num), ...polyRoots(tf.den)]) {
+	for (const root of roots) {
 		const [re, im] = root;
 		if (im <= 0) continue;
 		const undamped = isUndamped(root);
@@ -482,6 +486,12 @@ function gainPeak(points: BodePoint[], poles: Complex[]): BodeResult['peak'] {
 	return axis == null ? peak : { w: axis[1], db: Infinity };
 }
 
+/** 180° の整数倍に、丸めの誤差の幅で近い位相をその値にそろえる（ずっと −180° の系で、誤差の行き来を交差と数えないように） */
+function snapHalfTurn(deg: number): number {
+	const near = Math.round(deg / 180) * 180;
+	return Math.abs(deg - near) < 1e-9 ? near : deg;
+}
+
 /**
  * ボード線図。位相は根ごとの角度の和で出す（鋭い共振でも、隣の点との比べ方で 360° 飛ばない）。
  * 係数が負なら −180° から数える。交差が 2 つ以上あるときの余裕は、0 dB・0° にいちばん近いもの。
@@ -497,7 +507,7 @@ export function bode(tf: TransferFunction, decades: [number, number], samples = 
 		let phase = base;
 		for (const [zr, zi] of zeros) phase += Math.atan2(w - zi, -zr) * 180 / Math.PI;
 		for (const [pr, pi] of poles) phase -= Math.atan2(w - pi, -pr) * 180 / Math.PI;
-		return { w, gainDb: 20 * Math.log10(Math.hypot(nr, ni) / Math.hypot(dr, di)), phaseDeg: phase };
+		return { w, gainDb: 20 * Math.log10(Math.hypot(nr, ni) / Math.hypot(dr, di)), phaseDeg: snapHalfTurn(phase) };
 	};
 	const points = frequencySamples(tf, decades, samples).map(at);
 	// 線をまたぐ所を、式そのものの二分法で詰める（ゲインの傾きが急な共振の近くでは、直線の補間だと余裕が 1 割ほどずれる）
@@ -513,6 +523,10 @@ export function bode(tf: TransferFunction, decades: [number, number], samples = 
 
 	let phaseMargin: BodeResult['phaseMargin'] = null;
 	let gainMargin: BodeResult['gainMargin'] = null;
+	// ω = 0 で G が負の実数なら、そこも位相が −180° の点（K/(s² − a) のように、位相がずっと −180° の系はここだけ）
+	const dc = tf.den[0] !== 0 ? tf.num[0] / tf.den[0] : 0;
+	if (dc < 0 && Number.isFinite(dc)) gainMargin = { w: 0, db: -20 * Math.log10(-dc) };
+	const openLoopRhp = poles.some(p => p[0] > 1e-9 * Math.max(1, Math.hypot(...p)));
 	for (let i = 0; i + 1 < points.length; i++) {
 		const a = points[i];
 		const b = points[i + 1];
@@ -533,7 +547,13 @@ export function bode(tf: TransferFunction, decades: [number, number], samples = 
 			const atPole = jump && gainDb > a.gainDb && gainDb > b.gainDb;
 			if (jump && !atPole) continue;
 			const db = atPole ? -Infinity : -gainDb;
-			if (!Number.isNaN(db) && (gainMargin == null || Math.abs(db) < Math.abs(gainMargin.db))) gainMargin = { w, db };
+			if (Number.isNaN(db)) continue;
+			// 開ループの極が右半面に無ければ、−∞ はどんなに小さいゲインでも不安定ということなので、ほかの交差より先に出す
+			if (atPole && !openLoopRhp) {
+				gainMargin = { w, db };
+				break;
+			}
+			if (gainMargin == null || Math.abs(db) < Math.abs(gainMargin.db)) gainMargin = { w, db };
 		}
 	}
 	return { points, phaseMargin, gainMargin, peak: gainPeak(points, poles) };

@@ -519,7 +519,7 @@ function setHeatTime(v: unknown): void {
 }
 
 function setMaterial(mat: CaeMaterial): void {
-	clearErrors('k', 'c', 'angle');
+	resetFields();
 	// 熱の条件があれば、熱伝導率と比熱も材料の値にする
 	// 直交異方性の材料を選んでいたら外す（同じ並びで切り替える。mech.2）
 	change(m => withOrtho({ ...m, material: { ...mat }, ...(m.heat != null ? { heat: { ...m.heat, ...heatDefaults(mat) } } : {}) }, null));

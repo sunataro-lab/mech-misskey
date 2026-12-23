@@ -121,7 +121,8 @@ export function judgeLaminate(p: LaminatePuzzle, plies: readonly number[]): Lami
 export function formatLoadFactor(f: number): string {
 	if (!Number.isFinite(f)) return '∞';
 	if (f >= 100) return '≥ 100';
-	return (f < 1 ? Math.floor(f * 100) / 100 : f).toFixed(2);
+	// 0.29 × 100 = 28.999999999999996 のような丸めの誤差では切り捨てない
+	return (f < 1 ? Math.min(99, Math.floor(f * 100 + 1e-9)) / 100 : f).toFixed(2);
 }
 
 export function puzzleStar(p: LaminatePuzzle, v: LaminateVerdict): boolean {

@@ -1065,7 +1065,7 @@ type Hit = Selection;
 
 /** 指した所にあるもの（選んでいる層を先に、小さいものを先に） */
 function hitTest(x: number, y: number): Hit | null {
-	const tol = 6 / scale.value;
+	const tol = pickTolerance(6);
 	// 同じ中心に軸がいくつもある（遊星の太陽・キャリア・内歯車）ときは、選んでいる層に部品がある軸を先に
 	const near = doc.value.shafts.filter(s => {
 		const [sx, sy] = shaftPos(s);
@@ -1131,11 +1131,16 @@ function newSize(): { z: number; m: number; r: number } | { d: number; r: number
 	return { z, m: newM.value, r: newM.value * z / 2 };
 }
 
+/** 軸の近さの幅 [mm]。キーボードの十字は 5 mm の方眼の上だけを動くので、拡大していても方眼から外れた軸に届くようにする */
+function pickTolerance(px: number): number {
+	return cursor.value != null ? Math.max(px / scale.value, 3.6) : px / scale.value;
+}
+
 /** 置く位置: 近くの軸があればその軸、かみ合う位置が近ければそこ、ほかは 5 mm の方眼 */
 function placement(x: number, y: number): { x: number; y: number; shaft: string | null } | null {
 	const size = newSize();
 	if (size == null) return null;
-	const tol = 8 / scale.value;
+	const tol = pickTolerance(8);
 	for (const s of doc.value.shafts) {
 		if (s.mount == null && Math.hypot(x - s.x, y - s.y) < tol) return { x: s.x, y: s.y, shaft: s.id };
 	}

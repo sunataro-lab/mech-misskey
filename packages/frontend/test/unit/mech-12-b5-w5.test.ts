@@ -81,7 +81,7 @@ describe('正しい入力で描ける', () => {
 
 	test('frame3d: 図と反力の表', async () => {
 		const r = await draw(MkMfmFrame3d, 'cantilever L=3 P=10');
-		await vi.waitFor(() => expect(r.container.querySelector('svg[role="img"]')).not.toBeNull());
+		await vi.waitFor(() => expect(r.container.querySelector('svg[role="application"], svg[role="img"]')).not.toBeNull());
 		// 片持ちはりの根元の反力は Rz = 10 kN、モーメントは 30 kN·m
 		const cells = [...r.container.querySelectorAll('tbody td')].map(e => e.textContent);
 		expect(cells.slice(2)).toEqual(['10', '30']);
@@ -90,7 +90,7 @@ describe('正しい入力で描ける', () => {
 
 	test('arm6: 図・スライダー 6 本・解の番号', async () => {
 		const r = await draw(MkMfmArm6, 'x=0.5 y=0.2 z=0.6 pitch=90');
-		await vi.waitFor(() => expect(r.container.querySelector('svg[role="img"]')).not.toBeNull());
+		await vi.waitFor(() => expect(r.container.querySelector('svg[role="application"], svg[role="img"]')).not.toBeNull());
 		expect(r.container.querySelectorAll('input[type="range"]').length).toBe(6);
 		expect(text(r)).toContain('θ6 = ');
 		expect(r.container.innerHTML).not.toContain('NaN');
@@ -142,7 +142,7 @@ describe('極端でも読める入力では、図に NaN・Infinity を出さな
 				const r = await draw(component, source);
 				const label = source.slice(0, 40);
 				expect(fallback(r, name), label).toBeNull();
-				if (component === MkMfmFrame3d || component === MkMfmArm6) await vi.waitFor(() => expect(r.container.querySelector('svg[role="img"]')).not.toBeNull());
+				if (component === MkMfmFrame3d || component === MkMfmArm6) await vi.waitFor(() => expect(r.container.querySelector('svg[role="application"], svg[role="img"]')).not.toBeNull());
 				for (const el of r.container.querySelectorAll('svg, svg *')) {
 					for (const a of el.attributes) expect(a.value, `${label}: ${el.tagName} ${a.name}`).not.toMatch(/NaN|Infinity/);
 				}

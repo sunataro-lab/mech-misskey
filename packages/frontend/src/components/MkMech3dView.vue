@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	ref="viewEl"
 	:class="$style.view"
 	:viewBox="`0 0 ${W} ${H}`"
-	role="img"
+	role="application"
 	tabindex="0"
 	:aria-label="ariaLabel"
 	:aria-roledescription="i18n.ts._mech._view3d.roleDescription"
@@ -24,6 +24,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	@pointermove="onMove"
 	@pointerup="onUp"
 	@pointercancel="onUp"
+	@keydown.enter.stop
 	@keydown="onKey"
 	@dblclick="reset"
 >

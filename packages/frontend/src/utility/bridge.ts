@@ -704,7 +704,8 @@ export function solveBridge(p: BridgePuzzle, d: BridgeDesign, road: number[]): B
 
 /** 使用率の表示（小数 2 桁）。1 を超えたら切り上げて、不合格の 1.004 が合格の 1.00 と同じに見えないようにする */
 export function formatUse(u: number): string {
-	return (u > 1 ? Math.ceil(u * 100) / 100 : u).toFixed(2);
+	// 1.1 × 100 = 110.00000000000001 のような丸めの誤差では切り上げない
+	return (u > 1 ? Math.max(101, Math.ceil(u * 100 - 1e-9)) / 100 : u).toFixed(2);
 }
 
 /** 組み方を確かめてから解く。確かめが通らなければ problems を返す */

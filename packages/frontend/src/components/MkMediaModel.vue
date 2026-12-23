@@ -23,7 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button v-else-if="state === 'ready' || state === 'loading'" class="_button" :class="$style.action" type="button" @keydown.enter.stop @click.stop="close">
 				<i class="ti ti-x"></i> {{ i18n.ts._mech._model.close }}
 			</button>
-			<a :class="$style.action" :href="media.url" :title="media.name" :download="media.name" @click.stop>
+			<a :class="$style.action" :href="media.url" :title="media.name" :download="media.name" @keydown.enter.stop @click.stop>
 				<i class="ti ti-download"></i>
 			</a>
 		</div>
