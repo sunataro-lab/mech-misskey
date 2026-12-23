@@ -49,7 +49,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, defineAsyncComponent, ref } from 'vue';
 import MkMfmMechCard from '@/components/MkMfmMechCard.vue';
 import MkMfmKnob from '@/components/MkMfmKnob.vue';
-import { autoScale, deformedShape, FRAME3D_MAX_LENGTH, FRAME3D_MAX_MEMBERS, FRAME3D_MAX_NODES, Frame3dError, parseFrame3d, solveFrame3d } from '@/utility/frame3d.js';
+import { autoScale, deformedShape, FRAME3D_MAX_LENGTH, FRAME3D_MAX_MEMBERS, FRAME3D_MAX_NODES, Frame3dError, modelSize, parseFrame3d, solveFrame3d } from '@/utility/frame3d.js';
 import type { Frame3dModel, Frame3dResult, Vec3 } from '@/utility/frame3d.js';
 import type { View3dArrow, View3dLine, View3dPoint } from '@/utility/mech-view3d.js';
 import { fmt } from '@/utility/mech-expr.js';
@@ -135,7 +135,8 @@ const view = computed(() => {
 	const fix = new Set(model.supports.filter(x => x.kind === 'fix').map(x => x.node));
 	// 丸めの残り（いちばん大きい反力の 1e-9 倍まで）は 0 と出す
 	const cut = (from: number, to: number) => 1e-9 * Math.max(...res.reactions.flatMap(r => r.r.slice(from, to).map(Math.abs)));
-	const [cutF, cutM] = [cut(0, 3), cut(3, 6)];
+	const cutF = cut(0, 3);
+	const cutM = Math.max(cut(3, 6), cutF * modelSize(model));
 	const chop = (v: number, eps: number) => Math.abs(v) <= eps ? 0 : v;
 	const reactions = res.reactions.slice(0, REACTION_ROWS).map(r => ({
 		node: r.node + 1,

@@ -1067,10 +1067,10 @@ type Hit = Selection;
 function hitTest(x: number, y: number): Hit | null {
 	const tol = pickTolerance(6);
 	// 同じ中心に軸がいくつもある（遊星の太陽・キャリア・内歯車）ときは、選んでいる層に部品がある軸を先に
-	const near = doc.value.shafts.filter(s => {
+	const near = doc.value.shafts.map(s => {
 		const [sx, sy] = shaftPos(s);
-		return Math.hypot(x - sx, y - sy) < tol;
-	});
+		return { id: s.id, d: Math.hypot(x - sx, y - sy) };
+	}).filter(s => s.d < tol).sort((a, b) => a.d - b.d);
 	for (const s of near) {
 		const onLayer = doc.value.parts.find(p => p.kind !== 'rack' && p.shaft === s.id && p.layer === layer.value);
 		if (onLayer != null) return { type: 'part', id: onLayer.id };

@@ -342,7 +342,7 @@ export function createBird(a: BirdInput, probe: BirdProbe = {}): BirdRun | null 
 		}
 		return f / (Math.PI * rc * rc);
 	};
-	// 真ん中が割れて箱の外へ出たら、出る前の最後の値のまま（出た位置は箱の深さで決まるだけなので、たわみに数えない）
+	// 真ん中が割れたら、割れる前の最後の値のまま（飛んだ破片の位置は板のたわみではない）
 	let lastDefl = 0;
 	const deflection = () => {
 		if (centerIdx >= 0 && sys.dmg[centerIdx] === 0) lastDefl = z0Center - sys.y[centerIdx];

@@ -182,11 +182,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 					<template v-if="analysis === 'heat'">
 						<div :class="$style.row">
-							<MkInput :modelValue="heat.k" type="number" small :class="$style.num" @update:modelValue="v => setHeatProp('k', v, 1e-3, 1e4)">
+							<MkInput :key="`k${matKey}`" :modelValue="heat.k" type="number" small :class="$style.num" @update:modelValue="v => setHeatProp('k', v, 1e-3, 1e4)">
 								<template #label>{{ i18n.ts._mech._caeEditor.heatK }}</template>
 								<template #suffix>W/(m·K)</template>
 							</MkInput>
-							<MkInput :modelValue="heat.c" type="number" small :class="$style.num" @update:modelValue="v => setHeatProp('c', v, 1, 1e5)">
+							<MkInput :key="`c${matKey}`" :modelValue="heat.c" type="number" small :class="$style.num" @update:modelValue="v => setHeatProp('c', v, 1, 1e5)">
 								<template #label>{{ i18n.ts._mech._caeEditor.heatC }}</template>
 								<template #suffix>J/(kg·K)</template>
 							</MkInput>
@@ -356,6 +356,8 @@ function toNumber(v: unknown): number | null {
 const fieldErrors = ref<Record<string, string>>({});
 /** 欄を作り直すための番号。はねた値が欄に残ったまま、理由だけが消えないように、両方を一緒に消す */
 const formKey = ref(0);
+/** 材料を選ぶと値が変わる欄だけを作り直すための番号（パネルごと作り直すと、押したボタンの焦点が消える） */
+const matKey = ref(0);
 
 function resetFields(): void {
 	fieldErrors.value = {};
@@ -519,7 +521,8 @@ function setHeatTime(v: unknown): void {
 }
 
 function setMaterial(mat: CaeMaterial): void {
-	resetFields();
+	clearErrors('k', 'c', 'angle');
+	matKey.value++;
 	// 熱の条件があれば、熱伝導率と比熱も材料の値にする
 	// 直交異方性の材料を選んでいたら外す（同じ並びで切り替える。mech.2）
 	change(m => withOrtho({ ...m, material: { ...mat }, ...(m.heat != null ? { heat: { ...m.heat, ...heatDefaults(mat) } } : {}) }, null));

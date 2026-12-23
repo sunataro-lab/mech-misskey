@@ -135,7 +135,7 @@ const view = computed<View>(() => {
 			phaseRange,
 			phaseTicks: stepTicks(phaseRange[0], phaseRange[1], 45),
 			phaseLines,
-			phaseMarkers: gm != null ? [[Math.log10(gm.w), phaseAt(result.points, gm.w)]] : [],
+			phaseMarkers: gm != null && gm.w > 0 ? [[Math.log10(gm.w), phaseAt(result.points, gm.w)]] : [],
 			gmText: gm == null ? '∞' : `${gm.db === -Infinity ? '−∞' : formatNumber(gm.db)} dB${i18n.ts._mech._punct.open}ω = ${formatNumber(gm.w)} rad/s${i18n.ts._mech._punct.close}`,
 			pmText: pm == null ? i18n.ts._mech._control.none : `${formatNumber(pm.deg)}°${i18n.ts._mech._punct.open}ω = ${formatNumber(pm.w)} rad/s${i18n.ts._mech._punct.close}`,
 			peakText: peak == null ? null : `${peak.db === Infinity ? '∞' : `${formatNumber(peak.db)} dB`}${i18n.ts._mech._punct.open}ω = ${formatNumber(peak.w)} rad/s${i18n.ts._mech._punct.close}`,

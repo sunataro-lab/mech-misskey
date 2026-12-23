@@ -526,7 +526,9 @@ export function bode(tf: TransferFunction, decades: [number, number], samples = 
 	// ω = 0 で G が負の実数なら、そこも位相が −180° の点（K/(s² − a) のように、位相がずっと −180° の系はここだけ）
 	const dc = tf.den[0] !== 0 ? tf.num[0] / tf.den[0] : 0;
 	if (dc < 0 && Number.isFinite(dc)) gainMargin = { w: 0, db: -20 * Math.log10(-dc) };
-	const openLoopRhp = poles.some(p => p[0] > 1e-9 * Math.max(1, Math.hypot(...p)));
+	const openLoopRhp = poles.some(p => p[0] > 1e-7 * Math.max(1, Math.hypot(...p)));
+	// −∞ が決まったら、ほかの交差のゲイン余裕は見ない
+	let noGainMargin = false;
 	for (let i = 0; i + 1 < points.length; i++) {
 		const a = points[i];
 		const b = points[i + 1];
@@ -539,21 +541,21 @@ export function bode(tf: TransferFunction, decades: [number, number], samples = 
 		// −180° + 360°k の線をまたいだところ
 		const ka = Math.floor((a.phaseDeg + 180) / 360);
 		const kb = Math.floor((b.phaseDeg + 180) / 360);
-		if (ka !== kb) {
+		if (ka !== kb && !noGainMargin) {
 			const line = -180 + 360 * Math.max(ka, kb);
 			const { w, gainDb } = crossing(a, b, p => p.phaseDeg - line);
 			// 虚軸の上の極では位相が跳び、ゲインは ∞ になる（どんなに小さいゲインでも不安定）。虚軸の上の零点は 0 なので余裕に数えない
 			const jump = Math.abs(at(w * (1 + 1e-9)).phaseDeg - at(w * (1 - 1e-9)).phaseDeg) > 90;
-			const atPole = jump && gainDb > a.gainDb && gainDb > b.gainDb;
+			// 右半面の根の虚部の所でも、角度の数え方だけで 360° 跳ぶので、極がそこにあることを確かめる
+			const atPole = jump && poles.some(p => isUndamped(p) && Math.abs(w - p[1]) <= 2 * AXIS_GAP * p[1]);
 			if (jump && !atPole) continue;
 			const db = atPole ? -Infinity : -gainDb;
 			if (Number.isNaN(db)) continue;
 			// 開ループの極が右半面に無ければ、−∞ はどんなに小さいゲインでも不安定ということなので、ほかの交差より先に出す
 			if (atPole && !openLoopRhp) {
 				gainMargin = { w, db };
-				break;
-			}
-			if (gainMargin == null || Math.abs(db) < Math.abs(gainMargin.db)) gainMargin = { w, db };
+				noGainMargin = true;
+			} else if (gainMargin == null || Math.abs(db) < Math.abs(gainMargin.db)) gainMargin = { w, db };
 		}
 	}
 	return { points, phaseMargin, gainMargin, peak: gainPeak(points, poles) };

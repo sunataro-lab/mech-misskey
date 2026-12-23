@@ -52,6 +52,22 @@ describe('ボード線図のゲイン余裕', () => {
 		expect(margins('1000000/((s^2+1)(s+10)^5)').gainMargin?.db).toBe(-Infinity);
 	});
 
+	test('−∞ と出すときも、位相余裕は全部の交差から選ぶ', () => {
+		// |G| = 1 は (ω² − 1)·√(ω² + 100) = 10 の正の根。位相は極の先なので −180° − atan(ω/10)
+		const { gainMargin, phaseMargin } = margins('10/((s^2+1)(s+10))');
+		expect(gainMargin?.db).toBe(-Infinity);
+		const w = phaseMargin!.w;
+		expect(Math.abs(w * w - 1) * Math.hypot(w, 10)).toBeCloseTo(10, 6);
+		expect(phaseMargin!.deg).toBeCloseTo((w < 1 ? 180 : 0) - Math.atan(w / 10) * 180 / Math.PI, 6);
+		expect(Math.abs(phaseMargin!.deg)).toBeLessThan(10);
+	});
+
+	test('右半面の零点の所を、虚軸の上の極と取り違えない', () => {
+		const { gainMargin } = margins('6(s^2-1.4s+12.25)/((s+16)(s+4.6))');
+		// 閉ループ 7K s² … の s の係数が 0 になるゲイン: 20.6 − 8.4K = 0
+		expect(gainMargin?.db).toBeCloseTo(20 * Math.log10(20.6 / 8.4), 6);
+	});
+
 	test('ふつうの系は今までどおり', () => {
 		// 1/(s(s+1)(s+2)): ω = √2 で |G| = 1/6
 		const { gainMargin } = margins('1/(s(s+1)(s+2))');

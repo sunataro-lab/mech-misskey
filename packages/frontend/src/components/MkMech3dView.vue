@@ -40,7 +40,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<circle v-else-if="p.kind === 'pin'" :class="$style.pin" :cx="p.x" :cy="p.y" r="4"/>
 		<circle v-else :class="$style.node" :cx="p.x" :cy="p.y" r="1.8"/>
 	</template>
-	<g :class="$style.triad">
+	<g :class="$style.triad" aria-hidden="true">
 		<template v-for="t in drawn.triad" :key="t.name">
 			<line :x1="TRIAD_X" :y1="TRIAD_Y" :x2="t.x" :y2="t.y"/>
 			<text :x="t.tx" :y="t.ty" text-anchor="middle" dominant-baseline="middle">{{ t.name }}</text>
