@@ -33,7 +33,7 @@ export type CaeRequest = {
 	temp?: { dT: number[]; fingerprint: string };
 };
 
-export type CaeErrorCode = 'geometry' | 'tooMany' | 'holeSmall' | 'mesh' | 'unstable' | 'noSupport' | 'noLoad' | 'tempMismatch' | 'failed' | 'timeout' | 'cancelled';
+export type CaeErrorCode = 'geometry' | 'tooMany' | 'holeSmall' | 'mesh' | 'unstable' | 'noSupport' | 'noLoad' | 'tempMismatch' | 'failed' | 'timeout' | 'cancelled' | 'unsupported';
 
 export type CaeResult =
 	| { ok: true; analysis: 'static'; mesh: CaeMesh; field: CaeField }

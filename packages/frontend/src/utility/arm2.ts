@@ -76,7 +76,9 @@ export function inverseArm2(L1: number, L2: number, x: number, y: number): Arm2S
 
 /** ヤコビアンの行列式 L1 L2 sin θ2（0 に近いほど特異姿勢に近い） */
 export function arm2Det(L1: number, L2: number, p: Arm2Pose): number {
-	return L1 * L2 * Math.sin(p.t2);
+	// θ2 = ±180° の sin は計算の誤差で 0 にならないので、0 にそろえる
+	const s = Math.sin(p.t2);
+	return Math.abs(s) < 1e-12 ? 0 : L1 * L2 * s;
 }
 
 /** 角を −π〜π に */

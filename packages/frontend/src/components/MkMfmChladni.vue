@@ -16,10 +16,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</span>
 		<span :class="$style.buttons">
 			<!-- 名前は変えず、まいている間は押された状態（aria-pressed）で伝える。止めたあとに押すと続きからまく -->
-			<button class="_button" :class="[$style.button, playing ? $style.active : null]" type="button" @keydown.enter.stop :aria-pressed="playing" @click="onSand">
+			<button class="_button" :class="[$style.button, playing ? $style.active : null]" type="button" :aria-pressed="playing" @keydown.enter.stop @click="onSand">
 				<i :class="playing ? 'ti ti-player-pause' : 'ti ti-player-play'"></i> {{ i18n.ts._mech._chladni.sand }}
 			</button>
-			<button class="_button" :class="$style.button" type="button" @keydown.enter.stop :disabled="sandPath === ''" @click="clearSand">
+			<button class="_button" :class="$style.button" type="button" :disabled="sandPath === ''" @keydown.enter.stop @click="clearSand">
 				<i class="ti ti-refresh"></i> {{ i18n.ts._mech._play.reset }}
 			</button>
 		</span>

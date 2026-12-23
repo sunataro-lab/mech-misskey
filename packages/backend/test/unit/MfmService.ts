@@ -65,6 +65,8 @@ describe('MfmService', () => {
 				'<time datetime="2026-12-10T12:00:00.000Z">2026-12-10T12:00:00.000Z</time>',
 			);
 			assert.equal(mfmService.toHtml(mfm.parse('$[countdown 2026-12-10T21:00]')), '<i>2026-12-10T21:00</i>');
+			// 暦に無い日は読まない
+			assert.equal(mfmService.toHtml(mfm.parse('$[countdown 2026-02-31T21:00+09:00]')), '<i>2026-02-31T21:00+09:00</i>');
 		});
 
 		test('linkage は書いた長さの文字のまま（ほかの関数と同じ扱い）', () => {

@@ -12,6 +12,7 @@ import { outputMember, parsePlanet, planetChecks, planetRatio, planetSpeeds, pla
 import { ARGS_MAX_LENGTH } from '@/utility/mech-args.js';
 import { MFM_CATALOG, builderForm, exampleBody } from '@/utility/mech-mfm-catalog.js';
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 const close = (a: number, b: number, tol = 1e-9) => Math.abs(a - b) <= tol;
 
@@ -96,6 +97,47 @@ describe('板カム', () => {
 		expect(solveCam(parseCam('cycloid h=40 rise=40 top=0 fall=40 rb=15 rr=12')!).undercut).toBe(true);
 		expect(solveCam(parseCam('uniform h=20')!).infiniteAccel).toBe(true);
 		expect(solveCam(parseCam('poly5 h=20')!).infiniteAccel).toBe(false);
+	});
+
+	test('輪郭は交差せず、どの角度のローラーにも食い込まない', () => {
+		const side = (a: number[], b: number[], q: number[]) => (b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0]);
+		for (const src of [
+			'cycloid', 'harmonic', 'poly5', 'uniform',
+			'uniform h=20 rise=60 top=60 fall=60 rb=15 rr=10 rpm=300',
+			'uniform h=20 rise=61.3 top=0 fall=70.7 rb=15 rr=10',
+			'uniform h=20 rise=180 top=0 fall=180 rb=15 rr=10 e=5',
+			'uniform h=20 rise=60 top=60 fall=60 rb=15 rr=0',
+			'cycloid h=40 rise=40 top=0 fall=40 rb=15 rr=12',
+		]) {
+			const c = parseCam(src)!;
+			const r = solveCam(c);
+			const o = r.outline;
+			const n = o.length;
+			expect(n).toBeGreaterThan(600);
+			let crossings = 0;
+			for (let i = 0; i < n; i++) {
+				for (let j = i + 2; j < n; j++) {
+					if (i === 0 && j === n - 1) continue;
+					const [a, b, p, q] = [o[i], o[(i + 1) % n], o[j], o[(j + 1) % n]];
+					if (side(a, b, p) * side(a, b, q) < -1e-12 && side(p, q, a) * side(p, q, b) < -1e-12) crossings++;
+				}
+			}
+			expect(crossings, src).toBe(0);
+			const gap = Math.min(...o.map(s => Math.min(...r.points.map(p => Math.hypot(s[0] - p.pitch[0], s[1] - p.pitch[1])))));
+			expect(gap, src).toBeGreaterThan(c.rr * 0.995 - 1e-9);
+		}
+	});
+
+	test('削られる所が無ければ、輪郭はカムの面の点のまま', () => {
+		const r = solveCam(parseCam('cycloid')!);
+		expect(r.outline).toEqual(r.points.map(p => p.surface));
+	});
+
+	test('等速度の凸の角はアンダーカットになる（とがり従節ではならない）', () => {
+		const r = solveCam(parseCam('uniform h=20 rise=60 top=60 fall=60 rb=15 rr=10')!);
+		expect(r.undercut).toBe(true);
+		expect(r.rhoMin).toBe(0);
+		expect(solveCam(parseCam('uniform rr=0')!).undercut).toBe(false);
 	});
 
 	test('解けない入力は null（原文のまま出す）', () => {
@@ -234,7 +276,7 @@ describe('工房の見本と上限', () => {
 		expect(builderForm(MFM_CATALOG.find(x => x.name === 'arm2')!)).not.toBeNull();
 		// fix= と in= が数でないので、組み立て器は使わない
 		expect(builderForm(MFM_CATALOG.find(x => x.name === 'planet')!)).toBeNull();
-		const src = readFileSync(new URL('../../../frontend-shared/js/mfm-extra.ts', import.meta.url), 'utf-8');
+		const src = readFileSync(resolve(import.meta.dirname, '../../../frontend-shared/js/mfm-extra.ts'), 'utf-8');
 		const limit = (name: string) => Number(new RegExp(`\\n\\t${name}: (\\d+),`).exec(src)?.[1]);
 		expect(limit('cam')).toBe(4);
 		expect(limit('arm2')).toBe(4);

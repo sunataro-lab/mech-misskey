@@ -55,6 +55,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<span>{{ i18n.ts._mech._sphLab.wallYield }}: <b>{{ fmt(debrisResult.yielded * 100, 3) }} %</b>{{ i18n.tsx._mech._sphLab.paren({ text: `${i18n.ts._mech._sphLab.wallFailed} ${fmt(debrisResult.failed * 100, 3)} %` }) }}</span>
 						<span v-if="debrisResult.through > 0">{{ i18n.ts._mech._sphLab.through }}: <b>{{ fmt(debrisResult.through * 1e6, 3) }} mg</b></span>
 						<span v-else>{{ i18n.ts._mech._sphLab.throughNone }}</span>
+						<span>{{ i18n.ts._mech._sphLab.left }}: {{ i18n.ts._mech._sphLab.leftProj }} <b>{{ fmt(debrisResult.left.proj * 1e6, 3) }} mg</b><template v-if="debrisResult.bumper">{{ i18n.ts._mech._sphLab.listSep }}{{ i18n.ts._mech._sphLab.leftBumper }} <b>{{ fmt(debrisResult.left.bumper * 1e6, 3) }} mg</b></template>{{ i18n.ts._mech._sphLab.listSep }}{{ i18n.ts._mech._sphLab.leftWall }} <b>{{ fmt(debrisResult.left.wall * 1e6, 3) }} mg</b></span>
 						<span v-if="ranPhase === 'none'">{{ i18n.ts._mech._sphLab.projPhase }}: {{ i18n.ts._mech._sphLab.projPhaseNone }}</span>
 						<span v-else>{{ i18n.ts._mech._sphLab.projPhase }}: {{ i18n.ts._mech._sphLab.phases.melt }} <b>{{ fmt(debrisResult.melt * 100, 3) }} %</b><template v-if="ranPhase === 'all'">{{ i18n.ts._mech._sphLab.listSep }}{{ i18n.ts._mech._sphLab.phases.vapourOnset }} <b>{{ fmt(debrisResult.vapourOnset * 100, 3) }} %</b>{{ i18n.ts._mech._sphLab.listSep }}{{ i18n.ts._mech._sphLab.phases.vapour }} <b>{{ fmt(debrisResult.vapour * 100, 3) }} %</b></template><template v-else>{{ i18n.tsx._mech._sphLab.paren({ text: i18n.ts._mech._sphLab.mieNoVapour }) }}</template></span>
 					</template>
@@ -212,7 +213,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, onMounted, onUnmounted, reactive, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, onDeactivated, onMounted, onUnmounted, reactive, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkMfmPlot from '@/components/MkMfmPlot.vue';
@@ -222,7 +223,7 @@ import { BIRD_DEFAULTS, BIRD_PLATE_OPTIONS, planBird } from '@/utility/sph-bird.
 import type { BirdInput } from '@/utility/sph-bird.js';
 import { DEBRIS_DEFAULTS, DEBRIS_MODEL_OPTIONS, planDebris, sphereIgnores, sphereSolid } from '@/utility/sph-debris.js';
 import type { DebrisInput } from '@/utility/sph-debris.js';
-import { impactToFile, validateSphFile } from '@/utility/sph-impact.js';
+import { impactMaxMs, impactToFile, validateSphFile } from '@/utility/sph-impact.js';
 import type { ImpactInfo, ImpactInput, ImpactSnapshot } from '@/utility/sph-impact.js';
 import type { ImpactFrame } from '@/utility/sph-impact-common.js';
 import { FAILED_COLOR, PHASE_COLORS, SPH_COLOR_BY, drawFrame, sceneSize } from '@/utility/sph-draw.js';
@@ -331,6 +332,8 @@ const input = computed((): ImpactInput => kase.value === 'bird'
 
 const planned = computed(() => {
 	const i = input.value;
+	// バンパーを置くのに厚さ 0 では、置かない計算と区別が付かないので断る
+	if (i.case === 'debris' && withBumper.value && i.debris.tb === 0) return { kase: 'debris' as const, ok: false as const, code: 'bumperZero' as const };
 	return i.case === 'bird' ? { kase: 'bird' as const, ...planBird(i.bird) } : { kase: 'debris' as const, ...planDebris(i.debris) };
 });
 
@@ -407,7 +410,7 @@ function start(): void {
 	state.value = 'running';
 	const ran = input.value;
 	ranDebris.value = ran.case === 'debris' ? { eos: ran.debris.eos, proj: ran.debris.proj } : null;
-	const j = startImpact(ran, {
+	const j = startImpact(ran, impactMaxMs(ran), {
 		onInfo: (i, s) => {
 			info.value = i;
 			snapshot.value = s;
@@ -473,8 +476,9 @@ const birdResult = computed(() => {
 
 const debrisResult = computed(() => {
 	const s = snapshot.value;
-	if (s == null || s.case !== 'debris') return null;
-	return { defl: s.history.maxDefl, yielded: s.wallYield, failed: s.wallFailed, through: s.through, melt: s.melt, vapourOnset: s.vapourOnset, vapour: s.vapour };
+	const i = info.value;
+	if (s == null || i == null || s.case !== 'debris' || i.case !== 'debris') return null;
+	return { defl: s.history.maxDefl, yielded: s.wallYield, failed: s.wallFailed, through: s.through, left: s.left, bumper: i.plan.nBumper > 0, melt: s.melt, vapourOnset: s.vapourOnset, vapour: s.vapour };
 });
 
 const plot = computed(() => {
@@ -498,6 +502,12 @@ const plot = computed(() => {
 		return { axes, series: [{ points: d }], hlines: [], xLabel: 't [µs]', yLabel: 'w [mm]', label: i18n.ts._mech._sphLab.plotDebris };
 	}
 	return null;
+});
+
+// ほかのページに移ったら止める（ページは残るので、onUnmounted だけでは計算が続く）。タブを隠しただけなら、時間のかかる計算なので続ける
+onDeactivated(() => {
+	stop();
+	cancelVideo();
 });
 
 onUnmounted(() => {

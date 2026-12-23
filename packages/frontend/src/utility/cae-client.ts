@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-// 2 次元の CAE の計算を Web Worker で走らせる（Mech-Misskey で追加。mech.5）。Worker が使えなければ画面の側で計算する
+// 2 次元の CAE の計算を Web Worker で走らせる（Mech-Misskey で追加。mech.5）。
+// Worker が使えなければ解かずに知らせる（画面の側で解くと、終わるまで画面が固まり、止めることもできないため）
 
 import CaeSolver from '@/workers/cae-solver?worker';
 import type { CaeProgress, CaeRequest, CaeResult } from '@/utility/cae-run.js';
@@ -25,10 +26,7 @@ export function startCae(req: CaeRequest, onProgress?: (p: CaeProgress) => void)
 		worker = null;
 	}
 	if (worker == null) {
-		// Worker が無い環境（とても古いブラウザなど）。一度にまとめて計算する
-		// 計算の本体は、このときだけ読み込む（最初の組み立てに入れない）
-		const promise = import('@/utility/cae-run.js').then(({ runCae }) => runCae(JSON.parse(JSON.stringify(req)), onProgress));
-		return { promise, cancel: () => {} };
+		return { promise: Promise.resolve<CaeResult>({ ok: false, code: 'unsupported' }), cancel: () => {} };
 	}
 	const w = worker;
 	let settle: ((r: CaeResult) => void) | null = null;

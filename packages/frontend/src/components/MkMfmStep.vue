@@ -13,15 +13,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</span>
 	<template v-else-if="view.plot != null && view.result != null">
 		<span :class="$style.title">G(s) = {{ view.tfText }}</span>
-		<span :class="$style.plot" :title="i18n.ts._mech._control.replay" @click.stop="play">
+		<button class="_button" :class="$style.plot" type="button" :title="i18n.ts._mech._control.replay" @click.stop="play" @keydown.enter.stop @keydown.space.stop>
 			<MkMfmPlot
 				v-bind="view.plot"
 				:progress="progress"
 				:xLabel="i18n.ts._mech._control.time"
 				:yLabel="i18n.ts._mech._control.output"
-				:ariaLabel="`step: G(s) = ${view.tfText}`"
+				:ariaLabel="`${i18n.ts._mech._control.stepLabel}: G(s) = ${view.tfText}`"
 			/>
-		</span>
+		</button>
 		<MkMfmStepInfo :result="view.result"/>
 	</template>
 </span>
@@ -88,7 +88,7 @@ const { progress, play } = useDrawProgress();
 
 .plot {
 	display: block;
-	cursor: pointer;
+	width: 100%;
 }
 
 .pending {

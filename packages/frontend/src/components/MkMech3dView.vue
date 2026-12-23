@@ -6,11 +6,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 <!-- 骨組みを斜めから見た 3D の図（正射影の SVG）。ドラッグか矢印のキーで回し、Home かダブルクリックで戻す。右上のボタンで見下ろす角を変える（タッチの縦の動きはスクロールに残すため）。Z が上（Mech-Misskey で追加。mech.12） -->
 <template>
 <span :class="$style.root">
+<!-- 図の矢印や線に重ならないよう、ボタンは図の上の行に置く -->
+<span :class="$style.tilt">
+	<button class="_button" :class="$style.tiltButton" type="button" :aria-label="i18n.ts._mech._view3d.tiltUp" :title="i18n.ts._mech._view3d.tiltUp" :aria-disabled="pitch >= PITCH_MAX" @keydown.enter.stop @click="tilt(1)"><i class="ti ti-chevron-up"></i></button>
+	<button class="_button" :class="$style.tiltButton" type="button" :aria-label="i18n.ts._mech._view3d.tiltDown" :title="i18n.ts._mech._view3d.tiltDown" :aria-disabled="pitch <= -PITCH_MAX" @keydown.enter.stop @click="tilt(-1)"><i class="ti ti-chevron-down"></i></button>
+</span>
 <svg
 	ref="viewEl"
 	:class="$style.view"
 	:viewBox="`0 0 ${W} ${H}`"
-	role="img"
+	role="application"
 	tabindex="0"
 	:aria-label="ariaLabel"
 	:aria-roledescription="i18n.ts._mech._view3d.roleDescription"
@@ -19,6 +24,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	@pointermove="onMove"
 	@pointerup="onUp"
 	@pointercancel="onUp"
+	@keydown.enter.stop
 	@keydown="onKey"
 	@dblclick="reset"
 >
@@ -34,17 +40,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<circle v-else-if="p.kind === 'pin'" :class="$style.pin" :cx="p.x" :cy="p.y" r="4"/>
 		<circle v-else :class="$style.node" :cx="p.x" :cy="p.y" r="1.8"/>
 	</template>
-	<g :class="$style.triad">
+	<g :class="$style.triad" aria-hidden="true">
 		<template v-for="t in drawn.triad" :key="t.name">
 			<line :x1="TRIAD_X" :y1="TRIAD_Y" :x2="t.x" :y2="t.y"/>
 			<text :x="t.tx" :y="t.ty" text-anchor="middle" dominant-baseline="middle">{{ t.name }}</text>
 		</template>
 	</g>
 </svg>
-<span :class="$style.tilt">
-	<button class="_button" :class="$style.tiltButton" type="button" :aria-label="i18n.ts._mech._view3d.tiltUp" :title="i18n.ts._mech._view3d.tiltUp" :aria-disabled="pitch >= PITCH_MAX" @keydown.enter.stop @click="tilt(1)"><i class="ti ti-chevron-up"></i></button>
-	<button class="_button" :class="$style.tiltButton" type="button" :aria-label="i18n.ts._mech._view3d.tiltDown" :title="i18n.ts._mech._view3d.tiltDown" :aria-disabled="pitch <= -PITCH_MAX" @keydown.enter.stop @click="tilt(-1)"><i class="ti ti-chevron-down"></i></button>
-</span>
 </span>
 </template>
 
@@ -227,17 +229,14 @@ onDeactivated(stopFrame);
 
 <style module lang="scss">
 .root {
-	position: relative;
 	display: block;
 }
 
 .tilt {
-	position: absolute;
-	top: 2px;
-	right: 2px;
 	display: flex;
-	flex-direction: column;
-	gap: 2px;
+	justify-content: flex-end;
+	gap: 4px;
+	margin-bottom: 2px;
 }
 
 .tiltButton {
@@ -247,11 +246,9 @@ onDeactivated(stopFrame);
 	border: solid 1px var(--MI_THEME-divider);
 	border-radius: 6px;
 	background: var(--MI_THEME-buttonBg);
-	opacity: 0.8;
 
 	&:not([aria-disabled="true"]):hover {
 		background: var(--MI_THEME-buttonHoverBg);
-		opacity: 1;
 	}
 
 	&[aria-disabled="true"] {
@@ -266,6 +263,7 @@ onDeactivated(stopFrame);
 }
 
 .view {
+	display: block;
 	width: 100%;
 	height: auto;
 	cursor: grab;

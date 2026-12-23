@@ -17,7 +17,7 @@
 // - 稼働率 A = MTBF/(MTBF + MTTR)。故障までの時間は指数分布（故障率一定）として R(t) = exp(−t/MTBF)。
 //   同じものを並べた系の稼働率は、修理が独立して並行に進む前提で、直列 A^n・並列 1 − (1 − A)^n
 
-import { finiteNumber } from '@/utility/mech-expr.js';
+import { finiteNumber, fmt } from '@/utility/mech-expr.js';
 import { splitArgs } from '@/utility/mech-args.js';
 
 type Range = readonly [number, number];
@@ -315,11 +315,49 @@ export function rbdR(node: RbdNode): number {
 	}
 }
 
+/**
+ * 木の故障する確率 1 − R。R が 1 にごく近いと 1 − rbdR では桁が落ちるので、故障する側から足し合わせる
+ */
+export function rbdQ(node: RbdNode): number {
+	switch (node.kind) {
+		case 'block': return 1 - node.R;
+		case 'kofn': {
+			let s = 0;
+			for (let i = 0; i < node.k; i++) s += binom(node.n, i) * node.R ** i * (1 - node.R) ** (node.n - i);
+			return Math.min(1, s);
+		}
+		case 'standby': {
+			// 故障が n 回以上起こる確率（ポアソン分布の裾）。項は i = λt まで増えてから減る
+			let term = Math.exp(-node.lt);
+			let s = 0;
+			for (let i = 0; i < node.n + RBD_MAX_LT * 5; i++) {
+				if (i > 0) term *= node.lt / i;
+				if (i >= node.n) s += term;
+			}
+			return Math.min(1, s);
+		}
+		case 'series': return -Math.expm1(node.children.reduce((s, c) => s + Math.log1p(-rbdQ(c)), 0));
+		case 'parallel': return node.children.reduce((s, c) => s * rbdQ(c), 1);
+	}
+}
+
+/**
+ * 信頼度の表示。丸めて 1 になるときは 6 桁まで増やし、それでも 1 になるなら 1 − Q の形で書く
+ * （壊れうる系を R = 1 と出さない）
+ */
+export function formatReliability(R: number, Q: number, digits: number, qDigits = 3): string {
+	if (Q <= 0) return fmt(R, digits);
+	for (let d = digits; d <= Math.max(6, digits); d++) {
+		if (Number(R.toPrecision(d)) < 1) return fmt(R, d);
+	}
+	return `1 − ${fmt(Q, qDigits)}`;
+}
+
 export type RbdBox = { x: number; y: number; w: number; h: number; node: Exclude<RbdNode, { kind: 'series' | 'parallel' }>; R: number };
 export type RbdLayout = { w: number; h: number; boxes: RbdBox[]; lines: [number, number, number, number][] };
 
-/** ブロックの幅・高さ（図の単位） */
-export const RBD_BOX = { w: 2.4, h: 1, rail: 0.5, stub: 0.25, inset: 0.15 } as const;
+/** ブロックの幅・高さ（図の単位）。k-out-of-n と待機冗長は、箱に書く文字（個数と値）が長いぶん広くする */
+export const RBD_BOX = { w: 2.4, kofnW: 3.1, standbyW: 4.3, h: 1, rail: 0.5, stub: 0.25, inset: 0.15 } as const;
 
 /** ブロック図の配置。左の端子 (x, y + h/2) から右の端子 (x + w, y + h/2) へつながる */
 export function layoutRbd(root: RbdNode): RbdLayout {
@@ -334,7 +372,8 @@ export function layoutRbd(root: RbdNode): RbdLayout {
 			const ss = n.children.map(size);
 			return { w: Math.max(...ss.map(c => c.w)) + 2 * RBD_BOX.rail, h: ss.reduce((s, c) => s + c.h, 0) };
 		}
-		return { w: RBD_BOX.w, h: RBD_BOX.h };
+		const w = n.kind === 'kofn' ? RBD_BOX.kofnW : n.kind === 'standby' ? RBD_BOX.standbyW : RBD_BOX.w;
+		return { w, h: RBD_BOX.h };
 	};
 	const place = (n: RbdNode, x: number, y: number): void => {
 		const { w, h } = size(n);
@@ -447,7 +486,7 @@ export const WEIBULL_PAPER_F = [0.01, 0.05, 0.1, 0.3, 0.5, 0.632, 0.9, 0.99] as 
 export function weibullPaper(fit: WeibullFit): { xRange: [number, number]; yRange: [number, number]; line: [number, number][] } {
 	const yRange: [number, number] = [weibullY(0.01), weibullY(0.99)];
 	const logs = fit.points.map(q => Math.log10(q.t));
-	let lo = Math.floor(Math.min(...logs));
+	const lo = Math.floor(Math.min(...logs));
 	let hi = Math.ceil(Math.max(...logs));
 	if (hi - lo < 1) hi = lo + 1;
 	const xRange: [number, number] = [lo, hi];

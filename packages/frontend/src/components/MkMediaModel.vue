@@ -6,24 +6,24 @@ SPDX-License-Identifier: AGPL-3.0-only
 <!-- 添付の STL を 3D で見る（Mech-Misskey で追加）。最初は帯だけで、押したときに three.js とファイルを読む -->
 <template>
 <div :class="$style.root">
-	<div v-if="hide" :class="$style.sensitive" @click="reveal">
+	<button v-if="hide" class="_button" :class="$style.sensitive" type="button" @keydown.enter.stop @click="reveal">
 		<span style="font-size: 1.6em;"><i class="ti ti-alert-triangle"></i></span>
 		<b>{{ i18n.ts.sensitive }}</b>
 		<span>{{ i18n.ts.clickToShow }}</span>
-	</div>
+	</button>
 	<template v-else>
 		<div :class="$style.bar">
 			<span :class="$style.icon"><i class="ti ti-cube-3d-sphere"></i></span>
 			<b :class="$style.name" :title="media.name">{{ media.name }}</b>
 			<span :class="$style.size">{{ bytes(media.size, 1) }}</span>
 			<span :class="$style.spacer"></span>
-			<button v-if="state === 'idle' && !tooLarge" class="_button" :class="$style.action" @click.stop="open">
+			<button v-if="state === 'idle' && !tooLarge" class="_button" :class="$style.action" type="button" @keydown.enter.stop @click.stop="open">
 				<i class="ti ti-eye"></i> {{ i18n.ts._mech._model.view3d }}
 			</button>
-			<button v-else-if="state === 'ready' || state === 'loading'" class="_button" :class="$style.action" @click.stop="close">
+			<button v-else-if="state === 'ready' || state === 'loading'" class="_button" :class="$style.action" type="button" @keydown.enter.stop @click.stop="close">
 				<i class="ti ti-x"></i> {{ i18n.ts._mech._model.close }}
 			</button>
-			<a :class="$style.action" :href="media.url" :title="media.name" :download="media.name" @click.stop>
+			<a :class="$style.action" :href="media.url" :title="media.name" :download="media.name" @keydown.enter.stop @click.stop>
 				<i class="ti ti-download"></i>
 			</a>
 		</div>
@@ -39,7 +39,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkLoading :em="true"/>
 				<span>{{ i18n.ts._mech._model.loading }}</span>
 			</div>
-			<button v-if="state === 'ready'" class="_button" :class="$style.reset" :title="i18n.ts._mech._model.resetView" @click.stop="viewer?.reset()">
+			<button v-if="state === 'ready'" class="_button" :class="$style.reset" type="button" :title="i18n.ts._mech._model.resetView" :aria-label="i18n.ts._mech._model.resetView" @keydown.enter.stop @click.stop="viewer?.reset()">
 				<i class="ti ti-focus-centered"></i>
 			</button>
 		</div>
@@ -94,7 +94,7 @@ async function open() {
 		]);
 		if (signal.aborted) return;
 		await nextTick();
-		if (canvasEl.value == null || stageEl.value == null) return;
+		if (signal.aborted || canvasEl.value == null || stageEl.value == null) return;
 		const accent = window.getComputedStyle(stageEl.value).getPropertyValue('--MI_THEME-accent');
 		const v = createStlViewer(canvasEl.value, stageEl.value, buffer, accent);
 		viewer.value = v;
@@ -111,7 +111,7 @@ async function open() {
 		disposeViewer();
 		state.value = 'error';
 	} finally {
-		abort = null;
+		if (abort?.signal === signal) abort = null;
 	}
 }
 
@@ -143,6 +143,7 @@ onUnmounted(() => {
 
 .sensitive {
 	display: flex;
+	width: 100%;
 	align-items: center;
 	gap: 4px;
 	font-size: 12px;

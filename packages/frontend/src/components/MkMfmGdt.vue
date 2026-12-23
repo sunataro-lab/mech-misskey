@@ -5,8 +5,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- MFM の $[gdt position dia0.05 A B C]: 幾何公差の記入枠（JIS B 0021 / ISO 1101）を描く（Mech-Misskey で追加） -->
 <template>
-<span v-if="frame.error != null" :class="$style.error" :title="frame.error">
-	<i class="ti ti-alert-triangle"></i> {{ source }}
+<span v-if="frame.error != null" :class="$style.error">
+	<i class="ti ti-alert-triangle"></i> {{ source }} <span :class="$style.reason">{{ frame.error }}</span>
 </span>
 <span v-else :class="$style.root" :title="frame.title">
 	<svg :class="$style.svg" :viewBox="`0 0 ${frame.width} ${CELL_H + 1}`" :style="{ width: `${frame.width / (CELL_H + 1) * 1.6}em` }" role="img" :aria-label="frame.title">
@@ -28,7 +28,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed } from 'vue';
-import { GDT_KINDS, gdtSymbol, parseGdt } from '@/utility/drawing-symbols.js';
+import { gdtSymbol, parseGdt } from '@/utility/drawing-symbols.js';
 import { i18n } from '@/i18n.js';
 
 const props = defineProps<{
@@ -82,7 +82,7 @@ const frame = computed(() => {
 
 	const mod = (m: string | null) => m == null ? '' : `(${m})`;
 	const title = [
-		`${GDT_KINDS[p.kind].ja} ${tolText}${mod(p.modifier)}`,
+		`${i18n.ts._mech._gdt.kinds[p.kind]} ${tolText}${mod(p.modifier)}`,
 		...p.datums.map(d => `${d.label}${mod(d.modifier)}`),
 	].join(' | ');
 	return { error: null, title, width: x + 0.5, dividers, symbol: gdtSymbol(p.kind), texts, modifiers };
@@ -126,6 +126,11 @@ const frame = computed(() => {
 }
 
 .error {
+	opacity: 0.8;
+}
+
+.reason {
+	font-size: 75%;
 	opacity: 0.8;
 }
 </style>

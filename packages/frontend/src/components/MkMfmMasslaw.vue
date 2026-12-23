@@ -9,8 +9,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template v-if="input != null && view.axes != null">
 		<MkMfmPlot v-bind="view.axes" :series="[{ points: view.normal, muted: true }, { points: view.field }]" :bands="view.bands" :markers="view.markers" xLabel="f Hz" yLabel="TL dB" :ariaLabel="i18n.ts._mech._masslaw.plot"/>
 		<span :class="$style.info">
-			<span v-if="view.point != null"><b>f = {{ fmt(input.f!) }} Hz: {{ i18n.ts._mech._masslaw.field }} {{ fmt(view.point.field, 3) }} dB（{{ i18n.ts._mech._masslaw.normal }} {{ fmt(view.point.normal, 3) }} dB）</b></span>
-			<span>m = {{ fmt(input.m) }} kg/m²<template v-if="input.t != null">（t = {{ fmt(input.t) }} mm）</template></span>
+			<span v-if="view.point != null"><b>f = {{ fmt(input.f!) }} Hz: {{ i18n.ts._mech._masslaw.field }} {{ fmt(view.point.field, 3) }} dB{{ i18n.ts._mech._punct.open }}{{ i18n.ts._mech._masslaw.normal }} {{ fmt(view.point.normal, 3) }} dB{{ i18n.ts._mech._punct.close }}</b></span>
+			<span>m = {{ fmt(input.m) }} kg/m²<template v-if="input.t != null">{{ i18n.ts._mech._punct.open }}t = {{ fmt(input.t) }} mm{{ i18n.ts._mech._punct.close }}</template></span>
 			<span v-if="view.fc != null">{{ i18n.ts._mech._masslaw.coincidence }} fc = {{ fmt(view.fc) }} Hz</span>
 			<span v-if="view.fc != null" :class="$style.note">{{ i18n.ts._mech._masslaw.dipNote }}</span>
 			<span :class="$style.note">{{ i18n.ts._mech._masslaw.note }}</span>

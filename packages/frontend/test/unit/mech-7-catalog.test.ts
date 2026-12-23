@@ -6,6 +6,7 @@
 // Mech-Misskey の工房の MFM の一覧（mech.7 で分野ごとに分け、組み立て器の形を足した）の試験
 
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { MFM_TAGS } from '@@/js/const.js';
 import { MECH_MFM_LIMITS } from '@@/js/mfm-extra.js';
@@ -27,7 +28,7 @@ const byName = (name: string) => {
 
 /** locales/<lang>.yml の _mech._lab.mfm の下のキー（工房の一覧の名前） */
 function labMfmKeys(lang: string): string[] {
-	const lines = readFileSync(new URL(`../../../../locales/${lang}.yml`, import.meta.url), 'utf8').split('\n');
+	const lines = readFileSync(resolve(import.meta.dirname, `../../../../locales/${lang}.yml`), 'utf8').split('\n');
 	const mech = lines.indexOf('_mech:');
 	const lab = lines.indexOf('  _lab:', mech);
 	const mfm = lines.indexOf('    mfm:', lab);

@@ -20,9 +20,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</svg>
 		<MkMfmPlayBar :playing="playing" :disabled="elapsed >= MAX_TIME" @toggle="toggle" @reset="reset"/>
 		<span :class="$style.info">
-			<span><b>{{ i18n.ts._mech._planet.ratio }} i = {{ fmt(view.ratio, 4) }}（{{ member(input.inp) }} → {{ member(view.out) }}、{{ member(input.fix) }} {{ i18n.ts._mech._planet.fixed }}）</b></span>
-			<span>{{ member('sun') }} {{ fmt(view.sp.sun) }}、{{ member('ring') }} {{ fmt(view.sp.ring) }}、{{ member('carrier') }} {{ fmt(view.sp.carrier) }} rpm</span>
-			<span>{{ member('planet') }} {{ fmt(view.sp.planet) }} rpm（{{ i18n.ts._mech._planet.relative }} {{ fmt(view.sp.planetRel) }} rpm）</span>
+			<span><b>{{ i18n.ts._mech._planet.ratio }} i = {{ fmt(view.ratio, 4) }}{{ i18n.ts._mech._punct.open }}{{ member(input.inp) }} → {{ member(view.out) }}{{ i18n.ts._mech._punct.sep }}{{ member(input.fix) }} {{ i18n.ts._mech._planet.fixed }}{{ i18n.ts._mech._punct.close }}</b></span>
+			<span>{{ member('sun') }} {{ fmt(view.sp.sun) }}{{ i18n.ts._mech._punct.sep }}{{ member('ring') }} {{ fmt(view.sp.ring) }}{{ i18n.ts._mech._punct.sep }}{{ member('carrier') }} {{ fmt(view.sp.carrier) }} rpm</span>
+			<span>{{ member('planet') }} {{ fmt(view.sp.planet) }} rpm{{ i18n.ts._mech._punct.open }}{{ i18n.ts._mech._planet.relative }} {{ fmt(view.sp.planetRel) }} rpm{{ i18n.ts._mech._punct.close }}</span>
 			<span v-if="!view.checks.coaxial" :class="$style.warn">{{ i18n.tsx._mech._planet.notCoaxial({ zr: input.Zs + 2 * input.Zp }) }}</span>
 			<span v-if="!view.checks.assembly" :class="$style.warn">{{ i18n.ts._mech._planet.notAssembly }}</span>
 			<span v-if="!view.checks.adjacency" :class="$style.warn">{{ i18n.ts._mech._planet.notAdjacent }}</span>

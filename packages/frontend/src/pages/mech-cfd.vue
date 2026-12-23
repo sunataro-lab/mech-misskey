@@ -96,7 +96,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div v-else :class="$style.error">{{ problemText }}</div>
 				</div>
 
-				<!-- 共有と書き出し -->
+				<!-- 共有とエクスポート -->
 				<div class="_panel" :class="$style.panel">
 					<div :class="$style.subtitle" role="heading" aria-level="2"><i class="ti ti-share"></i> {{ i18n.ts._mech._cfdLab.share }}</div>
 					<div :class="$style.note">{{ i18n.ts._mech._cfdLab.shareNote }}</div>
@@ -419,7 +419,7 @@ const sceneLabel = computed(() => i18n.tsx._mech._cfdLab.scene({
 
 //#endregion
 
-//#region 共有と書き出し
+//#region 共有とエクスポート
 
 const mfmText = computed(() => input.value != null ? `$[cfd ${cfdSource(input.value)}]` : null);
 

@@ -119,12 +119,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 					ref="svgEl"
 					:class="[$style.svg, tool !== 'select' ? $style.placing : null]"
 					:viewBox="viewBox"
-					role="img"
+					role="application"
+					tabindex="0"
 					:aria-label="i18n.ts._mech._sandbox.title"
+					:aria-describedby="kbdHelpId"
+					@keydown="onStageKeydown"
+					@blur="hideCursor"
 					@pointerdown="onPointerDown"
 					@pointermove="onPointerMove"
 					@pointerup="onPointerUp"
-					@pointercancel="onPointerUp"
+					@pointercancel="onPointerCancel"
 					@pointerleave="hover = null"
 					@wheel.prevent="onWheel"
 				>
@@ -184,12 +188,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<path v-if="ghost.path != null" :d="ghost.path" :fill-rule="tool === 'ring' ? 'evenodd' : undefined"/>
 						<circle v-else :r="ghost.r"/>
 					</g>
+					<!-- キーボードで動かす十字 -->
+					<path v-if="cursor != null" :d="`M${cursor[0] - 10 / scale} ${cursor[1]} h${20 / scale} M${cursor[0]} ${cursor[1] - 10 / scale} v${20 / scale}`" :class="$style.cursor"/>
 					<line v-if="beltStart != null && hover != null && beltStartPos != null" :x1="beltStartPos[0]" :y1="beltStartPos[1]" :x2="hover.x" :y2="hover.y" :class="$style.beltDraft"/>
 				</svg>
 				<div :class="$style.zoomButtons">
 					<button class="_button" :class="$style.zoomButton" :aria-label="i18n.ts._mech._sandbox.zoomIn" @click="zoomBy(1.25)"><i class="ti ti-plus"></i></button>
 					<button class="_button" :class="$style.zoomButton" :aria-label="i18n.ts._mech._sandbox.zoomOut" @click="zoomBy(0.8)"><i class="ti ti-minus"></i></button>
 				</div>
+				<div :id="kbdHelpId" :class="$style.srOnly">{{ i18n.ts._mech._sandbox.kbdHelp }}</div>
+				<div :class="$style.srOnly" aria-live="polite">{{ announce }}</div>
 				<div v-if="doc.parts.length === 0" :class="$style.empty">{{ i18n.ts._mech._sandbox.emptyHint }}</div>
 			</div>
 
@@ -320,6 +328,7 @@ import { GEAR_PUZZLES, puzzleSolved, remainingStock, usedParts } from '@/utility
 import { gearOutlinePath } from '@/utility/gear.js';
 import { fetchWithLimit } from '@/utility/stl.js';
 import { chooseDriveFile, uploadFile } from '@/utility/drive.js';
+import { genId } from '@/utility/id.js';
 import { useRouter } from '@/router.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { definePage } from '@/page.js';
@@ -564,6 +573,9 @@ watch(() => props.puzzle, () => {
 	tool.value = 'select';
 	newM.value = puzzleDef.value?.module ?? 2;
 	time.value = 0;
+	hideCursor();
+	lastCursor = null;
+	announce.value = '';
 	fitView();
 });
 
@@ -908,15 +920,20 @@ const selectedShaft = computed(() => {
 });
 const selectedBelt = computed(() => selected.value?.type === 'belt' ? doc.value.belts.find(b => b.id === selected.value?.id) ?? null : null);
 
+function partTitle(p: SandboxPart): string {
+	const t = i18n.ts._mech._sandbox;
+	return p.kind === 'gear' ? `${t.toolGear} — m${p.m} · z${p.z} · d ${fmt(p.m * p.z)} mm`
+		: p.kind === 'ring' ? `${t.toolRing} — m${p.m} · z${p.z}`
+		: p.kind === 'pulley' ? `${t.toolPulley} — φ${p.d} mm`
+		: p.kind === 'carrier' ? t.carrier
+		: `${t.toolRack} — m${p.m}`;
+}
+
 const selectedInfo = computed(() => {
 	const p = selectedPart.value;
 	const t = i18n.ts._mech._sandbox;
 	if (p != null) {
-		const title = p.kind === 'gear' ? `${t.toolGear} — m${p.m} · z${p.z} · d ${fmt(p.m * p.z)} mm`
-			: p.kind === 'ring' ? `${t.toolRing} — m${p.m} · z${p.z}`
-			: p.kind === 'pulley' ? `${t.toolPulley} — φ${p.d} mm`
-			: p.kind === 'carrier' ? t.carrier
-			: `${t.toolRack} — m${p.m}`;
+		const title = partTitle(p);
 		let speed: string | null = null;
 		if (p.kind === 'rack') {
 			const st = sol.value.racks[p.id] as RackSol | undefined;
@@ -1048,12 +1065,12 @@ type Hit = Selection;
 
 /** 指した所にあるもの（選んでいる層を先に、小さいものを先に） */
 function hitTest(x: number, y: number): Hit | null {
-	const tol = 6 / scale.value;
+	const tol = pickTolerance(6);
 	// 同じ中心に軸がいくつもある（遊星の太陽・キャリア・内歯車）ときは、選んでいる層に部品がある軸を先に
-	const near = doc.value.shafts.filter(s => {
+	const near = doc.value.shafts.map(s => {
 		const [sx, sy] = shaftPos(s);
-		return Math.hypot(x - sx, y - sy) < tol;
-	});
+		return { id: s.id, d: Math.hypot(x - sx, y - sy) };
+	}).filter(s => s.d < tol).sort((a, b) => a.d - b.d);
 	for (const s of near) {
 		const onLayer = doc.value.parts.find(p => p.kind !== 'rack' && p.shaft === s.id && p.layer === layer.value);
 		if (onLayer != null) return { type: 'part', id: onLayer.id };
@@ -1114,11 +1131,16 @@ function newSize(): { z: number; m: number; r: number } | { d: number; r: number
 	return { z, m: newM.value, r: newM.value * z / 2 };
 }
 
+/** 軸の近さの幅 [mm]。キーボードの十字は 5 mm の方眼の上だけを動くので、拡大していても方眼から外れた軸に届くようにする */
+function pickTolerance(px: number): number {
+	return cursor.value != null ? Math.max(px / scale.value, 3.6) : px / scale.value;
+}
+
 /** 置く位置: 近くの軸があればその軸、かみ合う位置が近ければそこ、ほかは 5 mm の方眼 */
 function placement(x: number, y: number): { x: number; y: number; shaft: string | null } | null {
 	const size = newSize();
 	if (size == null) return null;
-	const tol = 8 / scale.value;
+	const tol = pickTolerance(8);
 	for (const s of doc.value.shafts) {
 		if (s.mount == null && Math.hypot(x - s.x, y - s.y) < tol) return { x: s.x, y: s.y, shaft: s.id };
 	}
@@ -1260,8 +1282,33 @@ type Drag =
 let drag: Drag | null = null;
 const pointers = new Map<number, [number, number]>();
 let pinchDistance: number | null = null;
+/** 置く道具で押している指。離したときに置く（2 本目の指が来たら、拡大とみなして置かない） */
+let placing: number | null = null;
+
+/** 道具で 1 点を押したときの処理（ポインターとキーボードの両方から）。「選ぶ」の道具なら何もせず false */
+function applyTool(x: number, y: number): boolean {
+	switch (tool.value) {
+		case 'gear':
+		case 'ring':
+		case 'pulley':
+			place(x, y);
+			return true;
+		case 'rack':
+			placeRack(x, y);
+			return true;
+		case 'planetary':
+			placePlanetary(x, y);
+			return true;
+		case 'belt':
+			pickBelt(hitTest(x, y));
+			return true;
+		default:
+			return false;
+	}
+}
 
 function onPointerDown(ev: PointerEvent) {
+	hideCursor();
 	svgEl.value?.setPointerCapture(ev.pointerId);
 	pointers.set(ev.pointerId, [ev.clientX, ev.clientY]);
 	if (pointers.size === 2) {
@@ -1269,26 +1316,20 @@ function onPointerDown(ev: PointerEvent) {
 		const [a, b] = [...pointers.values()];
 		pinchDistance = Math.hypot(a[0] - b[0], a[1] - b[1]);
 		cancelDrag();
+		placing = null;
+		hover.value = null;
 		return;
 	}
 	const [x, y] = toWorld(ev);
-	const hit = hitTest(x, y);
-	switch (tool.value) {
-		case 'gear':
-		case 'ring':
-		case 'pulley':
-			place(x, y);
-			return;
-		case 'rack':
-			placeRack(x, y);
-			return;
-		case 'planetary':
-			placePlanetary(x, y);
-			return;
-		case 'belt':
-			pickBelt(hit);
-			return;
+	if (tool.value !== 'select') {
+		if (pointers.size === 1 && ev.button === 0) {
+			placing = ev.pointerId;
+			// 指でも、離す前に置く位置の影が見えるように
+			hover.value = { x, y };
+		}
+		return;
 	}
+	const hit = hitTest(x, y);
 	selected.value = hit;
 	const part = hit?.type === 'part' ? doc.value.parts.find(p => p.id === hit.id) : undefined;
 	if (part?.kind === 'rack') {
@@ -1389,12 +1430,23 @@ function onPointerMove(ev: PointerEvent) {
 function onPointerUp(ev: PointerEvent) {
 	pointers.delete(ev.pointerId);
 	if (pointers.size < 2) pinchDistance = null;
+	if (placing === ev.pointerId) {
+		placing = null;
+		const box = svgEl.value?.getBoundingClientRect();
+		// 図の外で離したら置かない
+		if (box != null && ev.clientX >= box.left && ev.clientX <= box.right && ev.clientY >= box.top && ev.clientY <= box.bottom) applyTool(...toWorld(ev));
+	}
 	if (drag != null && drag.kind !== 'pan' && drag.moved) {
 		undoStack.value = [...undoStack.value.slice(-UNDO_LIMIT + 1), drag.snapshot];
 		redoStack.value = [];
 		afterChange();
 	}
 	drag = null;
+}
+
+function onPointerCancel(ev: PointerEvent) {
+	placing = null;
+	onPointerUp(ev);
 }
 
 function cancelDrag() {
@@ -1407,6 +1459,82 @@ function cancelDrag() {
 function onWheel(ev: WheelEvent) {
 	zoomBy(ev.deltaY < 0 ? 1.15 : 1 / 1.15, toWorld(ev));
 }
+
+//#region 図のキーボード操作（矢印で十字を動かし、Enter・Space で押す、Delete で十字の下のものを消す。Esc と Ctrl+Z は下の onKeydown）
+
+const kbdHelpId = `mk-mech-sandbox-${genId()}`;
+/** 十字の位置（キーボードで動かしている間だけ）と、隠したときの位置 */
+const cursor = ref<[number, number] | null>(null);
+let lastCursor: [number, number] | null = null;
+/** 読み上げの 1 行 */
+const announce = ref('');
+
+const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+
+function hideCursor() {
+	if (cursor.value == null) return;
+	cursor.value = null;
+	hover.value = null;
+}
+
+function setCursor(at: [number, number]) {
+	cursor.value = lastCursor = at;
+	// 画面の外に出たら、ついていく
+	const hw = width.value / 2 / scale.value * 0.9;
+	const hh = height.value / 2 / scale.value * 0.9;
+	const [cx, cy] = center.value;
+	center.value = [Math.min(at[0] + hw, Math.max(at[0] - hw, cx)), Math.min(at[1] + hh, Math.max(at[1] - hh, cy))];
+	hover.value = { x: at[0], y: at[1] };
+}
+
+function hitName(hit: Hit | null): string | null {
+	if (hit == null) return null;
+	const p = hit.type === 'part' ? doc.value.parts.find(q => q.id === hit.id) : undefined;
+	return p != null ? partTitle(p) : hit.type === 'belt' ? i18n.ts._mech._sandbox.toolBelt : i18n.ts._mech._sandbox.shaft;
+}
+
+function onStageKeydown(ev: KeyboardEvent) {
+	if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+	const dir = Object.hasOwn(ARROWS, ev.key) ? ARROWS[ev.key] : null;
+	const isPress = ev.key === 'Enter' || ev.key === ' ';
+	const isDelete = ev.key === 'Delete' || ev.key === 'Backspace';
+	if (dir == null && !isPress && !(isDelete && cursor.value != null)) return;
+	const at = cursor.value ?? lastCursor ?? [clampCoord(Math.round(center.value[0] / 5) * 5), clampCoord(Math.round(center.value[1] / 5) * 5)];
+	if (dir != null) {
+		// 方眼 1 目（5 mm）ずつ。Shift で 10 目
+		const step = ev.shiftKey ? 50 : 5;
+		const next: [number, number] = cursor.value == null ? at : [clampCoord(at[0] + dir[0] * step), clampCoord(at[1] + dir[1] * step)];
+		setCursor(next);
+		const what = hitName(hitTest(...next));
+		const pos = i18n.tsx._mech._sandbox.kbdAt({ x: next[0].toString(), y: next[1].toString() });
+		announce.value = what == null ? pos : `${pos} ${what}`;
+	} else if (isDelete) {
+		const hit = hitTest(...at);
+		// 十字の下に何も無ければ、選んでいるものを消す（下の onKeydown に任せる）
+		if (hit == null) return;
+		const name = hitName(hit) ?? '';
+		selected.value = hit;
+		const ok = canDeleteSelected.value;
+		if (ok) deleteSelected();
+		announce.value = ok ? i18n.tsx._mech._sandbox.kbdDeleted({ name }) : i18n.ts._mech._sandbox.kbdFixed;
+	} else if (!ev.repeat) {
+		setCursor(at);
+		const before = JSON.stringify(doc.value);
+		if (!applyTool(...at)) {
+			const hit = hitTest(...at);
+			selected.value = hit;
+			announce.value = hit == null ? i18n.ts._mech._sandbox.kbdNothing : i18n.tsx._mech._sandbox.kbdSelected({ name: hitName(hit) ?? '' });
+		} else if (JSON.stringify(doc.value) !== before) {
+			announce.value = i18n.tsx._mech._sandbox.kbdPlaced({ name: tool.value === 'planetary' ? i18n.ts._mech._sandbox.toolPlanetary : hitName(selected.value) ?? '' });
+		} else {
+			announce.value = tool.value === 'belt' && beltStart.value != null ? i18n.ts._mech._sandbox.beltHint2 : i18n.ts._mech._sandbox.kbdNotPlaced;
+		}
+	}
+	ev.preventDefault();
+	ev.stopPropagation();
+}
+
+//#endregion
 
 function onKeydown(ev: KeyboardEvent) {
 	const target = ev.target as HTMLElement | null;
@@ -1425,6 +1553,7 @@ function onKeydown(ev: KeyboardEvent) {
 	} else if (ev.key === 'Escape') {
 		setTool('select');
 		selected.value = null;
+		hideCursor();
 	}
 }
 
@@ -1543,6 +1672,7 @@ onMounted(() => {
 
 /** キー操作を受けるか。ほかのページに移ってページが残っている間（KeepAlive）は受けない */
 let listening = false;
+
 function listen(on: boolean) {
 	if (on === listening) return;
 	listening = on;
@@ -1680,6 +1810,28 @@ definePage(() => ({
 	cursor: grab;
 }
 
+.svg:focus-visible {
+	outline: solid 2px var(--MI_THEME-focus);
+	outline-offset: -2px;
+}
+
+.cursor {
+	fill: none;
+	stroke: var(--MI_THEME-accent);
+	stroke-width: 2.5;
+	vector-effect: non-scaling-stroke;
+	pointer-events: none;
+}
+
+.srOnly {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
 .placing {
 	cursor: crosshair;
 }
@@ -1717,7 +1869,7 @@ definePage(() => ({
 }
 
 .belt line {
-	stroke: #3a3f4b;
+	stroke: color-mix(in srgb, var(--MI_THEME-fg) 75%, var(--MI_THEME-panel));
 	stroke-width: 3;
 	stroke-linecap: round;
 	vector-effect: non-scaling-stroke;
@@ -1935,7 +2087,7 @@ definePage(() => ({
 }
 
 .star {
-	color: #e09a00;
+	color: color-mix(in srgb, #e09a00 75%, var(--MI_THEME-fg));
 }
 
 .status {
@@ -1960,7 +2112,7 @@ definePage(() => ({
 
 .solved {
 	background: rgba(47, 179, 107, 0.15);
-	color: #1f8a50;
+	color: color-mix(in srgb, #2fb36b 55%, var(--MI_THEME-fg));
 	font-weight: bold;
 }
 </style>

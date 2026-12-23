@@ -160,7 +160,7 @@ function buildBase(): void {
 	fgColor = getComputedStyle(canvas).getPropertyValue('--MI_THEME-fg').trim() || '#888';
 	const fg = fgColor;
 
-	if (baseCanvas == null) baseCanvas = document.createElement('canvas');
+	if (baseCanvas == null) baseCanvas = window.document.createElement('canvas');
 	if (baseCanvas.width !== canvas.width || baseCanvas.height !== canvas.height) {
 		baseCanvas.width = canvas.width;
 		baseCanvas.height = canvas.height;
@@ -169,7 +169,7 @@ function buildBase(): void {
 	if (ctx == null) return;
 
 	// 場の絵（snapshot・show・info が変わったときだけ塗り直す）
-	if (fieldCanvas == null) fieldCanvas = document.createElement('canvas');
+	if (fieldCanvas == null) fieldCanvas = window.document.createElement('canvas');
 	const fresh = fieldKey == null || fieldKey.info !== info || fieldKey.snap !== snap || fieldKey.show !== props.show;
 	if (fresh || fieldCanvas.width !== nx || fieldCanvas.height !== ny) {
 		if (fieldCanvas.width !== nx || fieldCanvas.height !== ny) {

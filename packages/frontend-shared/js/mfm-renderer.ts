@@ -253,6 +253,12 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 		// Mech-Misskey: 数式（KaTeX）もノート 1 つあたり MATH_PER_NOTE 個まで。超えた分は区切りごと原文をコードで出す
 		let mathCount = 0;
 		const overMathLimit = (): boolean => ++mathCount > MATH_PER_NOTE;
+		// Mech-Misskey: 原文を setup で読む部品が多いので、原文が変わったら（投稿フォームのプレビューなど）部品を作り直す。
+		// 何番目かも鍵に入れ、同じ原文が並んでも鍵が重ならないようにする
+		const mechSource = (token: mfm.MfmFn): { key: string; source: string } => {
+			const source = fnChildText(token);
+			return { key: `${token.props.name}:${mechCounts.get(token.props.name) ?? 0}:${source}`, source };
+		};
 
 		const linkProps = supportsNavigationBehavior ? { navigationBehavior: props.linkNavigationBehavior } : {};
 		const hashtagProps = supportsNavigationBehavior ? { behavior: props.linkNavigationBehavior } : {};
@@ -518,7 +524,7 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 							// Mech-Misskey: 4 節リンク機構。読めないときも部品に渡して、原文とエラーを出す
 							if (Linkage == null) break;
 							const source = fnChildText(token);
-							return h(Linkage, { params: parseLinkage(source), source });
+							return h(Linkage, { ...mechSource(token), params: parseLinkage(source) });
 						}
 						case 'bode':
 						case 'step':
@@ -526,14 +532,14 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 							// Mech-Misskey: 制御の図。式は部品の中で読む（読めないときは部品が原文とエラーを出す）
 							const component = token.props.name === 'bode' ? Bode : token.props.name === 'step' ? Step : Pid;
 							if (component == null) break;
-							return h(component, { source: fnChildText(token) });
+							return h(component, mechSource(token));
 						}
 						case 'windtunnel': {
 							// Mech-Misskey: 翼型の風洞（パネル法）。読めないときは naca と同じく関数の原文のまま
 							const source = fnChildText(token);
 							const parsed = parseWindtunnel(source);
 							if (Windtunnel == null || parsed == null) break;
-							return h(Windtunnel, { ...parsed, source });
+							return h(Windtunnel, { ...parsed, ...mechSource(token) });
 						}
 						case 'unit':
 						case 'gear':
@@ -545,7 +551,7 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 							// Mech-Misskey（mech.4）: 中身は部品の中で読む
 							const component = { unit: Unit, gear: Gear, ra: Ra, gdt: Gdt, nyquist: Nyquist, pzmap: Pzmap, pendulum: Pendulum }[token.props.name];
 							if (component == null) break;
-							return h(component, { source: fnChildText(token) });
+							return h(component, mechSource(token));
 						}
 						case 'beam':
 						case 'mohr':
@@ -558,7 +564,7 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 							// Mech-Misskey（mech.5）: 中身は部品の中で読む
 							const component = { beam: Beam, mohr: Mohr, truss: Truss, buckling: Buckling, fft: Fft, uncertainty: Uncertainty, bridge: Bridge, cae: Cae }[token.props.name];
 							if (component == null) break;
-							return h(component, { source: fnChildText(token) });
+							return h(component, mechSource(token));
 						}
 						case 'cycle':
 						case 'heat':
@@ -575,7 +581,7 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 							// Mech-Misskey（mech.6）: 中身は部品の中で読む
 							const component = { cycle: Cycle, heat: Heat, fin: Fin, hx: Hx, flow: Flow, pipe: Pipe, pump: Pump, vib: Vib, vib2: Vib2, dpend: Dpend, critspeed: Critspeed, balance: Balance }[token.props.name];
 							if (component == null) break;
-							return h(component, { source: fnChildText(token) });
+							return h(component, mechSource(token));
 						}
 						case 'atm':
 						case 'orbit':
@@ -586,7 +592,7 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 							// Mech-Misskey（mech.7）: 中身は部品の中で読む
 							const component = { atm: Atm, orbit: Orbit, rocket: Rocket, nozzle: Nozzle, aircraft: Aircraft, wing: Wing }[token.props.name];
 							if (component == null) break;
-							return h(component, { source: fnChildText(token) });
+							return h(component, mechSource(token));
 						}
 						case 'mixrule':
 						case 'laminate':
@@ -600,7 +606,7 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 							// Mech-Misskey（mech.8）: 中身は部品の中で読む
 							const component = { mixrule: Mixrule, laminate: Laminate, plyfail: Plyfail, epolar: Epolar, sandwich: Sandwich, sif: Sif, crackgrowth: Crackgrowth, goodman: Goodman, miner: Miner }[token.props.name];
 							if (component == null) break;
-							return h(component, { source: fnChildText(token) });
+							return h(component, mechSource(token));
 						}
 						case 'orifice':
 						case 'poiseuille':
@@ -608,7 +614,7 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 							// Mech-Misskey（mech.9）: 中身は部品の中で読む。計算は押してから
 							const component = { orifice: Orifice, poiseuille: Poiseuille, hele: Hele }[token.props.name];
 							if (component == null) break;
-							return h(component, { source: fnChildText(token) });
+							return h(component, mechSource(token));
 						}
 						case 'hertz':
 						case 'stribeck':
@@ -616,7 +622,7 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 							// Mech-Misskey（mech.10）: 中身は部品の中で読む
 							const component = { hertz: Hertz, stribeck: Stribeck, jbearing: Jbearing }[token.props.name];
 							if (component == null) break;
-							return h(component, { source: fnChildText(token) });
+							return h(component, mechSource(token));
 						}
 						case 'spl':
 						case 'tube':
@@ -625,7 +631,7 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 							// Mech-Misskey（mech.10）: 中身は部品の中で読む
 							const component = { spl: Spl, tube: Tube, aweight: Aweight, masslaw: Masslaw }[token.props.name];
 							if (component == null) break;
-							return h(component, { source: fnChildText(token) });
+							return h(component, mechSource(token));
 						}
 						case 'weibull':
 						case 'rbd':
@@ -633,7 +639,7 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 							// Mech-Misskey（mech.10）: 中身は部品の中で読む
 							const component = { weibull: Weibull, rbd: Rbd, mtbf: Mtbf }[token.props.name];
 							if (component == null) break;
-							return h(component, { source: fnChildText(token) });
+							return h(component, mechSource(token));
 						}
 						case 'cam':
 						case 'arm2':
@@ -641,7 +647,7 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 							// Mech-Misskey（mech.11）: 中身は部品の中で読む
 							const component = { cam: Cam, arm2: Arm2, planet: Planet }[token.props.name];
 							if (component == null) break;
-							return h(component, { source: fnChildText(token) });
+							return h(component, mechSource(token));
 						}
 						case 'rbearing':
 						case 'spring':
@@ -651,7 +657,7 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 							// Mech-Misskey（mech.11）: 中身は部品の中で読む
 							const component = { rbearing: Rbearing, spring: Spring, shaft: Shaft, plot: Fnplot, csv: Csv }[token.props.name];
 							if (component == null) break;
-							return h(component, { source: fnChildText(token) });
+							return h(component, mechSource(token));
 						}
 						case 'calc':
 						case 'matrix':
@@ -669,7 +675,7 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 							// Mech-Misskey（mech.12・2026.12.0-mech.6）: 中身は部品の中で読む
 							const component = { calc: Calc, matrix: Matrix, ode: Ode, frame3d: Frame3d, arm6: Arm6, chladni: Chladni, groundtrack: Groundtrack, reentry: Reentry, attitude: Attitude, windtri: Windtri, wbal: Wbal, takeoff: Takeoff, cfd: Cfd }[token.props.name];
 							if (component == null) break;
-							return h(component, { source: fnChildText(token) });
+							return h(component, mechSource(token));
 						}
 						case 'clickable': {
 							return h('span', {

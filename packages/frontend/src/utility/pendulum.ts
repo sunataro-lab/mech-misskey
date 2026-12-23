@@ -71,11 +71,26 @@ function add(s: PendulumState, d: Deriv, h: number): PendulumState {
 	};
 }
 
+/** 真上に立てたときの、力 1 N あたりの角加速度の大きさ [rad/s²/N] */
+function forceGain(p: PendulumPlant): number {
+	const total = p.cartMass + p.poleMass;
+	return 1 / (p.halfLength * (4 / 3 * total - p.poleMass));
+}
+
 /**
- * dt [s] だけ進める（4 次のルンゲ・クッタ）。力はステップの初めの値で一定とする（制御の周期 = dt）。
- * 返す force は、そのステップでかけた力。
+ * dt [s] だけ進める。力は短い間隔ごとに計算し直し、そのあいだは一定とする。
+ * 角速度は Kd の項で 1/(Kd·forceGain) 秒ほどで静まる。間隔がこの 2 倍を超えると、力が一定のあいだに行き過ぎて
+ * 振れが広がる（実際の PID には無い振動）ので、この半分までに分ける。返す force は、最後にかけた力
  */
 export function stepPendulum(s: PendulumState, gains: PendulumGains, fmax: number, dt: number, p: PendulumPlant = DEFAULT_PLANT): { state: PendulumState; force: number } {
+	const n = Math.max(1, Math.ceil(2 * gains.kd * forceGain(p) * dt));
+	let r = holdPendulum(s, gains, fmax, dt / n, p);
+	for (let i = 1; i < n; i++) r = holdPendulum(r.state, gains, fmax, dt / n, p);
+	return r;
+}
+
+/** 力を初めの値で一定にして dt [s] 進める（4 次のルンゲ・クッタ） */
+function holdPendulum(s: PendulumState, gains: PendulumGains, fmax: number, dt: number, p: PendulumPlant): { state: PendulumState; force: number } {
 	const force = controlForce(s, gains, fmax);
 	const k1 = derivative(s, force, p);
 	const k2 = derivative(add(s, k1, dt / 2), force, p);
@@ -108,7 +123,8 @@ export type PendulumParams = PendulumGains & {
 };
 
 const KEYS = ['kp', 'ki', 'kd', 'angle', 'fmax'] as const;
-const LIMITS: Record<typeof KEYS[number], [number, number]> = {
+/** 引数の範囲（Kp・Ki・Kd のスライダーの上限にも使う） */
+export const PENDULUM_LIMITS: Record<typeof KEYS[number], [number, number]> = {
 	kp: [0, 1000],
 	ki: [0, 1000],
 	kd: [0, 1000],
@@ -130,7 +146,7 @@ export function parsePendulum(text: string): PendulumParams | null {
 		if (!KEYS.includes(key) || seen.has(key)) return null;
 		seen.add(key);
 		const v = Number(m[2]);
-		const [lo, hi] = LIMITS[key];
+		const [lo, hi] = PENDULUM_LIMITS[key];
 		if (!(v >= lo && v <= hi)) return null;
 		params[key] = v;
 	}

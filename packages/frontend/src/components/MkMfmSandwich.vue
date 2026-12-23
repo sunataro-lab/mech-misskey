@@ -10,10 +10,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkMfmPlot v-bind="view.axes" :series="[{ points: view.total }, { points: view.bend, muted: true }]" :markers="[[tc, view.r.w]]" xLabel="tc mm" yLabel="w mm" :ariaLabel="i18n.ts._mech._sandwich.plot"/>
 		<MkMfmKnob v-model="tc" :label="i18n.ts._mech._sandwich.tc" :min="view.tcMin" :max="view.tcMax" :step="view.tcStep" unit="mm"/>
 		<span :class="$style.info">
-			<span><b>w = {{ fmt(view.r.w) }} mm</b>（{{ i18n.ts._mech._sandwich.bend }} {{ fmt(view.r.wBend) }}、{{ i18n.ts._mech._sandwich.shear }} {{ fmt(view.r.wShear) }}）</span>
-			<span>{{ i18n.ts._mech._sandwich.face }}: <b>σf = {{ fmt(view.r.sigmaF) }} MPa</b>、{{ i18n.ts._mech._sandwich.core }}: τc = {{ fmt(view.r.tauC) }} MPa</span>
-			<span>D = {{ fmt(view.r.D) }} N·mm²、S = {{ fmt(view.r.Sshear) }} N、M = {{ fmt(view.r.M) }} N·mm</span>
-			<span>{{ i18n.ts._mech._sandwich.mass }}: {{ fmt(view.r.massRatio) }}（{{ i18n.ts._mech._sandwich.solid }} {{ fmt(view.r.hSolid) }} mm）</span>
+			<span><b>w = {{ fmt(view.r.w) }} mm</b>{{ i18n.ts._mech._punct.open }}{{ i18n.ts._mech._sandwich.bend }} {{ fmt(view.r.wBend) }}{{ i18n.ts._mech._punct.sep }}{{ i18n.ts._mech._sandwich.shear }} {{ fmt(view.r.wShear) }}{{ i18n.ts._mech._punct.close }}</span>
+			<span>{{ i18n.ts._mech._sandwich.face }}: <b>σf = {{ fmt(view.r.sigmaF) }} MPa</b>{{ i18n.ts._mech._punct.sep }}{{ i18n.ts._mech._sandwich.core }}: τc = {{ fmt(view.r.tauC) }} MPa</span>
+			<span>D = {{ fmt(view.r.D) }} N·mm²{{ i18n.ts._mech._punct.sep }}S = {{ fmt(view.r.Sshear) }} N{{ i18n.ts._mech._punct.sep }}M = {{ fmt(view.r.M) }} N·mm</span>
+			<span>{{ i18n.ts._mech._sandwich.mass }}: {{ fmt(view.r.massRatio) }}{{ i18n.ts._mech._punct.open }}{{ i18n.ts._mech._sandwich.solid }} {{ fmt(view.r.hSolid) }} mm{{ i18n.ts._mech._punct.close }}</span>
 			<span v-for="w in unitWarnings" :key="w" :class="$style.warn"><i class="ti ti-alert-triangle"></i> {{ w === 'ef' ? i18n.ts._mech._sandwich.lowEf : i18n.ts._mech._sandwich.lowGc }}</span>
 			<span :class="$style.note">{{ i18n.ts._mech._sandwich.note }}</span>
 		</span>
@@ -22,7 +22,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import MkMfmMechCard from '@/components/MkMfmMechCard.vue';
 import MkMfmPlot from '@/components/MkMfmPlot.vue';
 import MkMfmKnob from '@/components/MkMfmKnob.vue';
@@ -37,29 +37,32 @@ const props = defineProps<{
 }>();
 
 const seen = ref(false);
-const input = parseSandwich(props.source);
-const tc = ref(input?.tc ?? 20);
-const unitWarnings = input != null ? sandwichUnitWarnings(input) : [];
+// 原文が変わったら読み直し、つまみも書いた値に戻す（ノートの編集やプレビュー）
+const input = computed(() => parseSandwich(props.source));
+const tc = ref(input.value?.tc ?? 20);
+watch(input, (v) => { tc.value = v?.tc ?? 20; });
+const unitWarnings = computed(() => input.value != null ? sandwichUnitWarnings(input.value) : []);
 
 const view = computed(() => {
 	const none = { title: '', r: null, total: [], bend: [], axes: null, tcMin: 0, tcMax: 1, tcStep: 1 };
-	if (input == null) return { ...none, error: i18n.ts._mech._sandwich.invalid };
+	const p = input.value;
+	if (p == null) return { ...none, error: i18n.ts._mech._sandwich.invalid };
 	// つまみと図は、書いた心材の厚さの 1/4〜4 倍
-	const tcMin = input.tc / 4;
-	const tcMax = input.tc * 4;
-	const tcStep = Number((input.tc / 40).toPrecision(2));
+	const tcMin = p.tc / 4;
+	const tcMax = p.tc * 4;
+	const tcStep = Number((p.tc / 40).toPrecision(2));
 	const total: [number, number][] = [];
 	const bend: [number, number][] = [];
 	for (let i = 0; i <= 60; i++) {
 		const t = tcMin + (tcMax - tcMin) * i / 60;
-		const s = solveSandwich({ ...input, tc: t });
+		const s = solveSandwich({ ...p, tc: t });
 		total.push([t, s.w]);
 		bend.push([t, s.wBend]);
 	}
-	const r = solveSandwich({ ...input, tc: tc.value });
+	const r = solveSandwich({ ...p, tc: tc.value });
 	return {
 		error: null,
-		title: i18n.tsx._mech._sandwich.title({ support: input.support === 'simple' ? i18n.ts._mech._sandwich.simple : i18n.ts._mech._sandwich.cantilever }),
+		title: i18n.tsx._mech._sandwich.title({ support: p.support === 'simple' ? i18n.ts._mech._sandwich.simple : i18n.ts._mech._sandwich.cantilever }),
 		r,
 		total,
 		bend,
@@ -86,10 +89,5 @@ const view = computed(() => {
 .note {
 	font-family: initial;
 	opacity: 0.7;
-}
-
-.ng {
-	font-size: 85%;
-	color: var(--MI_THEME-error);
 }
 </style>

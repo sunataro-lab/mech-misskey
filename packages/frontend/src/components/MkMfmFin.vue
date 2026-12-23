@@ -12,12 +12,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkMfmPlot :class="{ [$style.stale]: view.r == null }" v-bind="shown.axes" :series="[{ points: shown.curve }]" :hlines="[params.Tinf]" xLabel="x mm" yLabel="T °C" :ariaLabel="i18n.ts._mech._fin.curve"/>
 			<span v-if="view.r == null" :class="$style.over">{{ i18n.ts._mech._play.knobOut }}</span>
 		</div>
-		<MkMfmKnob v-model="length" label="L" :min="lengthMin" :max="lengthMax" unit="mm"/>
+		<MkMfmKnob v-model="length" label="L" :name="i18n.ts._mech._fin.length" :min="lengthMin" :max="lengthMax" unit="mm"/>
 		<span :class="[$style.info, { [$style.stale]: view.r == null }]">
 			<span>{{ i18n.ts._mech._fin.heat }}: <b>q = {{ fmt(shown.r.q) }} W</b>{{ params.d == null ? ` ${i18n.ts._mech._fin.perWidth}` : '' }}</span>
-			<span>{{ i18n.ts._mech._fin.efficiency }}: η = {{ fmt(shown.r.eta * 100) }} %、{{ i18n.ts._mech._fin.effectiveness }}: ε = {{ fmt(shown.r.eff) }}</span>
-			<span>m = {{ fmt(shown.r.m) }} 1/m、mL = {{ fmt(shown.r.mL) }}、T(L) = {{ fmt(shown.r.temp(shown.length)) }} °C</span>
+			<span>{{ i18n.ts._mech._fin.efficiency }}: η = {{ fmt(shown.r.eta * 100) }} %{{ i18n.ts._mech._punct.sep }}{{ i18n.ts._mech._fin.effectiveness }}: ε = {{ fmt(shown.r.eff) }}</span>
+			<span>m = {{ fmt(shown.r.m) }} 1/m{{ i18n.ts._mech._punct.sep }}mL = {{ fmt(shown.r.mL) }}{{ i18n.ts._mech._punct.sep }}T(L) = {{ fmt(shown.r.temp(shown.length)) }} °C</span>
 			<span :class="$style.note">{{ params.tip === 'ins' ? i18n.ts._mech._fin.tipIns : i18n.ts._mech._fin.tipConv }}</span>
+			<span v-if="shown.r.bi > FIN_BI_MAX" :class="$style.warn"><i class="ti ti-alert-triangle"></i> {{ i18n.tsx._mech._fin.biNote({ bi: fmt(shown.r.bi) }) }}</span>
 			<span v-if="shown.r.mL > 3" :class="$style.note">{{ i18n.ts._mech._fin.tooLong }}</span>
 		</span>
 	</template>
@@ -29,7 +30,7 @@ import { computed, ref, shallowRef, watch } from 'vue';
 import MkMfmMechCard from '@/components/MkMfmMechCard.vue';
 import MkMfmPlot from '@/components/MkMfmPlot.vue';
 import MkMfmKnob from '@/components/MkMfmKnob.vue';
-import { parseFin, solveFin } from '@/utility/heat-transfer.js';
+import { FIN_BI_MAX, parseFin, solveFin } from '@/utility/heat-transfer.js';
 import type { FinResult } from '@/utility/heat-transfer.js';
 import { linspace } from '@/utility/mech-args.js';
 import { axesOf } from '@/utility/mech-plot.js';
@@ -97,6 +98,12 @@ const shown = computed(() => view.value.r != null ? view.value : last.value);
 	font-family: initial;
 	opacity: 0.7;
 }
+
+.warn {
+	font-family: initial;
+	color: var(--MI_THEME-warn);
+}
+
 .stage {
 	position: relative;
 }

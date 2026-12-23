@@ -7,13 +7,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div class="_gaps_s">
 	<div v-if="form != null" :class="$style.fields">
-		<MkInput v-for="(k, i) in form.keys" :key="k.key" v-model="values[i]" type="number" :class="$style.field" :step="stepOf(k.value)">
+		<MkInput v-for="(k, i) in form.keys" :key="k.key" v-model="values[i]" type="number" :class="$style.field" :step="stepOfValue(k.value)">
 			<template #label><code>{{ k.key }}</code></template>
 		</MkInput>
 	</div>
 	<MkTextarea v-else v-model="raw" code>
 		<template #label>{{ i18n.ts._mech._lab.builderEdit }}</template>
-		<template #caption>{{ i18n.tsx._mech._lab.builderEditHint({ max: BUILDER_MAX_LENGTH.toString() }) }}</template>
+		<template #caption>
+			<span v-if="overLength > 0" :class="$style.over">{{ i18n.tsx._mech._lab.builderTooLong({ max: BUILDER_MAX_LENGTH.toString(), n: overLength.toString() }) }}</span>
+			<template v-else>{{ i18n.tsx._mech._lab.builderEditHint({ max: BUILDER_MAX_LENGTH.toString() }) }}</template>
+		</template>
 	</MkTextarea>
 	<div :class="$style.codeRow">
 		<code :class="$style.code">{{ text }}</code>
@@ -37,6 +40,7 @@ import MkButton from '@/components/MkButton.vue';
 import { builderForm, buildMfm } from '@/utility/mech-mfm-catalog.js';
 import type { MfmCatalogEntry } from '@/utility/mech-mfm-catalog.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
+import { stepOfValue } from '@/utility/number-step.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
 import * as os from '@/os.js';
@@ -51,6 +55,9 @@ const props = defineProps<{
 const form = builderForm(props.entry);
 const values = ref<(number | null)[]>(form?.keys.map(k => k.value) ?? []);
 const raw = ref<string | null>(props.entry.example);
+
+/** 上限を超えて使わなかった字の数 */
+const overLength = computed(() => Math.max(0, (raw.value ?? '').length - BUILDER_MAX_LENGTH));
 
 const text = computed(() => {
 	if (form == null) return (raw.value ?? '').slice(0, BUILDER_MAX_LENGTH);
@@ -79,13 +86,6 @@ onUnmounted(() => {
 	if (timer != null) window.clearTimeout(timer);
 });
 
-/** 見本の値の桁に合わせたステップ */
-function stepOf(v: number): number {
-	const s = v.toString();
-	const dot = s.indexOf('.');
-	return dot < 0 ? 1 : 10 ** -(s.length - dot - 1);
-}
-
 function reset() {
 	values.value = form?.keys.map(k => k.value) ?? [];
 	raw.value = props.entry.example;
@@ -105,6 +105,10 @@ function note() {
 
 .field {
 	min-width: 0;
+}
+
+.over {
+	color: var(--MI_THEME-warn);
 }
 
 .codeRow {

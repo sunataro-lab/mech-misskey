@@ -350,9 +350,9 @@ export function solveGoodman(g: GoodmanInput): GoodmanResult {
 		};
 	}
 	const nFatigue = 1 / (sa / Se + sm / Su);
-	const nGerber = sm === 0
-		? Se / sa
-		: 0.5 * (Su / sm) ** 2 * (sa / Se) * (-1 + Math.sqrt(1 + (2 * sm * Se / (Su * sa)) ** 2));
+	// n·σa/Se + (n·σm/Su)² = 1 の正の解。分子を有理化した形（σa や σm がとても小さくても ∞ × 0 や桁落ちにならない）
+	const ga = sa / Se;
+	const nGerber = 2 / (ga + Math.hypot(ga, 2 * sm / Su));
 	return {
 		nFatigue,
 		nGerber,

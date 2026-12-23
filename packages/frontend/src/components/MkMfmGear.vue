@@ -6,7 +6,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 <!-- MFM の $[gear m2 z20 z40]: インボリュート平歯車の図と寸法。2 枚なら押すとかみ合って回る（Mech-Misskey で追加） -->
 <template>
 <span ref="rootEl" :class="$style.root" @click.stop>
-	<span v-if="result == null" :class="$style.error">
+	<span v-if="!seen" :class="$style.pending"></span>
+	<span v-else-if="result == null" :class="$style.error">
 		<i class="ti ti-alert-triangle"></i> {{ i18n.ts._mech._gear.invalid }}
 		<code :class="$style.source">{{ source }}</code>
 	</span>
@@ -40,7 +41,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</template>
 			<span v-for="(w, i) in warnings" :key="`w${i}`" :class="$style.warn"><i class="ti ti-alert-triangle"></i> {{ w }}</span>
 		</span>
-		<button v-if="result.pair != null" :class="$style.button" type="button" @click="toggle">
+		<button v-if="result.pair != null" :class="$style.button" type="button" @keydown.enter.stop @click="toggle">
 			<i :class="playing ? 'ti ti-player-pause' : 'ti ti-player-play'"></i> {{ playing ? i18n.ts._mech._gear.pause : i18n.ts._mech._gear.play }}
 		</button>
 	</template>
@@ -50,6 +51,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed, onMounted, onUnmounted, ref, useTemplateRef } from 'vue';
 import { formatMm, gearDims, gearOutlinePath, parseGear } from '@/utility/gear.js';
+import { useSeenOnce } from '@/utility/mech-seen.js';
 import { i18n } from '@/i18n.js';
 
 const props = defineProps<{
@@ -118,6 +120,8 @@ function toggle() {
 }
 
 const rootEl = useTemplateRef('rootEl');
+/** 見えてから歯形を計算する */
+const seen = useSeenOnce(rootEl);
 let observer: IntersectionObserver | null = null;
 onMounted(() => {
 	if (rootEl.value == null) return;
@@ -309,6 +313,11 @@ const warnings = computed(() => {
 	&:hover {
 		background: var(--MI_THEME-buttonHoverBg);
 	}
+}
+
+.pending {
+	display: block;
+	min-height: 400px;
 }
 
 .error {

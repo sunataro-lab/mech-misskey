@@ -18,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<text :class="$style.label" :x="pos2 + BOX2 / 2" :y="SCENE_H - 10 - BOX2 / 2 + 3" text-anchor="middle">m2</text>
 		</svg>
 		<MkMfmPlayBar :playing="playing" :disabled="elapsed >= MAX_TIME" @toggle="toggle" @reset="reset">
-			<button v-for="(_, i) in view.modes" :key="i" class="_button" :class="[$style.modeButton, mode === i ? $style.active : null]" type="button" @click="mode = i">{{ i18n.tsx._mech._vib2.modeLabel({ n: i + 1 }) }}</button>
+			<button v-for="(_, i) in view.modes" :key="i" class="_button" :class="[$style.modeButton, mode === i ? $style.active : null]" type="button" :aria-pressed="mode === i" @keydown.enter.stop @click="mode = i">{{ i18n.tsx._mech._vib2.modeLabel({ n: i + 1 }) }}</button>
 		</MkMfmPlayBar>
 		<MkMfmPlot
 			:xRange="view.xRange"
@@ -32,9 +32,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:ariaLabel="i18n.ts._mech._vib2.response"
 		/>
 		<span :class="$style.info">
-			<span v-for="(m, i) in view.modes" :key="i">{{ i18n.tsx._mech._vib2.modeLabel({ n: i + 1 }) }}: ω = {{ fmt(m.w) }} rad/s、x1 : x2 = {{ fmt(m.shape[0], 3) }} : {{ fmt(m.shape[1], 3) }}</span>
-			<span>μ = m2/m1 = {{ fmt(view.dh.mu) }}、{{ i18n.ts._mech._vib2.tuning }} ω2/ω1 = {{ fmt(view.tuning) }}</span>
-			<span>{{ i18n.ts._mech._vib2.optimal }}: k2 = {{ fmt(view.dh.k2Opt) }} N/m、c2 = {{ fmt(view.dh.c2Opt) }} N·s/m（ζ2 = c2/(2√(k2·m2)) = {{ fmt(view.dh.zetaOpt) }}）</span>
+			<span v-for="(m, i) in view.modes" :key="i">{{ i18n.tsx._mech._vib2.modeLabel({ n: i + 1 }) }}: ω = {{ fmt(m.w) }} rad/s{{ i18n.ts._mech._punct.sep }}x1 : x2 = {{ fmt(m.shape[0], 3) }} : {{ fmt(m.shape[1], 3) }}</span>
+			<span>μ = m2/m1 = {{ fmt(view.dh.mu) }}{{ i18n.ts._mech._punct.sep }}{{ i18n.ts._mech._vib2.tuning }} ω2/ω1 = {{ fmt(view.tuning) }}</span>
+			<span>{{ i18n.ts._mech._vib2.optimal }}: k2 = {{ fmt(view.dh.k2Opt) }} N/m{{ i18n.ts._mech._punct.sep }}c2 = {{ fmt(view.dh.c2Opt) }} N·s/m{{ i18n.ts._mech._punct.open }}ζ2 = c2/(2√(k2·m2)) = {{ fmt(view.dh.zetaOpt) }}{{ i18n.ts._mech._punct.close }}</span>
 			<span :class="$style.note">{{ i18n.ts._mech._vib2.legend }}</span>
 		</span>
 	</template>

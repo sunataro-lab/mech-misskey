@@ -7,7 +7,7 @@
 // 節点はピンの平面トラス（剛性マトリクス法）。道路（床）の部材だけは、両端をピンで支えた単純ばりとして曲げも照査する。
 // 車は道路の上を左から右へ動く荷重で、車軸の荷重は、その車軸が乗っている道路の部材の両端の節点に、水平の距離の比で分ける。
 // 車の位置ごとに静的に解き（揺れ・衝撃は入れない）、部材ごとに安全率をかけた使用率の最大を取る。
-// 単位は kN・m。材料は鋼（降伏点は部材の厚さ・径の区分で 245 か 235 N/mm²、ヤング率 200 GPa）で、断面の値は寸法から数える
+// 単位は kN・m。材料は鋼（降伏点は、道路とケーブルが SS400 の厚さ・径の区分で 245 か 235 N/mm²、鋼管が STK400 の 235 N/mm²。ヤング率 200 GPa）で、断面の値は寸法から数える
 
 /**
  * 鋼: ヤング率 [kN/m²]（道路橋の設計で使う 2.0×10⁵ N/mm²。$[truss]・$[buckling] などの既定と同じ）と単位体積重量 [kN/m³]。
@@ -18,6 +18,8 @@ export const BRIDGE_STEEL = { E: 200e6, gamma: 77 } as const;
 /** SS400 の降伏点の規格の下限 [kN/m²]: 厚さ・径 16 mm 以下は 245 N/mm²、16 を超え 40 mm 以下は 235 N/mm² */
 export const BRIDGE_FY_UP_TO_16 = 245e3;
 export const BRIDGE_FY_16_TO_40 = 235e3;
+/** 鋼管（一般構造用炭素鋼鋼管 STK400、JIS G 3444）の降伏点の規格の下限 [kN/m²]: 235 N/mm² */
+export const BRIDGE_FY_STK400 = 235e3;
 
 /** 安全率（使用率 = 安全率 × 作用 ÷ 強さ が 1 以下なら合格） */
 export const BRIDGE_SF = 1.5;
@@ -93,8 +95,8 @@ const CABLE_A = 1200e-6;
 /** 部材の種類: 道路（角形の箱 300×200×9）、細い鋼管（101.6×3.2）、太い鋼管（165.2×4.5）、ケーブル（引っ張りだけ。断面積 1,200 mm²） */
 export const BRIDGE_MATERIALS: Record<BridgeMaterialKey, BridgeMaterial> = {
 	road: { A: ROAD.A, I: ROAD.Iweak, Z: ROAD.Zstrong, fy: BRIDGE_FY_UP_TO_16, tensionOnly: false, maxLen: 8, costPerM: 25 },
-	thin: { A: THIN.A, I: THIN.I, Z: 0, fy: BRIDGE_FY_UP_TO_16, tensionOnly: false, maxLen: 6, costPerM: 10 },
-	thick: { A: THICK.A, I: THICK.I, Z: 0, fy: BRIDGE_FY_UP_TO_16, tensionOnly: false, maxLen: 8, costPerM: 20 },
+	thin: { A: THIN.A, I: THIN.I, Z: 0, fy: BRIDGE_FY_STK400, tensionOnly: false, maxLen: 6, costPerM: 10 },
+	thick: { A: THICK.A, I: THICK.I, Z: 0, fy: BRIDGE_FY_STK400, tensionOnly: false, maxLen: 8, costPerM: 20 },
 	cable: { A: CABLE_A, I: 0, Z: 0, fy: BRIDGE_FY_16_TO_40, tensionOnly: true, maxLen: 16, costPerM: 6 },
 };
 
@@ -698,6 +700,12 @@ export function solveBridge(p: BridgePuzzle, d: BridgeDesign, road: number[]): B
 	});
 	const pass = members.every(m => m.use <= 1);
 	return { members, cost, maxDisp, positions: cases.length, factorizations, solves, disp: worstDisp, worst, pass, failure: null };
+}
+
+/** 使用率の表示（小数 2 桁）。1 を超えたら切り上げて、不合格の 1.004 が合格の 1.00 と同じに見えないようにする */
+export function formatUse(u: number): string {
+	// 1.1 × 100 = 110.00000000000001 のような丸めの誤差では切り上げない
+	return (u > 1 ? Math.max(101, Math.ceil(u * 100 - 1e-9)) / 100 : u).toFixed(2);
 }
 
 /** 組み方を確かめてから解く。確かめが通らなければ problems を返す */

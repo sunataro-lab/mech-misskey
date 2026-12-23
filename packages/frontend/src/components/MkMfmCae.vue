@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template v-if="parsed != null">
 		<span :class="$style.dims">{{ dimsText }}</span>
 		<MkCaePanel :model="parsed.model" :analysis="parsed.analysis" :initialShow="parsed.show" :ariaLabel="title"/>
-		<MkA :class="$style.link" :to="`/mech-cae?mfm=${encodeURIComponent(source)}`"><i class="ti ti-edit"></i> {{ i18n.ts._mech._cae.openEditor }}</MkA>
+		<MkA :class="$style.link" :to="`/mech-cae?mfm=${encodeURIComponent(source)}`" @keydown.enter.stop><i class="ti ti-edit"></i> {{ i18n.ts._mech._cae.openEditor }}</MkA>
 	</template>
 </MkMfmMechCard>
 </template>

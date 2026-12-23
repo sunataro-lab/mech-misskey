@@ -27,7 +27,7 @@ describe('歯車の砂場のページ', () => {
 
 	test('遊星のパズル: 歯車 4 枚・内歯車・キャリアの腕 3 本・軸 6 本を描く', () => {
 		const r = render(XSandbox, { props: { puzzle: 'planetary' }, global: { directives, components } });
-		const svg = r.container.querySelector('svg[role="img"]');
+		const svg = r.container.querySelector('svg[role="application"]');
 		assert.exists(svg);
 		// 歯車（外歯 4 枚と内歯車 1 枚）の path
 		const paths = svg!.querySelectorAll('g[transform^="translate"] > path');
