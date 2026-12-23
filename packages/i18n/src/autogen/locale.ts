@@ -21717,7 +21717,7 @@ export interface Locale extends ILocale {
              */
             "rangeZeta": ParameterizedString<"max">;
             /**
-             * 固有値の計算が収まらなかったので解けませんでした。目標の極を少しずらすと解けることがあります
+             * 固有値の計算が収束しなかったので、結果を出せませんでした。目標の極を少しずらすと出せることがあります
              */
             "failedNoConverge": string;
         };

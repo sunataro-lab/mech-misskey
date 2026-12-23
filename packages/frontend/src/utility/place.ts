@@ -28,7 +28,7 @@ import type { PlaneBounds } from '@/utility/control-complex.js';
 import { finiteNumber } from '@/utility/mech-expr.js';
 import { ARGS_MAX_LENGTH, splitArgs } from '@/utility/mech-args.js';
 import { MAX_ORDER, matVec, polyFromRoots, polyOfMatrix, simulateContinuous, solveMat } from '@/utility/lti.js';
-import { ILL_CONDITIONED, eigen, rankTolerance, singularValues } from '@/utility/mech-matrix.js';
+import { ILL_CONDITIONED, MatrixError, eigen, rankTolerance, singularValues } from '@/utility/mech-matrix.js';
 import { niceRange, niceTicks } from '@/utility/control-plot.js';
 
 /** 原文の長さの上限（文字） */
@@ -431,7 +431,8 @@ export function solvePlace(input: PlaceInput): PlaceResult {
 	// 固有値の QR 法は、重根に近い非正規の行列で収まらずに例外を投げることがある。部品の外へ漏らさない
 	try {
 		return solvePlaceInner(input);
-	} catch {
+	} catch (err) {
+		if (!(err instanceof MatrixError)) throw err;
 		return { kind: 'failed', reason: 'noConverge', open: [], target: input.target };
 	}
 }

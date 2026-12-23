@@ -5763,7 +5763,7 @@ _mech:
     failedSingular: "可制御性行列の条件が悪すぎて、K を求められませんでした"
     rangeClosed: "{name} は {min} 以上 {max} 以下で書いてください"
     rangeZeta: "ζωn が大きすぎて、zeta= と wn= から作った極が大きさ {max} を超えます（残りの極は −ζωn の 5 倍から外に置きます）"
-    failedNoConverge: "固有値の計算が収まらなかったので解けませんでした。目標の極を少しずらすと解けることがあります"
+    failedNoConverge: "固有値の計算が収束しなかったので、結果を出せませんでした。目標の極を少しずらすと出せることがあります"
   _c2d:
     invalid: "離散化の書き方が読めません（例: 1/(s+1) T=0.1 method=zoh）"
     tooLong: "長すぎます（{max} 文字まで）"

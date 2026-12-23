@@ -5646,7 +5646,7 @@ _mech:
     failedSingular: "The controllability matrix is too ill-conditioned to compute K"
     rangeClosed: "{name} must be from {min} to {max}"
     rangeZeta: "ζωn is too large: the poles made from zeta= and wn= exceed {max} in magnitude (the remaining poles are placed from 5 times −ζωn outward)"
-    failedNoConverge: "Could not solve: the eigenvalue iteration did not converge. Moving the target poles slightly may help"
+    failedNoConverge: "No result: the eigenvalue iteration did not converge. Moving the target poles slightly may help"
   _c2d:
     invalid: "Could not read the discretization (e.g. 1/(s+1) T=0.1 method=zoh)"
     tooLong: "Too long (up to {max} characters)"
