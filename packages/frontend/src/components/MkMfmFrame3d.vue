@@ -5,12 +5,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- MFM の $[frame3d tower P=20]: 立体の骨組み（3D のはり要素）の変位・断面力・応力。回して見られる（Mech-Misskey で追加。mech.12） -->
 <template>
-<MkMfmMechCard v-model:seen="seen" :source="source" name="frame3d" :pendingHeight="model != null ? 420 : undefined" :error="seen ? view.error : null" :title="seen ? i18n.ts._mech._frame3d.title : ''">
+<MkMfmMechCard v-model:seen="seen" :source="source" name="frame3d" :pendingHeight="model != null ? 450 : undefined" :error="seen ? view.error : null" :title="seen ? i18n.ts._mech._frame3d.title : ''">
 	<template v-if="model != null && view.res != null">
 		<span :class="$style.modes">
-			<button v-if="hasStress" class="_button" :class="[$style.modeButton, mode === 'stress' ? $style.active : null]" type="button" @keydown.enter.stop :aria-pressed="mode === 'stress'" @click="mode = 'stress'">{{ i18n.ts._mech._frame3d.modeStress }}</button>
-			<button class="_button" :class="[$style.modeButton, mode === 'axial' ? $style.active : null]" type="button" @keydown.enter.stop :aria-pressed="mode === 'axial'" @click="mode = 'axial'">{{ i18n.ts._mech._frame3d.modeAxial }}</button>
-			<button class="_button" :class="[$style.modeButton, mode === 'bending' ? $style.active : null]" type="button" @keydown.enter.stop :aria-pressed="mode === 'bending'" @click="mode = 'bending'">{{ i18n.ts._mech._frame3d.modeBending }}</button>
+			<button v-if="hasStress" class="_button" :class="[$style.modeButton, mode === 'stress' ? $style.active : null]" type="button" :aria-pressed="mode === 'stress'" @keydown.enter.stop @click="mode = 'stress'">{{ i18n.ts._mech._frame3d.modeStress }}</button>
+			<button class="_button" :class="[$style.modeButton, mode === 'axial' ? $style.active : null]" type="button" :aria-pressed="mode === 'axial'" @keydown.enter.stop @click="mode = 'axial'">{{ i18n.ts._mech._frame3d.modeAxial }}</button>
+			<button class="_button" :class="[$style.modeButton, mode === 'bending' ? $style.active : null]" type="button" :aria-pressed="mode === 'bending'" @keydown.enter.stop @click="mode = 'bending'">{{ i18n.ts._mech._frame3d.modeBending }}</button>
 		</span>
 		<MkMech3dView :frame="model.nodes" :lines="lines" :points="points" :arrows="arrows" :ariaLabel="ariaLabel"/>
 		<span :class="$style.note">{{ mode === 'axial' ? i18n.ts._mech._frame3d.legendAxial : i18n.ts._mech._frame3d.legendBins }}</span>
@@ -49,7 +49,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, defineAsyncComponent, ref } from 'vue';
 import MkMfmMechCard from '@/components/MkMfmMechCard.vue';
 import MkMfmKnob from '@/components/MkMfmKnob.vue';
-import { autoScale, deformedShape, FRAME3D_MAX_LENGTH, FRAME3D_MAX_MEMBERS, FRAME3D_MAX_NODES, Frame3dError, parseFrame3d, solveFrame3d } from '@/utility/frame3d.js';
+import { autoScale, deformedShape, FRAME3D_MAX_LENGTH, FRAME3D_MAX_MEMBERS, FRAME3D_MAX_NODES, Frame3dError, modelSize, parseFrame3d, solveFrame3d } from '@/utility/frame3d.js';
 import type { Frame3dModel, Frame3dResult, Vec3 } from '@/utility/frame3d.js';
 import type { View3dArrow, View3dLine, View3dPoint } from '@/utility/mech-view3d.js';
 import { fmt } from '@/utility/mech-expr.js';
@@ -133,10 +133,15 @@ const view = computed(() => {
 	if ('error' in s) return { ...none, error: s.error };
 	const res = s.res;
 	const fix = new Set(model.supports.filter(x => x.kind === 'fix').map(x => x.node));
+	// 丸めの残り（いちばん大きい反力の 1e-9 倍まで）は 0 と出す
+	const cut = (from: number, to: number) => 1e-9 * Math.max(...res.reactions.flatMap(r => r.r.slice(from, to).map(Math.abs)));
+	const cutF = cut(0, 3);
+	const cutM = Math.max(cut(3, 6), cutF * modelSize(model));
+	const chop = (v: number, eps: number) => Math.abs(v) <= eps ? 0 : v;
 	const reactions = res.reactions.slice(0, REACTION_ROWS).map(r => ({
 		node: r.node + 1,
-		r: r.r,
-		m: fix.has(r.node) ? fmt(Math.hypot(r.r[3], r.r[4], r.r[5]), 3) : '—',
+		r: r.r.slice(0, 3).map(v => chop(v, cutF)),
+		m: fix.has(r.node) ? fmt(chop(Math.hypot(r.r[3], r.r[4], r.r[5]), cutM), 3) : '—',
 	}));
 	return {
 		error: null,

@@ -117,8 +117,10 @@ export type FftResult = {
 	/** 周波数 [Hz] と振幅（db なら dB、最大を 0 dB） */
 	spectrum: [number, number][];
 	peaks: { f: number; amp: number }[];
-	/** 周波数の分解能 [Hz] */
+	/** 周波数の刻み fs/n [Hz]（隣のビンとの間隔。値の長さが n より短いとき、見分けられる幅はこれより広い） */
 	df: number;
+	/** 計算に使った値の数（data= が n より長ければ先頭の n 個、短ければ全部で、残りは 0） */
+	used: number;
 	/** 平均（直流分） */
 	mean: number;
 };
@@ -173,5 +175,5 @@ export function computeFft(p: FftParams): FftResult {
 	const stride = Math.max(1, Math.floor(len / 512));
 	const signal: [number, number][] = [];
 	for (let i = 0; i < len; i += stride) signal.push([i / p.fs, x[i]]);
-	return { signal, spectrum, peaks, df, mean };
+	return { signal, spectrum, peaks, df, used: len, mean };
 }

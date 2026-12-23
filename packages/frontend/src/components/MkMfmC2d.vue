@@ -24,13 +24,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span :class="$style.head">{{ i18n.ts._mech._pzmap.poles }}</span>
 				<span v-for="(e, i) in view.solve.result.poleGroups" :key="`p${i}`" :class="$style.entry">
 					<span :class="$style.num">{{ formatRoot(e) }}</span>
-					<span v-if="e.count > (e.im === 0 ? 1 : 2)" :class="$style.sub">（{{ i18n.tsx._mech._pzmap.multiple({ n: e.im === 0 ? e.count : e.count / 2 }) }}）</span>
+					<span v-if="e.count > (e.im === 0 ? 1 : 2)" :class="$style.sub">{{ i18n.ts._mech._punct.open }}{{ i18n.tsx._mech._pzmap.multiple({ n: e.im === 0 ? e.count : e.count / 2 }) }}{{ i18n.ts._mech._punct.close }}</span>
 					<span :class="$style.sub">|z| = {{ formatNumber(Math.hypot(e.re, e.im)) }}</span>
 				</span>
 				<span :class="$style.head">{{ i18n.ts._mech._pzmap.zeros }}</span>
 				<span v-for="(e, i) in view.solve.result.zeroGroups" :key="`z${i}`" :class="$style.entry">
 					<span :class="$style.num">{{ formatRoot(e) }}</span>
-					<span v-if="e.count > (e.im === 0 ? 1 : 2)" :class="$style.sub">（{{ i18n.tsx._mech._pzmap.multiple({ n: e.im === 0 ? e.count : e.count / 2 }) }}）</span>
+					<span v-if="e.count > (e.im === 0 ? 1 : 2)" :class="$style.sub">{{ i18n.ts._mech._punct.open }}{{ i18n.tsx._mech._pzmap.multiple({ n: e.im === 0 ? e.count : e.count / 2 }) }}{{ i18n.ts._mech._punct.close }}</span>
 				</span>
 				<span v-if="view.solve.result.zeroGroups.length === 0" :class="$style.sub">{{ i18n.ts._mech._control.none }}</span>
 				<span :class="view.solve.result.stability === 'stable' ? $style.ok : view.solve.result.stability === 'marginal' ? $style.warnText : $style.ng">

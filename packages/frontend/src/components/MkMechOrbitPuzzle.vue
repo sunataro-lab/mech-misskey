@@ -57,7 +57,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</template>
 		<div :class="$style.note">{{ i18n.ts._mech._orbitPuzzle.guideNote }}</div>
 		<div :class="$style.result">
-			<div>{{ i18n.ts._mech._orbitPuzzle.total }}: <b>{{ fmt1(result.totalDv) }} m/s</b>（{{ i18n.ts._mech._orbitPuzzle.par }} {{ par }} m/s）</div>
+			<div>{{ i18n.ts._mech._orbitPuzzle.total }}: <b>{{ fmt1(result.totalDv) }} m/s</b>{{ i18n.ts._mech._punct.open }}{{ i18n.ts._mech._orbitPuzzle.par }} {{ par }} m/s{{ i18n.ts._mech._punct.close }}</div>
 			<div v-if="result.failure == null">{{ i18n.ts._mech._orbitPuzzle.final }}: {{ fmtAlt(finalOrbit.rp) }} × {{ fmtAlt(finalOrbit.ra) }} km</div>
 			<div v-if="result.phaseError != null">{{ i18n.ts._mech._orbitPuzzle.phaseError }}: {{ result.phaseError.toFixed(1) }}°</div>
 			<div v-if="result.failure != null" :class="$style.bad"><i class="ti ti-alert-triangle"></i> {{ failureText }}</div>

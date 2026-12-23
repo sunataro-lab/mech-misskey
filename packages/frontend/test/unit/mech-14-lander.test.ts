@@ -26,7 +26,7 @@ function abovePad(t: Terrain, h: number, extra: Partial<LanderState> = {}): Land
 	return { ...initialState(t, { x: (pad.x0 + pad.x1) / 2, y: pad.y + h, vx: 0, vy: 0 }), ...extra };
 }
 
-function run(s0: LanderState, t: Terrain, input: { throttle: number; turn: number; targetAngle?: number }, dt = LANDER_GAME.dt, max = 100000): LanderState {
+function run(s0: LanderState, t: Terrain, input: { throttle: number; turn: number; targetAngle?: number }, dt: number = LANDER_GAME.dt, max = 100000): LanderState {
 	let s = s0;
 	for (let i = 0; i < max && s.status === 'flying'; i++) s = step(s, input, t, dt);
 	return s;

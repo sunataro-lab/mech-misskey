@@ -5,12 +5,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- MFM の $[unit 9.81 m/s^2]: 単位つきの数値を、ほかの単位に換算した値と並べる（Mech-Misskey で追加） -->
 <template>
-<span v-if="view.error != null" :class="$style.error" :title="view.error">
-	<i class="ti ti-alert-triangle"></i> {{ source }}
+<span v-if="view.error != null" :class="$style.error">
+	<i class="ti ti-alert-triangle"></i> {{ source }} <span :class="$style.reason">{{ view.error }}</span>
 </span>
 <span v-else :class="$style.root">
 	<span :class="$style.value">{{ view.value }}&nbsp;{{ view.unit }}</span>
 	<span v-for="(r, i) in view.results" :key="i" :class="$style.result">=&nbsp;{{ r.value }}&nbsp;{{ r.unit }}</span>
+	<span v-if="view.hzNote" :class="$style.reason">{{ i18n.ts._mech._unit.hzNote }}</span>
 </span>
 </template>
 
@@ -37,7 +38,7 @@ const view = computed(() => {
 			else if (err.code === 'angleMismatch') error = i18n.ts._mech._unit.angleMismatch;
 			else if (err.code === 'range') error = i18n.ts._mech._unit.range;
 		}
-		return { error, value: '', unit: '', results: [] };
+		return { error, value: '', unit: '', results: [], hzNote: false };
 	}
 });
 </script>
@@ -67,6 +68,11 @@ const view = computed(() => {
 }
 
 .error {
+	opacity: 0.8;
+}
+
+.reason {
+	font-size: 75%;
 	opacity: 0.8;
 }
 </style>

@@ -88,7 +88,7 @@ describe('$[takeoff] の単位', () => {
 		// SI の w は質量 kg
 		const si = takeoff(`w=${lb * LB_KG} s=${ft2 * FT_M * FT_M} t=${lbf * LBF_N} cd0=0.03 k=0.055 clmax=1.6 cl=0.4 mu=0.02`);
 		expect(si.ground.distance).toBeCloseTo(us.ground.distance, 6);
-		expect(si.total).toBeCloseTo(us.total, 6);
+		expect(si.total).toBeCloseTo(us.total ?? NaN, 6);
 		expect(distanceOut(si.ground.distance, 'us')).toBeCloseTo(si.ground.distance / 0.3048, 9);
 		expect(speedOut(si.vlo, 'us') * KT_MS).toBeCloseTo(si.vlo, 9);
 		expect(speedOut(si.vlo, 'si')).toBe(si.vlo);

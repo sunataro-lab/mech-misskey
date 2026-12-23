@@ -6,6 +6,7 @@
 // Mech-Misskey の工房の MFM の一覧（mech.7 で分野ごとに分け、組み立て器の形を足した）の試験
 
 import { readFileSync, readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { MFM_TAGS } from '@@/js/const.js';
 import { MECH_MFM_LIMITS } from '@@/js/mfm-extra.js';
@@ -37,7 +38,7 @@ const byName = (name: string) => {
 
 /** locales/<lang>.yml の _mech._lab.mfm の下のキー（工房の一覧の名前） */
 function labMfmKeys(lang: string): string[] {
-	const lines = readFileSync(new URL(`../../../../locales/${lang}.yml`, import.meta.url), 'utf8').split('\n');
+	const lines = readFileSync(resolve(import.meta.dirname, `../../../../locales/${lang}.yml`), 'utf8').split('\n');
 	const mech = lines.indexOf('_mech:');
 	const lab = lines.indexOf('  _lab:', mech);
 	const mfm = lines.indexOf('    mfm:', lab);
@@ -131,7 +132,7 @@ describe('部品の文言のキー', () => {
 	// mech.14 で、下書きの文言に同じキーが 2 つあり、取りまとめで {n} の無い文が残って部品が落ちた。
 	// i18n.tsx は {…} の無い文を作らないので、部品が tsx で呼ぶ _mech のキーは ja-JP でも en-US でも {…} を持つこと
 	function localeValue(lang: string, path: string[]): string | null {
-		const lines = readFileSync(new URL(`../../../../locales/${lang}.yml`, import.meta.url), 'utf8').split('\n');
+		const lines = readFileSync(resolve(import.meta.dirname, `../../../../locales/${lang}.yml`), 'utf8').split('\n');
 		// 親の節の中（字下げが親より深い行のあいだ）だけを探す
 		let from = lines.indexOf('_mech:');
 		let to = lines.findIndex((l, j) => j > from && /^\S/.test(l));
@@ -159,10 +160,10 @@ describe('部品の文言のキー', () => {
 	}
 
 	test('tsx で呼ぶ _mech のキーは引数を持つ', () => {
-		const dir = new URL('../../src/components/', import.meta.url);
+		const dir = resolve(import.meta.dirname, '../../src/components');
 		const bad: string[] = [];
 		for (const f of readdirSync(dir).filter(n => n.startsWith('MkMfm') && n.endsWith('.vue'))) {
-			const src = readFileSync(new URL(f, dir), 'utf8');
+			const src = readFileSync(resolve(dir, f), 'utf8');
 			// const tsx = i18n.tsx._mech._stepper; のような別名も追う
 			const calls = [...src.matchAll(/i18n\.tsx\._mech\.([A-Za-z0-9_.]+)\(/g)].map(m => m[1]);
 			for (const a of src.matchAll(/(?:const|let)\s+(\w+)\s*=\s*i18n\.tsx\._mech((?:\.\w+)+)\s*;/g)) {

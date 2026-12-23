@@ -22,8 +22,10 @@
 export type Vec3 = [number, number, number];
 export type GcodeNotice = { line: number; code: string; kind: 'skipped' | 'stopped' | 'syntax' };
 export type GcodeOptions = {
-	rapid: number /* 早送りの速さ mm/min */;
-	maxSegments: number /* 円弧を折れ線にした後の線分の数の上限 */;
+	/** 早送りの速さ mm/min */
+	rapid: number;
+	/** 円弧を折れ線にした後の線分の数の上限 */
+	maxSegments: number;
 	/** 動きの一覧（moves）を作るか。既定は作る。再生しない添付では作らない */
 	keepMoves?: boolean;
 };
@@ -124,9 +126,11 @@ type GAction = 'draw' | 'skip' | 'stop';
 type GInfo = { group: string; action: GAction };
 
 const G_TABLE = new Map<number, GInfo>();
+
 function gdef(codes: number[], group: string, action: GAction) {
 	for (const c of codes) G_TABLE.set(c, { group, action });
 }
+
 gdef([0, 1, 2, 3], 'motion', 'draw');
 gdef([80], 'motion', 'skip');
 gdef([81, 82, 83, 84, 85, 86, 87, 88, 89], 'motion', 'stop');

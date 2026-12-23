@@ -17,7 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span :class="$style.note">{{ i18n.ts._mech._cpk.legend }}</span>
 		</template>
 		<span :class="$style.info">
-			<span>N = {{ view.result.count }}、μ = {{ num(view.result.mu) }}、s = {{ num(view.result.s) }}</span>
+			<span>N = {{ view.result.count }}{{ i18n.ts._mech._punct.sep }}μ = {{ num(view.result.mu) }}{{ i18n.ts._mech._punct.sep }}s = {{ num(view.result.s) }}</span>
 			<span v-if="view.result.sigmaW != null && view.result.n != null">{{ i18n.tsx._mech._cpk.sigmaW({ v: num(view.result.sigmaW), n: view.result.n, k: view.groups }) }}</span>
 		</span>
 		<span v-if="view.result.overall == null" :class="$style.warn"><i class="ti ti-alert-triangle"></i> {{ i18n.ts._mech._cpk.sigmaZero }}</span>
@@ -104,7 +104,7 @@ function specText(spec: CpkSpec): string {
 	const parts: string[] = [];
 	if (spec.lsl != null) parts.push(`LSL = ${num(spec.lsl)}`);
 	if (spec.usl != null) parts.push(`USL = ${num(spec.usl)}`);
-	return parts.join('、');
+	return parts.join(i18n.ts._mech._punct.sep);
 }
 
 /** Cp・Cpk（kind = 'C'）か Pp・Ppk（kind = 'P'）の行。片側の規格なら Cp・Pp は出さない */
@@ -112,12 +112,12 @@ function indexLine(kind: 'C' | 'P', c: Capability): string {
 	const parts: string[] = [];
 	if (c.cp != null) parts.push(`${kind}p = ${idx(c.cp)}`);
 	parts.push(`${kind}pk = ${idx(c.cpk)}`);
-	return parts.join('、');
+	return parts.join(i18n.ts._mech._punct.sep);
 }
 
 /** 両側の規格なら上側と下側の指数を、片側ならどちらの側かを書く */
 function sideText(c: Capability): string | null {
-	if (c.cpu != null && c.cpl != null) return `CPU = ${idx(c.cpu)}、CPL = ${idx(c.cpl)}`;
+	if (c.cpu != null && c.cpl != null) return `CPU = ${idx(c.cpu)}${i18n.ts._mech._punct.sep}CPL = ${idx(c.cpl)}`;
 	return c.cpu != null ? i18n.ts._mech._cpk.upperOnly : i18n.ts._mech._cpk.lowerOnly;
 }
 
@@ -131,7 +131,7 @@ function ppmLine(label: string, c: Capability): string {
 	if (c.ppmUpper != null) parts.push(i18n.tsx._mech._cpk.ppmUpper({ v: ppmText(c.ppmUpper) }));
 	if (c.ppmLower != null) parts.push(i18n.tsx._mech._cpk.ppmLower({ v: ppmText(c.ppmLower) }));
 	if (c.ppmUpper != null && c.ppmLower != null) parts.push(i18n.tsx._mech._cpk.ppmTotal({ v: ppmText(c.ppmTotal) }));
-	return `${label}: ${parts.join('、')}`;
+	return `${label}: ${parts.join(i18n.ts._mech._punct.sep)}`;
 }
 
 function actualText(r: CpkResult): string {

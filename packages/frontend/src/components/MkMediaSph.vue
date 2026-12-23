@@ -17,18 +17,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<b :class="$style.name" :title="media.name">{{ media.name }}</b>
 			<span :class="$style.size">{{ bytes(media.size, 1) }}</span>
 			<span :class="$style.spacer"></span>
-			<button v-if="state !== 'ready' && !tooLarge" class="_button" :class="$style.action" :disabled="state === 'loading'" @click.stop="open">
+			<button v-if="state !== 'ready' && !tooLarge" class="_button" :class="$style.action" type="button" :disabled="state === 'loading'" @keydown.enter.stop @click.stop="open">
 				<i class="ti ti-eye"></i> {{ i18n.ts._mech._sphFile.view }}
 			</button>
 			<template v-else-if="state === 'ready'">
-				<button class="_button" :class="$style.action" @click.stop="openLab">
+				<button class="_button" :class="$style.action" type="button" @keydown.enter.stop @click.stop="openLab">
 					<i class="ti ti-flask"></i> {{ i18n.ts._mech._sphFile.openLab }}
 				</button>
-				<button class="_button" :class="$style.action" @click.stop="close">
+				<button class="_button" :class="$style.action" type="button" @keydown.enter.stop @click.stop="close">
 					<i class="ti ti-x"></i> {{ i18n.ts._mech._caeFile.close }}
 				</button>
 			</template>
-			<a :class="$style.action" :href="media.url" :title="media.name" :download="media.name" @click.stop>
+			<a :class="$style.action" :href="media.url" :title="media.name" :download="media.name" @keydown.enter.stop @click.stop>
 				<i class="ti ti-download"></i>
 			</a>
 		</div>

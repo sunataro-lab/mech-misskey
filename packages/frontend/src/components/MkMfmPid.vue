@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</span>
 	<template v-else>
 		<span :class="$style.title">{{ i18n.ts._mech._control.plant }} G(s) = {{ setup.tfText }}</span>
-		<span :class="$style.subtitle">{{ i18n.ts._mech._control.closedLoop }}（C(s) = Kp + Ki/s + Kd·s）</span>
+		<span :class="$style.subtitle">{{ i18n.ts._mech._control.closedLoop }}{{ i18n.ts._mech._punct.open }}C(s) = Kp + Ki/s + Kd·s{{ i18n.ts._mech._punct.close }}</span>
 		<span v-if="view.error != null" :class="$style.error">
 			<i class="ti ti-alert-triangle"></i> {{ view.error }}
 		</span>
@@ -22,7 +22,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				v-bind="view.plot"
 				:xLabel="i18n.ts._mech._control.time"
 				:yLabel="i18n.ts._mech._control.output"
-				:ariaLabel="`PID: Kp=${kp} Ki=${ki} Kd=${kd}`"
+				:ariaLabel="`${i18n.ts._mech._control.stepLabel}: Kp=${kp} Ki=${ki} Kd=${kd}`"
 			/>
 			<MkMfmStepInfo :result="view.result"/>
 		</template>

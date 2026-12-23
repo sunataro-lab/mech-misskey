@@ -332,6 +332,7 @@ export type DebrisHistory = {
  * 途中の様子。色の値は、球とバンパー（の破片）は速さ ÷ v、壁は相当応力 ÷ 降伏応力（Johnson–Cook は A）。破断・溶融した粒子は別の色。
  * defl は壁の真ん中の下の面のたわみ [m]、wallYield・wallFailed は壁の体積のうち降伏・破断した割合、
  * through は壁の下の面より下に抜けた球とバンパーの破片の質量 [kg]（抜けたかの目安。箱の外へ出たものも含む）。
+ * left は計算の範囲（箱）の外へ出た質量 [kg]（球・バンパー・壁の別。出た粒子は計算から外れる）。
  * melt・vapourOnset・vapour は、球の質量（外に出たものも含む）のうち、溶融・気化し始め・気化まで進んだ割合（バンパーは当たらない外側が大部分なので数えない）
  */
 export type DebrisSnapshot = ImpactFrame & {
@@ -340,6 +341,7 @@ export type DebrisSnapshot = ImpactFrame & {
 	wallYield: number;
 	wallFailed: number;
 	through: number;
+	left: { proj: number; bumper: number; wall: number };
 	melt: number;
 	vapourOnset: number;
 	vapour: number;
@@ -450,6 +452,15 @@ export function createDebris(a: DebrisInput): DebrisRun | null {
 		}
 		return m;
 	};
+	const left = () => {
+		const m = { proj: 0, bumper: 0, wall: 0 };
+		for (let i = 0; i < sys.n; i++) {
+			if (sys.active[i] === 1) continue;
+			// 押さえは動かないので外には出ない
+			m[sys.mat[i] === M_PROJ ? 'proj' : sys.mat[i] === M_BUMPER ? 'bumper' : 'wall'] += sys.mass[i];
+		}
+		return m;
+	};
 	const snapshot = (): DebrisSnapshot => ({
 		...frame(),
 		case: 'debris',
@@ -457,6 +468,7 @@ export function createDebris(a: DebrisInput): DebrisRun | null {
 		wallYield: massFraction(sys, isWall, i => sys.ep[i] > 0 || sys.dmg[i] !== 0),
 		wallFailed: massFraction(sys, isWall, i => sys.dmg[i] !== 0),
 		through: through(),
+		left: left(),
 		melt: phaseFraction(1),
 		vapourOnset: phaseFraction(2),
 		vapour: phaseFraction(3),

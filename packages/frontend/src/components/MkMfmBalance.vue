@@ -17,10 +17,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<circle v-for="(v, i) in view.vectors" :key="`h${i}`" :class="$style[`${v.kind}Head`]" :cx="CX + v.x" :cy="CY - v.y" r="3"/>
 		</svg>
 		<span :class="$style.info">
-			<span>{{ i18n.ts._mech._balance.static }}: U = {{ fmt(view.r.U) }} kg·mm（{{ fmt(view.r.Uangle) }}°）</span>
+			<span>{{ i18n.ts._mech._balance.static }}: U = {{ fmt(view.r.U) }} kg·mm{{ i18n.ts._mech._punct.open }}{{ fmt(view.r.Uangle) }}°{{ i18n.ts._mech._punct.close }}</span>
 			<span>{{ i18n.ts._mech._balance.single }}: <b>{{ fmt(view.r.single.m * 1000) }} g @ {{ fmt(view.r.single.angle) }}°</b></span>
-			<span>{{ i18n.ts._mech._balance.planeA }}（z = {{ fmt(view.b.zA) }}）: <b>{{ fmt(view.r.planeA.m * 1000) }} g @ {{ fmt(view.r.planeA.angle) }}°</b></span>
-			<span>{{ i18n.ts._mech._balance.planeB }}（z = {{ fmt(view.b.zB) }}）: <b>{{ fmt(view.r.planeB.m * 1000) }} g @ {{ fmt(view.r.planeB.angle) }}°</b></span>
+			<span>{{ i18n.ts._mech._balance.planeA }}{{ i18n.ts._mech._punct.open }}z = {{ fmt(view.b.zA) }}{{ i18n.ts._mech._punct.close }}: <b>{{ fmt(view.r.planeA.m * 1000) }} g @ {{ fmt(view.r.planeA.angle) }}°</b></span>
+			<span>{{ i18n.ts._mech._balance.planeB }}{{ i18n.ts._mech._punct.open }}z = {{ fmt(view.b.zB) }}{{ i18n.ts._mech._punct.close }}: <b>{{ fmt(view.r.planeB.m * 1000) }} g @ {{ fmt(view.r.planeB.angle) }}°</b></span>
 			<span>{{ i18n.ts._mech._balance.couple }}: {{ fmt(view.r.couple) }} kg·mm²</span>
 			<span v-if="view.b.n > 0">{{ i18n.tsx._mech._balance.force({ n: fmt(view.b.n) }) }}: {{ fmt(view.r.force) }} N</span>
 			<span :class="$style.note">{{ i18n.tsx._mech._balance.legend({ rc: fmt(view.b.rc) }) }}</span>

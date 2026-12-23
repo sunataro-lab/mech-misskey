@@ -42,6 +42,16 @@ function deriv(p: DPend, [t1, t2, w1, w2]: DPendState): DPendState {
 	return [w1, w2, a1, a2];
 }
 
+/**
+ * 計算のステップ [s]。真下のまわりの微小振動の固有角振動数の上限 ω = √(g·(1 + m2/m1)·(1/l1 + 1/l2))
+ * （M⁻¹K の対角の和から）に対して ω·dt を一定にする（l1 = l2 = 1 m・m1 = m2 で 1/480 s）。
+ * 長い腕でも動きが滑らかに見えるように、1/120 s より粗くしない
+ */
+export function dpendStepSize(p: DPend): number {
+	const w = Math.sqrt(p.g * (1 + p.m2 / p.m1) * (1 / p.l1 + 1 / p.l2));
+	return Math.min(1 / 120, Math.sqrt(4 * 9.81) / 480 / w);
+}
+
 /** 4 次のルンゲ・クッタで dt [s] 進める */
 export function stepDPend(p: DPend, s: DPendState, dt: number): DPendState {
 	const add = (a: DPendState, b: DPendState, k: number): DPendState => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k, a[3] + b[3] * k];

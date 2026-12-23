@@ -208,12 +208,12 @@ definePage(() => ({
 
 .starDone {
 	margin-left: auto;
-	color: #e09a00;
+	color: color-mix(in srgb, #e09a00 75%, var(--MI_THEME-fg));
 	font-weight: bold;
 }
 
 .done {
 	margin-left: auto;
-	color: #2fb36b;
+	color: color-mix(in srgb, #2fb36b 65%, var(--MI_THEME-fg));
 }
 </style>

@@ -480,7 +480,7 @@ export function createOrifice(input: OrificeInput): SphRun | null {
 		for (let i = 0; i < sys.nFluid; i++) if (sys.active[i] === 1 && sys.y[i] > 0) c++;
 		return c * dx * dx / W;
 	};
-	/** すき間の少し下（縮流のあたり、深さ d/4〜d）の粒子の下向きの速さの平均 */
+	/** すき間の中から出口まで（底の上の面からの深さ d/4〜d。底の厚さは 3d/4）の粒子の下向きの速さの平均 */
 	const jet = () => {
 		let s = 0; let c = 0;
 		for (let i = 0; i < sys.nFluid; i++) {

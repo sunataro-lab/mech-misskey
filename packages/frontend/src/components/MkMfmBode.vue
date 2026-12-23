@@ -5,8 +5,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- MFM の $[bode (s+1)/(s^2+2s+10)]: ボード線図とゲイン余裕・位相余裕（Mech-Misskey で追加） -->
 <template>
-<span :class="$style.root">
-	<span v-if="view.error != null" :class="$style.error">
+<span ref="rootEl" :class="$style.root">
+	<span v-if="!seen" :class="$style.pending"></span>
+	<span v-else-if="view.error != null" :class="$style.error">
 		<i class="ti ti-alert-triangle"></i> {{ view.error }}
 		<code :class="$style.source">{{ source }}</code>
 	</span>
@@ -38,6 +39,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<span :class="$style.info">
 			<span>{{ i18n.ts._mech._control.gainMargin }}: {{ view.gmText }}</span>
 			<span>{{ i18n.ts._mech._control.phaseMargin }}: {{ view.pmText }}</span>
+			<span v-if="view.peakText != null">{{ i18n.ts._mech._control.peakGain }}: {{ view.peakText }}</span>
 			<span :class="view.closedLoopStable ? $style.ok : $style.ng">{{ view.closedLoopStable ? i18n.ts._mech._control.closedLoopStable : i18n.ts._mech._control.closedLoopUnstable }}</span>
 		</span>
 	</template>
@@ -45,12 +47,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed } from 'vue';
+import { computed, useTemplateRef } from 'vue';
 import type { Tick } from '@/utility/control-plot.js';
 import MkMfmPlot from '@/components/MkMfmPlot.vue';
 import { addPoly, autoFrequencyRange, bode, formatNumber, isStable, parseTransferFunction, splitControlSource } from '@/utility/control.js';
-import { decadeTicks, niceRange, niceTicks } from '@/utility/control-plot.js';
+import { decadeTicks, niceRange, stepTicks } from '@/utility/control-plot.js';
 import { controlErrorMessage, formatTf } from '@/utility/control-view.js';
+import { useSeenOnce } from '@/utility/mech-seen.js';
 import { i18n } from '@/i18n.js';
 
 const props = defineProps<{
@@ -74,13 +77,19 @@ type View = {
 	phaseMarkers: [number, number][];
 	gmText: string;
 	pmText: string;
+	/** ゲインの山（共振など）。無ければ null */
+	peakText: string | null;
 	closedLoopStable: boolean;
 };
 
 const EMPTY: Omit<View, 'error'> = {
 	tfText: '', xRange: [0, 1], xTicks: [], gain: [], gainRange: [0, 1], gainTicks: [], gainMarkers: [],
-	phase: [], phaseRange: [0, 1], phaseTicks: [], phaseLines: [], phaseMarkers: [], gmText: '', pmText: '', closedLoopStable: false,
+	phase: [], phaseRange: [0, 1], phaseTicks: [], phaseLines: [], phaseMarkers: [], gmText: '', pmText: '', peakText: null, closedLoopStable: false,
 };
+
+// 見えてから計算する（タイムラインに並んでも、画面の外のものは解かない）
+const rootEl = useTemplateRef('rootEl');
+const seen = useSeenOnce(rootEl);
 
 const view = computed<View>(() => {
 	const split = splitControlSource(props.source, ['wmin', 'wmax']);
@@ -100,9 +109,11 @@ const view = computed<View>(() => {
 		const gMax = Math.max(...gains, 0);
 		// 深い谷（零点が虚軸の上にあるときの −∞ など）で軸が伸びすぎないように、上から 200 dB までで切る
 		const gMin = Math.max(Math.min(...gains, 0), gMax - 200);
-		const gainRange = niceRange(gMin, gMax, 20);
+		const gainRange = gMax > gMin ? niceRange(gMin, gMax, 20) : [-20, 20] as [number, number];
 		const phases = phase.map(([, p]) => p);
-		const phaseRange = niceRange(Math.min(...phases, 0), Math.max(...phases, 0), 90);
+		const pMin = Math.min(...phases, 0);
+		const pMax = Math.max(...phases, 0);
+		const phaseRange = pMax > pMin ? niceRange(pMin, pMax, 90) : [-90, 90] as [number, number];
 
 		const phaseLines: number[] = [];
 		for (let line = -180; line >= phaseRange[0]; line -= 360) phaseLines.push(line);
@@ -110,6 +121,7 @@ const view = computed<View>(() => {
 
 		const gm = result.gainMargin;
 		const pm = result.phaseMargin;
+		const peak = result.peak;
 		return {
 			error: null,
 			tfText: formatTf(tf),
@@ -117,15 +129,16 @@ const view = computed<View>(() => {
 			xTicks: decadeTicks(lo, hi),
 			gain,
 			gainRange,
-			gainTicks: niceTicks(gainRange[0], gainRange[1], 4),
+			gainTicks: stepTicks(gainRange[0], gainRange[1], 20),
 			gainMarkers: pm != null ? [[Math.log10(pm.w), 0]] : [],
 			phase,
 			phaseRange,
-			phaseTicks: niceTicks(phaseRange[0], phaseRange[1], 4),
+			phaseTicks: stepTicks(phaseRange[0], phaseRange[1], 45),
 			phaseLines,
-			phaseMarkers: gm != null ? [[Math.log10(gm.w), phaseAt(result.points, gm.w)]] : [],
-			gmText: gm == null ? '∞' : `${formatNumber(gm.db)} dB（ω = ${formatNumber(gm.w)} rad/s）`,
-			pmText: pm == null ? i18n.ts._mech._control.none : `${formatNumber(pm.deg)}°（ω = ${formatNumber(pm.w)} rad/s）`,
+			phaseMarkers: gm != null && gm.w > 0 ? [[Math.log10(gm.w), phaseAt(result.points, gm.w)]] : [],
+			gmText: gm == null ? '∞' : `${gm.db === -Infinity ? '−∞' : formatNumber(gm.db)} dB${i18n.ts._mech._punct.open}ω = ${formatNumber(gm.w)} rad/s${i18n.ts._mech._punct.close}`,
+			pmText: pm == null ? i18n.ts._mech._control.none : `${formatNumber(pm.deg)}°${i18n.ts._mech._punct.open}ω = ${formatNumber(pm.w)} rad/s${i18n.ts._mech._punct.close}`,
+			peakText: peak == null ? null : `${peak.db === Infinity ? '∞' : `${formatNumber(peak.db)} dB`}${i18n.ts._mech._punct.open}ω = ${formatNumber(peak.w)} rad/s${i18n.ts._mech._punct.close}`,
 			// 単位フィードバックの閉ループの分母は 分母 + 分子
 			closedLoopStable: isStable(addPoly(tf.den, tf.num)),
 		};
@@ -177,6 +190,11 @@ function phaseAt(points: { w: number; phaseDeg: number }[], w: number): number {
 
 .ng {
 	color: var(--MI_THEME-error);
+}
+
+.pending {
+	display: block;
+	min-height: 420px;
 }
 
 .error {

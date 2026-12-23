@@ -135,6 +135,23 @@ export function solveLinkage(params: LinkageParams, theta: number, branch: 1 | -
 	return { o2, o4, a, b, p };
 }
 
+/** すぐ隣の角を試す幅 [rad]（近い順。いちばん広くても 0.1° ほど） */
+const NEARBY_STEPS = [1e-6, 1e-5, 1e-4, 1e-3, 2e-3];
+
+/**
+ * 角度 θ の姿勢。ちょうど θ では組み立てられなければ、すぐ隣の角の姿勢を返す。
+ * 動ける範囲の端や、A と O4 が重なりかける変化点のそばでは、丸めの誤差で θ の 1 点だけ解けないことがある
+ */
+export function solveNearby(params: LinkageParams, theta: number, branch: 1 | -1): LinkagePose | null {
+	const pose = solveLinkage(params, theta, branch);
+	if (pose != null) return pose;
+	for (const d of NEARBY_STEPS) {
+		const near = solveLinkage(params, theta + d, branch) ?? solveLinkage(params, theta - d, branch);
+		if (near != null) return near;
+	}
+	return null;
+}
+
 /**
  * 動かすときの状態。1 回転なら θ を増やし続け、往復なら端で向きを変え、組み立ての向きを入れ替える
  * （端では中間節と従動節が一直線に並び、B が 1 点になるので、向きを入れ替えても形は飛ばない）。

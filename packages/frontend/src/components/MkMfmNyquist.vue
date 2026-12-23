@@ -5,8 +5,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- MFM の $[nyquist 10/((s+1)(s+2)(s+3))]: ナイキスト線図と、ナイキストの安定判別（Mech-Misskey で追加） -->
 <template>
-<span :class="$style.root">
-	<span v-if="view.error != null" :class="$style.error">
+<span ref="rootEl" :class="$style.root">
+	<span v-if="!seen" :class="$style.pending"></span>
+	<span v-else-if="view.error != null" :class="$style.error">
 		<i class="ti ti-alert-triangle"></i> {{ view.error }}
 		<code :class="$style.source">{{ source }}</code>
 	</span>
@@ -23,9 +24,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<span :class="$style.info">
 			<span>{{ i18n.tsx._mech._nyquist.openPoles({ n: view.result.openRight }) }}</span>
 			<span v-if="view.result.openAxis > 0">{{ i18n.tsx._mech._nyquist.openAxis({ n: view.result.openAxis }) }}</span>
-			<span>{{ i18n.tsx._mech._nyquist.encirclements({ n: view.result.encirclements }) }}</span>
-			<span>{{ i18n.tsx._mech._nyquist.closedPoles({ n: view.result.closedRight }) }}</span>
-			<span v-if="view.result.closedAxisRepeated" :class="$style.ng">{{ i18n.ts._mech._control.closedLoopUnstable }}</span>
+			<!-- 線図が −1 を通るときは囲む回数が決まらないので、Z = N + P ではなく、極を数えた結果だけを出す -->
+			<template v-if="view.result.encirclements != null">
+				<span>{{ i18n.tsx._mech._nyquist.encirclements({ n: view.result.encirclements }) }}</span>
+				<span>{{ i18n.tsx._mech._nyquist.closedPoles({ n: view.result.closedRight }) }}</span>
+			</template>
+			<span v-else>{{ i18n.tsx._mech._nyquist.closedAxis({ n: view.result.closedAxis, r: view.result.closedRight }) }}</span>
+			<span v-if="view.result.closedAxisRepeated || (view.result.closedAxis > 0 && view.result.closedRight > 0)" :class="$style.ng">{{ i18n.ts._mech._control.closedLoopUnstable }}</span>
 			<span v-else-if="view.result.closedAxis > 0" :class="$style.warn">{{ i18n.ts._mech._nyquist.marginal }}</span>
 			<span v-else :class="view.result.closedRight === 0 ? $style.ok : $style.ng">{{ view.result.closedRight === 0 ? i18n.ts._mech._control.closedLoopStable : i18n.ts._mech._control.closedLoopUnstable }}</span>
 		</span>
@@ -34,13 +39,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed } from 'vue';
+import { computed, useTemplateRef } from 'vue';
 import type { Complex } from '@/utility/control.js';
 import type { NyquistResult, PlaneBounds } from '@/utility/control-complex.js';
 import MkMfmComplexPlane from '@/components/MkMfmComplexPlane.vue';
 import { autoFrequencyRange, parseTransferFunction, splitControlSource } from '@/utility/control.js';
 import { nyquist, nyquistBounds } from '@/utility/control-complex.js';
 import { controlErrorMessage, formatTf } from '@/utility/control-view.js';
+import { useSeenOnce } from '@/utility/mech-seen.js';
 import { i18n } from '@/i18n.js';
 
 const props = defineProps<{
@@ -58,6 +64,10 @@ type View = {
 };
 
 const EMPTY: Omit<View, 'error'> = { tfText: '', result: null, bounds: { x: [-1, 1], y: [-1, 1] }, series: [], arrows: [] };
+
+// 見えてから計算する（タイムラインに並んでも、画面の外のものは解かない）
+const rootEl = useTemplateRef('rootEl');
+const seen = useSeenOnce(rootEl);
 
 const view = computed<View>(() => {
 	const split = splitControlSource(props.source, ['wmin', 'wmax']);
@@ -145,6 +155,11 @@ function arrowsOf(points: Complex[], bounds: PlaneBounds): { at: Complex; dir: C
 
 .warn {
 	color: var(--MI_THEME-warn);
+}
+
+.pending {
+	display: block;
+	min-height: 380px;
 }
 
 .error {

@@ -18,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		/>
 		<span :class="$style.info">
 			<span>{{ i18n.ts._mech._critspeed.exact }}: <b>Nc = {{ fmt(view.r.exact) }} rpm</b></span>
-			<span>{{ i18n.ts._mech._critspeed.rayleigh }}: {{ fmt(view.r.rayleigh) }} rpm、{{ i18n.ts._mech._critspeed.dunkerley }}: {{ fmt(view.r.dunkerley) }} rpm</span>
+			<span>{{ i18n.ts._mech._critspeed.rayleigh }}: {{ fmt(view.r.rayleigh) }} rpm{{ i18n.ts._mech._punct.sep }}{{ i18n.ts._mech._critspeed.dunkerley }}: {{ fmt(view.r.dunkerley) }} rpm</span>
 			<span v-if="view.s.self">{{ i18n.ts._mech._critspeed.shaftOnly }}: {{ fmt(view.r.shaftOnly) }} rpm</span>
 			<span>{{ i18n.ts._mech._critspeed.maxDefl }}: {{ fmt(view.r.maxDefl * 1000) }} µm</span>
 			<span :class="$style.note">{{ i18n.ts._mech._critspeed.note }}</span>

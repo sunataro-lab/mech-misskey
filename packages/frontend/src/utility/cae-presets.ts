@@ -161,7 +161,18 @@ const DEFAULT_LOAD: Record<CaePreset, number> = {
 	'notch': 5e3,
 };
 
-/** ひな形の既定の寸法 [mm]（キーは MFM の引数の名前）と荷重 [N]。編集ページの入力の初めの値 */
+/**
+ * 編集ページの初めの形とひな形の荷重 [N]。初めの材料の鋼（SS400、降伏応力 245 MPa）で、最大のミーゼス応力が降伏応力より小さくなる大きさ。
+ * $[cae] で荷重を書かないときの値（DEFAULT_LOAD）は、前からのノートの結果が変わるので変えない
+ */
+export const EDITOR_LOAD: Record<CaePreset, number> = {
+	'plate-hole': 5e3,
+	'cantilever': 30,
+	'l-bracket': 100,
+	'notch': 3e3,
+};
+
+/** ひな形の既定の寸法 [mm]（キーは MFM の引数の名前）と、$[cae] の既定の荷重 [N] */
 export function presetDefaults(preset: CaePreset): { dims: Record<string, number>; load: number } {
 	return { dims: { ...DEFAULT_DIMS[preset] }, load: DEFAULT_LOAD[preset] };
 }

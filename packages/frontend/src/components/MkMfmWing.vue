@@ -7,13 +7,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <MkMfmMechCard v-model:seen="seen" :source="source" name="wing" :pendingHeight="input != null ? 330 : undefined" :error="seen ? view.error : null" :title="seen ? view.title : ''">
 	<template v-if="input != null && view.r != null">
-		<MkMfmPlot v-bind="view.planAxes" :series="[{ points: view.plan }]" xLabel="y/(b/2)" yLabel="c/c̄" :ariaLabel="i18n.ts._mech._wing.planform"/>
+		<MkMfmPlot v-bind="view.planAxes" :series="[{ points: view.plan }]" xLabel="y/(b/2)" yLabel="x/c̄" :ariaLabel="i18n.ts._mech._wing.planform"/>
 		<MkMfmPlot v-bind="view.loadAxes" :series="[{ points: view.r.load }, { points: view.r.elliptic, muted: true }]" xLabel="y/(b/2)" yLabel="c·cl/(c̄·CL)" :ariaLabel="i18n.ts._mech._wing.load"/>
 		<MkMfmKnob v-model="taper" :label="i18n.ts._mech._wing.taper" :min="0.05" :max="1" :step="0.01"/>
 		<span :class="$style.info">
-			<span><b>CL = {{ fmt(view.r.CL) }}</b>、CDi = {{ fmt(view.r.CDi) }}</span>
-			<span>{{ i18n.ts._mech._wing.efficiency }}: <b>e = {{ fmt(view.r.e) }}</b>、a = {{ fmt(view.r.a) }} /rad</span>
-			<span>AR = {{ fmt(input.AR) }}、α − α₀ = {{ fmt(input.aoa - input.alpha0) }}°、a₀ = {{ fmt(input.a0) }} /rad</span>
+			<span><b>CL = {{ fmt(view.r.CL) }}</b>{{ i18n.ts._mech._punct.sep }}CDi = {{ fmt(view.r.CDi) }}</span>
+			<span>{{ i18n.ts._mech._wing.efficiency }}: <b>e = {{ fmt(view.r.e) }}</b>{{ i18n.ts._mech._punct.sep }}a = {{ fmt(view.r.a) }} /rad</span>
+			<span>AR = {{ fmt(input.AR) }}{{ i18n.ts._mech._punct.sep }}α − α₀ = {{ fmt(input.aoa - input.alpha0) }}°{{ i18n.ts._mech._punct.sep }}a₀ = {{ fmt(input.a0) }} /rad</span>
 			<span :class="$style.note">{{ i18n.ts._mech._wing.note }}</span>
 		</span>
 	</template>

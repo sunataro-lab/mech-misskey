@@ -47,13 +47,12 @@ const pendingHeight = parsed.p != null ? 60 + parsed.p.cells.length * 26 : undef
 
 function message(err: MatrixError): string {
 	const c = i18n.ts._mech._matrix;
-	const t = i18n.tsx._mech._matrix;
 	switch (err.code) {
-		case 'tooLong': return t.tooLong({ max: MATRIX_MAX_LENGTH });
-		case 'tooLarge': return t.tooLarge({ n: MATRIX_MAX_SIZE });
+		case 'tooLong': return i18n.tsx._mech._matrix.tooLong({ max: MATRIX_MAX_LENGTH });
+		case 'tooLarge': return i18n.tsx._mech._matrix.tooLarge({ n: MATRIX_MAX_SIZE });
 		case 'ragged': return c.ragged;
-		case 'cell': return t.cell({ cell: err.detail });
-		case 'unknownOp': return t.unknownOp({ op: err.detail });
+		case 'cell': return i18n.tsx._mech._matrix.cell({ cell: err.detail });
+		case 'unknownOp': return i18n.tsx._mech._matrix.unknownOp({ op: err.detail });
 		case 'notSquare': return c.notSquare;
 		case 'bSize': return c.bSize;
 		case 'noB': return c.noB;
@@ -106,12 +105,11 @@ const view = computed((): { error: string | null; title: string; r: MatrixResult
 	try {
 		const r = runMatrix(evaluateMatrix(parsed.p));
 		const c = i18n.ts._mech._matrix;
-		const t = i18n.tsx._mech._matrix;
 		const notes: { text: string; warn: boolean }[] = [];
 		if (r.singular) notes.push({ text: c.singularNote, warn: true });
 		if (r.illConditioned) notes.push({ text: c.illConditioned, warn: true });
 		if (r.eig != null && !r.eig.symmetric) notes.push({ text: c.nonSymmetric, warn: false });
-		const info = t.info({ rows: r.rows, cols: r.cols, rank: r.rank, cond: Number.isFinite(r.cond) ? fmt(r.cond, 3) : '∞' });
+		const info = i18n.tsx._mech._matrix.info({ rows: r.rows, cols: r.cols, rank: r.rank, cond: Number.isFinite(r.cond) ? fmt(r.cond, 3) : '∞' });
 		return { error: null, title: c.ops[r.op], r, formulas: formulas(r), info, notes };
 	} catch (err) {
 		if (err instanceof MatrixError) return { error: message(err), ...none };

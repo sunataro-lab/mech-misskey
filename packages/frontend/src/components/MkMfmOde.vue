@@ -8,8 +8,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 <MkMfmMechCard v-model:seen="seen" :source="source" name="ode" :pendingHeight="input != null ? 210 : undefined" :error="seen ? view.error : null" :title="seen ? i18n.ts._mech._ode.title : ''">
 	<template v-if="input != null && view.axes != null">
 		<span v-if="input.names.length === 2" :class="$style.modes">
-			<button class="_button" :class="[$style.modeButton, mode === 'time' ? $style.active : null]" type="button" @keydown.enter.stop :aria-pressed="mode === 'time'" @click="mode = 'time'">{{ i18n.ts._mech._ode.time }}</button>
-			<button class="_button" :class="[$style.modeButton, mode === 'phase' ? $style.active : null]" type="button" @keydown.enter.stop :aria-pressed="mode === 'phase'" @click="mode = 'phase'">{{ i18n.ts._mech._ode.phase }}</button>
+			<button class="_button" :class="[$style.modeButton, mode === 'time' ? $style.active : null]" type="button" :aria-pressed="mode === 'time'" @keydown.enter.stop @click="mode = 'time'">{{ i18n.ts._mech._ode.time }}</button>
+			<button class="_button" :class="[$style.modeButton, mode === 'phase' ? $style.active : null]" type="button" :aria-pressed="mode === 'phase'" @keydown.enter.stop @click="mode = 'phase'">{{ i18n.ts._mech._ode.phase }}</button>
 		</span>
 		<MkMfmPlot v-bind="view.axes" :series="view.series" :markers="view.markers" :xLabel="view.xLabel" :yLabel="view.yLabel" :ariaLabel="i18n.ts._mech._ode.plot"/>
 		<MkMfmLegend v-if="mode === 'time'" :class="$style.legend" :items="legend"/>

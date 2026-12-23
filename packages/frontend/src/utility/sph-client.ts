@@ -4,7 +4,7 @@
  */
 
 // SPH の計算を Web Worker で走らせる（Mech-Misskey で追加。mech.9）。
-// 同時に走るのは画面全体で 1 つだけ（新しく始めると、前のものは 'replaced' で止まる）。流体の MFM と工房の衝突の題材も合わせて 1 つ。
+// 同時に走るのは画面全体で 1 つだけ（新しく始めると、前のものは 'replaced' で止まる）。流体の MFM と工房の衝突の題材も合わせて 1 つ（衝突は Worker が無ければ流さない）。
 // Worker が使えない環境では、画面の側でコマごとに少しずつ（8 ms まで）進める。どちらも決めた時間（流体 30 秒、衝突 180 秒）で止める
 // 2026.12.0-mech.6: 格子法の CFD も同じ 1 つの枠で走らせる（始めるとほかの SPH の計算は 'replaced' で止まる）。CFD は Worker が無ければ流さない（'unsupported'）
 
@@ -12,13 +12,12 @@ import SphSolver from '@/workers/sph-solver?worker';
 import ImpactSolver from '@/workers/sph-impact-solver?worker';
 import { createRun, SPH_MAX_MS } from '@/utility/sph-cases.js';
 import type { SphInfo, SphRequest, SphSnapshot } from '@/utility/sph-cases.js';
-import { createImpact, impactMaxMs } from '@/utility/sph-impact.js';
 import type { ImpactInfo, ImpactInput, ImpactSnapshot } from '@/utility/sph-impact.js';
 import type { ImpactFrame } from '@/utility/sph-impact-common.js';
 import CfdSolver from '@/workers/cfd-solver?worker';
 import type { CfdInfo, CfdInput, CfdSnapshot } from '@/utility/cfd-cases.js';
 
-/** 終わり方: end（決めた時刻・水位に着いた）、diverged（計算が壊れた）、timeout（時間の上限）、cancelled（止めた）、replaced（ほかの計算を始めた）、invalid（読めない）、failed（Worker が落ちた）、unsupported（Worker が無いので流さない。CFD だけ） */
+/** 終わり方: end（決めた時刻・水位に着いた）、diverged（計算が壊れた）、timeout（時間の上限）、cancelled（止めた）、replaced（ほかの計算を始めた）、invalid（読めない）、failed（Worker が落ちた）、unsupported（Worker が無いので流さない。衝突と CFD） */
 export type SphEnd = 'end' | 'diverged' | 'timeout' | 'cancelled' | 'replaced' | 'invalid' | 'failed' | 'unsupported';
 
 export type SphJob = {
@@ -143,9 +142,12 @@ export function startSph(req: SphRequest, handlers: Handlers<SphInfo, SphSnapsho
 	return startJob(req, () => new SphSolver(), createRun, SPH_MAX_MS, handlers);
 }
 
-/** 工房の衝突の題材（バードストライク・デブリの衝突）。押してから始める */
-export function startImpact(input: ImpactInput, handlers: Handlers<ImpactInfo, ImpactSnapshot>): SphJob {
-	return startJob(input, () => new ImpactSolver(), createImpact, impactMaxMs(input), handlers);
+/**
+ * 工房の衝突の題材（バードストライク・デブリの衝突）。押してから始める。Worker が無ければ流さない。
+ * maxMs は impactMaxMs（流体の MFM の塊に衝突の計算の芯を入れないよう、呼ぶ側から渡す）
+ */
+export function startImpact(input: ImpactInput, maxMs: number, handlers: Handlers<ImpactInfo, ImpactSnapshot>): SphJob {
+	return startJob(input, () => new ImpactSolver(), null, maxMs, handlers);
 }
 
 /** 格子法の CFD（2026.12.0-mech.6）。押してから始める。Worker が無ければ流さない。maxMs は CFD_MAX_MS（SPH の塊に CFD の芯を入れないよう、呼ぶ側から渡す） */

@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkMfmPlot v-bind="view.axes" :series="view.series" :markers="view.markers" xLabel="u mm/s" yLabel="y mm" :ariaLabel="i18n.ts._mech._poiseuille.plot"/>
 		<span :class="$style.info">
 			<span>t = {{ fmt(time, 3) }} s / {{ fmt(tEnd, 3) }} s</span>
-			<span>{{ i18n.ts._mech._poiseuille.umax }}: {{ fmt(umax * 1000) }} mm/s、Re = {{ fmt(re, 3) }}</span>
+			<span>{{ i18n.ts._mech._poiseuille.umax }}: {{ fmt(umax * 1000) }} mm/s{{ i18n.ts._mech._punct.sep }}Re = {{ fmt(re, 3) }}</span>
 			<span v-if="view.err != null">{{ i18n.ts._mech._poiseuille.error }}: <b>{{ fmt(view.err * 100, 2) }} %</b></span>
 			<span v-if="stateText != null" :class="state === 'diverged' || state === 'failed' ? $style.ng : undefined">{{ stateText }}</span>
 			<span :class="$style.note">{{ i18n.ts._mech._poiseuille.note }}</span>

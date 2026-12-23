@@ -18,8 +18,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span :class="$style.note">{{ i18n.ts._mech._dcmotor.legendCurve }}</span>
 		</template>
 		<span :class="$style.info">
-			<span><b>{{ i18n.ts._mech._dcmotor.noLoad }}</b>: {{ speedText(view.result.noLoad.omega) }}、i = {{ formatNumber(view.result.noLoad.current) }} A</span>
-			<span><b>{{ i18n.ts._mech._dcmotor.stall }}</b>: T = {{ formatNumber(view.result.stall.torque) }} N·m、i = {{ formatNumber(view.result.stall.current) }} A</span>
+			<span><b>{{ i18n.ts._mech._dcmotor.noLoad }}</b>: {{ speedText(view.result.noLoad.omega) }}{{ i18n.ts._mech._punct.sep }}i = {{ formatNumber(view.result.noLoad.current) }} A</span>
+			<span><b>{{ i18n.ts._mech._dcmotor.stall }}</b>: T = {{ formatNumber(view.result.stall.torque) }} N·m{{ i18n.ts._mech._punct.sep }}i = {{ formatNumber(view.result.stall.current) }} A</span>
 			<span><b>{{ i18n.ts._mech._dcmotor.maxPower }}</b>: {{ pointText(view.result.maxPower) }}</span>
 			<span v-if="view.result.maxEff != null"><b>{{ i18n.ts._mech._dcmotor.maxEff }}</b>: {{ pointText(view.result.maxEff) }}</span>
 			<span v-else :class="$style.sub">{{ i18n.ts._mech._dcmotor.maxEffNone }}</span>
@@ -30,7 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<template v-if="view.result.load.point.omega < 0">{{ i18n.tsx._mech._dcmotor.reverse({ w: formatNumber(view.result.load.point.omega) }) }}</template>
 				</span>
 			</template>
-			<span>{{ i18n.ts._mech._dcmotor.tauE }} = {{ formatNumber(view.result.tauE) }} s、{{ i18n.ts._mech._dcmotor.tauM }} = {{ formatNumber(view.result.tauM) }} s</span>
+			<span>{{ i18n.ts._mech._dcmotor.tauE }} = {{ formatNumber(view.result.tauE) }} s{{ i18n.ts._mech._punct.sep }}{{ i18n.ts._mech._dcmotor.tauM }} = {{ formatNumber(view.result.tauM) }} s</span>
 			<span>{{ i18n.ts._mech._dcmotor.poles }}: <span :class="$style.num">{{ view.result.poles.map(poleText).join(', ') }}</span></span>
 		</span>
 		<template v-if="view.timePlot != null && view.result.transient != null">
@@ -98,12 +98,12 @@ function errorText(code: DcmotorErrorCode, key?: string): string {
 }
 
 function speedText(omega: number): string {
-	return `ω = ${formatNumber(omega)} rad/s（${formatNumber(toRpm(omega))} rpm）`;
+	return `ω = ${formatNumber(omega)} rad/s${i18n.ts._mech._punct.open}${formatNumber(toRpm(omega))} rpm${i18n.ts._mech._punct.close}`;
 }
 
 function pointText(p: DcmotorPoint): string {
-	const eta = p.efficiency != null ? `、η = ${(p.efficiency * 100).toFixed(1)}%` : '';
-	return `${speedText(p.omega)}、T = ${formatNumber(p.torque)} N·m、i = ${formatNumber(p.current)} A、P = ${formatNumber(p.power)} W${eta}`;
+	const eta = p.efficiency != null ? `${i18n.ts._mech._punct.sep}η = ${(p.efficiency * 100).toFixed(1)}%` : '';
+	return `${speedText(p.omega)}${i18n.ts._mech._punct.sep}T = ${formatNumber(p.torque)} N·m${i18n.ts._mech._punct.sep}i = ${formatNumber(p.current)} A${i18n.ts._mech._punct.sep}P = ${formatNumber(p.power)} W${eta}`;
 }
 
 function poleText(p: { re: number; im: number }): string {

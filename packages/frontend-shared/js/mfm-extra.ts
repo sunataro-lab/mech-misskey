@@ -55,6 +55,12 @@ export function parseWindtunnel(text: string): { code: string; aoa: number } | n
 // 時差つきの ISO 8601（秒・小数秒は省略可。日付と時刻の間は T か空白）
 const ISO_WITH_OFFSET = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(Z|[+-]\d{2}:\d{2})$/i;
 
+/** その月の日数（グレゴリオ暦。month は 1〜12）。Date.parse は 2 月 31 日を 3 月 3 日と読むので、日は先に確かめる */
+function daysInMonth(year: number, month: number): number {
+	if (month === 2) return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0 ? 29 : 28;
+	return [4, 6, 9, 11].includes(month) ? 30 : 31;
+}
+
 /**
  * カウントダウンの目標の時刻（UNIX 時刻のミリ秒）。読めなければ null。
  * 受けるのは、時差つきの ISO 8601（`2026-12-10T12:00:00Z`、`2026-12-10T21:00+09:00`）か、UNIX 時刻の秒。
@@ -71,8 +77,10 @@ export function parseCountdownTime(text: string): number | null {
 	const second = match.at(6);
 	const fraction = match.at(7);
 	const offset = match[8].toUpperCase();
-	if (Number(month) < 1 || Number(month) > 12 || Number(day) < 1 || Number(day) > 31) return null;
+	if (Number(month) < 1 || Number(month) > 12 || Number(day) < 1 || Number(day) > daysInMonth(Number(year), Number(month))) return null;
 	if (Number(hour) > 23 || Number(minute) > 59 || Number(second ?? 0) > 59) return null;
+	// 時差は時が 23、分が 59 まで（Date.parse が範囲の外をどう扱うかに頼らない）
+	if (offset !== 'Z' && (Number(offset.slice(1, 3)) > 23 || Number(offset.slice(4, 6)) > 59)) return null;
 	const time = Date.parse(`${year}-${month}-${day}T${hour}:${minute}:${second ?? '00'}${fraction != null ? `.${fraction}` : ''}${offset}`);
 	return Number.isNaN(time) ? null : time;
 }

@@ -327,6 +327,16 @@ export function solvePipe(p: Pipe): { re: number; f: number; regime: 'laminar' |
 	return { re, f, regime: re < 2300 ? 'laminar' : re < 4000 ? 'transition' : 'turbulent', dp, hf: dp / (p.rho * G), Q: p.V * Math.PI * D * D / 4 };
 }
 
+/**
+ * コールブックの式とムーディ線図の範囲（Re は 4000〜1e8、e/D は 0.05 まで）の外か。
+ * 層流では粗さによらず 64/Re なので、e/D は乱流の式を使うときだけ見る。遷移域（Re < 4000）は別に断る
+ */
+export function pipeOutOfRange(re: number, relRough: number): boolean {
+	return re > PIPE_RE_MAX || (re >= 2300 && relRough > PIPE_REL_ROUGH_MAX);
+}
+export const PIPE_RE_MAX = 1e8;
+export const PIPE_REL_ROUGH_MAX = 0.05;
+
 // ---- $[pump] ----
 
 export type Pump = {
@@ -385,14 +395,22 @@ export function systemHead(p: Pump, q: number): number {
 	return p.Hs + r.hf;
 }
 
-/** 作動点（揚程の曲線と抵抗曲線の交点）。ポンプの締切揚程が実揚程に届かなければ null */
+/**
+ * 作動点を出せない理由。shutoff = 締切揚程が実揚程に届かず流れない、
+ * beyond = 実揚程が負で、ポンプの揚程が 0 になる流量（s·Q0）でもまだ抵抗曲線のほうが低い。出せるなら null
+ */
+export function noOperatingPoint(p: Pump, s = 1): 'shutoff' | 'beyond' | null {
+	if (s * s * p.H0 - p.Hs <= 0) return 'shutoff';
+	// Hs = 0 で管路の抵抗も 0 のとき、交点は s·Q0 ちょうど。丸めの誤差で beyond にしない
+	return -systemHead(p, s * p.Q0) > 1e-12 * p.H0 ? 'beyond' : null;
+}
+
+/** 作動点（揚程の曲線と抵抗曲線の交点）。出せなければ null（理由は noOperatingPoint） */
 export function operatingPoint(p: Pump, s = 1): { Q: number; H: number; power: number } | null {
-	const qMax = s * p.Q0;
+	if (noOperatingPoint(p, s) != null) return null;
 	const diff = (q: number) => pumpHead(p, q, s) - systemHead(p, q);
-	if (diff(0) <= 0) return null;
 	let lo = 0;
-	let hi = qMax;
-	if (diff(hi) > 0) return null;
+	let hi = s * p.Q0;
 	for (let i = 0; i < 80; i++) {
 		const mid = (lo + hi) / 2;
 		if (diff(mid) > 0) lo = mid; else hi = mid;

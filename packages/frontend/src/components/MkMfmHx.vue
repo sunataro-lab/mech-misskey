@@ -19,11 +19,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 			/>
 			<span v-if="view.r == null" :class="$style.over">{{ i18n.ts._mech._play.knobOut }}</span>
 		</div>
-		<MkMfmKnob v-model="ua" label="UA" :min="uaMin" :max="uaMax" unit="W/K"/>
+		<MkMfmKnob v-model="ua" label="UA" :name="i18n.ts._mech._hx.ua" :min="uaMin" :max="uaMax" unit="W/K"/>
 		<span :class="[$style.info, { [$style.stale]: view.r == null }]">
-			<span>{{ i18n.ts._mech._hx.heat }}: <b>Q = {{ fmt(shown.r.q / 1000) }} kW</b>（ε = {{ fmt(shown.r.eps) }}）</span>
-			<span>NTU = {{ fmt(shown.r.ntu) }}、Cr = Cmin/Cmax = {{ fmt(shown.r.cr) }}</span>
-			<span>{{ i18n.ts._mech._hx.hot }}: {{ fmt(params.Th) }} → {{ fmt(shown.r.ThOut) }} °C、{{ i18n.ts._mech._hx.cold }}: {{ fmt(params.Tc) }} → {{ fmt(shown.r.TcOut) }} °C</span>
+			<span>{{ i18n.ts._mech._hx.heat }}: <b>Q = {{ fmt(shown.r.q / 1000) }} kW</b>{{ i18n.ts._mech._punct.open }}ε = {{ fmt(shown.r.eps) }}{{ i18n.ts._mech._punct.close }}</span>
+			<span>NTU = {{ fmt(shown.r.ntu) }}{{ i18n.ts._mech._punct.sep }}Cr = Cmin/Cmax = {{ fmt(shown.r.cr) }}</span>
+			<span>{{ i18n.ts._mech._hx.hot }}: {{ fmt(params.Th) }} → {{ fmt(shown.r.ThOut) }} °C{{ i18n.ts._mech._punct.sep }}{{ i18n.ts._mech._hx.cold }}: {{ fmt(params.Tc) }} → {{ fmt(shown.r.TcOut) }} °C</span>
 			<span :class="$style.note">{{ i18n.ts._mech._hx.legend }}</span>
 		</span>
 	</template>

@@ -417,8 +417,8 @@ export function parseAircraft(src: string): AircraftInput | null {
 	if (a == null || a.dup.length > 0 || a.rest.length > 0) return null;
 	if (a.kv.has('rho') && a.kv.has('h')) return null;
 	const v = readNumbers(a.kv, {
-		// 下限は、桁の小さい値で速さや航続距離が何十桁にもならないように（模型の大きさまでは描ける）
-		W: { def: 50000, min: 1, max: 1e8 },
+		// 下限は、桁の小さい値で速さや航続距離が何十桁にもならないように（重さ 1 g ほどの室内の模型までは描ける）
+		W: { def: 50000, min: 0.01, max: 1e8 },
 		S: { def: 30, min: 0.01, max: 2000 },
 		CD0: { def: 0.025, min: 0.001, max: 1 },
 		AR: { def: 8, min: 0.5, max: 40 },

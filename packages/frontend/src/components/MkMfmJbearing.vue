@@ -20,11 +20,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span aria-hidden="true">—</span>
 			</template>
 			<template v-else>
-				<span><b>ε = {{ fmt(view.r.eps, 3) }}、h_min = {{ fmt(view.r.hmin * 1000) }} µm</b></span>
-				<span>{{ i18n.ts._mech._jbearing.phi }} {{ fmt(view.r.phi, 3) }}°、{{ i18n.ts._mech._jbearing.pMax }} {{ fmt(view.r.pMax) }} MPa（θ = {{ fmt(view.r.thetaMax, 3) }}°）</span>
-				<span>{{ i18n.ts._mech._jbearing.friction }} μ = {{ fmt(view.r.mu, 3) }}、{{ i18n.ts._mech._jbearing.power }} {{ fmt(view.r.power) }} W</span>
+				<span><b>ε = {{ fmt(view.r.eps, 3) }}{{ i18n.ts._mech._punct.sep }}h_min = {{ fmt(view.r.hmin * 1000) }} µm</b></span>
+				<span>{{ i18n.ts._mech._jbearing.phi }} {{ fmt(view.r.phi, 3) }}°{{ i18n.ts._mech._punct.sep }}{{ i18n.ts._mech._jbearing.pMax }} {{ fmt(view.r.pMax) }} MPa{{ i18n.ts._mech._punct.open }}θ = {{ fmt(view.r.thetaMax, 3) }}°{{ i18n.ts._mech._punct.close }}</span>
+				<span>{{ i18n.ts._mech._jbearing.friction }} μ = {{ fmt(view.r.mu, 3) }}{{ i18n.ts._mech._punct.sep }}{{ i18n.ts._mech._jbearing.power }} {{ fmt(view.r.power) }} W</span>
 			</template>
-			<span>S = {{ fmt(view.r.S, 3) }}、{{ i18n.ts._mech._jbearing.pBar }} {{ fmt(view.r.pBar) }} MPa、η = {{ fmt(input.eta * 1000) }} mPa·s<template v-if="input.vg != null">（ISO VG {{ input.vg }}）</template></span>
+			<span>S = {{ fmt(view.r.S, 3) }}{{ i18n.ts._mech._punct.sep }}{{ i18n.ts._mech._jbearing.pBar }} {{ fmt(view.r.pBar) }} MPa{{ i18n.ts._mech._punct.sep }}η = {{ fmt(input.eta * 1000) }} mPa·s<template v-if="input.vg != null">{{ i18n.ts._mech._punct.open }}ISO VG {{ input.vg }}{{ i18n.ts._mech._punct.close }}</template></span>
 			<span v-if="input.vg != null" :class="$style.note">{{ i18n.ts._mech._jbearing.vgNote }}</span>
 			<span v-if="view.r.wide" :class="$style.warn">{{ i18n.ts._mech._jbearing.wide }}</span>
 			<span :class="$style.note">{{ i18n.ts._mech._jbearing.note }}</span>

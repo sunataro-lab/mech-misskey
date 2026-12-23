@@ -12,8 +12,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span v-if="view.state === 'ok'"><b>{{ view.first }}</b></span>
 			<span v-else-if="view.state === 'already'" :class="$style.ng">{{ i18n.ts._mech._plyfail.already }}</span>
 			<span v-else>{{ i18n.ts._mech._plyfail.noLoad }}</span>
-			<span>{{ i18n.ts._mech._plyfail.criterion }}: {{ CRIT_NAMES[input.crit] }}{{ input.crit === 'tsaiwu' ? `（f12 = ${fmt(input.f12)}）` : '' }}、{{ input.matName }}</span>
-			<span>N = ({{ input.load.N.map(v => fmt(v)).join(', ') }}) N/mm、M = ({{ input.load.M.map(v => fmt(v)).join(', ') }}) N·mm/mm、ΔT = {{ fmt(input.load.dT) }} K</span>
+			<span>{{ i18n.ts._mech._plyfail.criterion }}: {{ CRIT_NAMES[input.crit] }}{{ input.crit === 'tsaiwu' ? `${i18n.ts._mech._punct.open}f12 = ${fmt(input.f12)}${i18n.ts._mech._punct.close}` : '' }}{{ i18n.ts._mech._punct.sep }}{{ input.matName }}</span>
+			<span>N = ({{ input.load.N.map(v => fmt(v)).join(', ') }}) N/mm{{ i18n.ts._mech._punct.sep }}M = ({{ input.load.M.map(v => fmt(v)).join(', ') }}) N·mm/mm{{ i18n.ts._mech._punct.sep }}ΔT = {{ fmt(input.load.dT) }} K</span>
 			<span :class="$style.note">{{ i18n.ts._mech._plyfail.note }}</span>
 		</span>
 	</template>

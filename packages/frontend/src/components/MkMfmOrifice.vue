@@ -15,9 +15,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</span>
 		<MkMfmPlot v-bind="view.axes" :series="view.series" xLabel="t s" yLabel="h mm" :ariaLabel="i18n.ts._mech._orifice.plot"/>
 		<span :class="$style.info">
-			<span>t = {{ fmt(time, 3) }} s、{{ i18n.ts._mech._orifice.level }} {{ fmt(level * 1000) }} mm</span>
-			<span v-if="jet != null">{{ i18n.ts._mech._orifice.jet }}: {{ fmt(jet, 3) }} m/s（√(2gh) = {{ fmt(torricelli(level, input.g), 3) }} m/s）</span>
-			<span v-if="cd != null">{{ i18n.ts._mech._orifice.cd }}: <b>{{ fmt(cd, 2) }}</b>（{{ i18n.tsx._mech._orifice.cdLine({ cd: fmt(input.Cd) }) }}）</span>
+			<span>t = {{ fmt(time, 3) }} s{{ i18n.ts._mech._punct.sep }}{{ i18n.ts._mech._orifice.level }} {{ fmt(level * 1000) }} mm</span>
+			<span v-if="jet != null">{{ i18n.ts._mech._orifice.jet }}: {{ fmt(jet, 3) }} m/s{{ i18n.ts._mech._punct.open }}√(2gh) = {{ fmt(torricelli(level, input.g), 3) }} m/s{{ i18n.ts._mech._punct.close }}</span>
+			<span v-if="cd != null">{{ i18n.ts._mech._orifice.cd }}: <b>{{ fmt(cd, 2) }}</b>{{ i18n.ts._mech._punct.open }}{{ i18n.tsx._mech._orifice.cdLine({ cd: fmt(input.Cd) }) }}{{ i18n.ts._mech._punct.close }}</span>
 			<span v-if="rounded != null">{{ rounded }}</span>
 			<span v-if="stateText != null" :class="state === 'diverged' || state === 'failed' ? $style.ng : undefined">{{ stateText }}</span>
 			<span :class="$style.note">{{ i18n.ts._mech._orifice.note }}</span>

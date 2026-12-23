@@ -14,7 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span>{{ i18n.ts._mech._shaft.Me }} Me = (M + Te)/2 = {{ fmt(view.r.Me) }} N·m</span>
 			<span>{{ i18n.ts._mech._shaft.byTau }} d = {{ fmt(view.r.dTau) }} mm</span>
 			<span>{{ i18n.ts._mech._shaft.bySigma }} d = {{ fmt(view.r.dSigma) }} mm</span>
-			<span><b>{{ i18n.ts._mech._shaft.required }} d = {{ fmt(view.r.d) }} mm<template v-if="input.k > 0">、{{ i18n.ts._mech._shaft.inner }} {{ fmt(view.r.d * input.k) }} mm</template></b></span>
+			<span><b>{{ i18n.ts._mech._shaft.required }} d = {{ fmt(view.r.d) }} mm<template v-if="input.k > 0">{{ i18n.ts._mech._punct.sep }}{{ i18n.ts._mech._shaft.inner }} {{ fmt(view.r.d * input.k) }} mm</template></b></span>
 			<span>{{ i18n.ts._mech._shaft.byMises }} d = {{ fmt(view.r.dMises) }} mm</span>
 			<span v-if="input.taDefault" :class="$style.note">{{ i18n.tsx._mech._shaft.taDefault({ ta: fmt(input.ta) }) }}</span>
 			<span :class="$style.note">{{ i18n.ts._mech._shaft.legend }}</span>

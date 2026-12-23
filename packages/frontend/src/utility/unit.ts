@@ -372,6 +372,8 @@ export type UnitConversion = {
 	unit: string;
 	/** 換算した値と単位（表示用の文字列） */
 	results: { value: string; unit: string }[];
+	/** Hz と rad/s・°/s を並べたか（1 Hz = 2π rad/s とする取り決めを添える） */
+	hzNote: boolean;
 };
 
 /** 換算の結果の値の表示。有効数字 4 桁。大きすぎ・小さすぎは ×10ⁿ */
@@ -431,8 +433,12 @@ export function convertUnitSource(text: string): UnitConversion {
 		results = all.filter(r => r.value !== '—');
 		if (all.length > 0 && results.length === 0) throw new UnitError('range');
 	}
-	return { value: m[0], unit, results };
+	const shown = [unit, ...results.map(r => r.unit)];
+	return { value: m[0], unit, results, hzNote: shown.some(u => u.includes('Hz')) && shown.some(u => RADIAN_UNIT.test(u)) };
 }
+
+/** 表示した単位（prettyUnit のあと）が rad か ° を含むか（°C・°F は除く） */
+const RADIAN_UNIT = /rad|°(?![CF])/;
 
 function pickCandidates(value: number, from: ParsedUnit, unit: string): { value: string; unit: string }[] {
 	const group = CANDIDATES.find(c => sameDim(c.dim, from.dim) && (c.torque == null || c.torque === from.hasForce))

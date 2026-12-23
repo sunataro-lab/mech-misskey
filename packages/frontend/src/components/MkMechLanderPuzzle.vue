@@ -160,21 +160,21 @@ const num = (v: number) => number(v);
 
 //#region 入力の確かめ（validPlan と同じ決まりで、だめな理由を出す）
 
+// _landerPuzzle の文は入れ子（問題ごとの文）を持つので、変数に取らず鍵を 1 つずつ引く（変数に取ると本番ビルドの文言の埋め込みで止まる）
 const problem = computed<string | null>(() => {
 	const I = LANDER_PUZZLE_INPUT;
-	const t = i18n.tsx._mech._landerPuzzle;
 	let prev = Infinity;
 	for (let k = 0; k < plan.value.length; k++) {
 		const s = plan.value[k];
 		const n = (k + 1).toString();
-		if (![s.height, s.throttle, s.angle].every(v => typeof v === 'number' && Number.isFinite(v))) return t.invalidEmpty({ n });
+		if (![s.height, s.throttle, s.angle].every(v => typeof v === 'number' && Number.isFinite(v))) return i18n.tsx._mech._landerPuzzle.invalidEmpty({ n });
 		const height = s.height as number;
-		if (height < I.height.min || height > I.height.max) return t.invalidHeight({ n, min: I.height.min.toString(), max: I.height.max.toString() });
-		if (height > prev) return t.invalidOrder({ n });
+		if (height < I.height.min || height > I.height.max) return i18n.tsx._mech._landerPuzzle.invalidHeight({ n, min: I.height.min.toString(), max: I.height.max.toString() });
+		if (height > prev) return i18n.tsx._mech._landerPuzzle.invalidOrder({ n });
 		const throttle = s.throttle as number;
-		if (throttle < I.throttle.min || throttle > maxThrottle.value) return t.invalidThrottle({ n, min: I.throttle.min.toString(), max: maxThrottle.value.toString() });
+		if (throttle < I.throttle.min || throttle > maxThrottle.value) return i18n.tsx._mech._landerPuzzle.invalidThrottle({ n, min: I.throttle.min.toString(), max: maxThrottle.value.toString() });
 		const angle = s.angle as number;
-		if (angle < I.angle.min || angle > I.angle.max) return t.invalidAngle({ n, min: I.angle.min.toString(), max: I.angle.max.toString() });
+		if (angle < I.angle.min || angle > I.angle.max) return i18n.tsx._mech._landerPuzzle.invalidAngle({ n, min: I.angle.min.toString(), max: I.angle.max.toString() });
 		prev = height;
 	}
 	if (!validPlan(puzzle.value, planNumbers())) return i18n.ts._mech._landerPuzzle.inputError;
@@ -253,25 +253,22 @@ const text = computed<PuzzleText>(() => {
 const bodyName = computed(() => i18n.ts._mech._orbit[puzzle.value.body]);
 
 function vText(vy: number): string {
-	const t = i18n.tsx._mech._landerPuzzle;
-	if (vy < 0) return t.down({ v: num(-vy) });
-	if (vy > 0) return t.up({ v: num(vy) });
+	if (vy < 0) return i18n.tsx._mech._landerPuzzle.down({ v: num(-vy) });
+	if (vy > 0) return i18n.tsx._mech._landerPuzzle.up({ v: num(vy) });
 	return '0 m/s';
 }
 
 function hText(vx: number): string {
-	const t = i18n.tsx._mech._landerPuzzle;
-	if (vx > 0) return t.right({ v: num(vx) });
-	if (vx < 0) return t.left({ v: num(-vx) });
+	if (vx > 0) return i18n.tsx._mech._landerPuzzle.right({ v: num(vx) });
+	if (vx < 0) return i18n.tsx._mech._landerPuzzle.left({ v: num(-vx) });
 	return '0 m/s';
 }
 
 // offset は船から見た着地点の逆向き（船の x − 着地点の真ん中）
 const padText = computed(() => {
 	const o = puzzle.value.start.offset;
-	const t = i18n.tsx._mech._landerPuzzle;
-	if (o < 0) return t.padRight({ d: num(-o) });
-	if (o > 0) return t.padLeft({ d: num(o) });
+	if (o < 0) return i18n.tsx._mech._landerPuzzle.padRight({ d: num(-o) });
+	if (o > 0) return i18n.tsx._mech._landerPuzzle.padLeft({ d: num(o) });
 	return i18n.ts._mech._landerPuzzle.padBelow;
 });
 

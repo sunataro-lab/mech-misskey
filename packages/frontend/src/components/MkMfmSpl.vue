@@ -9,12 +9,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template v-if="input != null && view.r != null && view.axes != null">
 		<MkMfmPlot v-bind="view.axes" :series="[{ points: view.curve }]" :markers="view.markers" xLabel="r m" yLabel="dB" :ariaLabel="i18n.ts._mech._spl[input.src === 'point' ? 'plotPoint' : 'plotLine']"/>
 		<span :class="$style.info">
-			<span><b>{{ i18n.ts._mech._spl.total }} {{ fmt(view.r.total, 3) }} dB（r = {{ fmt(input.r) }} m）</b></span>
+			<span><b>{{ i18n.ts._mech._spl.total }} {{ fmt(view.r.total, 3) }} dB{{ i18n.ts._mech._punct.open }}r = {{ fmt(input.r) }} m{{ i18n.ts._mech._punct.close }}</b></span>
 			<span v-if="input.bg != null && view.r.margin != null">{{ i18n.tsx._mech._spl.corrected({ bg: fmt(input.bg, 3), source: fmt(view.r.source, 3), margin: fmt(view.r.margin, 2) }) }}</span>
 			<span v-if="view.r.margin != null && view.r.margin < 3" :class="$style.warn">{{ i18n.ts._mech._spl.unreliable }}</span>
 			<span v-else-if="view.r.margin != null && view.r.margin > 10" :class="$style.note">{{ i18n.ts._mech._spl.noCorrection }}</span>
 			<span v-if="input.to != null && view.r.atTo != null"><b>{{ i18n.tsx._mech._spl.at({ to: fmt(input.to), value: fmt(view.r.atTo, 3) }) }}</b></span>
-			<span>{{ i18n.tsx._mech._spl.sources({ n: input.levels.length }) }}、{{ i18n.ts._mech._spl[input.src] }}</span>
+			<span>{{ i18n.tsx._mech._spl.sources({ n: input.levels.length }) }}{{ i18n.ts._mech._punct.sep }}{{ i18n.ts._mech._spl[input.src] }}</span>
 			<span :class="$style.note">{{ i18n.ts._mech._spl.note }}</span>
 		</span>
 	</template>

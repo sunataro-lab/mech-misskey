@@ -17,18 +17,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<b :class="$style.name" :title="media.name">{{ media.name }}</b>
 			<span :class="$style.size">{{ bytes(media.size, 1) }}</span>
 			<span :class="$style.spacer"></span>
-			<button v-if="state !== 'ready' && !tooLarge" class="_button" :class="$style.action" :disabled="state === 'loading'" @click.stop="open">
+			<button v-if="state !== 'ready' && !tooLarge" class="_button" :class="$style.action" type="button" :disabled="state === 'loading'" @keydown.enter.stop @click.stop="open">
 				<i class="ti ti-eye"></i> {{ i18n.ts._mech._caeFile.view }}
 			</button>
 			<template v-else-if="state === 'ready'">
-				<button class="_button" :class="$style.action" @click.stop="openEditor">
+				<button class="_button" :class="$style.action" type="button" @keydown.enter.stop @click.stop="openEditor">
 					<i class="ti ti-edit"></i> {{ i18n.ts._mech._cae.openEditor }}
 				</button>
-				<button class="_button" :class="$style.action" @click.stop="close">
+				<button class="_button" :class="$style.action" type="button" @keydown.enter.stop @click.stop="close">
 					<i class="ti ti-x"></i> {{ i18n.ts._mech._caeFile.close }}
 				</button>
 			</template>
-			<a :class="$style.action" :href="media.url" :title="media.name" :download="media.name" @click.stop>
+			<a :class="$style.action" :href="media.url" :title="media.name" :download="media.name" @keydown.enter.stop @click.stop>
 				<i class="ti ti-download"></i>
 			</a>
 		</div>
@@ -37,7 +37,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-if="state === 'error'" :class="$style.note"><i class="ti ti-alert-triangle"></i> {{ i18n.ts._mech._caeFile.loadFailed }}</div>
 		<div v-if="state === 'ready' && model != null" :class="$style.stage" @click.stop>
 			<div :class="$style.tabs">
-				<button v-for="a in ANALYSES" :key="a" class="_button" :class="[$style.tab, analysis === a ? $style.active : null]" type="button" @click="analysis = a">{{ i18n.ts._mech._cae.analysis[a] }}</button>
+				<button v-for="a in ANALYSES" :key="a" class="_button" :class="[$style.tab, analysis === a ? $style.active : null]" type="button" :aria-pressed="analysis === a" @keydown.enter.stop @click="analysis = a">{{ i18n.ts._mech._cae.analysis[a] }}</button>
 			</div>
 			<MkCaePanel :model="model" :analysis="analysis" :ariaLabel="media.name"/>
 		</div>

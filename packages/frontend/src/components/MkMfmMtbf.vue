@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span>λ = 1/MTBF = {{ fmt(view.r.lambda) }}</span>
 			<span v-if="input.n > 1"><b>{{ i18n.tsx._mech._mtbf.system({ n: input.n, arrange: i18n.ts._mech._mtbf[input.arrange] }) }} A = {{ fmtPct(view.r.As) }}</b></span>
 			<span>{{ i18n.tsx._mech._mtbf.down({ h: fmt(view.r.downPerYear, 3) }) }}</span>
-			<span v-if="input.t != null && view.r.R != null"><b>R({{ fmt(input.t) }}) = {{ fmt(view.r.R, 4) }}<template v-if="input.n > 1 && view.r.Rs != null">、{{ i18n.ts._mech._mtbf.systemShort }} {{ fmt(view.r.Rs, 4) }}</template></b></span>
+			<span v-if="input.t != null && view.r.R != null"><b>R({{ fmt(input.t) }}) = {{ fmt(view.r.R, 4) }}<template v-if="input.n > 1 && view.r.Rs != null">{{ i18n.ts._mech._punct.sep }}{{ i18n.ts._mech._mtbf.systemShort }} {{ fmt(view.r.Rs, 4) }}</template></b></span>
 			<span :class="$style.note">{{ i18n.ts._mech._mtbf.note }}<template v-if="input.n > 1"> {{ i18n.ts._mech._mtbf.noteArrange }}</template></span>
 		</span>
 	</template>

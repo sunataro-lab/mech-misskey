@@ -35,7 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<circle v-if="pose.p" :class="$style.point" :cx="pose.p[0]" :cy="-pose.p[1]" :r="jointRadius * 0.9"/>
 		</svg>
 		<span :class="$style.footer">
-			<button class="_button" :class="$style.toggle" :aria-label="playing ? i18n.ts._mech._linkage.pause : i18n.ts._mech._linkage.play" @click.stop="toggle">
+			<button class="_button" :class="$style.toggle" type="button" :aria-label="playing ? i18n.ts._mech._linkage.pause : i18n.ts._mech._linkage.play" @keydown.enter.stop @click.stop="toggle">
 				<i :class="playing ? 'ti ti-player-pause' : 'ti ti-player-play'"></i>
 			</button>
 			<span :class="$style.kind">{{ kindLabel }}</span>
@@ -48,7 +48,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import type { LinkageParams } from '@@/js/mfm-extra.js';
 import type { LinkageMotion, Point } from '@/utility/linkage.js';
-import { advanceMotion, boundsOf, classifyLinkage, crankRange, initialMotion, sampleCycle, solveLinkage } from '@/utility/linkage.js';
+import { advanceMotion, boundsOf, classifyLinkage, crankRange, initialMotion, sampleCycle, solveNearby } from '@/utility/linkage.js';
 import { i18n } from '@/i18n.js';
 import { prefer } from '@/preferences.js';
 
@@ -114,7 +114,7 @@ watch(range, (r) => {
 const pose = computed(() => {
 	const fallback = { o2: [0, 0] as Point, o4: [0, 0] as Point, a: [0, 0] as Point, b: [0, 0] as Point, p: null };
 	if (props.params == null) return fallback;
-	return solveLinkage(props.params, motion.value.theta, motion.value.branch) ?? fallback;
+	return solveNearby(props.params, motion.value.theta, motion.value.branch) ?? fallback;
 });
 
 // 動かすかどうか。アニメーションを減らす設定と、OS の動きを減らす設定のときは止めて出す（押せば動く）

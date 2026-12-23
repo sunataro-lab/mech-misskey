@@ -136,8 +136,9 @@ const banner = computed<{ text: string; good: boolean; stars: number } | null>((
 	const s = state.value;
 	if (s.status === 'crashed') return { text: i18n.ts._mech._orbitGame.crashed, good: false, stars: 0 };
 	if (s.status === 'escaped') return { text: i18n.ts._mech._orbitGame.escaped, good: false, stars: 0 };
-	if (s.status === 'timeout') return { text: i18n.ts._mech._orbitGame.timeout, good: false, stars: 0 };
+	// 軌道に乗ったまま時間の上限になったら、失敗ではなくそのまま記録する（loop の中で finish）ので、軌道の札を先に見る
 	if (sc.value.inOrbit) return { text: finished.value ? i18n.ts._mech._orbitGame.recorded : i18n.ts._mech._orbitGame.inOrbit, good: true, stars: sc.value.stars };
+	if (s.status === 'timeout') return { text: i18n.ts._mech._orbitGame.timeout, good: false, stars: 0 };
 	return null;
 });
 
@@ -160,16 +161,18 @@ let lastNow: number | null = null;
 
 function loop(now: number) {
 	rafId = null;
-	if (!started.value || ended.value || finished.value) {
+	// 一時停止の間は毎コマ描き直さない（大きさ・見る所が変わったときは、それぞれの見張りが描く。再開は watch(paused)）
+	if (!started.value || ended.value || finished.value || paused.value) {
 		draw();
 		return;
 	}
-	if (!paused.value && !window.document.hidden) {
+	if (!window.document.hidden) {
 		// 戻ってきた直後などの長い間は飛ばす（1 コマ 0.05 s まで）
 		const realDt = lastNow == null ? 0 : Math.min(0.05, (now - lastNow) / 1000);
 		if (realDt > 0) {
 			state.value = advance(state.value, { throttle: throttle.value / 100, turn: turn.value }, realDt * warp.value);
 			pushTrail();
+			if (state.value.status === 'timeout') finish();
 		}
 	}
 	lastNow = now;
@@ -228,6 +231,7 @@ function finish() {
 	const r = sc.value;
 	records.value.unshift({ id: nextId++, stars: r.stars, peri: r.peri ?? 0, apo: r.apo ?? 0, dvLeft: r.dvLeft, time: state.value.t });
 	if (records.value.length > 20) records.value.pop();
+	draw();
 }
 
 function share() {
@@ -283,6 +287,10 @@ const onKeyUp = (ev: KeyboardEvent) => onKey(ev, false);
 
 watch(active, v => {
 	if (!v) turn.value = 0;
+});
+
+watch(paused, v => {
+	if (!v && started.value) start();
 });
 
 //#endregion

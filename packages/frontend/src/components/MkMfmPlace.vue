@@ -23,7 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span :class="$style.head">{{ i18n.ts._mech._place.openPoles }}</span>
 				<span v-for="(e, i) in groupRoots(view.r.open)" :key="`o${i}`" :class="$style.entry">
 					<span :class="$style.num">{{ formatRoot(e) }}</span>
-					<span v-if="multiplicity(e) > 1" :class="$style.sub">（{{ i18n.tsx._mech._pzmap.multiple({ n: multiplicity(e) }) }}）</span>
+					<span v-if="multiplicity(e) > 1" :class="$style.sub">{{ i18n.ts._mech._punct.open }}{{ i18n.tsx._mech._pzmap.multiple({ n: multiplicity(e) }) }}{{ i18n.ts._mech._punct.close }}</span>
 				</span>
 			</span>
 		</template>
@@ -39,12 +39,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span :class="$style.head">{{ i18n.ts._mech._place.closedPoles }}</span>
 				<span v-for="(e, i) in groupRoots(view.r.closed)" :key="`c${i}`" :class="$style.entry">
 					<span :class="$style.num">{{ formatRoot(e) }}</span>
-					<span v-if="multiplicity(e) > 1" :class="$style.sub">（{{ i18n.tsx._mech._pzmap.multiple({ n: multiplicity(e) }) }}）</span>
+					<span v-if="multiplicity(e) > 1" :class="$style.sub">{{ i18n.ts._mech._punct.open }}{{ i18n.tsx._mech._pzmap.multiple({ n: multiplicity(e) }) }}{{ i18n.ts._mech._punct.close }}</span>
 				</span>
 				<span :class="$style.head">{{ i18n.ts._mech._place.openPoles }}</span>
 				<span v-for="(e, i) in groupRoots(view.r.open)" :key="`o${i}`" :class="$style.entry">
 					<span :class="$style.num">{{ formatRoot(e) }}</span>
-					<span v-if="multiplicity(e) > 1" :class="$style.sub">（{{ i18n.tsx._mech._pzmap.multiple({ n: multiplicity(e) }) }}）</span>
+					<span v-if="multiplicity(e) > 1" :class="$style.sub">{{ i18n.ts._mech._punct.open }}{{ i18n.tsx._mech._pzmap.multiple({ n: multiplicity(e) }) }}{{ i18n.ts._mech._punct.close }}</span>
 				</span>
 				<span><span :class="$style.head">{{ i18n.ts._mech._place.mismatch }}</span> <span :class="$style.num">{{ num(view.r.mismatch) }}</span></span>
 				<span><span :class="$style.head">{{ i18n.ts._mech._place.cond }}</span> <span :class="$style.num">{{ num(view.r.cond) }}</span></span>

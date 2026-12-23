@@ -233,6 +233,9 @@ export function draftToMaterial(cur: CaeMaterial, draft: Record<CaeMaterialKey, 
 	return changed ? { ...next, name: markMaterialEdited(cur.name) } : cur;
 }
 
+/** 長さ（穴の半径・板の厚さ・要素の大きさ）の下限 [mm]。編集ページの欄とファイルを読むときとで同じ値を使う */
+export const CAE_LENGTH_MIN = 1e-3;
+
 /** 上限（端末が固まらないように） */
 export const CAE_LIMITS = {
 	outlineVertices: 64,
@@ -441,7 +444,7 @@ export function validateCaeModel(v: unknown): CaeModel | null {
 		const hh = h as Record<string, unknown>;
 		const x = num(hh.x, -L.coord, L.coord);
 		const y = num(hh.y, -L.coord, L.coord);
-		const r = num(hh.r, 1e-3, L.coord);
+		const r = num(hh.r, CAE_LENGTH_MIN, L.coord);
 		if (x == null || y == null || r == null) return null;
 		holes.push({ x, y, r });
 	}
@@ -477,9 +480,9 @@ export function validateCaeModel(v: unknown): CaeModel | null {
 	};
 	if (material.E == null || material.nu == null || material.rho == null || material.alpha == null || material.sy == null) return null;
 	if (material.sy >= material.E) return null;
-	const thickness = num(o.thickness, 1e-3, 1e4);
+	const thickness = num(o.thickness, CAE_LENGTH_MIN, 1e4);
 	const dT = num(o.dT, -2000, 2000);
-	const meshSize = o.meshSize == null ? null : num(o.meshSize, 1e-3, L.coord);
+	const meshSize = o.meshSize == null ? null : num(o.meshSize, CAE_LENGTH_MIN, L.coord);
 	if (thickness == null || dT == null || (o.plane !== 'stress' && o.plane !== 'strain')) return null;
 	if (o.meshSize != null && meshSize == null) return null;
 	const heat = o.heat == null ? undefined : readHeat(o.heat);

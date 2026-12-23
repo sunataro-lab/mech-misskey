@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div ref="rootEl" :class="$style.root">
 	<!-- 結果があるときは、矢印のキーで読み取りの点を動かせる（Esc で消す。mech.11） -->
-	<canvas ref="canvasEl" :class="$style.canvas" role="img" :aria-label="ariaLabel" :tabindex="probeable ? 0 : undefined" :aria-keyshortcuts="probeable ? 'ArrowUp ArrowDown ArrowLeft ArrowRight Escape' : undefined" @pointerdown="pick" @keydown="onKey"></canvas>
+	<canvas ref="canvasEl" :class="$style.canvas" role="img" :aria-label="ariaLabel" :tabindex="probeable ? 0 : undefined" :aria-keyshortcuts="probeable ? 'ArrowUp ArrowDown ArrowLeft ArrowRight Escape' : undefined" @pointerdown="pick" @keydown.enter.stop @keydown="onKey"></canvas>
 	<div v-if="legend != null" :class="$style.legend">
 		<span :class="$style.legendLabel">{{ legend.min }}</span>
 		<!-- mech.2: 色の帯に途中の目盛りを付ける（2026-12-16 のユーザーの要望） -->
@@ -433,12 +433,15 @@ function onKey(ev: KeyboardEvent) {
 	if (ev.key === 'Escape') {
 		if (props.probe == null) return;
 		ev.preventDefault();
+		ev.stopPropagation();
 		emit('probe', null);
 		return;
 	}
 	const dir = ev.key === 'ArrowLeft' ? [-1, 0] : ev.key === 'ArrowRight' ? [1, 0] : ev.key === 'ArrowUp' ? [0, 1] : ev.key === 'ArrowDown' ? [0, -1] : null;
 	if (dir == null) return;
 	ev.preventDefault();
+	// ノートのホットキー（前後のノートへの移動）に届かないようにする
+	ev.stopPropagation();
 	const e = extent.value;
 	const cur = props.probe;
 	// 点が無ければ形の真ん中から

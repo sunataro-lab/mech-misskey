@@ -487,6 +487,14 @@ export function isSymmetric(a: number[][]): boolean {
 
 /** 固有値（小さい順。実部が同じなら虚部の大きい順）。対称なら固有ベクトルも（大きさ 1、いちばん大きい成分を正に） */
 export function eigen(a: number[][]): { values: Complex[]; vectors: number[][] | null; symmetric: boolean } {
+	// 途中の積があふれたり 0 に落ちたりしないよう、いちばん大きい成分が 1 ほどになる 2 のべきで割ってから解く
+	const big = maxAbs(a);
+	const scale = big > 0 ? 2 ** Math.floor(Math.log2(big)) : 1;
+	const r = eigenScaled(scale === 1 ? a : a.map(row => row.map(v => v / scale)));
+	return scale === 1 ? r : { ...r, values: r.values.map(v => ({ re: v.re * scale, im: v.im * scale })) };
+}
+
+function eigenScaled(a: number[][]): { values: Complex[]; vectors: number[][] | null; symmetric: boolean } {
 	const n = a.length;
 	if (isSymmetric(a)) {
 		// 誤差で少しずれた分は平均してから解く

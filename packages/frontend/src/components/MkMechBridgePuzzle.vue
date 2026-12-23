@@ -27,8 +27,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:class="$style.svg"
 			:style="svgSize"
 			:viewBox="viewBox"
-			role="img"
+			role="application"
+			tabindex="0"
 			:aria-label="sceneLabel"
+			:aria-describedby="kbdHelpId"
+			@keydown="onKeydown"
+			@blur="onBlur"
 			@pointerdown="onPointerDown"
 			@pointerup="onPointerUp"
 			@pointercancel="tap = null"
@@ -69,6 +73,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<path v-for="(a, i) in puzzle.anchors" :key="`a${i}`" :d="anchorPath(a)" :class="$style.anchor"/>
 			<!-- 置き始めの点 -->
 			<circle v-if="pending != null" :cx="toX(pending[0])" :cy="toY(pending[1])" r="7" :class="$style.pending"/>
+			<!-- キーボードで動かす十字 -->
+			<path v-if="cursor != null" ref="cursorEl" :d="`M${toX(cursor[0]) - 9} ${toY(cursor[1])} h18 M${toX(cursor[0])} ${toY(cursor[1]) - 9} v18`" :class="$style.cursor"/>
 			<!-- 車 -->
 			<g v-if="car != null" :transform="`translate(0 ${car.drop * S})`">
 				<rect v-for="(b, i) in car.bodies" :key="`b${i}`" :x="toX(b.x0)" :y="toY(b.y + 1.6)" :width="(b.x1 - b.x0) * S" :height="1.2 * S" rx="4" :class="$style.carBody"/>
@@ -76,6 +82,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</g>
 		</svg>
 	</div>
+	<div :id="kbdHelpId" :class="$style.srOnly">{{ i18n.ts._mech._bridgePuzzle.kbdHelp }}</div>
+	<div :class="$style.srOnly" aria-live="polite">{{ announce }}</div>
 	<!-- 狭い画面で図が横に続くとき、右の岸が隠れていることを知らせる（右の端まで送ったら隠す）。
 	     下の欄が上下に動かないよう、図が横に続く間は場所を取ったまま、見た目だけ隠す -->
 	<div v-if="scrollable" :class="[$style.note, !moreRight && $style.hiddenNote]" :aria-hidden="!moreRight"><i class="ti ti-arrow-right"></i> {{ i18n.ts._mech._bridgePuzzle.scrollRight }}</div>
@@ -96,7 +104,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.note">{{ modeHint }}</div>
 		<div v-if="message !== ''" :class="$style.bad"><i class="ti ti-alert-triangle"></i> {{ message }}</div>
 		<div :class="$style.result">
-			<div>{{ i18n.ts._mech._bridgePuzzle.cost }}: <b>{{ costText(cost) }}</b>（{{ i18n.ts._mech._bridgePuzzle.par }} {{ puzzle.par }}）</div>
+			<div>{{ i18n.ts._mech._bridgePuzzle.cost }}: <b>{{ costText(cost) }}</b>{{ i18n.ts._mech._punct.open }}{{ i18n.ts._mech._bridgePuzzle.par }} {{ puzzle.par }}{{ i18n.ts._mech._punct.close }}</div>
 			<div :class="$style.small">{{ i18n.tsx._mech._bridgePuzzle.counts({ nodes: design.nodes.length.toString(), maxNodes: BRIDGE_LIMITS.nodes.toString(), members: design.members.length.toString(), maxMembers: BRIDGE_LIMITS.members.toString() }) }}</div>
 		</div>
 		<div :class="$style.buttons">
@@ -110,7 +118,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div v-if="result.failure != null" :class="$style.bad"><i class="ti ti-alert-triangle"></i> {{ failureText }}</div>
 			<template v-else>
 				<div v-if="worstText !== ''">{{ worstText }}</div>
-				<div>{{ i18n.ts._mech._bridgePuzzle.maxDisp }}: <b>{{ (result.maxDisp * 1000).toFixed(1) }} mm</b><span v-if="showDeform && deformScale > 1">（{{ i18n.tsx._mech._bridgePuzzle.deformScale({ k: deformScale.toFixed(0) }) }}）</span></div>
+				<div>{{ i18n.ts._mech._bridgePuzzle.maxDisp }}: <b>{{ (result.maxDisp * 1000).toFixed(1) }} mm</b><span v-if="showDeform && deformScale > 1">{{ i18n.ts._mech._punct.open }}{{ i18n.tsx._mech._bridgePuzzle.deformScale({ k: deformScale.toFixed(0) }) }}{{ i18n.ts._mech._punct.close }}</span></div>
 				<div v-if="!result.pass" :class="$style.bad"><i class="ti ti-alert-triangle"></i> {{ i18n.ts._mech._bridgePuzzle.overloaded }}</div>
 				<div v-else-if="star" :class="$style.good">★ {{ i18n.ts._mech._bridgePuzzle.starred }}</div>
 				<div v-else :class="$style.good"><i class="ti ti-circle-check"></i> {{ i18n.tsx._mech._bridgePuzzle.solvedHint({ par: puzzle.par.toString() }) }}</div>
@@ -127,17 +135,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onActivated, onDeactivated, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import MkButton from '@/components/MkButton.vue';
 import {
 	BRIDGE_LIMITS, BRIDGE_MATERIAL_KEYS, BRIDGE_MATERIALS, BRIDGE_SF,
-	bridgeFromSave, bridgeToSave, checkDesign, designCost, emptyDesign, runBridge, segmentCrossesZone,
+	bridgeFromSave, bridgeToSave, checkDesign, designCost, emptyDesign, formatUse, runBridge, segmentCrossesZone,
 } from '@/utility/bridge.js';
 import type { BridgeDesign, BridgeMaterialKey, BridgeProblem, BridgeResult } from '@/utility/bridge.js';
 import { BRIDGE_PUZZLES, bridgeStar } from '@/utility/bridge-puzzles.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { useRouter } from '@/router.js';
-import { prefer } from '@/preferences.js';
+import { genId } from '@/utility/id.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
 import * as os from '@/os.js';
@@ -202,6 +210,12 @@ const message = ref('');
 const result = shallowRef<BridgeResult | null>(null);
 const problems = shallowRef<BridgeProblem[]>([]);
 const showDeform = ref(true);
+
+// 絵のコマ送りの状態。下の loadDraft（すぐに 1 回呼ぶ）が stopAnim で触るので、それより先に置く
+/** 絵の時間 [s]。null なら止まった絵 */
+const animT = ref<number | null>(null);
+let rafId: number | null = null;
+let lastNow: number | null = null;
 
 function draftKey(): `miux:${string}` {
 	return `${DRAFT_PREFIX}${puzzle.value.key}`;
@@ -439,6 +453,13 @@ const TAP_SLOP = 8;
 
 function onPointerDown(ev: PointerEvent) {
 	if (ev.button !== 0) return;
+	cursor.value = null;
+	lastCursor = null;
+	// 2 本目の指が来たら、置く操作ではなく拡大とみなす
+	if (ev.pointerType === 'touch' && !ev.isPrimary) {
+		tap = null;
+		return;
+	}
 	tap = { id: ev.pointerId, x: ev.clientX, y: ev.clientY };
 }
 
@@ -447,7 +468,11 @@ function onPointerUp(ev: PointerEvent) {
 	tap = null;
 	if (t == null || t.id !== ev.pointerId || Math.hypot(ev.clientX - t.x, ev.clientY - t.y) > TAP_SLOP) return;
 	const raw = toWorld(ev);
-	if (raw == null) return;
+	if (raw != null) press(raw);
+}
+
+/** 図の 1 点を押したときの処理（ポインターとキーボードの両方から） */
+function press(raw: Pt) {
 	if (mode.value === 'build') {
 		const pt = snap(raw);
 		// 選んだ点があるときに、マスの真ん中（どの格子の点からも半マスより遠い所）か置けない所を押したら、選択を外す（2026-12-16 のユーザーの要望）
@@ -471,6 +496,92 @@ function onPointerMove(ev: PointerEvent) {
 	const raw = toWorld(ev);
 	hover.value = raw == null ? null : snap(raw);
 }
+
+//#region キーボード（矢印で十字を動かし、Enter・Space で押す、Delete で消す、Esc で選択を外す）
+
+const kbdHelpId = `mk-mech-bridge-${genId()}`;
+/** 十字の位置（キーボードで動かしている間だけ） */
+const cursor = ref<Pt | null>(null);
+/** 十字を隠したときの位置（道具を選んで戻ったとき、続きから動かせるように） */
+let lastCursor: Pt | null = null;
+const cursorEl = useTemplateRef<SVGPathElement>('cursorEl');
+/** 読み上げの 1 行 */
+const announce = ref('');
+
+const ARROWS: Record<string, Pt> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
+
+function onKeydown(ev: KeyboardEvent) {
+	if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+	const dir = Object.hasOwn(ARROWS, ev.key) ? ARROWS[ev.key] : null;
+	const isPress = ev.key === 'Enter' || ev.key === ' ';
+	const isDelete = ev.key === 'Delete' || ev.key === 'Backspace';
+	if (ev.key === 'Escape') {
+		if (pending.value == null && cursor.value == null) return;
+		pending.value = null;
+		cursor.value = null;
+		hover.value = null;
+		message.value = '';
+		announce.value = '';
+	} else if (dir != null || isPress || isDelete) {
+		const at = cursor.value ?? lastCursor ?? pending.value ?? [puzzle.value.anchors[0][0], puzzle.value.anchors[0][1]];
+		if (dir != null) moveCursor(at, dir);
+		else if (!ev.repeat) pressCursor(at, isDelete);
+	} else {
+		return;
+	}
+	ev.preventDefault();
+	ev.stopPropagation();
+}
+
+function moveCursor(at: Pt, dir: Pt) {
+	const a = puzzle.value.area;
+	// 斜めの部材は格子の点から遠いので、材料を変える・消すときは半マスずつ動かす
+	const step = mode.value === 'build' ? 1 : 0.5;
+	const from: Pt = mode.value === 'build' ? snap(at) : at;
+	const next: Pt = cursor.value == null ? from : [
+		Math.min(a.x1, Math.max(a.x0, from[0] + dir[0] * step)),
+		Math.min(a.y1, Math.max(a.y0, from[1] + dir[1] * step)),
+	];
+	cursor.value = lastCursor = next;
+	hover.value = pending.value != null ? next : null;
+	const what = isAnchor(next) ? i18n.ts._mech._bridgePuzzle.kbdAnchor : design.value.nodes.some(n => samePt(n, next)) ? i18n.ts._mech._bridgePuzzle.kbdNode : mode.value !== 'build' && memberAt(next) >= 0 ? i18n.ts._mech._bridgePuzzle.kbdMember : null;
+	const pos = i18n.tsx._mech._bridgePuzzle.kbdAt({ x: next[0].toString(), y: next[1].toString() });
+	announce.value = what == null ? pos : `${pos} ${what}`;
+	void nextTick(() => cursorEl.value?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+}
+
+function pressCursor(at: Pt, erase: boolean) {
+	cursor.value = lastCursor = mode.value === 'build' && !erase ? snap(at) : at;
+	const before = design.value;
+	message.value = '';
+	if (erase) {
+		pending.value = null;
+		tapErase(at, snap(at));
+	} else {
+		press(at);
+	}
+	hover.value = null;
+	const diff = design.value.members.length - before.members.length;
+	if (message.value !== '') announce.value = message.value;
+	else if (diff > 0) announce.value = i18n.ts._mech._bridgePuzzle.kbdAdded;
+	else if (diff < 0) announce.value = i18n.ts._mech._bridgePuzzle.kbdErased;
+	else if (design.value !== before) announce.value = i18n.ts._mech._bridgePuzzle.kbdPainted;
+	else if (mode.value === 'build' && !erase) announce.value = pending.value != null ? i18n.ts._mech._bridgePuzzle.kbdStart : i18n.ts._mech._bridgePuzzle.kbdUnselected;
+	else announce.value = i18n.ts._mech._bridgePuzzle.kbdNothing;
+}
+
+watch(() => props.index, () => {
+	cursor.value = null;
+	lastCursor = null;
+	announce.value = '';
+});
+
+function onBlur() {
+	cursor.value = null;
+	hover.value = null;
+}
+
+//#endregion
 
 const ghost = computed<[Pt, Pt] | null>(() => (mode.value === 'build' && pending.value != null && hover.value != null && !samePt(pending.value, hover.value) ? [pending.value, hover.value] : null));
 
@@ -515,12 +626,6 @@ function remember(key: typeof SOLVED_KEY | typeof STAR_KEY) {
 //#endregion
 
 //#region 車が渡る絵と、崩れる絵（絵だけ。崩れ方は計算しない）
-
-const animate = computed(() => prefer.s.animation && !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-/** 絵の時間 [s]。null なら止まった絵 */
-const animT = ref<number | null>(null);
-let rafId: number | null = null;
-let lastNow: number | null = null;
 
 const CROSS_SECONDS = 4;
 const FALL_SECONDS = 1.4;
@@ -569,12 +674,10 @@ function loop(now: number) {
 
 function startAnim() {
 	stopAnim();
-	// 動きを減らす設定のときは、終わりの絵だけを出す
-	animT.value = animate.value ? 0 : totalSeconds();
-	if (animate.value) {
-		lastNow = null;
-		rafId = window.requestAnimationFrame(loop);
-	}
+	// 押して始めるものなので、動きを減らす設定でも動かす（長くても数秒）
+	animT.value = 0;
+	lastNow = null;
+	rafId = window.requestAnimationFrame(loop);
 }
 
 function stopAnim() {
@@ -584,6 +687,16 @@ function stopAnim() {
 }
 
 onUnmounted(stopAnim);
+
+// ほかのページに移ったら（KeepAlive でページは残る）コマ送りを止め、戻ったら続きから
+onDeactivated(() => {
+	if (rafId != null) window.cancelAnimationFrame(rafId);
+	rafId = null;
+	lastNow = null;
+});
+onActivated(() => {
+	if (rafId == null && animT.value != null && animT.value < totalSeconds()) rafId = window.requestAnimationFrame(loop);
+});
 
 /** 今の車の先頭の位置と、崩れ始めてからの時間 [s] */
 const scene = computed<{ s: number; fall: number } | null>(() => {
@@ -860,7 +973,7 @@ const worstText = computed(() => {
 	if (mat == null) return '';
 	const govern = (i18n.ts._mech._bridgePuzzle._govern as Record<string, string | undefined>)[m.govern] ?? m.govern;
 	const at = m.at == null ? i18n.ts._mech._bridgePuzzle.noVehicle : i18n.tsx._mech._bridgePuzzle.vehicleAt({ x: m.at.toFixed(1) });
-	return i18n.tsx._mech._bridgePuzzle.worst({ mat: materialName(mat), govern, use: m.use.toFixed(2), at });
+	return i18n.tsx._mech._bridgePuzzle.worst({ mat: materialName(mat), govern, use: formatUse(m.use), at });
 });
 
 const sceneLabel = computed(() => `${text.value.title}: ${vehicleText.value}`);
@@ -934,6 +1047,27 @@ function share() {
 	touch-action: manipulation;
 	user-select: none;
 	cursor: crosshair;
+
+	&:focus-visible {
+		outline: solid 3px #ffd93d;
+		outline-offset: -3px;
+	}
+}
+
+.cursor {
+	fill: none;
+	stroke: #ffffff;
+	stroke-width: 2.5;
+	filter: drop-shadow(0 0 2px #0e1320);
+}
+
+.srOnly {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
 }
 
 .water {
