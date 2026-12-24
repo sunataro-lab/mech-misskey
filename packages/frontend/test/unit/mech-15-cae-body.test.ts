@@ -11,7 +11,7 @@ import { bodyInSolverUnits, checkGeometry, finalizeModel, isAxisSymmetricOrtho, 
 import { insertVertex, pressureOf, removeHole, removeVertex, setBody, setLoad, setPressure } from '@/utility/cae-edit.js';
 import { applyBoundary, solveStatic } from '@/utility/cae-fem.js';
 import { buildMesh } from '@/utility/cae-mesh.js';
-import { CAE_PRESETS, PRESET_ANALYSES, analysisProblem, parseCaeMfm, presetDefaults, presetModel, presetSource } from '@/utility/cae-presets.js';
+import { CAE_ANALYSES, CAE_PRESETS, PRESET_ANALYSES, analysisProblem, parseCaeMfm, presetDefaults, presetModel, presetSource } from '@/utility/cae-presets.js';
 import { runCae } from '@/utility/cae-run.js';
 
 const G = 9.80665;
@@ -296,7 +296,7 @@ describe('計算の種類との組み合わせ', () => {
 
 	test('ひな形と計算の種類の表のとおりに、$[cae] を読む', () => {
 		for (const p of CAE_PRESETS) {
-			for (const a of ['static', 'modal', 'topology', 'heat'] as const) {
+			for (const a of CAE_ANALYSES) {
 				expect(parseCaeMfm(`${p} mode=${a}`) != null).toBe(PRESET_ANALYSES[p].includes(a));
 			}
 		}

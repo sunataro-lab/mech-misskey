@@ -51,7 +51,7 @@ import * as Misskey from 'misskey-js';
 import MkCaePanel from '@/components/MkCaePanel.vue';
 import { CAE_HANDOFF_KEY, CAE_LIMITS, finalizeModel, isNewerCaeModel, validateCaeModel } from '@/utility/cae-model.js';
 import type { CaeModel } from '@/utility/cae-model.js';
-import { analysisProblem } from '@/utility/cae-presets.js';
+import { CAE_ANALYSES, analysisProblem } from '@/utility/cae-presets.js';
 import type { CaeAnalysis } from '@/utility/cae-presets.js';
 import { fetchWithLimit } from '@/utility/stl.js';
 import { shouldHideFileByDefault, canRevealFile } from '@/utility/sensitive-file.js';
@@ -75,8 +75,7 @@ const analysis = ref<CaeAnalysis>('static');
 const ANALYSES = computed((): CaeAnalysis[] => {
 	const m = model.value;
 	if (m == null) return [];
-	const all: CaeAnalysis[] = m.heat != null ? ['static', 'modal', 'topology', 'heat'] : ['static', 'modal', 'topology'];
-	return all.filter(a => analysisProblem(m, a) == null);
+	return CAE_ANALYSES.filter(a => (a !== 'heat' || m.heat != null) && analysisProblem(m, a) == null);
 });
 let abort: AbortController | null = null;
 

@@ -14,9 +14,9 @@ import type { CaeRequest } from '@/utility/cae-run.js';
 onmessage = (event: MessageEvent<CaeRequest>) => {
 	let lastPost = 0;
 	const result = runCae(event.data, (p) => {
-		// 途中の様子は 0.1 秒に 1 回まで送る（メッシュは必ず送る）
+		// 途中の様子は 0.1 秒に 1 回まで送る（メッシュと、細分化の途中の結果は必ず送る）
 		const now = Date.now();
-		if (p.mesh == null && now - lastPost < 100) return;
+		if (p.mesh == null && p.partial == null && now - lastPost < 100) return;
 		lastPost = now;
 		self.postMessage({ type: 'progress', progress: p });
 	});

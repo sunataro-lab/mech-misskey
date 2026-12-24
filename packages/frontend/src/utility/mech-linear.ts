@@ -146,18 +146,22 @@ export class BandCholesky {
 	constructor(public n: number, public bw: number, values: (i: number, j: number) => number, pivotTol = PIVOT_TOL) {
 		const w = bw + 1;
 		const l = new Float64Array(n * w);
+		const first = new Int32Array(n);
 		for (let i = 0; i < n; i++) {
 			const j0 = Math.max(0, i - bw);
 			for (let j = j0; j <= i; j++) l[i * w + (j - i + bw)] = values(i, j);
+			let f = j0;
+			while (f < i && l[i * w + (f - i + bw)] === 0) f++;
+			first[i] = f;
 		}
 		// 分解（帯の中だけ）。ピボットがもとの対角の pivotTol 倍以下なら特異とする。
 		// 0 と比べるだけだと、剛体の動きが残る行列（支えが足りない構造）の丸めの誤差が正に出たときに解けてしまう
 		for (let i = 0; i < n; i++) {
-			const j0 = Math.max(0, i - bw);
+			const j0 = first[i];
 			const d = l[i * w + bw];
 			for (let j = j0; j <= i; j++) {
 				let s = l[i * w + (j - i + bw)];
-				const k0 = Math.max(j0, j - bw);
+				const k0 = Math.max(j0, first[j]);
 				for (let k = k0; k < j; k++) s -= l[i * w + (k - i + bw)] * l[j * w + (k - j + bw)];
 				if (i === j) {
 					if (!(d > 0) || !(s > pivotTol * d)) throw new SingularError();

@@ -7,7 +7,7 @@
 // Worker が使えなければ解かずに知らせる（画面の側で解くと、終わるまで画面が固まり、止めることもできないため）
 
 import CaeSolver from '@/workers/cae-solver?worker';
-import type { CaeProgress, CaeRequest, CaeResult } from '@/utility/cae-run.js';
+import type { CaeProgress, CaeRequest, CaeResult, CaeStaticResult } from '@/utility/cae-run.js';
 
 export type CaeJob = {
 	promise: Promise<CaeResult>;
@@ -42,9 +42,15 @@ export function startCae(req: CaeRequest, onProgress?: (p: CaeProgress) => void)
 		settle = resolve;
 	});
 	let stop: (() => void) | null = null;
+	/** 自動の細分化の、済んだ回までの結果。時間切れ・中止・失敗でも、これを結果にする */
+	let partial: CaeStaticResult | null = null;
 	const finish = (r: CaeResult) => {
 		if (settle == null) return;
-		settle(r);
+		if (!r.ok && partial?.adapt != null && (r.code === 'timeout' || r.code === 'cancelled' || r.code === 'failed')) {
+			settle({ ...partial, adapt: { ...partial.adapt, stop: r.code } });
+		} else {
+			settle(r);
+		}
 		settle = null;
 		if (stop != null) {
 			// 走っていたもの: 片付けて、次に待っているものを始める
@@ -72,8 +78,12 @@ export function startCae(req: CaeRequest, onProgress?: (p: CaeProgress) => void)
 		};
 		w.onmessage = (ev: MessageEvent<{ type: 'progress'; progress: CaeProgress } | { type: 'done'; result: CaeResult }>) => {
 			if (settle == null) return;
-			if (ev.data.type === 'progress') onProgress?.(ev.data.progress);
-			else finish(ev.data.result);
+			if (ev.data.type === 'progress') {
+				partial = ev.data.progress.partial ?? partial;
+				onProgress?.(ev.data.progress);
+			} else {
+				finish(ev.data.result);
+			}
 		};
 		w.onerror = () => finish({ ok: false, code: 'failed' });
 		onProgress?.({ p: 0 });

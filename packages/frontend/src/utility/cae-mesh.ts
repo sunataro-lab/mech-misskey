@@ -43,6 +43,12 @@ export function autoMeshSize(m: CaeModel, target = 500): number {
 
 type Grader = (p: Vec2) => number;
 
+/**
+ * 自動の細分化（2026.12.0-mech.8）で決めた目標の大きさ。解き終えたメッシュの隅の節点ごとの値 [mm]（長さは mesh.corners）で、
+ * 間は直線でつなぐ。形は同じモデルのもの。隣との変わり方は、呼ぶ側でなだらかにしておく
+ */
+export type SizeTarget = { mesh: CaeMesh; size: Float64Array };
+
 /** 場所ごとの要素の大きさ。穴の縁と入り隅の近くを小さくし、離れるにつれて大きくする */
 function makeGrader(m: CaeModel, h: number): Grader {
 	const poly = m.outline;
@@ -70,6 +76,11 @@ function makeGrader(m: CaeModel, h: number): Grader {
 		}
 		return s;
 	};
+}
+
+/** 細分化の前の、場所ごとの要素の大きさ */
+export function baseSize(m: CaeModel): (p: Vec2) => number {
+	return makeGrader(m, m.meshSize ?? autoMeshSize(m));
 }
 
 /** 内側の点は 8 段（刻み h から h/128）までで並べるので、穴の縁の刻みはそれより細かくできない */
@@ -172,19 +183,46 @@ export function delaunay(pts: Vec2[]): number[][] {
 	return out;
 }
 
-/** モデルからメッシュを作る。maxNodes を超えそうなら MeshError('tooMany') */
-export function buildMesh(m: CaeModel, opts: { maxNodes?: number } = {}): CaeMesh {
+/**
+ * 隅の節点が v 個（うち境界が b 個）の 6 節点のメッシュの、節点の数。オイラーの式から辺の数は 3v − b − 3 + 3 × 穴の数で、
+ * 辺ごとに中点が 1 つ付く。内側の点が無ければ v = b なので、境界の点だけで 3b − 3 + 3 × 穴の数 になる
+ */
+function nodeCount(m: CaeModel, v: number, b: number): number {
+	return 4 * v - b - 3 + 3 * m.holes.length;
+}
+
+/** 三角形に分ける前の点。先頭の nBoundary 個が境界の点（外形の頂点が初め） */
+type MeshPoints = {
+	pts: Vec2[];
+	nBoundary: number;
+	/** 境界の線分 [a, b, 種類（0 = 外形, 1 = 穴）, 番号] */
+	boundarySegs: [number, number, number, number][];
+	vertexNodes: number[];
+	/** いちばん細かい刻み */
+	hMin: number;
+	/** 穴の縁の刻みの数（等分のとき）。null なら場所ごとに刻みが違う */
+	holeSegs: number[] | null;
+};
+
+/**
+ * モデルからメッシュを作る。maxNodes を超えそうなら MeshError('tooMany')。
+ * target があれば（2026.12.0-mech.8 の自動の細分化）、要素の大きさはモデルの値ではなく target に合わせ、
+ * maxNodes を超えそうなときは target を一様に緩めて作り直す
+ */
+export function buildMesh(m: CaeModel, opts: { maxNodes?: number; target?: SizeTarget } = {}): CaeMesh {
 	const maxNodes = opts.maxNodes ?? 4000;
-	/**
-	 * 隅の節点が v 個（うち境界が b 個）の 6 節点のメッシュの、節点の数。オイラーの式から辺の数は 3v − b − 3 + 3 × 穴の数で、
-	 * 辺ごとに中点が 1 つ付く。内側の点が無ければ v = b なので、境界の点だけで 3b − 3 + 3 × 穴の数 になる
-	 */
-	const nodesOf = (v: number, b: number) => 4 * v - b - 3 + 3 * m.holes.length;
 	const h = m.meshSize ?? autoMeshSize(m);
+	if (opts.target == null) return triangulate(m, h, maxNodes, gradedPoints(m, h, maxNodes));
+	return buildToTarget(m, h, maxNodes, opts.target);
+}
+
+/** モデルの要素の大きさと、穴・入り隅の近さで点を並べる */
+function gradedPoints(m: CaeModel, h: number, maxNodes: number): MeshPoints {
+	const nodesOf = (v: number, b: number) => nodeCount(m, v, b);
 	const grade = makeGrader(m, h);
 	const poly = m.outline;
 	const nv = poly.length;
-	let pts: Vec2[] = [];
+	const pts: Vec2[] = [];
 	// 境界の点。boundarySegs は [a, b, 種類, 番号]
 	const boundarySegs: [number, number, number, number][] = [];
 	const vertexNodes: number[] = [];
@@ -236,7 +274,7 @@ export function buildMesh(m: CaeModel, opts: { maxNodes?: number } = {}): CaeMes
 		}
 		if (pts.length > maxNodes) throw new MeshError('tooMany');
 	}
-	let nBoundary = pts.length;
+	const nBoundary = pts.length;
 	if (holeTooSmall(m, h)) throw new MeshError('holeSmall');
 	if (nodesOf(nBoundary, nBoundary) > maxNodes) throw new MeshError('tooMany');
 	// 内側の点（粗い升目から細かい升目へ。近くに点が無いものだけ入れる）
@@ -280,18 +318,218 @@ export function buildMesh(m: CaeModel, opts: { maxNodes?: number } = {}): CaeMes
 	};
 	// 隅の節点の数は全体のおよそ 4 分の 1（6 節点の三角形にすると中点で増える）。境界の点が多い細い形ではそれより多いので、nodesOf でも確かめる
 	interiorCandidates(Math.floor(maxNodes / 3.6));
+	return { pts, nBoundary, boundarySegs, vertexNodes, hMin, holeSegs: holeRadiusNodes };
+}
 
+/** 穴の縁を、場所ごとに違う刻みで分けるときの、刻みの数の下限（円を 2 次の曲線で近くときの粗さの限り） */
+const HOLE_MIN_SEGS = 16;
+/** 細分化のときの、点を並べる格子の刻みの段の比 */
+const LEVEL_RATIO = Math.SQRT2;
+/** 目標を緩めて作り直す回数の上限 */
+const FIT_TRIES = 16;
+
+/** 目標の大きさに合わせてメッシュを作る。maxNodes を超えるなら、目標を一様に緩める */
+function buildToTarget(m: CaeModel, h: number, maxNodes: number, target: SizeTarget): CaeMesh {
+	let scale = 1;
+	let lastError: MeshError = new MeshError('tooMany');
+	for (let i = 0; i < FIT_TRIES; i++) {
+		const front = targetPoints(m, target, scale, maxNodes);
+		const n = nodeCount(m, front.pts.length, front.nBoundary);
+		if (n > maxNodes) {
+			// 節点の数は大きさの 2 乗に反比例する
+			scale *= Math.max(1.02, Math.sqrt(n / maxNodes) * 1.005);
+			lastError = new MeshError('tooMany');
+			continue;
+		}
+		try {
+			return triangulate(m, h, maxNodes, front);
+		} catch (err) {
+			if (!(err instanceof MeshError)) throw err;
+			// 境界の線分を分けて増えた、または境界が残らなかった。少し違う大きさで作り直す
+			lastError = err;
+			scale *= 1.04;
+		}
+	}
+	throw lastError;
+}
+
+/**
+ * 端から端までの刻みを、大きさ s の逆数の積分（要素の数）が等しくなるように決める。
+ * 大きさは (位置, 値) の折れ線。返すのは内側の分点の位置（両端は含まない）
+ */
+function gradeLine(at: [number, number][], minSegs: number): number[] {
+	// 区間の中で s は 1 次式なので、∫ds/s は対数になる
+	const count = (d: number, s0: number, s1: number) => Math.abs(s1 - s0) < 1e-9 * s0 ? d / s0 : d * Math.log(s1 / s0) / (s1 - s0);
+	const cum = [0];
+	for (let i = 1; i < at.length; i++) cum.push(cum[i - 1] + count(at[i][0] - at[i - 1][0], at[i - 1][1], at[i][1]));
+	const total = cum[cum.length - 1];
+	const segs = Math.max(minSegs, Math.round(total));
+	const out: number[] = [];
+	for (let k = 1, i = 1; k < segs; k++) {
+		const want = total * k / segs;
+		while (i < at.length - 1 && cum[i] < want) i++;
+		const [x0, s0] = at[i - 1];
+		const [x1, s1] = at[i];
+		const g = (s1 - s0) / (x1 - x0);
+		const y = want - cum[i - 1];
+		out.push(Math.abs(s1 - s0) < 1e-9 * s0 ? x0 + s0 * y : x0 + s0 * Math.expm1(g * y) / g);
+	}
+	return out;
+}
+
+/** 目標の大きさ（scale 倍）で点を並べる。点が多すぎるときは途中で止めて返す（呼ぶ側が数を見て緩める） */
+function targetPoints(m: CaeModel, target: SizeTarget, scale: number, maxNodes: number): MeshPoints {
+	const { mesh: bg } = target;
+	const size = target.size.map(s => s * scale);
+	const poly = m.outline;
+	const nv = poly.length;
+	const pts: Vec2[] = poly.map(([x, y]) => [x, y]);
+	const boundarySegs: [number, number, number, number][] = [];
+	const at = (n: number): Vec2 => [bg.xy[n * 2], bg.xy[n * 2 + 1]];
+	const byPos = (p: [number, number], q: [number, number]) => p[0] - q[0];
+	for (let i = 0; i < nv; i++) {
+		const a = poly[i];
+		const b = poly[(i + 1) % nv];
+		const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+		const line = bg.edgeNodes[i].filter(n => n < bg.corners)
+			.map((n): [number, number] => { const p = at(n); return [Math.hypot(p[0] - a[0], p[1] - a[1]), size[n]]; }).sort(byPos);
+		let prev = i;
+		for (const d of gradeLine(line, 1)) {
+			const id = pts.length;
+			pts.push([a[0] + (b[0] - a[0]) * d / len, a[1] + (b[1] - a[1]) * d / len]);
+			boundarySegs.push([prev, id, 0, i]);
+			prev = id;
+		}
+		boundarySegs.push([prev, (i + 1) % nv, 0, i]);
+	}
+	m.holes.forEach((hole, i) => {
+		const cap = 2 * Math.PI * hole.r / HOLE_MIN_SEGS;
+		const ring = bg.holeNodes[i].filter(n => n < bg.corners).map((n): [number, number] => {
+			const p = at(n);
+			return [(Math.atan2(p[1] - hole.y, p[0] - hole.x) + 2 * Math.PI) % (2 * Math.PI) * hole.r, Math.min(cap, size[n])];
+		}).sort(byPos);
+		// 1 周して、始めの点に戻る
+		const line = [...ring, [ring[0][0] + 2 * Math.PI * hole.r, ring[0][1]] as [number, number]];
+		const first = pts.length;
+		for (const d of [line[0][0], ...gradeLine(line, HOLE_MIN_SEGS)]) {
+			pts.push([hole.x + hole.r * Math.cos(d / hole.r), hole.y + hole.r * Math.sin(d / hole.r)]);
+		}
+		const segs = pts.length - first;
+		for (let s = 0; s < segs; s++) boundarySegs.push([first + (s + 1) % segs, first + s, 1, i]);
+	});
+	const nBoundary = pts.length;
+
+	// 内側の点。元のメッシュの三角形ごとに、その中の目標の大きさに合う刻みの三角格子の点だけを調べる
+	// （形の全体を細かい格子で走査しないので、狭い所をいくら細かくしても、手間は出来上がる点の数に比例する）
+	let sMax = 0;
+	let sMin = Infinity;
+	for (const s of size) { sMax = Math.max(sMax, s); sMin = Math.min(sMin, s); }
+	const front: MeshPoints = { pts, nBoundary, boundarySegs, vertexNodes: poly.map((_, i) => i), hMin: sMin, holeSegs: null };
+	// 数の見当に使うので、上限の 4 倍まで数えたら止める
+	const enough = (n: number) => nodeCount(m, n, nBoundary) > maxNodes * 4;
+	if (enough(pts.length)) return front;
+	const level = (s: number) => Math.max(0, Math.round(Math.log(sMax / s) / Math.log(LEVEL_RATIO)));
+	const ofLevel: number[][] = Array.from({ length: level(sMin) + 1 }, () => []);
+	const ne = bg.tri.length / 6;
+	for (let e = 0; e < ne; e++) {
+		const s = [size[bg.tri[e * 6]], size[bg.tri[e * 6 + 1]], size[bg.tri[e * 6 + 2]]];
+		for (let l = level(Math.max(...s)); l <= level(Math.min(...s)); l++) ofLevel[l].push(e);
+	}
+	let minX = Infinity; let minY = Infinity;
+	for (const [x, y] of poly) { minX = Math.min(minX, x); minY = Math.min(minY, y); }
+	const grid = new PointGrid(Math.max(sMin, sMax / 16), pts);
+	for (let i = 0; i < pts.length; i++) grid.add(i);
+	const clear = (p: Vec2, margin: number) => {
+		for (let i = 0; i < nv; i++) if (distToSegment(p, poly[i], poly[(i + 1) % nv]) < margin) return false;
+		return m.holes.every(ho => Math.hypot(p[0] - ho.x, p[1] - ho.y) >= ho.r + margin);
+	};
+	for (let l = 0; l < ofLevel.length; l++) {
+		const step = sMax / LEVEL_RATIO ** l;
+		const dy = step * Math.sqrt(3) / 2;
+		for (const e of ofLevel[l]) {
+			const [na, nb, nc] = [bg.tri[e * 6], bg.tri[e * 6 + 1], bg.tri[e * 6 + 2]];
+			const [ax, ay] = at(na); const [bx, by] = at(nb); const [cx, cy] = at(nc);
+			const det = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
+			const r1 = Math.floor((Math.max(ay, by, cy) - minY) / dy + 1e-9);
+			for (let r = Math.ceil((Math.min(ay, by, cy) - minY) / dy - 1e-9); r <= r1; r++) {
+				const x0 = minX + (r % 2 ? step / 2 : 0);
+				const c1 = Math.floor((Math.max(ax, bx, cx) - x0) / step + 1e-9);
+				for (let c = Math.ceil((Math.min(ax, bx, cx) - x0) / step - 1e-9); c <= c1; c++) {
+					const p: Vec2 = [x0 + c * step, minY + r * dy];
+					const lb = ((p[0] - ax) * (cy - ay) - (cx - ax) * (p[1] - ay)) / det;
+					const lc = ((bx - ax) * (p[1] - ay) - (p[0] - ax) * (by - ay)) / det;
+					if (lb < -1e-9 || lc < -1e-9 || lb + lc > 1 + 1e-9) continue;
+					const s = size[na] * (1 - lb - lc) + size[nb] * lb + size[nc] * lc;
+					if (level(s) !== l || !clear(p, s * 0.6) || grid.near(p, s * 0.75)) continue;
+					pts.push(p);
+					grid.add(pts.length - 1);
+					if (enough(pts.length)) return front;
+				}
+			}
+		}
+	}
+	return front;
+}
+
+/** 穴ごとの、縁の点の角度（小さい順） */
+function anglesOnHoles(m: CaeModel, bPts: Vec2[], boundarySegs: MeshPoints['boundarySegs']): number[][] {
+	const out: number[][] = m.holes.map(() => []);
+	for (const [a, , kind, i] of boundarySegs) {
+		if (kind === 1) out[i].push(Math.atan2(bPts[a][1] - m.holes[i].y, bPts[a][0] - m.holes[i].x));
+	}
+	return out.map(l => l.sort((p, q) => p - q));
+}
+
+/** 穴の中心から見て p の向きにある、縁の弦までの距離 */
+function chordRadius(ho: CaeModel['holes'][number], angles: number[], p: Vec2): number {
+	const th = Math.atan2(p[1] - ho.y, p[0] - ho.x);
+	let i = angles.findIndex(a => a > th);
+	if (i < 0) i = 0;
+	const lo = angles[(i + angles.length - 1) % angles.length];
+	const half = (angles[i] - lo + (i === 0 ? 2 * Math.PI : 0)) / 2;
+	return ho.r * Math.cos(half) / Math.cos(th - lo - half);
+}
+
+/** 6 節点の三角形の 3 つの隅で、面積の倍率（ヤコビアン）が正か。中点は辺の真ん中の近くなので、隅が開いていれば中も裏返らない */
+function cornersOpen(xy: number[], t: ArrayLike<number>): boolean {
+	const p = (n: number): Vec2 => [xy[n * 2], xy[n * 2 + 1]];
+	const area = (a: Vec2, b: Vec2, c: Vec2) => (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+	const whole = area(p(t[0]), p(t[1]), p(t[2]));
+	for (let k = 0; k < 3; k++) {
+		// 隅 a での辺の接線は 4m − 3a − b の向き
+		const a = p(t[k]); const b = p(t[(k + 1) % 3]); const c = p(t[(k + 2) % 3]);
+		const m = p(t[3 + k]); const q = p(t[3 + (k + 2) % 3]);
+		const u: Vec2 = [4 * m[0] - 3 * a[0] - b[0], 4 * m[1] - 3 * a[1] - b[1]];
+		const w: Vec2 = [4 * q[0] - 3 * a[0] - c[0], 4 * q[1] - 3 * a[1] - c[1]];
+		if (!(u[0] * w[1] - u[1] * w[0] > 0.1 * whole)) return false;
+	}
+	return true;
+}
+
+/** 点を三角形に分けて、6 節点のメッシュにする */
+function triangulate(m: CaeModel, h: number, maxNodes: number, front: MeshPoints): CaeMesh {
+	const nodesOf = (v: number, b: number) => nodeCount(m, v, b);
+	const { boundarySegs, vertexNodes, hMin, holeSegs } = front;
+	const poly = m.outline;
+	const nv = poly.length;
+	let pts = front.pts;
+	let nBoundary = front.nBoundary;
 	// 形の外（穴の中・外形の外）の三角形を捨てる
-	const holeCos = holeRadiusNodes.map(s => Math.cos(Math.PI / s));
+	const holeCos = holeSegs?.map(s => Math.cos(Math.PI / s));
+	// 刻みが場所で違う穴は、縁の点を結んだ多角形の中かで見る（線分を分けるたびに作り直す）
+	let holeAngles: number[][] = [];
+	// 外形の上とみなす幅。場所ごとに大きさを変えるメッシュでは、いちばん細かい所に合わせる（粗い所に合わせると、細い切込みの先のすき間がつながる）
+	const onEdge = (holeSegs == null ? Math.min(h, hMin) : h) * 1e-6;
 	const inside = (p: Vec2) => {
 		let ok = pointInPolygon(p, poly);
 		if (!ok) {
-			for (let i = 0; i < nv; i++) if (distToSegment(p, poly[i], poly[(i + 1) % nv]) < h * 1e-6) { ok = true; break; }
+			for (let i = 0; i < nv; i++) if (distToSegment(p, poly[i], poly[(i + 1) % nv]) < onEdge) { ok = true; break; }
 		}
 		if (!ok) return false;
 		for (let i = 0; i < m.holes.length; i++) {
 			const ho = m.holes[i];
-			if (Math.hypot(p[0] - ho.x, p[1] - ho.y) < ho.r * holeCos[i] * (1 - 1e-6)) return false;
+			const limit = holeCos != null ? ho.r * holeCos[i] : chordRadius(ho, holeAngles[i], p);
+			if (Math.hypot(p[0] - ho.x, p[1] - ho.y) < limit * (1 - 1e-6)) return false;
 		}
 		return true;
 	};
@@ -312,12 +550,18 @@ export function buildMesh(m: CaeModel, opts: { maxNodes?: number } = {}): CaeMes
 	for (let round = 0; ; round++) {
 		pts = [...bPts, ...iPts];
 		nBoundary = bPts.length;
+		if (holeCos == null) holeAngles = anglesOnHoles(m, bPts, boundarySegs);
 		tris = keepInside(delaunay(pts));
 		if (tris.length === 0) throw new MeshError('failed');
-		const triEdges = new Set<string>();
+		const triEdges = new Map<string, number>();
 		for (const [a, b, c] of tris) {
-			for (const [p, q] of [[a, b], [b, c], [c, a]]) triEdges.add(p < q ? `${p},${q}` : `${q},${p}`);
+			for (const [p, q] of [[a, b], [b, c], [c, a]]) {
+				const key = p < q ? `${p},${q}` : `${q},${p}`;
+				triEdges.set(key, (triEdges.get(key) ?? 0) + 1);
+			}
 		}
+		// 点がほぼ同じ円の上に並ぶと、まれに三角形が重なる（1 つの辺に 3 つ以上が付く）。大きさを少し変えて作り直す
+		if (holeSegs == null) for (const c of triEdges.values()) if (c > 2) throw new MeshError('failed');
 		const missing = boundarySegs.filter(([a, b]) => !triEdges.has(a < b ? `${a},${b}` : `${b},${a}`));
 		if (missing.length === 0) break;
 		if (round >= 12) throw new MeshError('failed');
@@ -370,6 +614,13 @@ export function buildMesh(m: CaeModel, opts: { maxNodes?: number } = {}): CaeMes
 		const [a, b, c] = t.map(v => cornerPts[v]);
 		return (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
 	};
+	/** 三角形の形の良さ（正三角形で 1、つぶれると 0、裏返ると負） */
+	const quality = (t: number[]) => {
+		const [a, b, c] = t.map(v => cornerPts[v]);
+		const l2 = (p: Vec2, q: Vec2) => (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2;
+		return 2 * Math.sqrt(3) * signedArea2(t) / (l2(a, b) + l2(b, c) + l2(c, a));
+	};
+	const worst = (i: number) => ofNode[i].reduce((q, ti) => Math.min(q, quality(tris[ti])), Infinity);
 	for (let iter = 0; iter < 4; iter++) {
 		// 境界の点（先頭の nBoundary 個。番号を詰めても順は変わらない）は動かさない
 		for (let i = nBoundary; i < cornerPts.length; i++) {
@@ -377,8 +628,11 @@ export function buildMesh(m: CaeModel, opts: { maxNodes?: number } = {}): CaeMes
 			for (const j of nb[i]) { sx += cornerPts[j][0]; sy += cornerPts[j][1]; }
 			if (nb[i].size === 0) continue;
 			const old = cornerPts[i];
+			// 大きさが急に変わる所では、平均の位置が穴の縁に寄りすぎることがある。細分化では、形が悪くなる動きもやめる
+			const keep = holeSegs == null ? Math.min(0.5, worst(i)) : -Infinity;
 			cornerPts[i] = [sx / nb[i].size, sy / nb[i].size];
-			if (ofNode[i].some(ti => signedArea2(tris[ti]) <= 0)) cornerPts[i] = old;
+			if (holeSegs == null && worst(i) < keep) cornerPts[i] = old;
+			else if (ofNode[i].some(ti => signedArea2(tris[ti]) <= 0)) cornerPts[i] = old;
 		}
 	}
 
@@ -415,6 +669,8 @@ export function buildMesh(m: CaeModel, opts: { maxNodes?: number } = {}): CaeMes
 		tri6.set([a, b, c, midpoint(a, b), midpoint(b, c), midpoint(c, a)], ti * 6);
 	});
 	if (next > maxNodes) throw new MeshError('tooMany');
+	// 縁の丸みで中点がずれて、要素が裏返っていないか（細分化では、少し違う大きさで作り直す）
+	if (holeSegs == null) for (let e = 0; e < tris.length; e++) if (!cornersOpen(xyList, tri6.subarray(e * 6, e * 6 + 6))) throw new MeshError('failed');
 
 	const boundary: CaeMesh['boundary'] = [];
 	const edgeNodes: number[][] = poly.map(() => []);

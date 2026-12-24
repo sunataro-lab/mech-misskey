@@ -51,6 +51,8 @@ const props = defineProps<{
 	heatBc?: boolean;
 	/** 選んでいる辺・穴（編集ページ） */
 	highlight?: { kind: 'edge' | 'hole' | 'vertex'; i: number } | null;
+	/** 要素ごとの値（誤差の目安など。show が error のとき、要素を 1 色で塗る。2026.12.0-mech.8） */
+	element?: Float64Array | null;
 	/** 読み取りの点（節点の番号。mech.11） */
 	probe?: number | null;
 	ariaLabel?: string;
@@ -74,6 +76,9 @@ function colorOf(t: number): string {
 	const c = stops[i].map((v, k) => Math.round(v + (stops[i + 1][k] - v) * f));
 	return `rgb(${c[0]},${c[1]},${c[2]})`;
 }
+
+/** 要素ごとに塗る値（2026.12.0-mech.8）。あれば、節点の値の代わりに使う */
+const elementValues = computed((): Float64Array | null => (props.scalar == null && props.show === 'error' ? props.element ?? null : null));
 
 const values = computed((): Float64Array | null => {
 	if (props.scalar != null) return props.scalar.values;
@@ -111,6 +116,11 @@ function flatten(lo: number, hi: number, floor: number): [number, number] {
 }
 
 const range = computed((): [number, number] | null => {
+	if (elementValues.value != null) {
+		let hi = 0;
+		for (const x of elementValues.value) hi = Math.max(hi, x);
+		return [0, hi];
+	}
 	const v = values.value;
 	if (v == null) return null;
 	if (props.scalar?.range != null) {
@@ -135,13 +145,13 @@ const legend = computed(() => {
 	return { min: fmt(r[0], 3), max: fmt(r[1], 3), unit: unit.value, ticks };
 });
 
-const unit = computed(() => props.scalar?.unit ?? (props.show === 'disp' ? 'mm' : props.show === 'strength' || props.show === 'safety' ? '' : 'MPa'));
+const unit = computed(() => props.scalar?.unit ?? (props.show === 'disp' ? 'mm' : props.show === 'error' ? '%' : props.show === 'strength' || props.show === 'safety' ? '' : 'MPa'));
 
 /** 安全率は小さいほど危ないので、色を逆にする（小さいと赤） */
 const reversed = computed(() => props.scalar == null && props.show === 'safety');
 
 /** 読み取りの点を置けるか（色の付いた結果があるとき） */
-const probeable = computed(() => props.mesh != null && values.value != null && props.density == null && props.mode == null);
+const probeable = computed(() => props.mesh != null && (values.value != null || elementValues.value != null) && props.density == null && props.mode == null);
 
 /** 形の大きさ（変形の倍率の自動の値に使う） */
 const extent = computed(() => {
@@ -317,6 +327,7 @@ function draw() {
 	if (mesh != null) {
 		const ne = mesh.tri.length / 6;
 		const v = values.value;
+		const ev = elementValues.value;
 		const r = range.value;
 		// 6 節点の三角形を 4 つの小さな三角形に分けて塗る
 		const sub = [[0, 3, 5], [3, 1, 4], [5, 4, 2], [3, 4, 5]];
@@ -332,6 +343,8 @@ function draw() {
 				if (props.density != null) {
 					const d = Math.max(0, Math.min(1, props.density[el]));
 					ctx.fillStyle = `rgba(${Math.round(30 + 200 * (1 - d))},${Math.round(30 + 200 * (1 - d))},${Math.round(40 + 200 * (1 - d))},${0.15 + 0.85 * d})`;
+				} else if (ev != null && r != null) {
+					ctx.fillStyle = colorOf(r[1] > 0 ? ev[el] / r[1] : 0);
 				} else if (v != null && r != null) {
 					// 幅が 0（一様）なら、0（熱流束が無い）はいちばん低い色、ほかは真ん中の色
 					const t = r[1] > r[0] ? ((v[nodes[a]] + v[nodes[b]] + v[nodes[c]]) / 3 - r[0]) / (r[1] - r[0]) : r[0] === 0 ? 0 : 0.5;
@@ -456,8 +469,8 @@ function draw() {
 		drawPressures(ctx, s);
 	}
 	// 最大の点（安全率は最小の点）
-	if (props.field != null && mesh != null && props.mode == null && props.density == null) {
-		const v = values.value!;
+	if (props.field != null && mesh != null && props.mode == null && props.density == null && values.value != null) {
+		const v = values.value;
 		let best = 0;
 		if (props.show === 'safety') {
 			for (let n = 1; n < v.length; n++) if (v[n] < v[best]) best = n;
@@ -588,7 +601,7 @@ watch(() => props.playing, (p) => {
 	}
 });
 
-watch(() => [props.model, props.mesh, props.field, props.show, props.scale, props.mode, props.density, props.showMesh, props.highlight, props.scalar, props.heatBc, props.probe], () => {
+watch(() => [props.model, props.mesh, props.field, props.show, props.scale, props.mode, props.density, props.showMesh, props.highlight, props.scalar, props.heatBc, props.element, props.probe], () => {
 	draw();
 }, { deep: true });
 

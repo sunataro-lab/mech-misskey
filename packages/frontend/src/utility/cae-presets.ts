@@ -5,38 +5,43 @@
 
 // 2 次元の CAE の決まった形（MFM の $[cae plate-hole w=200 h=100 r=10 load=10kN] と、編集ページのひな形。Mech-Misskey で追加。mech.5）
 
-import { CAE_LIMITS, CAE_MATERIAL_EDITED, CAE_MATERIALS, finalizeModel, hasBody, heatDefaults, materialProblem } from '@/utility/cae-model.js';
+import { CAE_LIMITS, CAE_MATERIAL_EDITED, CAE_MATERIALS, finalizeModel, hasBody, hasPressure, heatDefaults, materialProblem } from '@/utility/cae-model.js';
 import type { CaeHeat, CaeHeatBc, CaeMaterial, CaeMaterialKey, CaeModel, Vec2 } from '@/utility/cae-model.js';
 import { finiteNumber, splitKeyValues } from '@/utility/mech-expr.js';
 
-export const CAE_PRESETS = ['plate-hole', 'cantilever', 'l-bracket', 'notch', 'disk'] as const;
+export const CAE_PRESETS = ['plate-hole', 'cantilever', 'l-bracket', 'notch', 'column', 'disk'] as const;
 export type CaePreset = typeof CAE_PRESETS[number];
 
-export type CaeAnalysis = 'static' | 'modal' | 'topology' | 'heat';
+export type CaeAnalysis = 'static' | 'modal' | 'buckling' | 'topology' | 'heat';
+/** 計算の種類（画面に並べる順） */
+export const CAE_ANALYSES = ['static', 'modal', 'buckling', 'topology', 'heat'] as const satisfies readonly CaeAnalysis[];
 
 /**
  * 形ごとに使える計算の種類（2026.12.0-mech.8）。回転円板は 4 分の 1 だけを解くので、対称でないモードが出ない固有振動や、
  * 体積力を使えないトポロジー最適化、熱の条件が無い熱伝導は使わない
  */
 export const PRESET_ANALYSES: Record<CaePreset, readonly CaeAnalysis[]> = {
-	'plate-hole': ['static', 'modal', 'topology', 'heat'],
-	'cantilever': ['static', 'modal', 'topology', 'heat'],
-	'l-bracket': ['static', 'modal', 'topology', 'heat'],
-	'notch': ['static', 'modal', 'topology', 'heat'],
+	'plate-hole': ['static', 'modal', 'buckling', 'topology', 'heat'],
+	'cantilever': ['static', 'modal', 'buckling', 'topology', 'heat'],
+	'l-bracket': ['static', 'modal', 'buckling', 'topology', 'heat'],
+	'notch': ['static', 'modal', 'buckling', 'topology', 'heat'],
+	'column': ['static', 'modal', 'buckling', 'heat'],
 	'disk': ['static'],
 };
 
 /** モデルの中身がその計算に合わない理由（2026.12.0-mech.8） */
-export type CaeAnalysisProblem = 'bodyTopology';
+export type CaeAnalysisProblem = 'bodyTopology' | 'bucklingFollower';
 
 /** モデルの中身がその計算に合うか。合わなければ理由、合えば null（画面と計算の入口の両方で使う） */
 export function analysisProblem(model: CaeModel, analysis: CaeAnalysis): CaeAnalysisProblem | null {
 	if (analysis === 'topology' && hasBody(model)) return 'bodyTopology';
+	// 圧力と遠心力は、形が変わると向きや大きさも変わる。それを入れないと、倍率が高め（危険な側）に出る
+	if (analysis === 'buckling' && (hasPressure(model) || (model.body?.omega ?? 0) !== 0)) return 'bucklingFollower';
 	return null;
 }
 
-/** safety は安全率（mech.11。画面のボタンだけで、$[cae] の show= には無い） */
-export type CaeQuantity = 'mises' | 'sx' | 'sy' | 'txy' | 'disp' | 'temp' | 'flux' | 'strength' | 'safety';
+/** safety は安全率（mech.11）、error は要素ごとの誤差の目安（2026.12.0-mech.8）。どちらも画面のボタンだけで、$[cae] の show= には無い */
+export type CaeQuantity = 'mises' | 'sx' | 'sy' | 'txy' | 'disp' | 'temp' | 'flux' | 'strength' | 'safety' | 'error';
 
 /** 熱の解析で使う量（mech.6） */
 export const HEAT_QUANTITIES = ['temp', 'flux'] as const;
@@ -64,6 +69,7 @@ export const PRESET_LOADS: Record<CaePreset, { key: 'load' | 'rpm'; unit: Preset
 	'cantilever': { key: 'load', unit: 'N' },
 	'l-bracket': { key: 'load', unit: 'N' },
 	'notch': { key: 'load', unit: 'N' },
+	'column': { key: 'load', unit: 'N' },
 	'disk': { key: 'rpm', unit: 'min⁻¹' },
 };
 
@@ -81,6 +87,8 @@ const PRESET_ALIASES: Record<string, CaePreset> = {
 	'l字': 'l-bracket',
 	'notch': 'notch',
 	'切欠き': 'notch',
+	'column': 'column',
+	'柱': 'column',
 	'disk': 'disk',
 	'回転円板': 'disk',
 };
@@ -206,6 +214,15 @@ export function presetModel(preset: CaePreset, dims: Record<string, number>, loa
 				loads: [{ target: { kind: 'edge', i: right }, fx: load, fy: 0 }],
 			});
 		}
+		case 'column': {
+			// 高さ l・幅 h の柱。下の辺を固定し、上の辺を下向きに押す（座屈を調べるための形）
+			const { l, h } = dims;
+			if (!(l > h * 0.5)) return null;
+			return baseModel([[0, 0], [h, 0], [h, l], [0, l]], {
+				supports: [{ target: { kind: 'edge', i: 0 }, fix: 'xy' }],
+				loads: [{ target: { kind: 'edge', i: 2 }, fx: 0, fy: -load }],
+			});
+		}
 		case 'disk': {
 			// 半径 ro・内径 ri（半径）の円板の 4 分の 1。対称の面で止め、中心のまわりに load [min⁻¹] で回す
 			const { ro, ri } = dims;
@@ -230,6 +247,7 @@ const DEFAULT_DIMS: Record<CaePreset, Record<string, number>> = {
 	'cantilever': { l: 100, h: 10 },
 	'l-bracket': { a: 100, b: 30 },
 	'notch': { w: 200, h: 60, d: 10, r: 4 },
+	'column': { l: 200, h: 10 },
 	'disk': { ro: 100, ri: 20 },
 };
 
@@ -238,6 +256,7 @@ const DEFAULT_LOAD: Record<CaePreset, number> = {
 	'cantilever': 100,
 	'l-bracket': 1e3,
 	'notch': 5e3,
+	'column': 500,
 	'disk': 1e4,
 };
 
@@ -250,6 +269,7 @@ export const EDITOR_LOAD: Record<CaePreset, number> = {
 	'cantilever': 30,
 	'l-bracket': 100,
 	'notch': 3e3,
+	'column': 500,
 	'disk': 1e4,
 };
 
@@ -388,7 +408,7 @@ export function parseCaeMfm(src: string): CaeMfm | null {
 			if (v == null) return null;
 			extra.meshSize = v;
 		} else if (key === 'mode') {
-			if (value !== 'static' && value !== 'modal' && value !== 'topology' && value !== 'heat') return null;
+			if (value !== 'static' && value !== 'modal' && value !== 'buckling' && value !== 'topology' && value !== 'heat') return null;
 			analysis = value;
 		} else if (key === 'show') {
 			if (!['mises', 'sx', 'sy', 'txy', 'disp', 'temp', 'flux'].includes(value)) return null;

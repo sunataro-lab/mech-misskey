@@ -10,7 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.layout">
 			<div class="_panel" :class="[$style.panel, $style.main]">
 				<div :class="$style.tabs">
-					<button v-for="a in ANALYSES" :key="a" class="_button" :class="[$style.tab, analysis === a ? $style.active : null]" :aria-pressed="analysis === a" type="button" @click="analysis = a">{{ i18n.ts._mech._cae.analysis[a] }}</button>
+					<button v-for="a in CAE_ANALYSES" :key="a" class="_button" :class="[$style.tab, analysis === a ? $style.active : null]" :aria-pressed="analysis === a" type="button" @click="analysis = a">{{ i18n.ts._mech._cae.analysis[a] }}</button>
 				</div>
 				<MkCaePanel :model="model" :analysis="analysis" :volFrac="volFrac" :highlight="selected" :ariaLabel="i18n.ts._mech._caeEditor.title" :temperature="temperature" canCouple @pick="onPick" @couple="onCouple"/>
 				<div :class="$style.hint">{{ i18n.ts._mech._caeEditor.pickHint }}</div>
@@ -313,7 +313,7 @@ import { CAE_FILE_SUFFIX, CAE_HANDOFF_KEY, CAE_LENGTH_MIN, CAE_LIMITS, CAE_MATER
 import { LAMINA_PRESETS, isSymmetric } from '@/utility/composite.js';
 import type { LaminaKey } from '@/utility/composite.js';
 import type { CaeHeat, CaeHeatBc, CaeHeatBcSpec, CaeMaterial, CaeMaterialKey, CaeModel, CaeOrtho, CaeTarget } from '@/utility/cae-model.js';
-import { CAE_PRESETS, EDITOR_LOAD, PRESET_ANALYSES, PRESET_LOADS, SYMMETRIC_PRESETS, parseCaeMfm, presetDefaults, presetSource } from '@/utility/cae-presets.js';
+import { CAE_ANALYSES, CAE_PRESETS, EDITOR_LOAD, PRESET_ANALYSES, PRESET_LOADS, SYMMETRIC_PRESETS, parseCaeMfm, presetDefaults, presetSource } from '@/utility/cae-presets.js';
 import type { CaeAnalysis, CaePreset } from '@/utility/cae-presets.js';
 import { addHole, bodyOf, heatBcOf, heatOf, insertVertex, loadCount, loadOf, nearestTarget, pressureOf, removeHole, removeVertex, setBody, setHeatBc, setLoad, setPressure, setSupport, supportOf } from '@/utility/cae-edit.js';
 import { fmt } from '@/utility/mech-expr.js';
@@ -331,7 +331,6 @@ const props = defineProps<{
 	open?: string;
 }>();
 
-const ANALYSES: CaeAnalysis[] = ['static', 'modal', 'topology', 'heat'];
 const FIXES = [null, 'x', 'y', 'xy'] as const;
 const HOLE_KEYS = ['x', 'y', 'r'] as const;
 const PLANES = ['stress', 'strain'] as const;

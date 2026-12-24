@@ -14934,7 +14934,7 @@ export interface Locale extends ILocale {
         };
         "_cae": {
             /**
-             * CAE の書き方が読めません（例: plate-hole w=200 h=100 r=10 load=10kN、cantilever l=100 h=10 mode=modal、l-bracket mode=topology、plate-hole mode=heat htc=50、disk ro=100 ri=20 rpm=10000（応力解析だけ）、材料の定数は mat=al E=70000 nu=0.33。E・σy は MPa、ν は 0〜0.49、σy は E より小さく）
+             * CAE の書き方が読めません（例: plate-hole w=200 h=100 r=10 load=10kN、cantilever l=100 h=10 mode=modal、column l=200 h=10 load=500 mode=buckling、l-bracket mode=topology、plate-hole mode=heat htc=50、disk ro=100 ri=20 rpm=10000（応力解析だけ）、材料の定数は mat=al E=70000 nu=0.33。E・σy は MPa、ν は 0〜0.49、σy は E より小さく）
              */
             "invalid": string;
             /**
@@ -14962,6 +14962,10 @@ export interface Locale extends ILocale {
                  * 回転円板
                  */
                 "disk": string;
+                /**
+                 * 柱
+                 */
+                "column": string;
             };
             "analysis": {
                 /**
@@ -14980,6 +14984,10 @@ export interface Locale extends ILocale {
                  * 熱伝導解析
                  */
                 "heat": string;
+                /**
+                 * 座屈解析
+                 */
+                "buckling": string;
             };
             /**
              * 荷重
@@ -15050,6 +15058,10 @@ export interface Locale extends ILocale {
                  * 安全率
                  */
                 "safety": string;
+                /**
+                 * 誤差の目安
+                 */
+                "error": string;
             };
             /**
              * 節点 {nodes}・要素 {elements}（2 次の三角形、大きさ {size} mm）
@@ -15218,13 +15230,21 @@ export interface Locale extends ILocale {
                  * 体積力（自重・加速度・回転）があるモデルでは、トポロジー最適化は使えません。材料を減らすと荷重も変わり、この計算の式が合わなくなるためです
                  */
                 "bodyTopology": string;
+                /**
+                 * 圧力か回転があるモデルでは、座屈解析は使えません。変形すると力の向きや大きさも変わり、それを入れないと倍率が高め（危険な側）に出るためです
+                 */
+                "bucklingFollower": string;
+                /**
+                 * 熱伝導の温度を使った応力解析では、メッシュを自動で細かくできません（メッシュが変わると温度と合わなくなるため）
+                 */
+                "refineTemp": string;
             };
             /**
              * 編集ページで開く
              */
             "openEditor": string;
             /**
-             * 線形の弾性で、小さな変形だけを扱います。塑性・接触・座屈・大変形は計算しません。鋭い入り隅や支えの角では応力が理論上いくらでも大きくなるので、そこの最大のミーゼス応力と最小の安全率はメッシュを細かくするほど変わります。値は目安で、設計の確認には使わないでください
+             * 線形の弾性で、小さな変形だけを扱います。塑性・接触・大変形は計算しません。座屈は座屈解析で調べてください（面内だけ）。鋭い入り隅や支えの角、頂点にかけた荷重の所では応力が理論上いくらでも大きくなるので、そこの最大のミーゼス応力と最小の安全率はメッシュを細かくするほど変わります。値は目安で、設計の確認には使わないでください
              */
             "noteStatic": string;
             /**
@@ -15279,6 +15299,116 @@ export interface Locale extends ILocale {
              * 圧力 {p} MPa
              */
             "bodyPressure": ParameterizedString<"p">;
+            /**
+             * 自動で細かくする
+             */
+            "refine": string;
+            /**
+             * 節点 {nodes}・要素 {elements}（2 次の三角形、場所ごとに大きさを変えたメッシュ）
+             */
+            "meshInfoRefined": ParameterizedString<"nodes" | "elements">;
+            /**
+             * メッシュによる誤差の目安: {eta} %（エネルギーノルムでの割合）
+             */
+            "errorInfo": ParameterizedString<"eta">;
+            /**
+             * {i} 回目
+             */
+            "adaptRound": ParameterizedString<"i">;
+            "adaptStop": {
+                /**
+                 * 決めた回数（3 回）まで細かくしました
+                 */
+                "rounds": string;
+                /**
+                 * 誤差の目安が十分に小さくなったので止めました
+                 */
+                "target": string;
+                /**
+                 * 節点の数の上限まで細かくしても、誤差の目安がほとんど減らないので止めました
+                 */
+                "maxNodes": string;
+                /**
+                 * これ以上細かくしても誤差の目安が減らないので止めました
+                 */
+                "stalled": string;
+                /**
+                 * 次のメッシュを解けなかったので、その前の結果を出しています
+                 */
+                "failed": string;
+                /**
+                 * 時間の上限で止めました。その前の結果を出しています
+                 */
+                "timeout": string;
+                /**
+                 * 止めました。その前の結果を出しています
+                 */
+                "cancelled": string;
+            };
+            /**
+             * 鋭い入り隅 {points} では、メッシュを細かくするほど応力が上がり続けます。そこの強さを調べるときは、角に丸みを付けた形で解き直してください
+             */
+            "sharpNote": ParameterizedString<"points">;
+            /**
+             * 節点で平均した応力と、要素ごとの応力の差から見積もった、メッシュの粗さによる誤差です。固定した辺のある形では、本当の誤差の半分ほどに出ることがあります。色は、全体の平均のエネルギーに対する要素ごとの大きさで、100 % を超えることもあります。形・荷重・材料の値の誤差は含みません
+             */
+            "errorNote": string;
+            /**
+             * 荷重を {s} 倍にするまで、面内の座屈は起きません
+             */
+            "bucklingNone": ParameterizedString<"s">;
+            /**
+             * 計算の回数の上限で止めました。確かめたのは {s} 倍までです
+             */
+            "bucklingIncomplete": ParameterizedString<"s">;
+            /**
+             * 荷重を逆向きにしたとき: {factor} 倍
+             */
+            "bucklingNegative": ParameterizedString<"factor">;
+            /**
+             * 降伏（要素の平均のミーゼス応力）: {factor} 倍
+             */
+            "bucklingYield": ParameterizedString<"factor">;
+            /**
+             * 座屈より先に、{factor} 倍で降伏します（要素の平均のミーゼス応力）
+             */
+            "bucklingYieldFirst": ParameterizedString<"factor">;
+            /**
+             * 荷重を何倍にすると、面内に曲がって座屈するかを、小さい順に 3 つまで出します（線形座屈）。倍率は、自重と一様な温度の変化（ΔT）も含めた全部の荷重に同じ数を掛けたものです。薄い板が面の外にふくらむ座屈は計算しません。本当の形のゆがみや塑性で、実際の座屈の荷重はこれより小さくなります。値は目安です
+             */
+            "noteBuckling": string;
+            /**
+             * 細分化の記録
+             */
+            "adaptLog": string;
+            /**
+             * 初めのメッシュ
+             */
+            "adaptFirst": string;
+            /**
+             * 節点 {nodes}、誤差の目安 {eta} %
+             */
+            "adaptValues": ParameterizedString<"nodes" | "eta">;
+            /**
+             * 最大の応力は、細かくするたびに上がり続けています。支えの角・鋭い入り隅・頂点にかけた荷重の所では、理論上いくらでも大きくなるので、この値は強さの判断に使えません（誤差の目安が小さくても同じです）
+             */
+            "risingNote": string;
+            /**
+             * 動かす
+             */
+            "playBuckling": string;
+            /**
+             * 座屈の倍率 λ{i} = {factor} 倍
+             */
+            "bucklingFactor": ParameterizedString<"i" | "factor">;
+            /**
+             * 倍率が 1 より小さいので、今の荷重で座屈します
+             */
+            "bucklingNow": string;
+            /**
+             * 計算の回数の上限で止めました。座屈しない範囲は確かめられませんでした
+             */
+            "bucklingUnknown": string;
         };
         "_caeEditor": {
             /**
@@ -15490,6 +15620,10 @@ export interface Locale extends ILocale {
                  * ro: 外の半径、ri: 穴の半径（0 で穴なし。付けるときは ro の 0.05〜0.95 倍）。回転数は 0 より大きく。対称なので 4 分の 1 だけを解きます。材料と荷重が x 軸・y 軸について対称なときだけ正しく、固有振動では対称な振動だけが出ます
                  */
                 "disk": string;
+                /**
+                 * l: 柱の高さ、h: 柱の幅（l は h の半分より長く）。下の辺を固定し、上の辺を荷重で押します
+                 */
+                "column": string;
             };
             /**
              * 荷重
