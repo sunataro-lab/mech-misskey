@@ -19,7 +19,8 @@ import { computed } from 'vue';
 import MkMfmMechCard from '@/components/MkMfmMechCard.vue';
 import MkCaePanel from '@/components/MkCaePanel.vue';
 import { parseCaeMfm } from '@/utility/cae-presets.js';
-import { CAE_MATERIAL_EDITED, CAE_MATERIALS } from '@/utility/cae-model.js';
+import type { PresetLoadUnit } from '@/utility/cae-presets.js';
+import { CAE_MATERIAL_EDITED, CAE_MATERIALS, assertNever, isAxisym } from '@/utility/cae-model.js';
 import type { CaeMaterial } from '@/utility/cae-model.js';
 import { fmt } from '@/utility/mech-expr.js';
 import { i18n } from '@/i18n.js';
@@ -43,14 +44,24 @@ const dimsText = computed(() => {
 	const dims = p.dims.map(([k, v]) => `${k} = ${fmt(v)}`).join(', ');
 	const mat = materialLabel(p.model.material);
 	const heat = p.model.heat;
+	// 軸対称では板の厚さを使わない（2026.12.0-mech.8）
+	const thickness = isAxisym(p.model) ? '' : `, t = ${fmt(p.model.thickness)} mm`;
 	if (p.analysis === 'heat' && heat != null) {
 		// 熱の解析は荷重の代わりに、熱の性質と時間（定常か）を出す
 		const time = heat.time == null ? i18n.ts._mech._cae.steady : `${fmt(heat.time)} s`;
-		return `${dims} mm, ${mat}, k = ${fmt(heat.k)} W/(m·K), t = ${fmt(p.model.thickness)} mm, ${time}`;
+		return `${dims} mm, ${mat}, k = ${fmt(heat.k)} W/(m·K)${thickness}, ${time}`;
 	}
-	const load = p.loadUnit === 'N' ? i18n.ts._mech._cae.load : i18n.ts._mech._cae.loadRpm;
-	return `${dims} mm, ${load} ${fmt(p.load)} ${p.loadUnit}, ${mat}, t = ${fmt(p.model.thickness)} mm`;
+	return `${dims} mm, ${loadName(p.loadUnit)} ${fmt(p.load)} ${p.loadUnit}, ${mat}${thickness}`;
 });
+
+function loadName(unit: PresetLoadUnit): string {
+	switch (unit) {
+		case 'N': return i18n.ts._mech._cae.load;
+		case 'min⁻¹': return i18n.ts._mech._cae.loadRpm;
+		case 'MPa': return i18n.ts._mech._cae.loadPin;
+		default: return assertNever(unit);
+	}
+}
 
 /**
  * 自分で定数を入れた材料（名前の末尾が *）は、読む人がもとの材料の結果と取り違えないよう、

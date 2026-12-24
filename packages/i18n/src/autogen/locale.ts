@@ -14934,7 +14934,7 @@ export interface Locale extends ILocale {
         };
         "_cae": {
             /**
-             * CAE の書き方が読めません（例: plate-hole w=200 h=100 r=10 load=10kN、cantilever l=100 h=10 mode=modal、column l=200 h=10 load=500 mode=buckling、l-bracket mode=topology、plate-hole mode=heat htc=50、disk ro=100 ri=20 rpm=10000（応力解析だけ）、材料の定数は mat=al E=70000 nu=0.33。E・σy は MPa、ν は 0〜0.49、σy は E より小さく）
+             * CAE の書き方が読めません（例: plate-hole w=200 h=100 r=10 load=10kN、cantilever l=100 h=10 mode=modal、column l=200 h=10 load=500 mode=buckling、l-bracket mode=topology、plate-hole mode=heat htc=50、disk ro=100 ri=20 rpm=10000（応力解析だけ）、cylinder ri=50 ro=100 pin=10（応力解析と熱伝導解析だけ）、材料の定数は mat=al E=70000 nu=0.33。E・σy は MPa、ν は 0〜0.49、σy は E より小さく）
              */
             "invalid": string;
             /**
@@ -14966,6 +14966,10 @@ export interface Locale extends ILocale {
                  * 柱
                  */
                 "column": string;
+                /**
+                 * 厚肉円筒
+                 */
+                "cylinder": string;
             };
             "analysis": {
                 /**
@@ -15062,6 +15066,10 @@ export interface Locale extends ILocale {
                  * 誤差の目安
                  */
                 "error": string;
+                /**
+                 * σθ
+                 */
+                "st": string;
             };
             /**
              * 節点 {nodes}・要素 {elements}（2 次の三角形、大きさ {size} mm）
@@ -15164,6 +15172,30 @@ export interface Locale extends ILocale {
                  * 支えか荷重が、無い辺・穴・頂点を指しています
                  */
                 "target": string;
+                /**
+                 * 軸対称では、x は回転軸からの半径です。頂点と穴は x が 0 以上の側に置いてください
+                 */
+                "axisRadius": string;
+                /**
+                 * 軸対称では、直交異方性の材料は使えません
+                 */
+                "axisOrtho": string;
+                /**
+                 * 軸対称では、穴は輪の形の空洞になるので、荷重はかけられません。穴の荷重を 0 にして、圧力を使ってください
+                 */
+                "axisHoleLoad": string;
+                /**
+                 * 回転軸の上の辺には荷重と圧力を、回転軸の上の頂点には半径方向の荷重をかけられません（面積が 0 のためと、向きが打ち消し合うため）
+                 */
+                "axisLoad": string;
+                /**
+                 * 軸対称で使える体積力は、軸方向の加速度と、回転軸のまわりの回転だけです。加速度 ax と回転の中心 x を 0 にしてください
+                 */
+                "axisBody": string;
+                /**
+                 * 回転軸の上の辺には、熱の条件を付けられません（熱が通る面積が 0 のため）。条件を断熱に戻してください
+                 */
+                "axisHeat": string;
             };
             "errors": {
                 /**
@@ -15238,6 +15270,14 @@ export interface Locale extends ILocale {
                  * 熱伝導の温度を使った応力解析では、メッシュを自動で細かくできません（メッシュが変わると温度と合わなくなるため）
                  */
                 "refineTemp": string;
+                /**
+                 * 軸対称のモデルで使えるのは、応力解析と熱伝導解析だけです
+                 */
+                "axisymOnly": string;
+                /**
+                 * 軸方向（z）を止める支えがなく、形が動いてしまいます
+                 */
+                "axisymUnstable": string;
             };
             /**
              * 編集ページで開く
@@ -15409,6 +15449,48 @@ export interface Locale extends ILocale {
              * 計算の回数の上限で止めました。座屈しない範囲は確かめられませんでした
              */
             "bucklingUnknown": string;
+            "quantityAxisym": {
+                /**
+                 * σr
+                 */
+                "sx": string;
+                /**
+                 * σz
+                 */
+                "sy": string;
+                /**
+                 * τrz
+                 */
+                "txy": string;
+            };
+            /**
+             * 内圧
+             */
+            "loadPin": string;
+            /**
+             * 支えの反力の合計（1 周分、軸方向）
+             */
+            "reactionAxial": string;
+            /**
+             * 軸方向の加速度 {a} m/s²
+             */
+            "bodyAccelAxial": ParameterizedString<"a">;
+            /**
+             * 回転軸のまわりの回転数 {n} min⁻¹
+             */
+            "bodySpinAxis": ParameterizedString<"n">;
+            /**
+             * 軸対称: 一点鎖線（x = 0）を回転軸 z、そこからの距離を半径 r とする断面です。荷重と反力は 1 周分の値で、σθ は周方向の応力です。形も荷重も 1 周で変わらないものとして解くので、周方向に波打つ変形は出ません
+             */
+            "noteAxisym": string;
+            /**
+             * 軸対称: 一点鎖線（x = 0）を回転軸 z、そこからの距離を半径 r とする断面です。境界から入る熱は 1 周分の値です
+             */
+            "noteAxisymHeat": string;
+            /**
+             * 固体の中の熱伝導だけを扱います。放射と、温度による材料の値の変化は考えません。条件を付けていない辺と穴は断熱です。非定常は 40 ステップの後退オイラー法です。値は目安です
+             */
+            "noteHeatSolid": string;
         };
         "_caeEditor": {
             /**
@@ -15524,6 +15606,10 @@ export interface Locale extends ILocale {
                  * 平面ひずみ（厚いもの・長いもの）
                  */
                 "strain": string;
+                /**
+                 * 軸対称（回転体）
+                 */
+                "axisym": string;
             };
             /**
              * 残す体積
@@ -15624,6 +15710,10 @@ export interface Locale extends ILocale {
                  * l: 柱の高さ、h: 柱の幅（l は h の半分より長く）。下の辺を固定し、上の辺を荷重で押します
                  */
                 "column": string;
+                /**
+                 * ri: 内半径、ro: 外半径（ri は ro の 0.1〜0.999 倍）。長さ ro − ri の分を軸対称で解き、端は自由に伸びます。応力解析では内面に内圧をかけ、熱伝導解析では内面と外面に温度を付けます
+                 */
+                "cylinder": string;
             };
             /**
              * 荷重
@@ -15792,7 +15882,7 @@ export interface Locale extends ILocale {
              */
             "bodyNote": string;
             /**
-             * 体積力か圧力を使ったモデルは version 3 のファイルになり、前の版の Mech-Misskey では開けません
+             * 体積力・圧力・軸対称を使ったモデルは version 3 のファイルになり、前の版の Mech-Misskey では開けません
              */
             "version3Note": string;
             /**
@@ -15807,6 +15897,52 @@ export interface Locale extends ILocale {
              * 回転円板は x 軸・y 軸について対称とみなして 4 分の 1 だけを解くので、繊維の向きが斜めの材料では使えません。向きを 0° か 90° にするか、つり合った積層にしてください
              */
             "presetSkewed": string;
+            /**
+             * x を半径 r、y を回転軸 z とする断面の半分を描きます（x は 0 以上）。回転軸の上の点は、半径方向に動かないように自動で止めます。支えは軸方向（z）に 1 か所要ります。使えるのは応力解析と熱伝導解析で、材料は等方のものだけです。板の厚さは使いません
+             */
+            "planeNoteAxisym": string;
+            "fixAxisym": {
+                /**
+                 * r を止める
+                 */
+                "x": string;
+                /**
+                 * z を止める
+                 */
+                "y": string;
+                /**
+                 * 固定
+                 */
+                "xy": string;
+            };
+            /**
+             * Fz は 1 周分の合力 [N]、Fr は半径方向の力の大きさを 1 周で足した値 [N] です。どちらも、辺が 1 周してできる面に一様に分けます
+             */
+            "edgeLoadNoteAxisym": string;
+            /**
+             * 頂点の荷重は、輪の形の線にかかる力の 1 周分 [N] です（Fr は大きさを 1 周で足した値）。回転軸の上では 1 点にかかる力になり、Fr は使えません。近くは応力が大きく出すぎるので、値は離れたところで読んでください
+             */
+            "vertexLoadNoteAxisym": string;
+            /**
+             * 穴は輪の形の空洞になります。かけられるのは圧力だけです
+             */
+            "holeLoadNoteAxisym": string;
+            /**
+             * 穴の半径
+             */
+            "holeRadius": string;
+            /**
+             * 軸方向の加速度
+             */
+            "accelZ": string;
+            /**
+             * 密度に加速度を掛けた力が、形の全体にかかります。加速する物に乗った形を調べるときは、加速度と逆の向きを入れます。回転は回転軸（x = 0）のまわりで、遠心力は半径に比例して外向きにかかります
+             */
+            "bodyNoteAxisym": string;
+            /**
+             * 厚肉円筒は軸対称で解くので、直交異方性の材料では使えません。等方の材料を選んでから作ってください
+             */
+            "presetAxisymOrtho": string;
         };
         "_caeFile": {
             /**

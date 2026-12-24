@@ -14,7 +14,7 @@
 import { GAUSS6, MODE_TOL, applyBoundary, assemble, bMatrix, elementDT, expand, materialParams, solveStatic } from '@/utility/cae-fem.js';
 import type { CaeField } from '@/utility/cae-fem.js';
 import type { CaeMesh } from '@/utility/cae-mesh.js';
-import { hasPressure } from '@/utility/cae-model.js';
+import { hasPressure, isAxisym } from '@/utility/cae-model.js';
 import type { CaeModel } from '@/utility/cae-model.js';
 import { SparseSym, reverseCuthillMcKee, symmetricEigen } from '@/utility/mech-linear.js';
 
@@ -484,6 +484,8 @@ function search(p: Pencil, f0: Factor, dir: 1 | -1, ritz: Ritz[], want: number, 
  */
 export function solveBuckling(model: CaeModel, mesh: CaeMesh, opts: { count?: number; temp?: Float64Array | null; onProgress?: (p: number) => void } = {}): CaeBuckling {
 	if (hasPressure(model) || (model.body != null && model.body.omega !== 0)) throw new Error('follower load');
+	// 幾何剛性は平面のものだけ（周方向の応力の項が無い）
+	if (isAxisym(model)) throw new Error('axisym');
 	const count = Math.min(6, Math.max(1, opts.count ?? 3));
 	const temp = opts.temp ?? null;
 	// 分解の回数は解いてみるまで分からないので、済んだ回数だけで決まる（戻らない）進み具合にする

@@ -5,11 +5,11 @@
 
 // 2 次元の CAE の決まった形（MFM の $[cae plate-hole w=200 h=100 r=10 load=10kN] と、編集ページのひな形。Mech-Misskey で追加。mech.5）
 
-import { CAE_LIMITS, CAE_MATERIAL_EDITED, CAE_MATERIALS, finalizeModel, hasBody, hasPressure, heatDefaults, materialProblem } from '@/utility/cae-model.js';
-import type { CaeHeat, CaeHeatBc, CaeMaterial, CaeMaterialKey, CaeModel, Vec2 } from '@/utility/cae-model.js';
+import { CAE_LIMITS, CAE_MATERIAL_EDITED, CAE_MATERIALS, assertNever, finalizeModel, hasBody, hasPressure, heatDefaults, isAxisSymmetricOrtho, isAxisym, materialProblem } from '@/utility/cae-model.js';
+import type { CaeHeat, CaeHeatBc, CaeMaterial, CaeMaterialKey, CaeModel, CaeOrtho, CaeTarget, Vec2 } from '@/utility/cae-model.js';
 import { finiteNumber, splitKeyValues } from '@/utility/mech-expr.js';
 
-export const CAE_PRESETS = ['plate-hole', 'cantilever', 'l-bracket', 'notch', 'column', 'disk'] as const;
+export const CAE_PRESETS = ['plate-hole', 'cantilever', 'l-bracket', 'notch', 'column', 'disk', 'cylinder'] as const;
 export type CaePreset = typeof CAE_PRESETS[number];
 
 export type CaeAnalysis = 'static' | 'modal' | 'buckling' | 'topology' | 'heat';
@@ -18,7 +18,7 @@ export const CAE_ANALYSES = ['static', 'modal', 'buckling', 'topology', 'heat'] 
 
 /**
  * 形ごとに使える計算の種類（2026.12.0-mech.8）。回転円板は 4 分の 1 だけを解くので、対称でないモードが出ない固有振動や、
- * 体積力を使えないトポロジー最適化、熱の条件が無い熱伝導は使わない
+ * 体積力を使えないトポロジー最適化、熱の条件が無い熱伝導は使わない。軸対称の厚肉円筒は、静解析と熱伝導だけ
  */
 export const PRESET_ANALYSES: Record<CaePreset, readonly CaeAnalysis[]> = {
 	'plate-hole': ['static', 'modal', 'buckling', 'topology', 'heat'],
@@ -27,21 +27,26 @@ export const PRESET_ANALYSES: Record<CaePreset, readonly CaeAnalysis[]> = {
 	'notch': ['static', 'modal', 'buckling', 'topology', 'heat'],
 	'column': ['static', 'modal', 'buckling', 'heat'],
 	'disk': ['static'],
+	'cylinder': ['static', 'heat'],
 };
 
 /** モデルの中身がその計算に合わない理由（2026.12.0-mech.8） */
-export type CaeAnalysisProblem = 'bodyTopology' | 'bucklingFollower';
+export type CaeAnalysisProblem = 'bodyTopology' | 'bucklingFollower' | 'axisymOnly';
 
 /** モデルの中身がその計算に合うか。合わなければ理由、合えば null（画面と計算の入口の両方で使う） */
 export function analysisProblem(model: CaeModel, analysis: CaeAnalysis): CaeAnalysisProblem | null {
+	if (isAxisym(model) && analysis !== 'static' && analysis !== 'heat') return 'axisymOnly';
 	if (analysis === 'topology' && hasBody(model)) return 'bodyTopology';
 	// 圧力と遠心力は、形が変わると向きや大きさも変わる。それを入れないと、倍率が高め（危険な側）に出る
 	if (analysis === 'buckling' && (hasPressure(model) || (model.body?.omega ?? 0) !== 0)) return 'bucklingFollower';
 	return null;
 }
 
-/** safety は安全率（mech.11）、error は要素ごとの誤差の目安（2026.12.0-mech.8）。どちらも画面のボタンだけで、$[cae] の show= には無い */
-export type CaeQuantity = 'mises' | 'sx' | 'sy' | 'txy' | 'disp' | 'temp' | 'flux' | 'strength' | 'safety' | 'error';
+/**
+ * safety は安全率（mech.11）、error は要素ごとの誤差の目安（2026.12.0-mech.8）。どちらも画面のボタンだけで、$[cae] の show= には無い。
+ * st は周方向の応力 σθ（軸対称だけ。2026.12.0-mech.8）
+ */
+export type CaeQuantity = 'mises' | 'sx' | 'sy' | 'st' | 'txy' | 'disp' | 'temp' | 'flux' | 'strength' | 'safety' | 'error';
 
 /** 熱の解析で使う量（mech.6） */
 export const HEAT_QUANTITIES = ['temp', 'flux'] as const;
@@ -55,22 +60,33 @@ export type CaeMfm = {
 	dims: [string, number][];
 	/** 荷重の大きさ（表示用）。単位は loadUnit */
 	load: number;
-	/** 荷重の種類（2026.12.0-mech.8）。N は荷重、min⁻¹ は回転数 */
+	/** 荷重の種類（2026.12.0-mech.8）。N は荷重、min⁻¹ は回転数、MPa は内圧 */
 	loadUnit: PresetLoadUnit;
 };
 
 /** x 軸・y 軸について対称とみなして 4 分の 1 だけを解く形（材料もそれに合わなければならない。2026.12.0-mech.8） */
 export const SYMMETRIC_PRESETS: readonly CaePreset[] = ['disk'];
 
+/**
+ * 直交異方性の材料を付けたまま、その形を作れない理由（作れれば null。2026.12.0-mech.8）。
+ * skewed = 4 分の 1 だけを解く形なのに、剛性が x 軸・y 軸について対称でない。axisym = 軸対称の形（等方の材料だけ）
+ */
+export function presetOrthoProblem(preset: CaePreset, ortho: CaeOrtho | undefined): 'skewed' | 'axisym' | null {
+	if (ortho == null) return null;
+	if (preset === 'cylinder') return 'axisym';
+	return SYMMETRIC_PRESETS.includes(preset) && !isAxisSymmetricOrtho(ortho) ? 'skewed' : null;
+}
+
 /** 形ごとの荷重の種類と、$[cae] での引数の名前（2026.12.0-mech.8） */
-export type PresetLoadUnit = 'N' | 'min⁻¹';
-export const PRESET_LOADS: Record<CaePreset, { key: 'load' | 'rpm'; unit: PresetLoadUnit }> = {
+export type PresetLoadUnit = 'N' | 'min⁻¹' | 'MPa';
+export const PRESET_LOADS: Record<CaePreset, { key: 'load' | 'rpm' | 'pin'; unit: PresetLoadUnit }> = {
 	'plate-hole': { key: 'load', unit: 'N' },
 	'cantilever': { key: 'load', unit: 'N' },
 	'l-bracket': { key: 'load', unit: 'N' },
 	'notch': { key: 'load', unit: 'N' },
 	'column': { key: 'load', unit: 'N' },
 	'disk': { key: 'rpm', unit: 'min⁻¹' },
+	'cylinder': { key: 'pin', unit: 'MPa' },
 };
 
 /** 0 と書いてよい寸法（回転円板の内径。0 なら穴の無い円板） */
@@ -91,6 +107,8 @@ const PRESET_ALIASES: Record<string, CaePreset> = {
 	'柱': 'column',
 	'disk': 'disk',
 	'回転円板': 'disk',
+	'cylinder': 'cylinder',
+	'厚肉円筒': 'cylinder',
 };
 
 const MAX_DIM = 1e4;
@@ -103,6 +121,16 @@ export function readForce(s: string): number | null {
 	if (v == null) return null;
 	const f = v * (m[2] === 'kN' ? 1e3 : m[2] === 'MN' ? 1e6 : 1);
 	return Math.abs(f) <= 1e9 ? f : null;
+}
+
+/** 圧力の読み取り [MPa]（単位つきでもよい。kPa・MPa・GPa。2026.12.0-mech.8） */
+export function readPressure(s: string): number | null {
+	const m = /^(-?[0-9.eE+-]+)\s*(kPa|MPa|GPa)?$/.exec(s);
+	if (m == null) return null;
+	const v = finiteNumber(m[1]);
+	if (v == null) return null;
+	const p = v * (m[2] === 'GPa' ? 1e3 : m[2] === 'kPa' ? 1e-3 : 1);
+	return Math.abs(p) <= CAE_LIMITS.pressure ? p : null;
 }
 
 export function readLength(s: string): number | null {
@@ -139,6 +167,12 @@ const QUARTER_SEGS = 28;
 
 /** 回転円板の穴の半径の下限は、外の半径のこの数分の 1（0.05 を掛けると、丸めでちょうど 0.05 倍を断る寸法が出る） */
 const DISK_RI_RATIO = 20;
+
+/**
+ * 厚肉円筒の内半径の下限は、外半径のこの数分の 1。小さいほど、既定のメッシュでは内面の応力が粗く出る
+ * （比が 0.1 のとき、理論との差はミーゼス応力で約 2 %、周方向の応力で約 7 %。比が 0.2 なら 0.5 % と 2 %）
+ */
+const CYLINDER_RI_RATIO = 10;
 
 /** 原点を中心とする 4 分の 1 の円弧の点（x 軸の上から y 軸の上まで） */
 function quarterArc(r: number): Vec2[] {
@@ -239,6 +273,19 @@ export function presetModel(preset: CaePreset, dims: Record<string, number>, loa
 				body: { ax: 0, ay: 0, omega, cx: 0, cy: 0 },
 			}));
 		}
+		case 'cylinder': {
+			// 内半径 ri・外半径 ro の厚肉円筒の、長さ ro − ri の分（軸対称）。内面を load [MPa] で押し、下の端だけを軸の向きに止める
+			// （端は自由に伸びるので σz = 0 で、応力はどの高さでもラメの式になる）
+			const { ri, ro } = dims;
+			if (!(ri >= ro / CYLINDER_RI_RATIO && ri <= ro * 999 / 1000 && load >= 0 && load <= CAE_LIMITS.pressure)) return null;
+			const l = ro - ri;
+			return finalizeModel(baseModel([[ri, 0], [ro, 0], [ro, l], [ri, l]], {
+				plane: 'axisym',
+				supports: [{ target: { kind: 'edge', i: 0 }, fix: 'y' }],
+				pressures: [{ target: { kind: 'edge', i: 3 }, p: load }],
+			}));
+		}
+		default: return assertNever(preset);
 	}
 }
 
@@ -249,6 +296,7 @@ const DEFAULT_DIMS: Record<CaePreset, Record<string, number>> = {
 	'notch': { w: 200, h: 60, d: 10, r: 4 },
 	'column': { l: 200, h: 10 },
 	'disk': { ro: 100, ri: 20 },
+	'cylinder': { ri: 50, ro: 100 },
 };
 
 const DEFAULT_LOAD: Record<CaePreset, number> = {
@@ -258,6 +306,7 @@ const DEFAULT_LOAD: Record<CaePreset, number> = {
 	'notch': 5e3,
 	'column': 500,
 	'disk': 1e4,
+	'cylinder': 10,
 };
 
 /**
@@ -271,9 +320,10 @@ export const EDITOR_LOAD: Record<CaePreset, number> = {
 	'notch': 3e3,
 	'column': 500,
 	'disk': 1e4,
+	'cylinder': 50,
 };
 
-/** ひな形の既定の寸法 [mm]（キーは MFM の引数の名前）と、$[cae] の既定の荷重 [N] */
+/** ひな形の既定の寸法 [mm]（キーは MFM の引数の名前）と、$[cae] の既定の荷重（単位は PRESET_LOADS） */
 export function presetDefaults(preset: CaePreset): { dims: Record<string, number>; load: number } {
 	return { dims: { ...DEFAULT_DIMS[preset] }, load: DEFAULT_LOAD[preset] };
 }
@@ -314,17 +364,23 @@ export function readTime(s: string): number | null {
 	return t >= 1e-3 && t <= 1e7 ? t : null;
 }
 
+/** 熱い側と冷たい側を、支えと荷重の場所では決められない形（厚肉円筒は内面と外面。2026.12.0-mech.8） */
+const HEAT_ENDS: Partial<Record<CaePreset, { hot: CaeTarget[]; cold: CaeTarget[] }>> = {
+	'cylinder': { hot: [{ kind: 'edge', i: 3 }], cold: [{ kind: 'edge', i: 1 }] },
+};
+
 /**
- * 決まった形に熱の条件を付ける（mech.6）。支えの辺・穴は温度 Th、荷重の辺・穴は、熱伝達率 htc があれば熱伝達（まわり Tinf）、
- * 無ければ温度 Tc。ほかの辺は断熱。頂点の支え（向きを止めるだけのもの）は使わない
+ * 決まった形に熱の条件を付ける（mech.6）。熱い側（支えの辺・穴）は温度 Th、冷たい側（荷重の辺・穴）は、熱伝達率 htc があれば
+ * 熱伝達（まわり Tinf）、無ければ温度 Tc。ほかの辺は断熱。頂点の支え（向きを止めるだけのもの）は使わない
  */
-export function presetHeat(model: CaeModel, o: { Th: number; Tc: number; htc: number | null; Tinf: number; T0: number; time: number | null; k?: number; c?: number }): CaeHeat {
+export function presetHeat(preset: CaePreset, model: CaeModel, o: { Th: number; Tc: number; htc: number | null; Tinf: number; T0: number; time: number | null; k?: number; c?: number }): CaeHeat {
 	const def = heatDefaults(model.material);
 	const bcs: CaeHeatBc[] = [];
-	for (const s of model.supports) if (s.target.kind !== 'vertex') bcs.push({ target: s.target, kind: 'temp', T: o.Th });
-	for (const l of model.loads) {
-		if (l.target.kind === 'vertex') continue;
-		bcs.push(o.htc != null ? { target: l.target, kind: 'conv', h: o.htc, Tinf: o.Tinf } : { target: l.target, kind: 'temp', T: o.Tc });
+	const { hot, cold } = HEAT_ENDS[preset] ?? { hot: model.supports.map(s => s.target), cold: model.loads.map(l => l.target) };
+	for (const target of hot) if (target.kind !== 'vertex') bcs.push({ target, kind: 'temp', T: o.Th });
+	for (const target of cold) {
+		if (target.kind === 'vertex') continue;
+		bcs.push(o.htc != null ? { target, kind: 'conv', h: o.htc, Tinf: o.Tinf } : { target, kind: 'temp', T: o.Tc });
 	}
 	return { k: o.k ?? def.k, c: o.c ?? def.c, T0: o.T0, bcs, time: o.time };
 }
@@ -348,7 +404,7 @@ export function parseCaeMfm(src: string): CaeMfm | null {
 	let analysis: CaeAnalysis = 'static';
 	let show: CaeQuantity | null = null;
 	const extra: Partial<CaeModel> = {};
-	const heatOpts: Parameters<typeof presetHeat>[1] = { Th: 100, Tc: 20, htc: null, Tinf: 20, T0: 20, time: null };
+	const heatOpts: Parameters<typeof presetHeat>[2] = { Th: 100, Tc: 20, htc: null, Tinf: 20, T0: 20, time: null };
 	let heatKeys = false;
 	// 材料の定数の上書き（mech.6）。mat= の前でも後でも、選んだ材料の値に重ねる
 	const matOverride: Partial<Record<CaeMaterialKey, number>> = {};
@@ -389,6 +445,14 @@ export function parseCaeMfm(src: string): CaeMfm | null {
 			const v = finiteNumber(value);
 			if (v == null) return null;
 			load = v;
+		} else if (key === 'pin') {
+			if (loadKey !== 'pin') return null;
+			const v = readPressure(value);
+			if (v == null) return null;
+			load = v;
+		} else if (preset === 'cylinder' && (key === 't' || key === 'plane')) {
+			// 軸対称では板の厚さを使わず、2 次元の考え方も替えられない
+			return null;
 		} else if (key === 'mat') {
 			if (!Object.hasOwn(CAE_MATERIALS, value.toLowerCase())) return null;
 			extra.material = CAE_MATERIALS[value.toLowerCase()];
@@ -411,7 +475,7 @@ export function parseCaeMfm(src: string): CaeMfm | null {
 			if (value !== 'static' && value !== 'modal' && value !== 'buckling' && value !== 'topology' && value !== 'heat') return null;
 			analysis = value;
 		} else if (key === 'show') {
-			if (!['mises', 'sx', 'sy', 'txy', 'disp', 'temp', 'flux'].includes(value)) return null;
+			if (!['mises', 'sx', 'sy', 'st', 'txy', 'disp', 'temp', 'flux'].includes(value)) return null;
 			show = value as CaeQuantity;
 		} else {
 			return null;
@@ -431,6 +495,8 @@ export function parseCaeMfm(src: string): CaeMfm | null {
 	const model = presetModel(preset, dims, load);
 	if (model == null) return null;
 	const full: CaeModel = finalizeModel({ ...model, ...extra });
-	if (isHeat) full.heat = presetHeat(full, heatOpts);
+	// σθ を出すのは軸対称だけ
+	if (show === 'st' && !isAxisym(full)) return null;
+	if (isHeat) full.heat = presetHeat(preset, full, heatOpts);
 	return { preset, model: full, analysis, show: show ?? (isHeat ? 'temp' : 'mises'), dims: Object.entries(dims), load, loadUnit: PRESET_LOADS[preset].unit };
 }

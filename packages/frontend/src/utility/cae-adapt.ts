@@ -10,11 +10,11 @@
 
 import { MeshError, autoMeshSize, baseSize, buildMesh } from '@/utility/cae-mesh.js';
 import type { CaeMesh } from '@/utility/cae-mesh.js';
-import { CaeSolveError, GAUSS6, bMatrix, elementDT, materialParams, solveStatic } from '@/utility/cae-fem.js';
+import { CaeSolveError, GAUSS6, elementDT, materialParams, sectionOf, solveStatic, strainMatrix } from '@/utility/cae-fem.js';
 import type { CaeField } from '@/utility/cae-fem.js';
 import { solveDense } from '@/utility/mech-linear.js';
-import { signedArea } from '@/utility/cae-model.js';
-import type { CaeModel, Vec2 } from '@/utility/cae-model.js';
+import { isAxisym, onAxis, signedArea } from '@/utility/cae-model.js';
+import type { CaeModel, CaePlane, Vec2 } from '@/utility/cae-model.js';
 
 export type CaeErrorEstimate = {
 	/** 全体の誤差の割合（0〜1）。誤差のエネルギーと、応力のエネルギーとの比の平方根 */
@@ -26,13 +26,14 @@ export type CaeErrorEstimate = {
 /**
  * 差のエネルギーから誤差の割合にするときの倍率。6 節点の三角形で節点の応力を平均するだけだと、
  * 誤差は本当の値の約 0.7 倍に出る。穴あき板・入り隅・回転円板・直交異方性で、細かいメッシュのひずみエネルギーとの差と比べて決めた
- * （これらの形で本当の誤差の約 0.8〜1.1 倍になる。固定した辺のある形では、辺の端の特異な応力のために 0.5〜0.9 倍と小さめに出る）
+ * （これらの形で本当の誤差の約 0.8〜1.1 倍になる。固定した辺のある形では、辺の端の特異な応力のために 0.5〜0.9 倍と小さめに出る。
+ * 軸対称の厚肉円筒では、ラメの式から出した本当の差の 0.7〜1.3 倍）
  */
 const ERROR_FACTOR = 1.4;
 
 /**
  * 応力の成分の並びと材料の扱い。成分の数や重みに関わることは、全部ここに集める
- * （平面なら σx・σy・τxy の 3 つで、重みは板の厚さ）
+ * （平面なら σx・σy・τxy の 3 つで、重みは板の厚さ。軸対称なら σr・σz・τrz・σθ の 4 つで、重みは 2πr）
  */
 type StressSpace = {
 	/** 弾性の行列（σ = D ε、行の順）と、その逆 */
@@ -44,22 +45,23 @@ type StressSpace = {
 	nodal: Float64Array[];
 	/** 積分の重み（面積にかけるもの） */
 	weight: (x: number) => number;
-	/** 要素の節点の変位から、積分の点のひずみ */
-	strain: (b: Float64Array, n: number[], x: number, ue: Float64Array) => number[];
+	/** ひずみの行列と要素の節点の変位から、積分の点のひずみ */
+	strain: (b: Float64Array, ue: Float64Array) => number[];
 };
 
-function stressSpace(model: CaeModel, field: Pick<CaeField, 'sx' | 'sy' | 'txy'>): StressSpace {
+function stressSpace(model: CaeModel, field: Pick<CaeField, 'sx' | 'sy' | 'txy' | 'st'>): StressSpace {
 	const { d, eps1 } = materialParams(model);
-	const nodal = [field.sx, field.sy, field.txy];
+	const sec = sectionOf(model);
+	const nodal = [field.sx, field.sy, field.txy, ...(field.st != null ? [field.st] : [])];
 	return {
 		d,
 		c: inverse(d, nodal.length),
 		eps1,
 		nodal,
-		weight: () => model.thickness,
-		strain: (b, _n, _x, ue) => {
-			const out = [0, 0, 0];
-			for (let r = 0; r < 3; r++) for (let i = 0; i < 12; i++) out[r] += b[r * 12 + i] * ue[i];
+		weight: x => sec.t * sec.ring(x),
+		strain: (b, ue) => {
+			const out = nodal.map(() => 0);
+			for (let r = 0; r < out.length; r++) for (let i = 0; i < 12; i++) out[r] += b[r * 12 + i] * ue[i];
 			return out;
 		},
 	};
@@ -86,6 +88,7 @@ function mul(a: number[], v: number[]): number[] {
  */
 export function estimateError(model: CaeModel, mesh: CaeMesh, field: CaeField, temp: Float64Array | null = null): CaeErrorEstimate {
 	const sp = stressSpace(model, field);
+	const sec = sectionOf(model);
 	const ne = mesh.tri.length / 6;
 	const err2 = new Float64Array(ne);
 	const ue = new Float64Array(12);
@@ -100,12 +103,10 @@ export function estimateError(model: CaeModel, mesh: CaeMesh, field: CaeField, t
 		const dTn = elementDT(temp, nodes);
 		// なめらかにした応力は 2 次式なので、差の 2 乗は 4 次式。6 点で積分する
 		for (const [xi, eta, w] of GAUSS6) {
-			const { b, det, n } = bMatrix(mesh.xy, nodes, xi, eta);
+			const { b, det, n, x } = strainMatrix(sec, mesh.xy, nodes, xi, eta);
 			const at = (v: ArrayLike<number>) => n.reduce((s, nk, k) => s + nk * v[nodes[k]], 0);
-			let x = 0;
-			for (let k = 0; k < 6; k++) x += n[k] * mesh.xy[nodes[k] * 2];
 			const dT = temp != null && dTn != null ? at(temp) : model.dT;
-			const eps = sp.strain(b, n, x, ue);
+			const eps = sp.strain(b, ue);
 			const eps0 = eps.map((_, i) => sp.eps1[i] * dT);
 			const sig = mul(sp.d, eps.map((v, i) => v - eps0[i]));
 			const f = w * det * sp.weight(x);
@@ -128,23 +129,32 @@ export function estimateError(model: CaeModel, mesh: CaeMesh, field: CaeField, t
  */
 export const SHARP_TURN = 30;
 
-/** 頂点 i での外形の折れ角 [°]。入り隅が正、出隅が負（時計回りの外形でも同じ） */
-function turnAt(poly: Vec2[], i: number): number {
+/**
+ * 頂点 i での外形の折れ角 [°]。入り隅が正、出隅が負（時計回りの外形でも同じ）。
+ * 軸対称の、軸の上の頂点では、軸で折り返した形の角にする（円すい形のくぼみの底も、鋭ければ応力が無限大に近づく）
+ */
+function turnAt(m: Outline, i: number): number {
+	const poly = m.outline;
 	const n = poly.length;
 	const a = poly[(i + n - 1) % n];
 	const b = poly[i];
 	const c = poly[(i + 1) % n];
 	const ux = b[0] - a[0]; const uy = b[1] - a[1];
 	const wx = c[0] - b[0]; const wy = c[1] - b[1];
-	return -(signedArea(poly) >= 0 ? 1 : -1) * Math.atan2(ux * wy - uy * wx, ux * wx + uy * wy) * 180 / Math.PI;
+	const turn = -(signedArea(poly) >= 0 ? 1 : -1) * Math.atan2(ux * wy - uy * wx, ux * wx + uy * wy) * 180 / Math.PI;
+	// 内側の角は 180° + turn。隣の辺の片方が軸の上なら、折り返すとその 2 倍になる
+	const mirrored = isAxisym(m) && onAxis(m, { kind: 'edge', i }) !== onAxis(m, { kind: 'edge', i: (i + n - 1) % n });
+	return mirrored ? 180 + 2 * turn : turn;
 }
+
+type Outline = Pick<CaeModel, 'outline'> & { plane?: CaePlane };
 
 /**
  * 鋭い入り隅の頂点の番号（小さい順）。ここでは、メッシュを細かくするほど最大の応力が上がり続ける。
  * 円弧を折れ線にした切欠きの頂点（折れ角 SHARP_TURN 以下）は含めない
  */
-export function sharpCorners(model: Pick<CaeModel, 'outline'>): number[] {
-	return model.outline.map((_, i) => i).filter(i => turnAt(model.outline, i) > SHARP_TURN + 1e-6);
+export function sharpCorners(model: Outline): number[] {
+	return model.outline.map((_, i) => i).filter(i => turnAt(model, i) > SHARP_TURN + 1e-6);
 }
 
 /** 節点の数の上限のうち、使い切ったとみなす割合 */
@@ -243,8 +253,8 @@ function polylineFloor(model: CaeModel, mesh: CaeMesh): Float64Array {
 	const base = baseSize(model);
 	const sharp = new Set(sharpCorners(model));
 	const lengths = poly.map((p, i) => Math.hypot(poly[(i + 1) % n][0] - p[0], poly[(i + 1) % n][1] - p[1]));
-	const soft = poly.map((_, i) => i).filter(i => Math.abs(turnAt(poly, i)) <= SHARP_TURN + 1e-6)
-		.map(i => ({ p: poly[i], turn: turnAt(poly, i), edge: Math.min(lengths[i], lengths[(i + n - 1) % n]), size: base(poly[i]) }))
+	const soft = poly.map((_, i) => i).filter(i => Math.abs(turnAt(model, i)) <= SHARP_TURN + 1e-6)
+		.map(i => ({ p: poly[i], turn: turnAt(model, i), edge: Math.min(lengths[i], lengths[(i + n - 1) % n]), size: base(poly[i]) }))
 		.filter(v => v.turn > 0 || v.edge < v.size)
 		.map(v => ({ p: v.p, size: Math.min(v.edge, v.size) }));
 	const out = new Float64Array(mesh.corners);

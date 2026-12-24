@@ -5,13 +5,14 @@
 
 // 2 次元の CAE の熱伝導（Mech-Misskey で追加。mech.6）。
 // 応力と同じ 6 節点の三角形で、板の面内の熱伝導（定常・非定常）を解く。板の面の向きの熱の出入りは無いものとする。
+// 軸対称（2026.12.0-mech.8）では、板の厚さの代わりに 2πr をかけ、1 周分の熱で解く。
 // 長さは mm のまま、熱伝導率は W/(m·K)、熱流束は W/m²、熱伝達率は W/(m²·K)、密度は kg/m³、比熱は J/(kg·K) で受け取り、ここで換算する。
 // 非定常は後退オイラー法（ステップを決めて 1 回だけ分解し、何度も解く）。
 // 熱容量は HRZ（行列の対角の比で要素の熱容量を節点に配る）で対角にする。2 次の三角形の一貫した行列のままだと、
 // 温度を急に与えた直後に、初めの温度を下回る・境界の温度を超える揺れが出るため（2026-12-15 の見直し）
 
 import { SingularError, SparseSolver, SparseSym } from '@/utility/mech-linear.js';
-import { CaeSolveError, GAUSS3, GAUSS6, shape } from '@/utility/cae-fem.js';
+import { CaeSolveError, GAUSS6, sectionOf, shape, xAt } from '@/utility/cae-fem.js';
 import type { CaeMesh } from '@/utility/cae-mesh.js';
 import type { CaeHeat, CaeModel, CaeTarget } from '@/utility/cae-model.js';
 import { densityOf } from '@/utility/cae-model.js';
@@ -58,8 +59,8 @@ function gradients(xy: Float64Array, nodes: ArrayLike<number>, xi: number, eta: 
 	return { dx, dy, n: s.n, det };
 }
 
-/** 2 次の線分（a, 中点, b）の 3 点のガウス積分。f(形状関数の値 [a, 中点, b], 長さの重み) を呼ぶ */
-function lineIntegral(mesh: CaeMesh, a: number, mid: number, b: number, f: (n: [number, number, number], w: number) => void): void {
+/** 2 次の線分（a, 中点, b）の 3 点のガウス積分。f(形状関数の値 [a, 中点, b], 長さの重み, x 座標（軸対称では半径）) を呼ぶ */
+function lineIntegral(mesh: CaeMesh, a: number, mid: number, b: number, f: (n: [number, number, number], w: number, x: number) => void): void {
 	const pa = [mesh.xy[a * 2], mesh.xy[a * 2 + 1]];
 	const pb = [mesh.xy[b * 2], mesh.xy[b * 2 + 1]];
 	const pm = [mesh.xy[mid * 2], mesh.xy[mid * 2 + 1]];
@@ -67,7 +68,7 @@ function lineIntegral(mesh: CaeMesh, a: number, mid: number, b: number, f: (n: [
 		const na = (1 - s) * (1 - 2 * s); const nm = 4 * s * (1 - s); const nb = s * (2 * s - 1);
 		const dna = 4 * s - 3; const dnm = 4 - 8 * s; const dnb = 4 * s - 1;
 		const jl = Math.hypot(dna * pa[0] + dnm * pm[0] + dnb * pb[0], dna * pa[1] + dnm * pm[1] + dnb * pb[1]);
-		f([na, nm, nb], jl * gw);
+		f([na, nm, nb], jl * gw, na * pa[0] + nm * pm[0] + nb * pb[0]);
 	}
 }
 
@@ -97,7 +98,7 @@ type HeatSystem = {
 function assembleHeat(model: CaeModel, heat: CaeHeat, mesh: CaeMesh): HeatSystem {
 	const nn = mesh.xy.length / 2;
 	const ne = mesh.tri.length / 6;
-	const t = model.thickness;
+	const { t, ring, gauss } = sectionOf(model);
 	// W/(m·K) → W/(mm·K)、kg/m³ × J/(kg·K) → J/(mm³·K)
 	const kk = heat.k * 1e-3 * t;
 	const rc = densityOf(model) * 1e-9 * heat.c * t;
@@ -106,10 +107,10 @@ function assembleHeat(model: CaeModel, heat: CaeHeat, mesh: CaeMesh): HeatSystem
 	const f = new Float64Array(nn);
 	for (let e = 0; e < ne; e++) {
 		const nodes = mesh.tri.subarray(e * 6, e * 6 + 6);
-		// 熱伝導は 2 次の積分で足りる（勾配は 1 次）。熱容量は 4 次まで
-		for (const [xi, eta, w] of GAUSS3) {
+		// 熱伝導は、平面なら 2 次の積分で足りる（勾配は 1 次）。軸対称は r がかかるので増やす。熱容量は 4 次まで
+		for (const [xi, eta, w] of gauss) {
 			const g = gradients(mesh.xy, nodes, xi, eta);
-			const s = w * g.det * kk;
+			const s = w * g.det * kk * ring(xAt(mesh.xy, nodes, g.n));
 			for (let a = 0; a < 6; a++) {
 				for (let b = 0; b < 6; b++) k.add(nodes[a], nodes[b], s * (g.dx[a] * g.dx[b] + g.dy[a] * g.dy[b]));
 			}
@@ -119,7 +120,7 @@ function assembleHeat(model: CaeModel, heat: CaeHeat, mesh: CaeMesh): HeatSystem
 		let total = 0;
 		for (const [xi, eta, w] of GAUSS6) {
 			const g = gradients(mesh.xy, nodes, xi, eta);
-			const s = w * g.det * rc;
+			const s = w * g.det * rc * ring(xAt(mesh.xy, nodes, g.n));
 			total += s;
 			for (let a = 0; a < 6; a++) diag[a] += s * g.n[a] * g.n[a];
 		}
@@ -135,13 +136,13 @@ function assembleHeat(model: CaeModel, heat: CaeHeat, mesh: CaeMesh): HeatSystem
 		}
 		for (const [a, mid, b] of targetSegments(mesh, bc.target)) {
 			const ids = [a, mid, b];
-			lineIntegral(mesh, a, mid, b, (n, w) => {
+			lineIntegral(mesh, a, mid, b, (n, w, x) => {
 				if (bc.kind === 'flux') {
 					// W/m² → W/mm²
-					const q = bc.q * 1e-6 * t * w;
+					const q = bc.q * 1e-6 * t * w * ring(x);
 					for (let i = 0; i < 3; i++) f[ids[i]] += q * n[i];
 				} else {
-					const h = bc.h * 1e-6 * t * w;
+					const h = bc.h * 1e-6 * t * w * ring(x);
 					for (let i = 0; i < 3; i++) {
 						f[ids[i]] += h * bc.Tinf * n[i];
 						for (let j = 0; j < 3; j++) k.add(ids[i], ids[j], h * n[i] * n[j]);
@@ -279,12 +280,13 @@ export function solveHeat(model: CaeModel, mesh: CaeMesh, onProgress?: (p: numbe
 	}
 	for (const v of T) if (!Number.isFinite(v)) throw new CaeSolveError('unstable');
 	// 熱流束と熱伝達の条件から入る熱（終わりの温度で）
+	const sec = sectionOf(model);
 	heat.bcs.forEach((bc, idx) => {
 		if (bc.kind === 'temp') return;
 		let sum = 0;
 		for (const [a, mid, b] of targetSegments(mesh, bc.target)) {
-			lineIntegral(mesh, a, mid, b, (n, w) => {
-				const tw = model.thickness * w * 1e-6;
+			lineIntegral(mesh, a, mid, b, (n, w, x) => {
+				const tw = sec.t * w * 1e-6 * sec.ring(x);
 				sum += bc.kind === 'flux' ? bc.q * tw : bc.h * (bc.Tinf - (n[0] * T[a] + n[1] * T[mid] + n[2] * T[b])) * tw;
 			});
 		}

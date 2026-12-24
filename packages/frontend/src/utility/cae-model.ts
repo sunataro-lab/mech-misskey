@@ -5,7 +5,8 @@
 
 // 2 次元の CAE（平面の応力解析）の形のデータ（Mech-Misskey で追加。mech.5）。
 // 単位は mm・N・MPa・t（質量）・s。ノートに添付する JSON のファイル（*.mechcae.json）もこの形。
-// 直交異方性の材料（mech.8）を使うモデルだけ version 2、体積力か圧力（2026.12.0-mech.8）を使うモデルだけ version 3 で書く
+// 軸対称（2026.12.0-mech.8）では、外形を r–z の半断面とみなす（x が半径 r、y が回転軸 z）。
+// 直交異方性の材料（mech.8）を使うモデルだけ version 2、体積力・圧力・軸対称（2026.12.0-mech.8）のどれかを使うモデルだけ version 3 で書く
 // （前の版の読み手は、知らない version のファイルを開けない）。version は中身から決める（modelVersion）
 
 import { LAMINA_PRESETS, LAYUP_MAX_LENGTH, abd, invert, laminaProblem, parseLayup } from '@/utility/composite.js';
@@ -67,21 +68,29 @@ export type CaeBody = {
 /** 圧力 [MPa]（2026.12.0-mech.8）。辺か穴の縁に、面に垂直にかかる。形を押す向きが正 */
 export type CaePressure = { target: CaeTarget; p: number };
 
+/** 2 次元の考え方。平面応力、平面ひずみ、軸対称（2026.12.0-mech.8） */
+export type CaePlane = 'stress' | 'strain' | 'axisym';
+
+/** switch で全部の場合を書いたことを、型で確かめる */
+export function assertNever(v: never): never {
+	throw new Error(`unexpected: ${String(v)}`);
+}
+
 export type CaeModel = {
 	type: 'mech-cae';
-	/** 体積力か圧力があれば 3、無くて直交異方性の材料があれば 2、どちらも無ければ 1（modelVersion で決める） */
+	/** 体積力か圧力があるか、軸対称なら 3、そうでなくて直交異方性の材料があれば 2、どちらも無ければ 1（modelVersion で決める） */
 	version: 1 | 2 | 3;
 	/** 外形の多角形（反時計回りにそろえる） [mm] */
 	outline: Vec2[];
 	/** 円の穴 [mm] */
 	holes: { x: number; y: number; r: number }[];
 	supports: { target: CaeTarget; fix: 'x' | 'y' | 'xy' }[];
-	/** 荷重（その辺・穴にかかる合計の力） [N] */
+	/** 荷重（その辺・穴にかかる合計の力） [N]。軸対称では、fy は 1 周分の合力、fx は半径方向の力の大きさを 1 周で足したもの */
 	loads: { target: CaeTarget; fx: number; fy: number }[];
 	material: CaeMaterial;
-	/** 板の厚さ [mm] */
+	/** 板の厚さ [mm]（軸対称では使わない） */
 	thickness: number;
-	plane: 'stress' | 'strain';
+	plane: CaePlane;
 	/** 温度の変化（一様） [K] */
 	dT: number;
 	/** 要素の大きさのめやす [mm]（null なら自動） */
@@ -106,9 +115,14 @@ export function hasPressure(m: Pick<CaeModel, 'pressures'>): boolean {
 	return m.pressures?.some(q => q.p !== 0) ?? false;
 }
 
+/** 軸対称のモデルか（2026.12.0-mech.8） */
+export function isAxisym(m: { plane?: CaePlane }): boolean {
+	return m.plane === 'axisym';
+}
+
 /** モデルの中身から決まる version */
-export function modelVersion(m: Pick<CaeModel, 'body' | 'pressures' | 'ortho'>): 1 | 2 | 3 {
-	if (hasBody(m) || hasPressure(m)) return 3;
+export function modelVersion(m: Pick<CaeModel, 'body' | 'pressures' | 'ortho'> & { plane?: CaePlane }): 1 | 2 | 3 {
+	if (hasBody(m) || hasPressure(m) || isAxisym(m)) return 3;
 	return m.ortho != null ? 2 : 1;
 }
 
@@ -185,6 +199,11 @@ export function withOrtho(m: CaeModel, ortho: CaeOrtho | null): CaeModel {
 	delete rest.ortho;
 	if (ortho == null) return syncVersion(rest);
 	return syncVersion({ ...rest, plane: 'stress', ortho });
+}
+
+/** 2 次元の考え方を替える。版の数も合わせる（2026.12.0-mech.8） */
+export function withPlane(m: CaeModel, plane: CaePlane): CaeModel {
+	return syncVersion({ ...m, plane });
 }
 
 /** 熱の境界の条件（mech.6）。書いていない辺・穴は断熱 */
@@ -383,8 +402,59 @@ function segmentsCross(a: Vec2, b: Vec2, c: Vec2, d: Vec2): boolean {
 	return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
 }
 
-/** 形として解けるか（自分と交わらない・穴が中にあり重ならない・支えと荷重の番号が合う）。だめなら理由の名前 */
-export function checkGeometry(m: CaeModel): 'ok' | 'outline' | 'selfIntersect' | 'hole' | 'target' {
+/**
+ * 軸対称で r = 0（回転軸の上）とみなす半径の幅。いちばん大きい半径に対する割合。
+ * 節点の数の上限があるので、軸の上でない節点がこの幅に入るほど要素は細かくならない
+ */
+const AXIS_RATIO = 1e-6;
+
+/** 軸の上とみなす半径の上限 [mm]。軸の上かどうかは、どこでもこの値で決める（2026.12.0-mech.8） */
+export function axisTolerance(m: Pick<CaeModel, 'outline'>): number {
+	return AXIS_RATIO * m.outline.reduce((s, [x]) => Math.max(s, Math.abs(x)), 0);
+}
+
+/** 辺・頂点が回転軸の上にあるか（辺は両端とも。穴は軸に触れられないので false） */
+export function onAxis(m: Pick<CaeModel, 'outline'>, t: CaeTarget): boolean {
+	const n = m.outline.length;
+	const tol = axisTolerance(m);
+	switch (t.kind) {
+		case 'edge': return m.outline[t.i][0] <= tol && m.outline[(t.i + 1) % n][0] <= tol;
+		case 'vertex': return m.outline[t.i][0] <= tol;
+		case 'hole': return false;
+		default: return assertNever(t);
+	}
+}
+
+/**
+ * 軸対称にならない理由（2026.12.0-mech.8）。
+ * axisRadius = 半径が負、axisOrtho = 直交異方性の材料、axisHoleLoad = 穴への荷重（穴は輪の形の空洞なので、圧力だけ）、
+ * axisLoad = 軸の上の辺への荷重・圧力（面積が 0）と、軸の上の頂点への半径方向の荷重、
+ * axisBody = 半径方向の加速度か、z 軸のまわりでない回転、axisHeat = 軸の上の辺への熱の条件（熱が通る面積が 0）
+ */
+export type AxisymProblem = 'axisRadius' | 'axisOrtho' | 'axisHoleLoad' | 'axisLoad' | 'axisBody' | 'axisHeat';
+
+/** 軸対称として解けない理由（解けるか、軸対称でなければ null）。荷重などの番号は合っているものとする */
+export function axisymProblem(m: CaeModel): AxisymProblem | null {
+	if (!isAxisym(m)) return null;
+	const tol = axisTolerance(m);
+	if (m.outline.some(([x]) => x < -tol) || m.holes.some(h => h.x - h.r <= tol)) return 'axisRadius';
+	if (m.ortho != null) return 'axisOrtho';
+	for (const { target, fx, fy } of m.loads) {
+		if (fx === 0 && fy === 0) continue;
+		if (target.kind === 'hole') return 'axisHoleLoad';
+		if (onAxis(m, target) && (target.kind === 'edge' || fx !== 0)) return 'axisLoad';
+	}
+	if ((m.pressures ?? []).some(q => q.p !== 0 && onAxis(m, q.target))) return 'axisLoad';
+	if (m.body != null && (m.body.ax !== 0 || (m.body.omega !== 0 && m.body.cx !== 0))) return 'axisBody';
+	// 軸の上の辺の温度も、面積が 0 なので本当は何も決めない。解くと、入る熱がメッシュの細かさだけで決まってしまう
+	if ((m.heat?.bcs ?? []).some(b => b.target.kind === 'edge' && onAxis(m, b.target))) return 'axisHeat';
+	return null;
+}
+
+export type CaeGeometry = 'ok' | 'outline' | 'selfIntersect' | 'hole' | 'target' | AxisymProblem;
+
+/** 形として解けるか（自分と交わらない・穴が中にあり重ならない・支えと荷重の番号が合う・軸対称が成り立つ）。だめなら理由の名前 */
+export function checkGeometry(m: CaeModel): CaeGeometry {
 	const poly = m.outline;
 	if (poly.length < 3 || polygonArea(poly) <= 0) return 'outline';
 	for (let i = 0; i < poly.length; i++) {
@@ -413,7 +483,7 @@ export function checkGeometry(m: CaeModel): 'ok' | 'outline' | 'selfIntersect' |
 		return t.i >= 0 && t.i < poly.length;
 	};
 	if (![...m.supports.map(s => s.target), ...m.loads.map(l => l.target), ...(m.pressures ?? []).map(p => p.target), ...(m.heat?.bcs ?? []).map(b => b.target)].every(okTarget)) return 'target';
-	return 'ok';
+	return axisymProblem(m) ?? 'ok';
 }
 
 /** 外形を反時計回りにする（辺の番号は、向きを変えたら付け直す） */
@@ -602,7 +672,7 @@ export function validateCaeModel(v: unknown): CaeModel | null {
 	const thickness = num(o.thickness, CAE_LENGTH_MIN, 1e4);
 	const dT = num(o.dT, -2000, 2000);
 	const meshSize = o.meshSize == null ? null : num(o.meshSize, CAE_LENGTH_MIN, L.coord);
-	if (thickness == null || dT == null || (o.plane !== 'stress' && o.plane !== 'strain')) return null;
+	if (thickness == null || dT == null || (o.plane !== 'stress' && o.plane !== 'strain' && o.plane !== 'axisym')) return null;
 	if (o.meshSize != null && meshSize == null) return null;
 	const heat = o.heat == null ? undefined : readHeat(o.heat);
 	if (heat === null) return null;
@@ -610,7 +680,7 @@ export function validateCaeModel(v: unknown): CaeModel | null {
 	if (o.version === 1 && o.ortho != null) return null;
 	const ortho = o.version === 2 || (o.version === 3 && o.ortho != null) ? readOrtho(o.ortho) : undefined;
 	if (ortho === null || (ortho != null && o.plane !== 'stress')) return null;
-	// 体積力と圧力は version 3 だけが持ち、version 3 は少なくとも 1 つを使う
+	// 体積力・圧力・軸対称は version 3 だけが持ち、version 3 は少なくとも 1 つを使う（軸対称は、下の final.version で確かめる）
 	if (o.version !== 3 && (o.body != null || o.pressures != null)) return null;
 	const body = o.body == null ? undefined : readBody(o.body);
 	const pressures = o.pressures == null ? undefined : readPressures(o.pressures, L.loads - loads.length);

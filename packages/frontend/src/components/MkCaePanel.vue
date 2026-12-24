@@ -36,7 +36,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<!-- 自動の細分化（2026.12.0-mech.8）。熱伝導の温度を使っている間は、メッシュが変わると合わないので出さない。
 				計算中も消さない（隣のボタンがずれて押し間違える。disabled にすると焦点が外れる） -->
 			<button v-if="temperature == null" class="_button" :class="[$style.button, running ? $style.busy : null]" type="button" :aria-disabled="running" @keydown.enter.stop @click="running || run(true)"><i class="ti ti-grid-dots"></i> {{ i18n.ts._mech._cae.refine }}</button>
-			<button v-for="q in quantities" :key="q" class="_button" :class="[$style.button, show === q ? $style.active : null]" type="button" :aria-pressed="show === q" @keydown.enter.stop @click="show = q">{{ i18n.ts._mech._cae.quantity[q] }}</button>
+			<button v-for="q in quantities" :key="q" class="_button" :class="[$style.button, show === q ? $style.active : null]" type="button" :aria-pressed="show === q" @keydown.enter.stop @click="show = q">{{ quantityLabel(q) }}</button>
 		</template>
 		<template v-if="result?.ok && result.analysis === 'modal'">
 			<button v-for="(m, i) in result.modes" :key="i" class="_button" :class="[$style.button, modeIndex === i ? $style.active : null]" type="button" :aria-pressed="modeIndex === i" @keydown.enter.stop @click="modeIndex = i; playing = false">f{{ i + 1 }}</button>
@@ -90,7 +90,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span v-else>{{ i18n.ts._mech._cae.maxMises }}: <b>{{ fmt(result.field.maxMises) }} MPa</b>{{ i18n.ts._mech._punct.open }}{{ i18n.ts._mech._cae.safety }} {{ result.field.maxMises > 0 ? fmt(model.material.sy / result.field.maxMises, 3) : '∞' }}{{ i18n.ts._mech._punct.sep }}σy = {{ fmt(model.material.sy) }} MPa{{ i18n.ts._mech._punct.close }}</span>
 			<span v-if="maxAt != null">{{ maxAt }}</span>
 			<span>{{ i18n.ts._mech._cae.maxDisp }}: {{ fmt(result.field.maxDisp) }} mm</span>
-			<span>{{ i18n.ts._mech._cae.reaction }}: Rx = {{ fmt(result.field.reaction[0]) }}, Ry = {{ fmt(result.field.reaction[1]) }} N</span>
+			<span v-if="axisym">{{ i18n.ts._mech._cae.reactionAxial }}: Rz = {{ fmt(result.field.reaction[1]) }} N</span>
+			<span v-else>{{ i18n.ts._mech._cae.reaction }}: Rx = {{ fmt(result.field.reaction[0]) }}, Ry = {{ fmt(result.field.reaction[1]) }} N</span>
 			<span>{{ i18n.tsx._mech._cae.errorInfo({ eta: fmt(result.error.eta * 100, 2) }) }}</span>
 			<details v-if="adapt != null">
 				<summary>{{ i18n.ts._mech._cae.adaptLog }}</summary>
@@ -121,14 +122,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div v-if="overYield" :class="$style.note"><i class="ti ti-info-circle"></i> {{ i18n.ts._mech._cae.overYield }}</div>
 	<div v-if="bodyText != null" :class="$style.info"><span>{{ bodyText }}</span></div>
 	<div v-if="loadNote != null" :class="$style.note">{{ loadNote }}</div>
-	<div :class="$style.note">{{ analysis === 'heat' ? i18n.ts._mech._cae.noteHeat : analysis === 'topology' ? i18n.ts._mech._cae.noteTopology : analysis === 'modal' ? i18n.ts._mech._cae.noteModal : analysis === 'buckling' ? i18n.ts._mech._cae.noteBuckling : i18n.ts._mech._cae.noteStatic }}</div>
+	<div v-if="axisym && problem == null" :class="$style.note">{{ analysis === 'heat' ? i18n.ts._mech._cae.noteAxisymHeat : i18n.ts._mech._cae.noteAxisym }}</div>
+	<div :class="$style.note">{{ analysis === 'heat' && axisym ? i18n.ts._mech._cae.noteHeatSolid : analysis === 'heat' ? i18n.ts._mech._cae.noteHeat : analysis === 'topology' ? i18n.ts._mech._cae.noteTopology : analysis === 'modal' ? i18n.ts._mech._cae.noteModal : analysis === 'buckling' ? i18n.ts._mech._cae.noteBuckling : i18n.ts._mech._cae.noteStatic }}</div>
 </div>
 </template>
 
 <script lang="ts" setup>
 import { computed, onDeactivated, onUnmounted, ref, shallowRef, watch } from 'vue';
 import MkCaeView from '@/components/MkCaeView.vue';
-import { checkGeometry, hasBody, hasPressure } from '@/utility/cae-model.js';
+import { checkGeometry, hasBody, hasPressure, isAxisym } from '@/utility/cae-model.js';
 import type { CaeModel } from '@/utility/cae-model.js';
 import type { CaeMode } from '@/utility/cae-fem.js';
 import type { CaeMesh } from '@/utility/cae-mesh.js';
@@ -165,21 +167,32 @@ const emit = defineEmits<{
 	(ev: 'couple', t: { T: Float64Array; time: number | null; fingerprint: string }): void;
 }>();
 
-// 直交異方性の材料（mech.8）では、ミーゼスの代わりに Tsai-Wu の強度比を出す。安全率は mech.11
-const quantities = computed((): CaeQuantity[] => (props.model.ortho != null ? ['strength', 'safety', 'sx', 'sy', 'txy', 'disp', 'error'] : ['mises', 'safety', 'sx', 'sy', 'txy', 'disp', 'error']));
+/** 軸対称のモデルか（2026.12.0-mech.8） */
+const axisym = computed(() => isAxisym(props.model));
 
-function defaultShow(a: CaeAnalysis, ortho: boolean, want?: CaeQuantity): CaeQuantity {
+// 直交異方性の材料（mech.8）では、ミーゼスの代わりに Tsai-Wu の強度比を出す。安全率は mech.11
+const quantities = computed((): CaeQuantity[] => [props.model.ortho != null ? 'strength' : 'mises', 'safety', 'sx', 'sy', ...(axisym.value ? ['st' as const] : []), 'txy', 'disp', 'error']);
+
+/** 軸対称では、σx・σy・τxy の欄に σr・σz・τrz が入る */
+function quantityLabel(q: CaeQuantity): string {
+	if (axisym.value && (q === 'sx' || q === 'sy' || q === 'txy')) return i18n.ts._mech._cae.quantityAxisym[q];
+	return i18n.ts._mech._cae.quantity[q];
+}
+
+function defaultShow(a: CaeAnalysis, model: CaeModel, want?: CaeQuantity): CaeQuantity {
 	const isHeat = a === 'heat';
+	const ortho = model.ortho != null;
 	if (want != null && (HEAT_QUANTITIES as readonly string[]).includes(want) === isHeat) {
 		if (want === 'mises' && ortho) return 'strength';
 		if (want === 'strength' && !ortho) return 'mises';
+		if (want === 'st' && !isAxisym(model)) return ortho ? 'strength' : 'mises';
 		return want;
 	}
 	if (isHeat) return 'temp';
 	return ortho ? 'strength' : 'mises';
 }
 
-const show = ref<CaeQuantity>(defaultShow(props.analysis, props.model.ortho != null, props.initialShow));
+const show = ref<CaeQuantity>(defaultShow(props.analysis, props.model, props.initialShow));
 const showMesh = ref(false);
 const running = ref(false);
 const progress = ref(0);
@@ -206,8 +219,15 @@ const bodyText = computed(() => {
 	if (props.analysis === 'modal' || props.analysis === 'heat') return null;
 	const parts: string[] = [];
 	const b = m.body;
-	if (b != null && (b.ax !== 0 || b.ay !== 0)) parts.push(i18n.tsx._mech._cae.bodyAccel({ ax: fmt(b.ax), ay: fmt(b.ay) }));
-	if (b != null && b.omega !== 0) parts.push(i18n.tsx._mech._cae.bodySpin({ n: fmt(b.omega * 60 / (2 * Math.PI)), x: fmt(b.cx), y: fmt(b.cy) }));
+	const rpm = b != null ? fmt(b.omega * 60 / (2 * Math.PI)) : '';
+	if (b != null && axisym.value) {
+		// 軸対称では、軸の向きの加速度と、軸のまわりの回転だけ
+		if (b.ay !== 0) parts.push(i18n.tsx._mech._cae.bodyAccelAxial({ a: fmt(b.ay) }));
+		if (b.omega !== 0) parts.push(i18n.tsx._mech._cae.bodySpinAxis({ n: rpm }));
+	} else if (b != null) {
+		if (b.ax !== 0 || b.ay !== 0) parts.push(i18n.tsx._mech._cae.bodyAccel({ ax: fmt(b.ax), ay: fmt(b.ay) }));
+		if (b.omega !== 0) parts.push(i18n.tsx._mech._cae.bodySpin({ n: rpm, x: fmt(b.cx), y: fmt(b.cy) }));
+	}
 	const ps = [...new Set((m.pressures ?? []).filter(q => q.p !== 0).map(q => fmt(q.p)))];
 	if (ps.length > 0) parts.push(i18n.tsx._mech._cae.bodyPressure({ p: ps.slice(0, 4).join(', ') + (ps.length > 4 ? ', …' : '') }));
 	return parts.length === 0 ? null : parts.join(i18n.ts._mech._punct.sep);
@@ -263,6 +283,8 @@ function errorText(code: CaeErrorCode): string {
 	if (props.analysis === 'heat' && code === 'noSupport') return i18n.ts._mech._cae.errors.heatNoBc;
 	if (props.analysis === 'heat' && code === 'noLoad') return i18n.ts._mech._cae.errors.heatNoLoad;
 	if (props.analysis === 'heat' && code === 'unstable') return i18n.ts._mech._cae.errors.heatSingular;
+	// 軸対称で要るのは、軸の向きを止める支えだけ
+	if (axisym.value && code === 'unstable') return i18n.ts._mech._cae.errors.axisymUnstable;
 	return i18n.ts._mech._cae.errors[code];
 }
 
@@ -340,8 +362,8 @@ function clear(): void {
 // 形や条件が変わったら、古い結果は捨てる（熱応力に使う温度の分布が替わったときも。mech.11）
 watch(() => [props.model, props.analysis, props.volFrac, props.temperature], clear, { deep: true });
 // 解析の種類が替わったら、その種類で出せる量にする
-watch(() => [props.analysis, props.model.ortho != null] as const, ([a, ortho]) => {
-	show.value = defaultShow(a, ortho, show.value);
+watch(() => [props.analysis, props.model.ortho != null, axisym.value] as const, ([a]) => {
+	show.value = defaultShow(a, props.model, show.value);
 });
 
 async function run(refine: boolean): Promise<void> {
@@ -426,8 +448,13 @@ const probeLines = computed((): string[] | null => {
 		const sfText = Number.isFinite(sf) ? fmt(sf, 3) : '∞';
 		const lines = [
 			at,
-			`ux = ${fmt(f.u[n * 2], 4)}, uy = ${fmt(f.u[n * 2 + 1], 4)} mm`,
-			`σx = ${fmt(f.sx[n], 4)}, σy = ${fmt(f.sy[n], 4)}, τxy = ${fmt(f.txy[n], 4)} MPa`,
+			...(f.st != null ? [
+				`ur = ${fmt(f.u[n * 2], 4)}, uz = ${fmt(f.u[n * 2 + 1], 4)} mm`,
+				`σr = ${fmt(f.sx[n], 4)}, σz = ${fmt(f.sy[n], 4)}, σθ = ${fmt(f.st[n], 4)}, τrz = ${fmt(f.txy[n], 4)} MPa`,
+			] : [
+				`ux = ${fmt(f.u[n * 2], 4)}, uy = ${fmt(f.u[n * 2 + 1], 4)} mm`,
+				`σx = ${fmt(f.sx[n], 4)}, σy = ${fmt(f.sy[n], 4)}, τxy = ${fmt(f.txy[n], 4)} MPa`,
+			]),
 			props.model.ortho != null && f.strength != null
 				? `Tsai-Wu 1/R = ${fmt(f.strength[n], 3)}, ${i18n.ts._mech._cae.quantity.safety} R = ${sfText}`
 				: `σ_Mises = ${fmt(f.mises[n], 4)} MPa, ${i18n.ts._mech._cae.quantity.safety} = ${sfText}`,
@@ -469,6 +496,8 @@ function downloadCsv(): void {
 		cols.push({ name: 'safety', values: safetyFactor(props.model, f) });
 		const t = usedTemp.value;
 		if (t != null) cols.push({ name: 'dT_K', values: t });
+		// 軸対称の周方向の応力。前からの列の並びを変えないよう、いちばん後ろに足す（sx・sy・txy は σr・σz・τrz）
+		if (f.st != null) cols.push({ name: 'stheta_MPa', values: f.st });
 		name = 'mech-cae-static.csv';
 	} else if (r.analysis === 'heat') {
 		const h = r.heat;
@@ -496,7 +525,7 @@ function couple(): void {
 	if (r == null || !r.ok || r.analysis !== 'heat') return;
 	const h = r.heat;
 	const fr = h.frames?.[Math.min(frameIndex.value, h.frames.length - 1)] ?? null;
-	emit('couple', { T: Float64Array.from(fr?.T ?? h.T), time: fr?.t ?? null, fingerprint: meshFingerprint(r.mesh) });
+	emit('couple', { T: Float64Array.from(fr?.T ?? h.T), time: fr?.t ?? null, fingerprint: meshFingerprint(r.mesh, props.model) });
 }
 //#endregion
 

@@ -8,6 +8,7 @@
 
 import type { CaeMesh } from '@/utility/cae-mesh.js';
 import type { CaeField } from '@/utility/cae-fem.js';
+import { isAxisym } from '@/utility/cae-model.js';
 import type { CaeModel } from '@/utility/cae-model.js';
 
 /** 安全率の色の範囲の上限。これより大きい所は同じ色 */
@@ -18,16 +19,17 @@ export const CAE_CSV_MAX_ROWS = 6000;
 
 /**
  * メッシュの印。節点の座標と要素のつながりから作る。熱伝導の温度の分布を、同じメッシュの静解析にだけ使うために比べる
- * （節点の数が同じでも、形を直すと座標が変わるので印も変わる）
+ * （節点の数が同じでも、形を直すと座標が変わるので印も変わる）。
+ * 平面と軸対称はメッシュが同じでも温度が違うので、model を渡して印を分ける（2026.12.0-mech.8）
  */
-export function meshFingerprint(mesh: Pick<CaeMesh, 'xy' | 'tri'>): string {
+export function meshFingerprint(mesh: Pick<CaeMesh, 'xy' | 'tri'>, model?: Pick<CaeModel, 'plane'>): string {
 	let h = 0x811c9dc5;
 	const mix = (v: number) => {
 		h = Math.imul(h ^ (v | 0), 0x01000193);
 	};
 	for (let i = 0; i < mesh.xy.length; i++) mix(Math.round(mesh.xy[i] * 1e6));
 	for (let i = 0; i < mesh.tri.length; i++) mix(mesh.tri[i]);
-	return `${mesh.xy.length / 2}/${mesh.tri.length / 6}/${(h >>> 0).toString(16)}`;
+	return `${mesh.xy.length / 2}/${mesh.tri.length / 6}/${(h >>> 0).toString(16)}${model != null && isAxisym(model) ? '/axisym' : ''}`;
 }
 
 /** 平面での一番近い節点（無ければ −1） */

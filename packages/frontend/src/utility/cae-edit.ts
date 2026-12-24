@@ -5,7 +5,7 @@
 
 // 2 次元 CAE の編集ページの操作（頂点・穴の足し引きと、支え・荷重・熱の条件の付け外し）。番号のずれを直す（Mech-Misskey で追加。mech.5。熱は mech.6）
 
-import { CAE_LIMITS, distToSegment, heatDefaults, syncVersion } from '@/utility/cae-model.js';
+import { CAE_LIMITS, densityOf, distToSegment, heatDefaults, isAxisym, syncVersion } from '@/utility/cae-model.js';
 import type { CaeBody, CaeHeat, CaeHeatBc, CaeHeatBcSpec, CaeModel, CaeTarget } from '@/utility/cae-model.js';
 
 function clone(m: CaeModel): CaeModel {
@@ -184,6 +184,14 @@ export function setHeatBc(model: CaeModel, target: CaeTarget, bc: CaeHeatBcSpec 
 	if (bc != null && heat.bcs.length < CAE_LIMITS.heatBcs && (target.kind !== 'vertex' || bc.kind === 'temp')) heat.bcs.push({ ...bc, target } as CaeHeatBc);
 	m.heat = heat;
 	return m;
+}
+
+/**
+ * 熱伝導の温度の分布を決めるもの（形・穴・メッシュの大きさ・熱の条件・密度・軸対称か）をまとめた印。
+ * 替わったら、熱応力に使うために受け取った温度は合わなくなる。支えと荷重、平面応力と平面ひずみの違いは温度に効かない
+ */
+export function thermalKey(m: CaeModel): string {
+	return JSON.stringify([m.outline, m.holes, m.meshSize, m.heat ?? null, densityOf(m), isAxisym(m)]);
 }
 
 export function heatBcOf(model: CaeModel, target: CaeTarget): CaeHeatBc | null {

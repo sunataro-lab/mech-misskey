@@ -115,7 +115,7 @@ export function runCae(req: CaeRequest, onProgress?: (p: CaeProgress) => void): 
 			case 'static': {
 				let temp: Float64Array | null = null;
 				if (req.temp != null) {
-					if (meshFingerprint(mesh) !== req.temp.fingerprint) return { ok: false, code: 'tempMismatch' };
+					if (meshFingerprint(mesh, req.model) !== req.temp.fingerprint) return { ok: false, code: 'tempMismatch' };
 					temp = Float64Array.from(req.temp.dT);
 				}
 				const field = solveStatic(req.model, mesh, undefined, temp);

@@ -24,7 +24,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<template #label>{{ i18n.ts._mech._caeEditor.pickTarget }}</template>
 					</MkSelect>
 					<!-- 選ぶ所や解析を替えたら欄を作り直す（はねた値が、次に選んだ所の欄に残らないように） -->
-					<div v-if="selected != null" :key="`${selectedKey}:${formKey}`" :class="$style.fields">
+					<div v-if="selected != null" :key="`${selectedKey}:${formKey}:${axisym}`" :class="$style.fields">
 						<template v-if="analysis === 'heat'">
 							<div :class="$style.row">
 								<span :class="$style.label">{{ i18n.ts._mech._caeEditor.heatBc }}</span>
@@ -56,15 +56,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<template v-else>
 							<div :class="$style.row">
 								<span :class="$style.label">{{ i18n.ts._mech._caeEditor.support }}</span>
-								<button v-for="f in FIXES" :key="f ?? 'none'" class="_button" :class="[$style.chip, supportOf(model, selected) === f ? $style.active : null]" :aria-pressed="supportOf(model, selected) === f" type="button" @click="setFix(f)">{{ f == null ? i18n.ts._mech._caeEditor.free : i18n.ts._mech._caeEditor.fix[f] }}</button>
+								<button v-for="f in FIXES" :key="f ?? 'none'" class="_button" :class="[$style.chip, supportOf(model, selected) === f ? $style.active : null]" :aria-pressed="supportOf(model, selected) === f" type="button" @click="setFix(f)">{{ f == null ? i18n.ts._mech._caeEditor.free : axisym ? i18n.ts._mech._caeEditor.fixAxisym[f] : i18n.ts._mech._caeEditor.fix[f] }}</button>
 							</div>
-							<div :class="$style.row">
+							<!-- 軸対称では、穴に荷重はかけられない（残っている荷重は、0 にして外せるように欄を出す。2026.12.0-mech.8） -->
+							<div v-if="!axisym || selected.kind !== 'hole' || loadOf(model, selected).fx !== 0 || loadOf(model, selected).fy !== 0" :class="$style.row">
 								<MkInput :modelValue="loadOf(model, selected).fx" type="number" small :class="$style.num" @update:modelValue="v => setLoadPart('fx', v)">
-									<template #label>Fx</template>
+									<template #label>F{{ axisName('x') }}</template>
 									<template #suffix>N</template>
 								</MkInput>
 								<MkInput :modelValue="loadOf(model, selected).fy" type="number" small :class="$style.num" @update:modelValue="v => setLoadPart('fy', v)">
-									<template #label>Fy</template>
+									<template #label>F{{ axisName('y') }}</template>
 									<template #suffix>N</template>
 								</MkInput>
 							</div>
@@ -76,17 +77,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 								</MkInput>
 							</div>
 							<div v-for="e in errorsOf('fx', 'fxLimit', 'fy', 'fyLimit', 'pressure', 'pressureLimit')" :key="e" role="alert" :class="$style.error">{{ e }}</div>
-							<div :class="$style.note">{{ selected.kind === 'edge' ? i18n.ts._mech._caeEditor.edgeLoadNote : selected.kind === 'hole' ? i18n.ts._mech._caeEditor.holeLoadNote : i18n.ts._mech._caeEditor.vertexLoadNote }}</div>
+							<div v-if="axisym" :class="$style.note">{{ selected.kind === 'hole' ? i18n.ts._mech._caeEditor.holeLoadNoteAxisym : selected.kind === 'edge' ? i18n.ts._mech._caeEditor.edgeLoadNoteAxisym : i18n.ts._mech._caeEditor.vertexLoadNoteAxisym }}</div>
+							<div v-else :class="$style.note">{{ selected.kind === 'edge' ? i18n.ts._mech._caeEditor.edgeLoadNote : selected.kind === 'hole' ? i18n.ts._mech._caeEditor.holeLoadNote : i18n.ts._mech._caeEditor.vertexLoadNote }}</div>
 							<div v-if="selected.kind !== 'vertex'" :class="$style.note">{{ i18n.ts._mech._caeEditor.pressureNote }}</div>
 						</template>
 						<template v-if="selected.kind === 'vertex' && model.outline[selected.i] != null">
 							<div :class="$style.row">
 								<MkInput :modelValue="model.outline[selected.i][0]" type="number" small :class="$style.num" @update:modelValue="v => setVertex(0, v)">
-									<template #label>x</template>
+									<template #label>{{ axisName('x') }}</template>
 									<template #suffix>mm</template>
 								</MkInput>
 								<MkInput :modelValue="model.outline[selected.i][1]" type="number" small :class="$style.num" @update:modelValue="v => setVertex(1, v)">
-									<template #label>y</template>
+									<template #label>{{ axisName('y') }}</template>
 									<template #suffix>mm</template>
 								</MkInput>
 							</div>
@@ -104,7 +106,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<template v-if="selected.kind === 'hole' && model.holes[selected.i] != null">
 							<div :class="$style.row">
 								<MkInput v-for="key in HOLE_KEYS" :key="key" :modelValue="model.holes[selected.i][key]" type="number" small :class="$style.num" @update:modelValue="v => setHole(key, v)">
-									<template #label>{{ key }}</template>
+									<template #label>{{ holeLabel(key) }}</template>
 									<template #suffix>mm</template>
 								</MkInput>
 							</div>
@@ -156,7 +158,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<div :class="$style.note">{{ i18n.ts._mech._caeEditor.orthoNote }}</div>
 					</template>
 					<div :class="$style.row">
-						<MkInput :modelValue="model.thickness" type="number" small :class="$style.num" @update:modelValue="v => setNumber('thickness', v, CAE_LENGTH_MIN, 1e4)">
+						<!-- 軸対称では板の厚さを使わない（2026.12.0-mech.8） -->
+						<MkInput v-if="!axisym" :modelValue="model.thickness" type="number" small :class="$style.num" @update:modelValue="v => setNumber('thickness', v, CAE_LENGTH_MIN, 1e4)">
 							<template #label>{{ i18n.ts._mech._caeEditor.thickness }}</template>
 							<template #suffix>mm</template>
 						</MkInput>
@@ -186,8 +189,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 					<div :class="$style.row">
 						<span :class="$style.label">{{ i18n.ts._mech._caeEditor.plane }}</span>
-						<button v-for="p in PLANES" :key="p" class="_button" :class="[$style.chip, model.plane === p ? $style.active : null]" :aria-pressed="model.plane === p" type="button" :disabled="p === 'strain' && model.ortho != null" @click="change(m => ({ ...m, plane: p }))">{{ i18n.ts._mech._caeEditor.planes[p] }}</button>
+						<button v-for="p in PLANES" :key="p" class="_button" :class="[$style.chip, model.plane === p ? $style.active : null]" :aria-pressed="model.plane === p" type="button" :disabled="p !== 'stress' && model.ortho != null" @click="setPlane(p)">{{ i18n.ts._mech._caeEditor.planes[p] }}</button>
 					</div>
+					<template v-if="axisym">
+						<div v-if="axisymIssue != null" role="alert" :class="$style.error">{{ i18n.ts._mech._cae.geometry[axisymIssue] }}</div>
+						<div :class="$style.note">{{ i18n.ts._mech._caeEditor.planeNoteAxisym }}</div>
+					</template>
 					<template v-if="analysis === 'heat'">
 						<div :class="$style.row">
 							<MkInput :key="`k${matKey}`" :modelValue="heat.k" type="number" small :class="$style.num" @update:modelValue="v => setHeatProp('k', v, 1e-3, 1e4)">
@@ -228,12 +235,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div :class="$style.subtitle" role="heading" aria-level="2"><i class="ti ti-arrow-big-down-lines"></i> {{ i18n.ts._mech._caeEditor.body }}</div>
 					<div :class="$style.row">
 						<button class="_button" :class="[$style.chip, isGravity ? $style.active : null]" :aria-pressed="isGravity" type="button" @click="toggleGravity">{{ i18n.ts._mech._caeEditor.gravity }}</button>
-						<MkInput :modelValue="body.ax" type="number" small :class="$style.num" @update:modelValue="v => setAccel('ax', v)">
+						<!-- 軸対称で使えるのは、軸の向きの加速度と、軸のまわりの回転だけ。使えない欄は、残っている値を 0 に戻すときだけ出す（2026.12.0-mech.8） -->
+						<MkInput v-if="!axisym || body.ax !== 0" :key="`ax${axisym}`" :modelValue="body.ax" type="number" small :class="$style.num" @update:modelValue="v => setAccel('ax', v)">
 							<template #label>{{ i18n.ts._mech._caeEditor.accelX }}</template>
 							<template #suffix>m/s²</template>
 						</MkInput>
 						<MkInput :key="`ay${gravityKey}`" :modelValue="body.ay" type="number" small :class="$style.num" @update:modelValue="v => setAccel('ay', v)">
-							<template #label>{{ i18n.ts._mech._caeEditor.accelY }}</template>
+							<template #label>{{ axisym ? i18n.ts._mech._caeEditor.accelZ : i18n.ts._mech._caeEditor.accelY }}</template>
 							<template #suffix>m/s²</template>
 						</MkInput>
 					</div>
@@ -243,18 +251,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<template #suffix>min⁻¹</template>
 						</MkInput>
 						<template v-if="body.omega !== 0">
-							<MkInput :modelValue="body.cx" type="number" small :class="$style.num" @update:modelValue="v => setSpinCenter('cx', v)">
+							<MkInput v-if="!axisym || body.cx !== 0" :key="`cx${axisym}`" :modelValue="body.cx" type="number" small :class="$style.num" @update:modelValue="v => setSpinCenter('cx', v)">
 								<template #label>{{ i18n.ts._mech._caeEditor.spinX }}</template>
 								<template #suffix>mm</template>
 							</MkInput>
-							<MkInput :modelValue="body.cy" type="number" small :class="$style.num" @update:modelValue="v => setSpinCenter('cy', v)">
+							<MkInput v-if="!axisym" :modelValue="body.cy" type="number" small :class="$style.num" @update:modelValue="v => setSpinCenter('cy', v)">
 								<template #label>{{ i18n.ts._mech._caeEditor.spinY }}</template>
 								<template #suffix>mm</template>
 							</MkInput>
 						</template>
 					</div>
 					<div v-for="e in errorsOf('ax', 'ay', 'rpm', 'cx', 'cy')" :key="e" role="alert" :class="$style.error">{{ e }}</div>
-					<div :class="$style.note">{{ i18n.ts._mech._caeEditor.bodyNote }}</div>
+					<div :class="$style.note">{{ axisym ? i18n.ts._mech._caeEditor.bodyNoteAxisym : i18n.ts._mech._caeEditor.bodyNote }}</div>
 				</div>
 
 				<!-- ひな形 -->
@@ -272,11 +280,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<template #suffix>mm</template>
 							</MkInput>
 							<MkInput v-if="analysis !== 'heat'" v-model="presetLoad" type="number" small :class="$style.num">
-								<template #label>{{ PRESET_LOADS[presetPick].key === 'rpm' ? i18n.ts._mech._caeEditor.spin : i18n.ts._mech._caeEditor.presetLoad }}</template>
+								<template #label>{{ PRESET_LOADS[presetPick].key === 'rpm' ? i18n.ts._mech._caeEditor.spin : PRESET_LOADS[presetPick].key === 'pin' ? i18n.ts._mech._cae.loadPin : i18n.ts._mech._caeEditor.presetLoad }}</template>
 								<template #suffix>{{ PRESET_LOADS[presetPick].unit }}</template>
 							</MkInput>
 						</div>
-						<div v-if="presetError" :class="$style.error">{{ presetSkewed ? i18n.ts._mech._caeEditor.presetSkewed : i18n.ts._mech._caeEditor.presetInvalid }}</div>
+						<div v-if="presetError" :class="$style.error">{{ presetOrtho === 'skewed' ? i18n.ts._mech._caeEditor.presetSkewed : presetOrtho === 'axisym' ? i18n.ts._mech._caeEditor.presetAxisymOrtho : i18n.ts._mech._caeEditor.presetInvalid }}</div>
 						<div :class="$style.row">
 							<MkButton small primary @click="buildPreset"><i class="ti ti-check"></i> {{ i18n.ts._mech._caeEditor.presetBuild }}</MkButton>
 							<MkButton small @click="presetPick = null">{{ i18n.ts.cancel }}</MkButton>
@@ -309,13 +317,13 @@ import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkSelect from '@/components/MkSelect.vue';
 import MkCaePanel from '@/components/MkCaePanel.vue';
-import { CAE_FILE_SUFFIX, CAE_HANDOFF_KEY, CAE_LENGTH_MIN, CAE_LIMITS, CAE_MATERIAL_EDITED, CAE_MATERIAL_INPUT_SCALE, CAE_MATERIAL_RANGE, CAE_MATERIALS, checkGeometry, densityOf, draftToMaterial, finalizeModel, heatDefaults, isAxisSymmetricOrtho, isNewerCaeModel, materialProblem, materialToDraft, modelVersion, orthoLaminate, orthoPreset, validateCaeModel, withOrtho } from '@/utility/cae-model.js';
+import { CAE_FILE_SUFFIX, CAE_HANDOFF_KEY, CAE_LENGTH_MIN, CAE_LIMITS, CAE_MATERIAL_EDITED, CAE_MATERIAL_INPUT_SCALE, CAE_MATERIAL_RANGE, CAE_MATERIALS, axisymProblem, checkGeometry, draftToMaterial, finalizeModel, heatDefaults, isAxisym, isNewerCaeModel, materialProblem, materialToDraft, modelVersion, orthoLaminate, orthoPreset, validateCaeModel, withOrtho, withPlane } from '@/utility/cae-model.js';
 import { LAMINA_PRESETS, isSymmetric } from '@/utility/composite.js';
 import type { LaminaKey } from '@/utility/composite.js';
-import type { CaeHeat, CaeHeatBc, CaeHeatBcSpec, CaeMaterial, CaeMaterialKey, CaeModel, CaeOrtho, CaeTarget } from '@/utility/cae-model.js';
-import { CAE_ANALYSES, CAE_PRESETS, EDITOR_LOAD, PRESET_ANALYSES, PRESET_LOADS, SYMMETRIC_PRESETS, parseCaeMfm, presetDefaults, presetSource } from '@/utility/cae-presets.js';
+import type { CaeHeat, CaeHeatBc, CaeHeatBcSpec, CaeMaterial, CaeMaterialKey, CaeModel, CaeOrtho, CaePlane, CaeTarget } from '@/utility/cae-model.js';
+import { CAE_ANALYSES, CAE_PRESETS, EDITOR_LOAD, PRESET_ANALYSES, PRESET_LOADS, parseCaeMfm, presetDefaults, presetOrthoProblem, presetSource } from '@/utility/cae-presets.js';
 import type { CaeAnalysis, CaePreset } from '@/utility/cae-presets.js';
-import { addHole, bodyOf, heatBcOf, heatOf, insertVertex, loadCount, loadOf, nearestTarget, pressureOf, removeHole, removeVertex, setBody, setHeatBc, setLoad, setPressure, setSupport, supportOf } from '@/utility/cae-edit.js';
+import { addHole, bodyOf, heatBcOf, heatOf, insertVertex, loadCount, loadOf, nearestTarget, pressureOf, removeHole, removeVertex, setBody, setHeatBc, setLoad, setPressure, setSupport, supportOf, thermalKey } from '@/utility/cae-edit.js';
 import { fmt } from '@/utility/mech-expr.js';
 import { fetchWithLimit } from '@/utility/stl.js';
 import { chooseDriveFile, uploadFile } from '@/utility/drive.js';
@@ -333,7 +341,7 @@ const props = defineProps<{
 
 const FIXES = [null, 'x', 'y', 'xy'] as const;
 const HOLE_KEYS = ['x', 'y', 'r'] as const;
-const PLANES = ['stress', 'strain'] as const;
+const PLANES = ['stress', 'strain', 'axisym'] as const satisfies readonly CaePlane[];
 
 function initial(): { model: CaeModel; analysis: CaeAnalysis } {
 	if (props.open === 'handoff') {
@@ -363,6 +371,36 @@ const volFrac = computed(() => volFracPercent.value / 100);
 function change(f: (m: CaeModel) => CaeModel): void {
 	model.value = f(model.value);
 }
+
+//#region 軸対称（2026.12.0-mech.8）
+
+const axisym = computed(() => isAxisym(model.value));
+/** 軸対称として解けない理由。材料と条件の欄にも出す（計算の側と同じもの） */
+const axisymIssue = computed(() => (checkGeometry(model.value) === 'target' ? null : axisymProblem(model.value)));
+
+/** 座標と力の向きの名前。軸対称では x が半径 r、y が軸 z */
+function axisName(axis: 'x' | 'y'): string {
+	if (!axisym.value) return axis;
+	return axis === 'x' ? 'r' : 'z';
+}
+
+/** 穴の欄の名前。軸対称では、座標の r と穴の半径がまぎれないようにする */
+function holeLabel(key: 'x' | 'y' | 'r'): string {
+	if (key !== 'r') return axisName(key);
+	return axisym.value ? i18n.ts._mech._caeEditor.holeRadius : key;
+}
+
+function setPlane(plane: CaePlane): void {
+	if (isAxisym({ plane }) !== axisym.value) {
+		// 出なくなる欄と、向きの名前が替わる欄の理由を消す（欄も作り直すので、はねた値も消える）。
+		// パネルごと作り直すと、押したボタンの焦点が消えるので、formKey は使わない
+		clearErrors('thickness', 'fx', 'fxLimit', 'fy', 'fyLimit', 'pressure', 'pressureLimit', 'x', 'y', 'r', 'T', 'q', 'h', 'Tinf', 'ax', 'ay', 'cx', 'cy');
+		gravityKey.value++;
+	}
+	change(m => withPlane(m, plane));
+}
+
+//#endregion
 
 function targetName(t: CaeTarget): string {
 	return i18n.tsx._mech._caeEditor.target[t.kind]({ n: t.i + 1 });
@@ -451,11 +489,12 @@ function setFix(f: 'x' | 'y' | 'xy' | null): void {
 function setLoadPart(key: 'fx' | 'fy', v: unknown): void {
 	const t = selected.value;
 	if (t == null) return;
-	const n = readField(key, key === 'fx' ? 'Fx' : 'Fy', v, -CAE_LIMITS.force, CAE_LIMITS.force, 'N');
+	const name = `F${axisName(key === 'fx' ? 'x' : 'y')}`;
+	const n = readField(key, name, v, -CAE_LIMITS.force, CAE_LIMITS.force, 'N');
 	if (n == null) return;
 	const cur = loadOf(model.value, t);
 	const isNew = cur.fx === 0 && cur.fy === 0;
-	if (!checkLoadRoom(`${key}Limit`, key === 'fx' ? 'Fx' : 'Fy', isNew && n !== 0)) return;
+	if (!checkLoadRoom(`${key}Limit`, name, isNew && n !== 0)) return;
 	change(m => setLoad(m, t, key === 'fx' ? n : cur.fx, key === 'fy' ? n : cur.fy));
 }
 
@@ -496,7 +535,7 @@ function toggleGravity(): void {
 }
 
 function setAccel(key: 'ax' | 'ay', v: unknown): void {
-	const n = readField(key, key === 'ax' ? i18n.ts._mech._caeEditor.accelX : i18n.ts._mech._caeEditor.accelY, v, -CAE_LIMITS.accel, CAE_LIMITS.accel, 'm/s²');
+	const n = readField(key, key === 'ax' ? i18n.ts._mech._caeEditor.accelX : axisym.value ? i18n.ts._mech._caeEditor.accelZ : i18n.ts._mech._caeEditor.accelY, v, -CAE_LIMITS.accel, CAE_LIMITS.accel, 'm/s²');
 	if (n != null) change(m => setBody(m, { [key]: n }));
 }
 
@@ -524,8 +563,8 @@ function setSpinCenter(key: 'cx' | 'cy', v: unknown): void {
 function setVertex(axis: 0 | 1, v: unknown): void {
 	const t = selected.value;
 	if (t == null || t.kind !== 'vertex') return;
-	const name = axis === 0 ? 'x' : 'y';
-	const n = readField(name, name, v, -CAE_LIMITS.coord, CAE_LIMITS.coord, 'mm');
+	const key = axis === 0 ? 'x' : 'y';
+	const n = readField(key, axisName(key), v, -CAE_LIMITS.coord, CAE_LIMITS.coord, 'mm');
 	if (n == null) return;
 	change(m => ({ ...m, outline: m.outline.map((p, i) => (i === t.i ? (axis === 0 ? [n, p[1]] : [p[0], n]) : p)) }));
 }
@@ -533,7 +572,7 @@ function setVertex(axis: 0 | 1, v: unknown): void {
 function setHole(key: 'x' | 'y' | 'r', v: unknown): void {
 	const t = selected.value;
 	if (t == null || t.kind !== 'hole') return;
-	const n = readField(key, key, v, key === 'r' ? CAE_LENGTH_MIN : -CAE_LIMITS.coord, CAE_LIMITS.coord, 'mm');
+	const n = readField(key, holeLabel(key), v, key === 'r' ? CAE_LENGTH_MIN : -CAE_LIMITS.coord, CAE_LIMITS.coord, 'mm');
 	if (n == null) return;
 	change(m => ({ ...m, holes: m.holes.map((h, i) => (i === t.i ? { ...h, [key]: n } : h)) }));
 }
@@ -555,14 +594,14 @@ const thermal = shallowRef<{ T: Float64Array; time: number | null; fingerprint: 
 /** 基準温度（応力が 0 になる温度）[°C]。受け取ったときは熱の初めの温度 */
 const tRef = ref(20);
 
-/** 温度の分布を決める条件（形・穴・メッシュの大きさ・熱の条件・密度）。替わったら受け取った温度を捨てる。支えと荷重は温度にもメッシュにも効かない */
-const thermalKey = computed(() => JSON.stringify([model.value.outline, model.value.holes, model.value.meshSize, model.value.heat ?? null, densityOf(model.value)]));
-watch(thermalKey, (k) => {
+/** 温度の分布を決める条件の印。替わったら受け取った温度を捨てる（平面で解いた温度を、軸対称の応力に使わないためにも） */
+const currentThermalKey = computed(() => thermalKey(model.value));
+watch(currentThermalKey, (k) => {
 	if (thermal.value != null && thermal.value.key !== k) thermal.value = null;
 });
 
 function onCouple(t: { T: Float64Array; time: number | null; fingerprint: string }): void {
-	thermal.value = { ...t, key: thermalKey.value };
+	thermal.value = { ...t, key: currentThermalKey.value };
 	tRef.value = heat.value.T0;
 	analysis.value = 'static';
 }
@@ -784,7 +823,8 @@ watch(presetsHere, list => {
 const presetDims = ref<Record<string, number>>({});
 const presetLoad = ref(0);
 const presetError = ref(false);
-const presetSkewed = ref(false);
+/** 今の直交異方性の材料では、そのひな形を作れない理由（2026.12.0-mech.8） */
+const presetOrtho = ref<ReturnType<typeof presetOrthoProblem>>(null);
 
 function pickPreset(p: CaePreset): void {
 	const d = presetDefaults(p);
@@ -802,10 +842,10 @@ async function buildPreset(): Promise<void> {
 	let next = src != null ? parseCaeMfm(src) : null;
 	// 保存したファイルで読めない寸法（小さすぎる穴など）も断る
 	if (next != null && validateCaeModel(next.model) == null) next = null;
-	// 4 分の 1 だけを解く形は、材料も x 軸・y 軸について対称でなければならない（2026.12.0-mech.8）
-	presetSkewed.value = SYMMETRIC_PRESETS.includes(p) && model.value.ortho != null && !isAxisSymmetricOrtho(model.value.ortho);
-	presetError.value = next == null || presetSkewed.value;
-	if (next == null || presetSkewed.value) return;
+	// 4 分の 1 だけを解く形と軸対称の形には、使えない直交異方性の材料がある（2026.12.0-mech.8）
+	presetOrtho.value = presetOrthoProblem(p, model.value.ortho);
+	presetError.value = next == null || presetOrtho.value != null;
+	if (next == null || presetOrtho.value != null) return;
 	const { canceled } = await os.confirm({ type: 'warning', text: i18n.ts._mech._caeEditor.presetConfirm });
 	if (canceled) return;
 	// 材料は今のものを残す（選んだ材料や自分で入れた定数を、形を作り直すたびに失わないように）。熱伝導率と比熱もその材料の値に

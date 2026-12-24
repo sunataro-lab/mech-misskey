@@ -24,7 +24,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, onMounted, onUnmounted, useTemplateRef, watch } from 'vue';
 import type { CaeMesh } from '@/utility/cae-mesh.js';
 import type { CaeField, CaeMode } from '@/utility/cae-fem.js';
-import { signedArea } from '@/utility/cae-model.js';
+import { isAxisym, signedArea } from '@/utility/cae-model.js';
 import type { CaeModel } from '@/utility/cae-model.js';
 import type { CaeQuantity } from '@/utility/cae-presets.js';
 import { SAFETY_MAX, nearestNode, safetyFactor } from '@/utility/cae-export.js';
@@ -90,6 +90,7 @@ const values = computed((): Float64Array | null => {
 		case 'sx': return f.sx;
 		case 'sy': return f.sy;
 		case 'txy': return f.txy;
+		case 'st': return f.st ?? null;
 		case 'safety': {
 			// 色は 0〜SAFETY_MAX。それより大きい所（応力が 0 の所を含む）は同じ色
 			const sf = safetyFactor(props.model, f);
@@ -161,6 +162,19 @@ const extent = computed(() => {
 		maxX = Math.max(maxX, x); maxY = Math.max(maxY, y);
 	}
 	return { minX, minY, maxX, maxY, size: Math.max(maxX - minX, maxY - minY) || 1 };
+});
+
+/** 軸対称のモデルか（2026.12.0-mech.8） */
+const axisym = computed(() => isAxisym(props.model));
+
+/**
+ * 図に入れる範囲。軸対称では回転軸（x = 0）まで広げる。形が軸から離れすぎていて（薄い円筒など）、
+ * 軸まで入れると形が小さくなりすぎるときは、形だけにする
+ */
+const frameBox = computed(() => {
+	const { minX, minY, maxX, maxY, size } = extent.value;
+	const left = axisym.value && minX <= 2 * size ? Math.min(0, minX) : minX;
+	return { minX: left, minY, maxX, maxY, size: Math.max(maxX - left, maxY - minY) || 1 };
 });
 
 const autoScale = computed(() => {
@@ -236,6 +250,47 @@ function drawPressures(ctx: CanvasRenderingContext2D, s: number): void {
 	}
 }
 
+/**
+ * 軸対称の回転軸（2026.12.0-mech.8）。x = 0 の一点鎖線。図に入らないときは、左の端に軸の向きの矢印を描く。
+ * 軸のまわりの回転があれば、軸の上の端に、軸を回る向きの矢印を添える
+ */
+function drawAxis(ctx: CanvasRenderingContext2D, cssW: number, cssH: number, fg: string, accent: string): void {
+	const [ax] = toScreen(0, 0);
+	const inside = ax >= 0 && ax <= cssW;
+	const omega = props.heatBc ? 0 : props.model.body?.omega ?? 0;
+	ctx.save();
+	ctx.strokeStyle = fg;
+	ctx.fillStyle = fg;
+	ctx.lineWidth = 1;
+	ctx.globalAlpha = 0.8;
+	ctx.font = '11px sans-serif';
+	ctx.textBaseline = 'top';
+	if (inside) {
+		ctx.setLineDash([12, 3, 2, 3]);
+		ctx.beginPath(); ctx.moveTo(ax, 0); ctx.lineTo(ax, cssH); ctx.stroke();
+		ctx.setLineDash([]);
+		ctx.fillText('z', ax + (omega !== 0 ? 14 : 4), 2);
+	} else {
+		arrow(ctx, 22, 8, 4, 8);
+		ctx.fillText('r = 0', 26, 2);
+	}
+	if (omega !== 0) {
+		// 上から見て反時計回りが正。手前（下の半分）では左から右へ動く
+		const cx = inside ? Math.max(12, ax) : 14;
+		const cy = inside ? 10 : 24;
+		const dir = omega > 0 ? 1 : -1;
+		ctx.globalAlpha = 1;
+		ctx.strokeStyle = accent;
+		ctx.fillStyle = accent;
+		ctx.lineWidth = 2;
+		ctx.beginPath();
+		ctx.ellipse(cx, cy, 10, 4, 0, 0.7 * Math.PI, 2.3 * Math.PI);
+		ctx.stroke();
+		arrow(ctx, cx - dir * 6, cy + 4, cx + dir * 4, cy + 4, 6);
+	}
+	ctx.restore();
+}
+
 /** 体積力（2026.12.0-mech.8）。右上に力の向きの矢印と、回転の中心の印を描く。形の線や物差しと重なっても読めるよう、下に丸を敷く */
 function drawBody(ctx: CanvasRenderingContext2D, cssW: number, accent: string): void {
 	const b = props.model.body;
@@ -258,7 +313,8 @@ function drawBody(ctx: CanvasRenderingContext2D, cssW: number, accent: string): 
 		plate(cx, cy, 17);
 		arrow(ctx, cx - b.ax / a * 11, cy + b.ay / a * 11, cx + b.ax / a * 11, cy - b.ay / a * 11, 6);
 	}
-	if (b.omega !== 0) {
+	// 軸対称の回転は、回転軸の印（drawAxis）に描く
+	if (b.omega !== 0 && !axisym.value) {
 		const [cx, cy] = toScreen(b.cx, b.cy);
 		// 角速度が正なら反時計回り。画面は y が下向きなので、角度の符号を逆にして描く
 		const dir = b.omega > 0 ? -1 : 1;
@@ -285,7 +341,7 @@ function draw() {
 	if (canvas == null || root == null) return;
 	const dpr = Math.min(2, window.devicePixelRatio || 1);
 	const cssW = Math.max(120, root.clientWidth);
-	const e = extent.value;
+	const e = frameBox.value;
 	const pad = 0.08 * e.size;
 	const w = e.maxX - e.minX + 2 * pad;
 	const h = e.maxY - e.minY + 2 * pad;
@@ -313,7 +369,7 @@ function draw() {
 	let k = 0;
 	if (props.mode != null && mesh != null) {
 		du = props.mode.shape;
-		k = 0.08 * e.size * (props.playing ? Math.sin(phase) : 1);
+		k = 0.08 * extent.value.size * (props.playing ? Math.sin(phase) : 1);
 	} else if (props.field != null) {
 		du = props.field.u;
 		k = props.scale ?? autoScale.value;
@@ -393,6 +449,7 @@ function draw() {
 	}
 	ctx.setLineDash([]);
 	ctx.globalAlpha = 1;
+	if (axisym.value) drawAxis(ctx, cssW, cssH, fg, accent);
 
 	// 支え（太い線）と荷重（矢印）
 	const targetPath = (t: CaeModel['supports'][number]['target']) => {
@@ -502,7 +559,7 @@ function draw() {
 		const len = bar.m * 1000 * s;
 		// 回転の中心が左下に近いとき（4 分の 1 の円板など）は、印と重ならないよう右下に置く
 		const b = props.model.body;
-		const spin = b != null && b.omega !== 0 && props.heatBc !== true ? toScreen(b.cx, b.cy) : null;
+		const spin = b != null && b.omega !== 0 && props.heatBc !== true && !axisym.value ? toScreen(b.cx, b.cy) : null;
 		const x0 = spin != null && spin[0] < len + 24 && spin[1] > cssH - 40 ? cssW - 8 - len : 8;
 		const y0 = cssH - 8;
 		ctx.save();
