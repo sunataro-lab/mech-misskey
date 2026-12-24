@@ -42,7 +42,7 @@ describe('編集ページのひな形の荷重', () => {
 	});
 
 	test('$[cae] で荷重を書かないときの値は変えない（前からのノートの結果が変わらない）', () => {
-		expect(CAE_PRESETS.map(p => parseCaeMfm(p)!.load)).toEqual([10e3, 100, 1e3, 5e3]);
+		expect((['plate-hole', 'cantilever', 'l-bracket', 'notch'] as const).map(p => parseCaeMfm(p)!.load)).toEqual([10e3, 100, 1e3, 5e3]);
 	});
 });
 

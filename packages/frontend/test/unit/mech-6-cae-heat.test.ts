@@ -12,7 +12,7 @@ import { buildMesh } from '@/utility/cae-mesh.js';
 import { CaeSolveError, optimizeTopology, solveStatic } from '@/utility/cae-fem.js';
 import { HEAT_FRAMES, solveHeat } from '@/utility/cae-heat.js';
 import { runCae } from '@/utility/cae-run.js';
-import { CAE_PRESETS, parseCaeMfm, presetDefaults, presetSource } from '@/utility/cae-presets.js';
+import { CAE_PRESETS, PRESET_ANALYSES, parseCaeMfm, presetDefaults, presetSource } from '@/utility/cae-presets.js';
 import { heatBcOf, insertVertex, setHeatBc } from '@/utility/cae-edit.js';
 
 // 辺の番号: 0 が下、1 が右、2 が上、3 が左（反時計回り）
@@ -150,6 +150,7 @@ describe('編集ページのひな形の寸法', () => {
 		for (const p of CAE_PRESETS) {
 			const d = presetDefaults(p);
 			for (const heat of [false, true]) {
+				if (heat && !PRESET_ANALYSES[p].includes('heat')) continue;
 				const src = presetSource(p, d.dims, d.load, heat)!;
 				const a = parseCaeMfm(src);
 				const b = parseCaeMfm(heat ? `${p} mode=heat` : p);

@@ -25,7 +25,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		@stopped="playing = false"
 	/>
 	<div :class="$style.buttons">
-		<button v-if="!running" class="_button" :class="[$style.button, $style.primary]" type="button" :disabled="geometry !== 'ok'" @keydown.enter.stop @click="run">
+		<button v-if="!running" class="_button" :class="[$style.button, $style.primary]" type="button" :disabled="geometry !== 'ok' || problem != null" @keydown.enter.stop @click="run">
 			<i class="ti ti-calculator"></i> {{ result == null ? i18n.ts._mech._cae.solve : i18n.ts._mech._cae.solveAgain }}
 		</button>
 		<button v-else class="_button" :class="$style.button" type="button" @keydown.enter.stop @click="cancel">
@@ -62,7 +62,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<span>{{ i18n.tsx._mech._cae.heatTime({ t: fmt(heatResult.frames[frameIndex]?.t ?? 0, 3) }) }}</span>
 	</div>
 	<progress v-if="running" :class="$style.progress" :value="progress" max="1"></progress>
+	<!-- 読み上げで知らせる入れ物は常に置き、中の文だけを出し入れする -->
+	<div :class="$style.note" role="status"><template v-if="waiting">{{ i18n.ts._mech._cae.waiting }}</template></div>
 	<div v-if="geometry !== 'ok'" :class="$style.error"><i class="ti ti-alert-triangle"></i> {{ i18n.ts._mech._cae.geometry[geometry] }}</div>
+	<div v-else-if="problem != null" :class="$style.error"><i class="ti ti-alert-triangle"></i> {{ i18n.ts._mech._cae.errors[problem] }}</div>
 	<div v-else-if="result != null && !result.ok" :class="$style.error"><i class="ti ti-alert-triangle"></i> {{ errorText(result.code) }}</div>
 	<div v-if="result?.ok" :class="$style.info">
 		<span>{{ i18n.tsx._mech._cae.meshInfo({ nodes: result.mesh.xy.length / 2, elements: result.mesh.tri.length / 6, size: fmt(result.mesh.size, 3) }) }}</span>
@@ -90,6 +93,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</template>
 	</div>
 	<div v-if="overYield" :class="$style.note"><i class="ti ti-info-circle"></i> {{ i18n.ts._mech._cae.overYield }}</div>
+	<div v-if="bodyText != null" :class="$style.info"><span>{{ bodyText }}</span></div>
+	<div v-if="loadNote != null" :class="$style.note">{{ loadNote }}</div>
 	<div :class="$style.note">{{ analysis === 'heat' ? i18n.ts._mech._cae.noteHeat : analysis === 'topology' ? i18n.ts._mech._cae.noteTopology : analysis === 'modal' ? i18n.ts._mech._cae.noteModal : i18n.ts._mech._cae.noteStatic }}</div>
 </div>
 </template>
@@ -97,10 +102,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed, onDeactivated, onUnmounted, ref, shallowRef, watch } from 'vue';
 import MkCaeView from '@/components/MkCaeView.vue';
-import { checkGeometry } from '@/utility/cae-model.js';
+import { checkGeometry, hasBody, hasPressure } from '@/utility/cae-model.js';
 import type { CaeModel } from '@/utility/cae-model.js';
 import type { CaeMesh } from '@/utility/cae-mesh.js';
-import { HEAT_QUANTITIES } from '@/utility/cae-presets.js';
+import { HEAT_QUANTITIES, analysisProblem } from '@/utility/cae-presets.js';
 import type { CaeAnalysis, CaeQuantity } from '@/utility/cae-presets.js';
 import type { CaeErrorCode, CaeRequest, CaeResult } from '@/utility/cae-run.js';
 import { caeCsv, meshFingerprint, safetyFactor, splitDisp } from '@/utility/cae-export.js';
@@ -151,6 +156,8 @@ const show = ref<CaeQuantity>(defaultShow(props.analysis, props.model.ortho != n
 const showMesh = ref(false);
 const running = ref(false);
 const progress = ref(0);
+/** ほかの計算が終わるのを待っている（2026.12.0-mech.8） */
+const waiting = ref(false);
 const result = shallowRef<CaeResult | null>(null);
 const liveMesh = shallowRef<CaeMesh | null>(null);
 const liveDensity = shallowRef<Float64Array | null>(null);
@@ -161,6 +168,28 @@ const probeNode = ref<number | null>(null);
 let job: CaeJob | null = null;
 
 const geometry = computed(() => checkGeometry(props.model));
+/** モデルの中身がこの計算に合わない理由（2026.12.0-mech.8） */
+const problem = computed(() => analysisProblem(props.model, props.analysis));
+/** 体積力と圧力の値（図の印には大きさが無いので、文字で出す。2026.12.0-mech.8） */
+const bodyText = computed(() => {
+	const m = props.model;
+	// トポロジー最適化は、体積力があると断るので圧力だけになる
+	if (props.analysis !== 'static' && props.analysis !== 'topology') return null;
+	const parts: string[] = [];
+	const b = m.body;
+	if (b != null && (b.ax !== 0 || b.ay !== 0)) parts.push(i18n.tsx._mech._cae.bodyAccel({ ax: fmt(b.ax), ay: fmt(b.ay) }));
+	if (b != null && b.omega !== 0) parts.push(i18n.tsx._mech._cae.bodySpin({ n: fmt(b.omega * 60 / (2 * Math.PI)), x: fmt(b.cx), y: fmt(b.cy) }));
+	const ps = [...new Set((m.pressures ?? []).filter(q => q.p !== 0).map(q => fmt(q.p)))];
+	if (ps.length > 0) parts.push(i18n.tsx._mech._cae.bodyPressure({ p: ps.slice(0, 4).join(', ') + (ps.length > 4 ? ', …' : '') }));
+	return parts.length === 0 ? null : parts.join(i18n.ts._mech._punct.sep);
+});
+/** 体積力・圧力を使ったモデルでの注記（2026.12.0-mech.8） */
+const loadNote = computed(() => {
+	const m = props.model;
+	if (props.analysis === 'modal') return (m.body?.omega ?? 0) !== 0 ? i18n.ts._mech._cae.noteModalSpin : null;
+	if ((props.analysis !== 'static' && props.analysis !== 'topology') || (!hasBody(m) && !hasPressure(m))) return null;
+	return i18n.ts._mech._cae.noteBody;
+});
 const mesh = computed(() => (result.value?.ok ? result.value.mesh : null) ?? liveMesh.value);
 const density = computed(() => (result.value?.ok && result.value.analysis === 'topology' ? result.value.topo.density : null) ?? liveDensity.value);
 const heatResult = computed(() => (result.value?.ok && result.value.analysis === 'heat' ? result.value.heat : null));
@@ -214,6 +243,7 @@ function clear(): void {
 	job?.cancel();
 	job = null;
 	running.value = false;
+	waiting.value = false;
 	result.value = null;
 	liveMesh.value = null;
 	liveDensity.value = null;
@@ -240,6 +270,7 @@ async function run(): Promise<void> {
 	if (props.analysis === 'static' && props.temperature != null) req.temp = { dT: Array.from(props.temperature.dT), fingerprint: props.temperature.fingerprint };
 	const current = startCae(req, (p) => {
 		progress.value = p.p;
+		waiting.value = p.waiting === true;
 		if (p.mesh != null) liveMesh.value = p.mesh;
 		if (p.density != null) liveDensity.value = p.density;
 	});
@@ -249,6 +280,7 @@ async function run(): Promise<void> {
 	if (job !== current) return;
 	job = null;
 	running.value = false;
+	waiting.value = false;
 	result.value = r;
 	// 固有振動は最初の、剛体でないモードを選ぶ
 	if (r.ok && r.analysis === 'modal') {

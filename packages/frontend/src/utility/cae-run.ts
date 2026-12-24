@@ -13,7 +13,8 @@ import { solveHeat } from '@/utility/cae-heat.js';
 import type { CaeHeatField } from '@/utility/cae-heat.js';
 import { checkGeometry } from '@/utility/cae-model.js';
 import type { CaeModel } from '@/utility/cae-model.js';
-import type { CaeAnalysis } from '@/utility/cae-presets.js';
+import { analysisProblem } from '@/utility/cae-presets.js';
+import type { CaeAnalysis, CaeAnalysisProblem } from '@/utility/cae-presets.js';
 import { meshFingerprint } from '@/utility/cae-export.js';
 
 /** 節点の数の上限（静解析・固有振動・熱伝導。トポロジー最適化は繰り返すので小さく。熱は 1 節点 1 自由度なので静解析と同じでも軽い） */
@@ -33,7 +34,7 @@ export type CaeRequest = {
 	temp?: { dT: number[]; fingerprint: string };
 };
 
-export type CaeErrorCode = 'geometry' | 'tooMany' | 'holeSmall' | 'mesh' | 'unstable' | 'noSupport' | 'noLoad' | 'tempMismatch' | 'failed' | 'timeout' | 'cancelled' | 'unsupported';
+export type CaeErrorCode = 'geometry' | 'tooMany' | 'holeSmall' | 'mesh' | 'unstable' | 'noSupport' | 'noLoad' | 'tempMismatch' | CaeAnalysisProblem | 'failed' | 'timeout' | 'cancelled' | 'unsupported';
 
 export type CaeResult =
 	| { ok: true; analysis: 'static'; mesh: CaeMesh; field: CaeField }
@@ -42,10 +43,14 @@ export type CaeResult =
 	| { ok: true; analysis: 'heat'; mesh: CaeMesh; heat: CaeHeatField }
 	| { ok: false; code: CaeErrorCode };
 
-export type CaeProgress = { p: number; mesh?: CaeMesh; density?: Float64Array };
+/** waiting は、ほかの計算が終わるのを待っている間だけ true（2026.12.0-mech.8） */
+export type CaeProgress = { p: number; waiting?: boolean; mesh?: CaeMesh; density?: Float64Array };
 
 export function runCae(req: CaeRequest, onProgress?: (p: CaeProgress) => void): CaeResult {
 	if (checkGeometry(req.model) !== 'ok') return { ok: false, code: 'geometry' };
+	// モデルの中身がその計算に合わないものは、画面だけでなくここでも断る（2026.12.0-mech.8）
+	const problem = analysisProblem(req.model, req.analysis);
+	if (problem != null) return { ok: false, code: problem };
 	let mesh: CaeMesh;
 	try {
 		mesh = buildMesh(req.model, { maxNodes: CAE_MAX_NODES[req.analysis] });

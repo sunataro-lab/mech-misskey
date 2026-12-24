@@ -48,7 +48,8 @@ const dimsText = computed(() => {
 		const time = heat.time == null ? i18n.ts._mech._cae.steady : `${fmt(heat.time)} s`;
 		return `${dims} mm, ${mat}, k = ${fmt(heat.k)} W/(m·K), t = ${fmt(p.model.thickness)} mm, ${time}`;
 	}
-	return `${dims} mm, ${i18n.ts._mech._cae.load} ${fmt(p.load)} N, ${mat}, t = ${fmt(p.model.thickness)} mm`;
+	const load = p.loadUnit === 'N' ? i18n.ts._mech._cae.load : i18n.ts._mech._cae.loadRpm;
+	return `${dims} mm, ${load} ${fmt(p.load)} ${p.loadUnit}, ${mat}, t = ${fmt(p.model.thickness)} mm`;
 });
 
 /**

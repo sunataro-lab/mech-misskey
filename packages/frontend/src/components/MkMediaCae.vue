@@ -34,7 +34,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<div v-if="tooLarge" :class="$style.note">{{ i18n.tsx._mech._caeFile.tooLarge({ max: bytes(CAE_LIMITS.fileBytes) }) }}</div>
 		<div v-if="state === 'loading'" :class="$style.note"><MkLoading :em="true"/></div>
-		<div v-if="state === 'error'" :class="$style.note"><i class="ti ti-alert-triangle"></i> {{ i18n.ts._mech._caeFile.loadFailed }}</div>
+		<div v-if="state === 'error'" :class="$style.note"><i class="ti ti-alert-triangle"></i> {{ newer ? i18n.ts._mech._caeFile.newer : i18n.ts._mech._caeFile.loadFailed }}</div>
 		<div v-if="state === 'ready' && model != null" :class="$style.stage" @click.stop>
 			<div :class="$style.tabs">
 				<button v-for="a in ANALYSES" :key="a" class="_button" :class="[$style.tab, analysis === a ? $style.active : null]" type="button" :aria-pressed="analysis === a" @keydown.enter.stop @click="analysis = a">{{ i18n.ts._mech._cae.analysis[a] }}</button>
@@ -49,8 +49,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, onUnmounted, ref, shallowRef } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkCaePanel from '@/components/MkCaePanel.vue';
-import { CAE_HANDOFF_KEY, CAE_LIMITS, validateCaeModel } from '@/utility/cae-model.js';
+import { CAE_HANDOFF_KEY, CAE_LIMITS, finalizeModel, isNewerCaeModel, validateCaeModel } from '@/utility/cae-model.js';
 import type { CaeModel } from '@/utility/cae-model.js';
+import { analysisProblem } from '@/utility/cae-presets.js';
 import type { CaeAnalysis } from '@/utility/cae-presets.js';
 import { fetchWithLimit } from '@/utility/stl.js';
 import { shouldHideFileByDefault, canRevealFile } from '@/utility/sensitive-file.js';
@@ -66,10 +67,17 @@ const router = useRouter();
 const hide = ref(shouldHideFileByDefault(props.media));
 const tooLarge = computed(() => props.media.size > CAE_LIMITS.fileBytes);
 const state = ref<'idle' | 'loading' | 'ready' | 'error'>('idle');
+/** 新しい版で作られたファイルか（壊れたファイルと分けて知らせる。2026.12.0-mech.8） */
+const newer = ref(false);
 const model = shallowRef<CaeModel | null>(null);
 const analysis = ref<CaeAnalysis>('static');
-// 熱の条件が付いたモデルだけ、熱伝導のタブを出す（mech.6）
-const ANALYSES = computed((): CaeAnalysis[] => (model.value?.heat != null ? ['static', 'modal', 'topology', 'heat'] : ['static', 'modal', 'topology']));
+// 熱の条件が付いたモデルだけ、熱伝導のタブを出す（mech.6）。モデルの中身に合わない計算のタブは出さない（2026.12.0-mech.8）
+const ANALYSES = computed((): CaeAnalysis[] => {
+	const m = model.value;
+	if (m == null) return [];
+	const all: CaeAnalysis[] = m.heat != null ? ['static', 'modal', 'topology', 'heat'] : ['static', 'modal', 'topology'];
+	return all.filter(a => analysisProblem(m, a) == null);
+});
 let abort: AbortController | null = null;
 
 async function reveal() {
@@ -80,12 +88,15 @@ async function reveal() {
 async function open() {
 	if (tooLarge.value) return;
 	state.value = 'loading';
+	newer.value = false;
 	abort = new AbortController();
 	const signal = abort.signal;
 	try {
 		const buf = await fetchWithLimit(props.media.url, CAE_LIMITS.fileBytes, signal);
 		if (signal.aborted) return;
-		const m = validateCaeModel(JSON.parse(new TextDecoder().decode(buf)));
+		const json: unknown = JSON.parse(new TextDecoder().decode(buf));
+		newer.value = isNewerCaeModel(json);
+		const m = validateCaeModel(json);
 		if (m == null) throw new Error('invalid model');
 		model.value = m;
 		state.value = 'ready';
@@ -108,7 +119,7 @@ function close() {
 function openEditor() {
 	if (model.value == null) return;
 	try {
-		window.sessionStorage.setItem(CAE_HANDOFF_KEY, JSON.stringify(model.value));
+		window.sessionStorage.setItem(CAE_HANDOFF_KEY, JSON.stringify(finalizeModel(model.value)));
 	} catch {
 		return;
 	}

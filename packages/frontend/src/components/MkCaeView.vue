@@ -24,6 +24,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, onMounted, onUnmounted, useTemplateRef, watch } from 'vue';
 import type { CaeMesh } from '@/utility/cae-mesh.js';
 import type { CaeField, CaeMode } from '@/utility/cae-fem.js';
+import { signedArea } from '@/utility/cae-model.js';
 import type { CaeModel } from '@/utility/cae-model.js';
 import type { CaeQuantity } from '@/utility/cae-presets.js';
 import { SAFETY_MAX, nearestNode, safetyFactor } from '@/utility/cae-export.js';
@@ -170,6 +171,99 @@ function cssVar(name: string, fallback: string): string {
 	if (el == null) return fallback;
 	const v = getComputedStyle(el).getPropertyValue(name).trim();
 	return v === '' ? fallback : v;
+}
+
+/** 矢印（始点から終点へ。先は小さな三角） */
+function arrow(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, head = 5): void {
+	const len = Math.hypot(x1 - x0, y1 - y0);
+	if (len === 0) return;
+	const ux = (x1 - x0) / len;
+	const uy = (y1 - y0) / len;
+	ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+	ctx.beginPath();
+	ctx.moveTo(x1, y1);
+	ctx.lineTo(x1 - ux * head - uy * head / 2, y1 - uy * head + ux * head / 2);
+	ctx.lineTo(x1 - ux * head + uy * head / 2, y1 - uy * head - ux * head / 2);
+	ctx.closePath();
+	ctx.fill();
+}
+
+/** 圧力（2026.12.0-mech.8）。縁に垂直な短い矢印を並べる。押すときは縁に向かい、引くとき（負の値）は縁から離れる */
+function drawPressures(ctx: CanvasRenderingContext2D, s: number): void {
+	const o = props.model.outline;
+	ctx.lineWidth = 1.5;
+	const at = (x: number, y: number, nx: number, ny: number, push: boolean, L = 14) => {
+		// (nx, ny) は形の外を向く単位ベクトル。画面の y は下向き
+		const [px, py] = toScreen(x, y);
+		const qx = px + nx * L;
+		const qy = py - ny * L;
+		if (push) arrow(ctx, qx, qy, px, py); else arrow(ctx, px, py, qx, qy);
+	};
+	const orient = signedArea(o) >= 0 ? 1 : -1;
+	for (const { target, p } of props.model.pressures ?? []) {
+		if (target.kind === 'edge') {
+			const a = o[target.i];
+			const b = o[(target.i + 1) % o.length];
+			const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+			if (len === 0) continue;
+			const nx = orient * (b[1] - a[1]) / len;
+			const ny = -orient * (b[0] - a[0]) / len;
+			const [ax, ay] = toScreen(...a);
+			const [bx, by] = toScreen(...b);
+			const count = Math.max(1, Math.min(20, Math.round(Math.hypot(bx - ax, by - ay) / 18)));
+			for (let k = 0; k < count; k++) {
+				const t = (k + 0.5) / count;
+				at(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, nx, ny, p > 0);
+			}
+		} else if (target.kind === 'hole') {
+			const hole = props.model.holes[target.i];
+			for (let k = 0; k < 8; k++) {
+				const th = 2 * Math.PI * k / 8;
+				// 穴の縁では、形の外は穴の中心の向き
+				at(hole.x + hole.r * Math.cos(th), hole.y + hole.r * Math.sin(th), -Math.cos(th), -Math.sin(th), p > 0, Math.min(14, hole.r * s));
+			}
+		}
+	}
+}
+
+/** 体積力（2026.12.0-mech.8）。右上に力の向きの矢印と、回転の中心の印を描く。形の線や物差しと重なっても読めるよう、下に丸を敷く */
+function drawBody(ctx: CanvasRenderingContext2D, cssW: number, accent: string): void {
+	const b = props.model.body;
+	if (b == null) return;
+	ctx.save();
+	const panel = cssVar('--MI_THEME-panel', '#fff');
+	const plate = (x: number, y: number, r: number) => {
+		ctx.globalAlpha = 0.85;
+		ctx.fillStyle = panel;
+		ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.fill();
+		ctx.globalAlpha = 1;
+		ctx.fillStyle = accent;
+	};
+	ctx.strokeStyle = accent;
+	ctx.lineWidth = 2;
+	const a = Math.hypot(b.ax, b.ay);
+	if (a > 0) {
+		const cx = cssW - 22;
+		const cy = 22;
+		plate(cx, cy, 17);
+		arrow(ctx, cx - b.ax / a * 11, cy + b.ay / a * 11, cx + b.ax / a * 11, cy - b.ay / a * 11, 6);
+	}
+	if (b.omega !== 0) {
+		const [cx, cy] = toScreen(b.cx, b.cy);
+		// 角速度が正なら反時計回り。画面は y が下向きなので、角度の符号を逆にして描く
+		const dir = b.omega > 0 ? -1 : 1;
+		plate(cx, cy, 15);
+		const end = dir * 1.5 * Math.PI;
+		ctx.beginPath();
+		ctx.arc(cx, cy, 9, 0, end, dir < 0);
+		ctx.stroke();
+		const tx = -Math.sin(end) * dir;
+		const ty = Math.cos(end) * dir;
+		const ex = cx + 9 * Math.cos(end);
+		const ey = cy + 9 * Math.sin(end);
+		arrow(ctx, ex, ey, ex + tx * 5, ey + ty * 5, 5);
+	}
+	ctx.restore();
 }
 
 let toScreen: (x: number, y: number) => [number, number] = (x, y) => [x, y];
@@ -358,6 +452,9 @@ function draw() {
 		ctx.closePath();
 		ctx.fill();
 	}
+	if (heatBcs == null) {
+		drawPressures(ctx, s);
+	}
 	// 最大の点（安全率は最小の点）
 	if (props.field != null && mesh != null && props.mode == null && props.density == null) {
 		const v = values.value!;
@@ -390,7 +487,10 @@ function draw() {
 	const bar = niceLength(cssW / 4 / s / 1000);
 	if (bar != null) {
 		const len = bar.m * 1000 * s;
-		const x0 = 8;
+		// 回転の中心が左下に近いとき（4 分の 1 の円板など）は、印と重ならないよう右下に置く
+		const b = props.model.body;
+		const spin = b != null && b.omega !== 0 && props.heatBc !== true ? toScreen(b.cx, b.cy) : null;
+		const x0 = spin != null && spin[0] < len + 24 && spin[1] > cssH - 40 ? cssW - 8 - len : 8;
 		const y0 = cssH - 8;
 		ctx.save();
 		ctx.strokeStyle = fg;
@@ -405,6 +505,7 @@ function draw() {
 		ctx.fillText(bar.label, x0, y0 - 6);
 		ctx.restore();
 	}
+	if (heatBcs == null) drawBody(ctx, cssW, accent);
 }
 
 function pick(ev: PointerEvent) {

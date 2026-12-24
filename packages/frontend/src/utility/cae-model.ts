@@ -5,7 +5,8 @@
 
 // 2 次元の CAE（平面の応力解析）の形のデータ（Mech-Misskey で追加。mech.5）。
 // 単位は mm・N・MPa・t（質量）・s。ノートに添付する JSON のファイル（*.mechcae.json）もこの形。
-// 直交異方性の材料（mech.8）を使うモデルだけ version 2 で書く（前の版の読み手は version 2 を開けない）
+// 直交異方性の材料（mech.8）を使うモデルだけ version 2、体積力か圧力（2026.12.0-mech.8）を使うモデルだけ version 3 で書く
+// （前の版の読み手は、知らない version のファイルを開けない）。version は中身から決める（modelVersion）
 
 import { LAMINA_PRESETS, LAYUP_MAX_LENGTH, abd, invert, laminaProblem, parseLayup } from '@/utility/composite.js';
 import type { Abd, M3 } from '@/utility/composite.js';
@@ -48,10 +49,28 @@ export type CaeOrtho = Omit<Lamina, 't'> & {
 	layup?: string;
 };
 
+/**
+ * 体積力（2026.12.0-mech.8）。重力や加速度による一様な力 ρ·(ax, ay) と、点 (cx, cy) のまわりの回転による遠心力 ρ·ω²·r。
+ * 加速する物に乗って見るときは、加速度と逆の向きを入れる（慣性力の向き）
+ */
+export type CaeBody = {
+	/** 加速度 [m/s²]（この向きに力がかかる。重力なら ay = −9.81） */
+	ax: number;
+	ay: number;
+	/** 角速度 [rad/s] */
+	omega: number;
+	/** 回転の中心 [mm] */
+	cx: number;
+	cy: number;
+};
+
+/** 圧力 [MPa]（2026.12.0-mech.8）。辺か穴の縁に、面に垂直にかかる。形を押す向きが正 */
+export type CaePressure = { target: CaeTarget; p: number };
+
 export type CaeModel = {
 	type: 'mech-cae';
-	/** 直交異方性の材料があれば 2、無ければ 1 */
-	version: 1 | 2;
+	/** 体積力か圧力があれば 3、無くて直交異方性の材料があれば 2、どちらも無ければ 1（modelVersion で決める） */
+	version: 1 | 2 | 3;
 	/** 外形の多角形（反時計回りにそろえる） [mm] */
 	outline: Vec2[];
 	/** 円の穴 [mm] */
@@ -71,7 +90,53 @@ export type CaeModel = {
 	heat?: CaeHeat;
 	/** 直交異方性の材料（mech.8）。あれば弾性と熱膨張はこちらを使う */
 	ortho?: CaeOrtho;
+	/** 体積力（2026.12.0-mech.8） */
+	body?: CaeBody;
+	/** 圧力（2026.12.0-mech.8）。荷重と合わせて CAE_LIMITS.loads まで */
+	pressures?: CaePressure[];
 };
+
+/** 体積力がかかるか（全部 0 なら、無いのと同じ） */
+export function hasBody(m: Pick<CaeModel, 'body'>): boolean {
+	return m.body != null && (m.body.ax !== 0 || m.body.ay !== 0 || m.body.omega !== 0);
+}
+
+/** 圧力がかかるか（0 の圧力は無いのと同じ） */
+export function hasPressure(m: Pick<CaeModel, 'pressures'>): boolean {
+	return m.pressures?.some(q => q.p !== 0) ?? false;
+}
+
+/** モデルの中身から決まる version */
+export function modelVersion(m: Pick<CaeModel, 'body' | 'pressures' | 'ortho'>): 1 | 2 | 3 {
+	if (hasBody(m) || hasPressure(m)) return 3;
+	return m.ortho != null ? 2 : 1;
+}
+
+/** version だけを中身に合わせる（編集の途中で使う。回転数を 0 にしても、入れてあった回転の中心は残す） */
+export function syncVersion(m: CaeModel): CaeModel {
+	return { ...m, version: modelVersion(m) };
+}
+
+/**
+ * version を中身に合わせ、効かない欄（0 の体積力と圧力）を落とす。保存・共有・編集ページへの受け渡しでは必ずこれを通す
+ * （版の数だけ古いままだと、前の版で自重が黙って抜けて解ける）
+ */
+export function finalizeModel(m: CaeModel): CaeModel {
+	const out = syncVersion(m);
+	if (!hasBody(m)) delete out.body;
+	if (hasPressure(m)) out.pressures = m.pressures!.filter(q => q.p !== 0); else delete out.pressures;
+	return out;
+}
+
+/**
+ * 体積力の単位の換算。密度 [t/mm³] と、加速度 [mm/s²]・ω² [1/s²]。
+ * ρ × 加速度が N/mm³、ρ × ω² × 距離 [mm] も N/mm³ になる（t·mm/s² = N）
+ */
+export function bodyInSolverUnits(m: CaeModel): { rho: number; ax: number; ay: number; omega2: number; cx: number; cy: number } | null {
+	if (m.body == null || !hasBody(m)) return null;
+	const b = m.body;
+	return { rho: densityOf(m) * 1e-12, ax: b.ax * 1000, ay: b.ay * 1000, omega2: b.omega * b.omega, cx: b.cx, cy: b.cy };
+}
 
 /** 直交異方性の材料の例（composite.ts の 3 つ。向きは 0°） */
 export function orthoPreset(key: LaminaKey, angle = 0): CaeOrtho {
@@ -103,6 +168,12 @@ export function orthoLaminate(o: CaeOrtho): { plies: number[]; r: Abd; Ah: M3; A
 	return { plies, r, Ah, AhInv: inv.flat() };
 }
 
+/** 剛性が x 軸・y 軸について対称か（A16 = A26 = 0。向きが 0° か 90° の一方向材や、つり合った積層。2026.12.0-mech.8） */
+export function isAxisSymmetricOrtho(o: CaeOrtho): boolean {
+	const L = orthoLaminate(o);
+	return L != null && Math.max(Math.abs(L.Ah[2]), Math.abs(L.Ah[5])) <= 1e-9 * Math.max(L.Ah[0], L.Ah[4]);
+}
+
 /** 質量に使う密度 [kg/m³]（直交異方性の材料があればその値） */
 export function densityOf(m: CaeModel): number {
 	return m.ortho?.rho ?? m.material.rho;
@@ -112,8 +183,8 @@ export function densityOf(m: CaeModel): number {
 export function withOrtho(m: CaeModel, ortho: CaeOrtho | null): CaeModel {
 	const rest: CaeModel = { ...m };
 	delete rest.ortho;
-	if (ortho == null) return { ...rest, version: 1 };
-	return { ...rest, version: 2, plane: 'stress', ortho };
+	if (ortho == null) return syncVersion(rest);
+	return syncVersion({ ...rest, plane: 'stress', ortho });
 }
 
 /** 熱の境界の条件（mech.6）。書いていない辺・穴は断熱 */
@@ -241,11 +312,18 @@ export const CAE_LIMITS = {
 	outlineVertices: 64,
 	holes: 12,
 	supports: 32,
+	/** 荷重と圧力を合わせた数 */
 	loads: 32,
 	heatBcs: 32,
 	/** 座標の大きさ [mm] */
 	coord: 1e5,
 	force: 1e9,
+	/** 圧力の大きさ [MPa] */
+	pressure: 1e5,
+	/** 体積力の加速度の大きさ [m/s²] */
+	accel: 1e5,
+	/** 角速度 [rad/s]（およそ 95 万 min⁻¹） */
+	omega: 1e5,
 	/** JSON のファイルの大きさ [byte] */
 	fileBytes: 64 * 1024,
 };
@@ -329,11 +407,12 @@ export function checkGeometry(m: CaeModel): 'ok' | 'outline' | 'selfIntersect' |
 			if (Math.hypot(h.x - g.x, h.y - g.y) < (h.r + g.r) * 1.05) return 'hole';
 		}
 	}
+	if ((m.pressures ?? []).some(p => p.target.kind === 'vertex')) return 'target';
 	const okTarget = (t: CaeTarget) => {
 		if (t.kind === 'hole') return t.i >= 0 && t.i < m.holes.length;
 		return t.i >= 0 && t.i < poly.length;
 	};
-	if (![...m.supports.map(s => s.target), ...m.loads.map(l => l.target), ...(m.heat?.bcs ?? []).map(b => b.target)].every(okTarget)) return 'target';
+	if (![...m.supports.map(s => s.target), ...m.loads.map(l => l.target), ...(m.pressures ?? []).map(p => p.target), ...(m.heat?.bcs ?? []).map(b => b.target)].every(okTarget)) return 'target';
 	return 'ok';
 }
 
@@ -349,6 +428,7 @@ export function normalizeOrientation(m: CaeModel): CaeModel {
 		outline: [...m.outline].reverse(),
 		supports: m.supports.map(s => ({ ...s, target: mapTarget(s.target) })),
 		loads: m.loads.map(l => ({ ...l, target: mapTarget(l.target) })),
+		...(m.pressures != null ? { pressures: m.pressures.map(p => ({ ...p, target: mapTarget(p.target) })) } : {}),
 		...(m.heat != null ? { heat: { ...m.heat, bcs: m.heat.bcs.map(b => ({ ...b, target: mapTarget(b.target) })) } } : {}),
 	};
 }
@@ -422,11 +502,50 @@ function readOrtho(v: unknown): CaeOrtho | null {
 	return out;
 }
 
+/** 体積力を確かめる（2026.12.0-mech.8）。だめなら null */
+function readBody(v: unknown): CaeBody | null {
+	if (typeof v !== 'object' || v == null) return null;
+	const o = v as Record<string, unknown>;
+	const L = CAE_LIMITS;
+	const ax = num(o.ax, -L.accel, L.accel);
+	const ay = num(o.ay, -L.accel, L.accel);
+	const omega = num(o.omega, -L.omega, L.omega);
+	const cx = num(o.cx, -L.coord, L.coord);
+	const cy = num(o.cy, -L.coord, L.coord);
+	if (ax == null || ay == null || omega == null || cx == null || cy == null) return null;
+	return { ax, ay, omega, cx, cy };
+}
+
+/** 圧力を確かめる（2026.12.0-mech.8）。だめなら null。room は荷重を除いた残りの数 */
+function readPressures(v: unknown, room: number): CaePressure[] | null {
+	if (!Array.isArray(v) || v.length > room) return null;
+	const out: CaePressure[] = [];
+	for (const e of v) {
+		if (typeof e !== 'object' || e == null) return null;
+		const o = e as Record<string, unknown>;
+		const target = readTarget(o.target);
+		const p = num(o.p, -CAE_LIMITS.pressure, CAE_LIMITS.pressure);
+		if (target == null || target.kind === 'vertex' || p == null) return null;
+		out.push({ target, p });
+	}
+	return out;
+}
+
+/** この版が読める version の最大。これより大きければ、新しい版で作られたファイル */
+export const CAE_VERSION_MAX = 3;
+
+/** 新しい版の Mech-Misskey で作られた CAE のファイルか（壊れたファイルと分けて知らせる。2026.12.0-mech.8） */
+export function isNewerCaeModel(v: unknown): boolean {
+	if (typeof v !== 'object' || v == null) return false;
+	const o = v as Record<string, unknown>;
+	return o.type === 'mech-cae' && typeof o.version === 'number' && Number.isInteger(o.version) && o.version > CAE_VERSION_MAX;
+}
+
 /** 読み込んだ JSON を確かめて形にする。だめなら null（知らない項目は捨てる） */
 export function validateCaeModel(v: unknown): CaeModel | null {
 	if (typeof v !== 'object' || v == null) return null;
 	const o = v as Record<string, unknown>;
-	if (o.type !== 'mech-cae' || (o.version !== 1 && o.version !== 2)) return null;
+	if (o.type !== 'mech-cae' || (o.version !== 1 && o.version !== 2 && o.version !== 3)) return null;
 	const L = CAE_LIMITS;
 	if (!Array.isArray(o.outline) || o.outline.length < 3 || o.outline.length > L.outlineVertices) return null;
 	const outline: Vec2[] = [];
@@ -487,13 +606,18 @@ export function validateCaeModel(v: unknown): CaeModel | null {
 	if (o.meshSize != null && meshSize == null) return null;
 	const heat = o.heat == null ? undefined : readHeat(o.heat);
 	if (heat === null) return null;
-	// version 1 は直交異方性の材料を持たない。version 2 は必ず持ち、平面応力
+	// version 1 は直交異方性の材料を持たない。version 2 は必ず持ち、平面応力。version 3 はどちらでもよい
 	if (o.version === 1 && o.ortho != null) return null;
-	const ortho = o.version === 2 ? readOrtho(o.ortho) : undefined;
+	const ortho = o.version === 2 || (o.version === 3 && o.ortho != null) ? readOrtho(o.ortho) : undefined;
 	if (ortho === null || (ortho != null && o.plane !== 'stress')) return null;
+	// 体積力と圧力は version 3 だけが持ち、version 3 は少なくとも 1 つを使う
+	if (o.version !== 3 && (o.body != null || o.pressures != null)) return null;
+	const body = o.body == null ? undefined : readBody(o.body);
+	const pressures = o.pressures == null ? undefined : readPressures(o.pressures, L.loads - loads.length);
+	if (body === null || pressures === null) return null;
 	const model: CaeModel = {
 		type: 'mech-cae',
-		version: ortho != null ? 2 : 1,
+		version: 1,
 		outline,
 		holes,
 		supports,
@@ -505,6 +629,10 @@ export function validateCaeModel(v: unknown): CaeModel | null {
 		meshSize,
 		...(heat != null ? { heat } : {}),
 		...(ortho != null ? { ortho } : {}),
+		...(body != null ? { body } : {}),
+		...(pressures != null ? { pressures } : {}),
 	};
-	return checkGeometry(model) === 'ok' ? normalizeOrientation(model) : null;
+	const final = finalizeModel(model);
+	if (final.version !== o.version) return null;
+	return checkGeometry(final) === 'ok' ? normalizeOrientation(final) : null;
 }

@@ -5,14 +5,36 @@
 
 // 2 次元の CAE の決まった形（MFM の $[cae plate-hole w=200 h=100 r=10 load=10kN] と、編集ページのひな形。Mech-Misskey で追加。mech.5）
 
-import { CAE_MATERIAL_EDITED, CAE_MATERIALS, heatDefaults, materialProblem } from '@/utility/cae-model.js';
+import { CAE_LIMITS, CAE_MATERIAL_EDITED, CAE_MATERIALS, finalizeModel, hasBody, heatDefaults, materialProblem } from '@/utility/cae-model.js';
 import type { CaeHeat, CaeHeatBc, CaeMaterial, CaeMaterialKey, CaeModel, Vec2 } from '@/utility/cae-model.js';
 import { finiteNumber, splitKeyValues } from '@/utility/mech-expr.js';
 
-export const CAE_PRESETS = ['plate-hole', 'cantilever', 'l-bracket', 'notch'] as const;
+export const CAE_PRESETS = ['plate-hole', 'cantilever', 'l-bracket', 'notch', 'disk'] as const;
 export type CaePreset = typeof CAE_PRESETS[number];
 
 export type CaeAnalysis = 'static' | 'modal' | 'topology' | 'heat';
+
+/**
+ * 形ごとに使える計算の種類（2026.12.0-mech.8）。回転円板は 4 分の 1 だけを解くので、対称でないモードが出ない固有振動や、
+ * 体積力を使えないトポロジー最適化、熱の条件が無い熱伝導は使わない
+ */
+export const PRESET_ANALYSES: Record<CaePreset, readonly CaeAnalysis[]> = {
+	'plate-hole': ['static', 'modal', 'topology', 'heat'],
+	'cantilever': ['static', 'modal', 'topology', 'heat'],
+	'l-bracket': ['static', 'modal', 'topology', 'heat'],
+	'notch': ['static', 'modal', 'topology', 'heat'],
+	'disk': ['static'],
+};
+
+/** モデルの中身がその計算に合わない理由（2026.12.0-mech.8） */
+export type CaeAnalysisProblem = 'bodyTopology';
+
+/** モデルの中身がその計算に合うか。合わなければ理由、合えば null（画面と計算の入口の両方で使う） */
+export function analysisProblem(model: CaeModel, analysis: CaeAnalysis): CaeAnalysisProblem | null {
+	if (analysis === 'topology' && hasBody(model)) return 'bodyTopology';
+	return null;
+}
+
 /** safety は安全率（mech.11。画面のボタンだけで、$[cae] の show= には無い） */
 export type CaeQuantity = 'mises' | 'sx' | 'sy' | 'txy' | 'disp' | 'temp' | 'flux' | 'strength' | 'safety';
 
@@ -26,9 +48,27 @@ export type CaeMfm = {
 	show: CaeQuantity;
 	/** 読んだ寸法（表示用） */
 	dims: [string, number][];
-	/** 荷重の大きさ [N]（表示用） */
+	/** 荷重の大きさ（表示用）。単位は loadUnit */
 	load: number;
+	/** 荷重の種類（2026.12.0-mech.8）。N は荷重、min⁻¹ は回転数 */
+	loadUnit: PresetLoadUnit;
 };
+
+/** x 軸・y 軸について対称とみなして 4 分の 1 だけを解く形（材料もそれに合わなければならない。2026.12.0-mech.8） */
+export const SYMMETRIC_PRESETS: readonly CaePreset[] = ['disk'];
+
+/** 形ごとの荷重の種類と、$[cae] での引数の名前（2026.12.0-mech.8） */
+export type PresetLoadUnit = 'N' | 'min⁻¹';
+export const PRESET_LOADS: Record<CaePreset, { key: 'load' | 'rpm'; unit: PresetLoadUnit }> = {
+	'plate-hole': { key: 'load', unit: 'N' },
+	'cantilever': { key: 'load', unit: 'N' },
+	'l-bracket': { key: 'load', unit: 'N' },
+	'notch': { key: 'load', unit: 'N' },
+	'disk': { key: 'rpm', unit: 'min⁻¹' },
+};
+
+/** 0 と書いてよい寸法（回転円板の内径。0 なら穴の無い円板） */
+const ZERO_DIMS: Partial<Record<CaePreset, readonly string[]>> = { 'disk': ['ri'] };
 
 const PRESET_ALIASES: Record<string, CaePreset> = {
 	'plate-hole': 'plate-hole',
@@ -41,6 +81,8 @@ const PRESET_ALIASES: Record<string, CaePreset> = {
 	'l字': 'l-bracket',
 	'notch': 'notch',
 	'切欠き': 'notch',
+	'disk': 'disk',
+	'回転円板': 'disk',
 };
 
 const MAX_DIM = 1e4;
@@ -81,9 +123,29 @@ function baseModel(outline: Vec2[], extra: Partial<CaeModel>): CaeModel {
 	};
 }
 
-/** ひな形の形を作る。寸法が成り立たなければ null */
+/**
+ * 4 分の 1 の円の分割の数。多角形で近くので、折れ目の角で応力が少し大きく出る（28 分割で、
+ * 内外の半径の比が 0.5 までは最大のミーゼス応力の差が約 3 % 以内、0.94 では約 7 %。どれも大きいほうにずれる）
+ */
+const QUARTER_SEGS = 28;
+
+/** 回転円板の穴の半径の下限は、外の半径のこの数分の 1（0.05 を掛けると、丸めでちょうど 0.05 倍を断る寸法が出る） */
+const DISK_RI_RATIO = 20;
+
+/** 原点を中心とする 4 分の 1 の円弧の点（x 軸の上から y 軸の上まで） */
+function quarterArc(r: number): Vec2[] {
+	const pts: Vec2[] = [];
+	for (let k = 0; k <= QUARTER_SEGS; k++) {
+		const th = Math.PI / 2 * k / QUARTER_SEGS;
+		// 端は軸の上にぴったり置く（cos(π/2) が 0 にならないため）
+		pts.push(k === 0 ? [r, 0] : k === QUARTER_SEGS ? [0, r] : [r * Math.cos(th), r * Math.sin(th)]);
+	}
+	return pts;
+}
+
+/** ひな形の形を作る。寸法が成り立たなければ null。load の単位は PRESET_LOADS */
 export function presetModel(preset: CaePreset, dims: Record<string, number>, load: number): CaeModel | null {
-	if (Object.values(dims).some(v => !(Number.isFinite(v) && v > 0 && v <= MAX_DIM))) return null;
+	if (Object.entries(dims).some(([k, v]) => !(Number.isFinite(v) && (v > 0 || (v === 0 && ZERO_DIMS[preset]?.includes(k))) && v <= MAX_DIM))) return null;
 	if (!(Number.isFinite(load) && Math.abs(load) <= 1e9)) return null;
 	switch (preset) {
 		case 'plate-hole': {
@@ -144,6 +206,22 @@ export function presetModel(preset: CaePreset, dims: Record<string, number>, loa
 				loads: [{ target: { kind: 'edge', i: right }, fx: load, fy: 0 }],
 			});
 		}
+		case 'disk': {
+			// 半径 ro・内径 ri（半径）の円板の 4 分の 1。対称の面で止め、中心のまわりに load [min⁻¹] で回す
+			const { ro, ri } = dims;
+			const omega = 2 * Math.PI * load / 60;
+			// 穴が小さすぎると、縁の折れ線の辺に比べてまわりの要素が粗く、穴の縁の応力が小さく出る（ri = ro/1000 で約 4 割）ので断る
+			if (!((ri === 0 || ri >= ro / DISK_RI_RATIO) && ri <= ro * 19 / 20 && load > 0 && omega <= CAE_LIMITS.omega)) return null;
+			const outer = quarterArc(ro);
+			const outline: Vec2[] = ri > 0 ? [...outer, ...quarterArc(ri).reverse()] : [[0, 0], ...outer];
+			// x 軸の上の辺（最後の点 → 外の円弧の始め、または中心 → 外の円弧）と、y 軸の上の辺
+			const bottom = ri > 0 ? outline.length - 1 : 0;
+			const left = ri > 0 ? QUARTER_SEGS : outline.length - 1;
+			return finalizeModel(baseModel(outline, {
+				supports: [{ target: { kind: 'edge', i: bottom }, fix: 'y' }, { target: { kind: 'edge', i: left }, fix: 'x' }],
+				body: { ax: 0, ay: 0, omega, cx: 0, cy: 0 },
+			}));
+		}
 	}
 }
 
@@ -152,6 +230,7 @@ const DEFAULT_DIMS: Record<CaePreset, Record<string, number>> = {
 	'cantilever': { l: 100, h: 10 },
 	'l-bracket': { a: 100, b: 30 },
 	'notch': { w: 200, h: 60, d: 10, r: 4 },
+	'disk': { ro: 100, ri: 20 },
 };
 
 const DEFAULT_LOAD: Record<CaePreset, number> = {
@@ -159,10 +238,11 @@ const DEFAULT_LOAD: Record<CaePreset, number> = {
 	'cantilever': 100,
 	'l-bracket': 1e3,
 	'notch': 5e3,
+	'disk': 1e4,
 };
 
 /**
- * 編集ページの初めの形とひな形の荷重 [N]。初めの材料の鋼（SS400、降伏応力 245 MPa）で、最大のミーゼス応力が降伏応力より小さくなる大きさ。
+ * 編集ページの初めの形とひな形の荷重（単位は PRESET_LOADS）。初めの材料の鋼（SS400、降伏応力 245 MPa）で、最大のミーゼス応力が降伏応力より小さくなる大きさ。
  * $[cae] で荷重を書かないときの値（DEFAULT_LOAD）は、前からのノートの結果が変わるので変えない
  */
 export const EDITOR_LOAD: Record<CaePreset, number> = {
@@ -170,6 +250,7 @@ export const EDITOR_LOAD: Record<CaePreset, number> = {
 	'cantilever': 30,
 	'l-bracket': 100,
 	'notch': 3e3,
+	'disk': 1e4,
 };
 
 /** ひな形の既定の寸法 [mm]（キーは MFM の引数の名前）と、$[cae] の既定の荷重 [N] */
@@ -192,7 +273,7 @@ export function presetSource(preset: CaePreset, dims: Record<string, number>, lo
 		parts.push('mode=heat');
 	} else {
 		if (typeof load !== 'number' || !Number.isFinite(load)) return null;
-		parts.push(`load=${load}`);
+		parts.push(`${PRESET_LOADS[preset].key}=${load}`);
 	}
 	return parts.join(' ');
 }
@@ -243,6 +324,7 @@ export function parseCaeMfm(src: string): CaeMfm | null {
 	const preset = PRESET_ALIASES[name];
 	const dims = { ...DEFAULT_DIMS[preset] };
 	let load = DEFAULT_LOAD[preset];
+	const loadKey = PRESET_LOADS[preset].key;
 	let analysis: CaeAnalysis = 'static';
 	let show: CaeQuantity | null = null;
 	const extra: Partial<CaeModel> = {};
@@ -274,11 +356,17 @@ export function parseCaeMfm(src: string): CaeMfm | null {
 			heatOpts.time = v;
 			heatKeys = true;
 		} else if (Object.hasOwn(dims, key)) {
-			const v = readLength(value);
+			const v = ZERO_DIMS[preset]?.includes(key) && Number(value) === 0 ? 0 : readLength(value);
 			if (v == null) return null;
 			dims[key] = v;
 		} else if (key === 'load' || key === 'p' || key === 'f') {
+			if (loadKey !== 'load') return null;
 			const v = readForce(value);
+			if (v == null) return null;
+			load = v;
+		} else if (key === 'rpm') {
+			if (loadKey !== 'rpm') return null;
+			const v = finiteNumber(value);
 			if (v == null) return null;
 			load = v;
 		} else if (key === 'mat') {
@@ -309,6 +397,7 @@ export function parseCaeMfm(src: string): CaeMfm | null {
 			return null;
 		}
 	}
+	if (!PRESET_ANALYSES[preset].includes(analysis)) return null;
 	const isHeat = analysis === 'heat';
 	// 熱の書き方は熱の解析でだけ。量も解析に合うものだけ
 	if (!isHeat && heatKeys) return null;
@@ -321,7 +410,7 @@ export function parseCaeMfm(src: string): CaeMfm | null {
 	}
 	const model = presetModel(preset, dims, load);
 	if (model == null) return null;
-	const full: CaeModel = { ...model, ...extra };
+	const full: CaeModel = finalizeModel({ ...model, ...extra });
 	if (isHeat) full.heat = presetHeat(full, heatOpts);
-	return { preset, model: full, analysis, show: show ?? (isHeat ? 'temp' : 'mises'), dims: Object.entries(dims), load };
+	return { preset, model: full, analysis, show: show ?? (isHeat ? 'temp' : 'mises'), dims: Object.entries(dims), load, loadUnit: PRESET_LOADS[preset].unit };
 }

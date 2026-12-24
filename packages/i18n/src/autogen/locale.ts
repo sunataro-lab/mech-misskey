@@ -14934,7 +14934,7 @@ export interface Locale extends ILocale {
         };
         "_cae": {
             /**
-             * CAE の書き方が読めません（例: plate-hole w=200 h=100 r=10 load=10kN、cantilever l=100 h=10 mode=modal、l-bracket mode=topology、plate-hole mode=heat htc=50、材料の定数は mat=al E=70000 nu=0.33。E・σy は MPa、ν は 0〜0.49、σy は E より小さく）
+             * CAE の書き方が読めません（例: plate-hole w=200 h=100 r=10 load=10kN、cantilever l=100 h=10 mode=modal、l-bracket mode=topology、plate-hole mode=heat htc=50、disk ro=100 ri=20 rpm=10000（応力解析だけ）、材料の定数は mat=al E=70000 nu=0.33。E・σy は MPa、ν は 0〜0.49、σy は E より小さく）
              */
             "invalid": string;
             /**
@@ -14958,6 +14958,10 @@ export interface Locale extends ILocale {
                  * 切欠きのある板
                  */
                 "notch": string;
+                /**
+                 * 回転円板
+                 */
+                "disk": string;
             };
             "analysis": {
                 /**
@@ -15210,6 +15214,10 @@ export interface Locale extends ILocale {
                  * このブラウザでは Web Worker が使えないので、計算できません
                  */
                 "unsupported": string;
+                /**
+                 * 体積力（自重・加速度・回転）があるモデルでは、トポロジー最適化は使えません。材料を減らすと荷重も変わり、この計算の式が合わなくなるためです
+                 */
+                "bodyTopology": string;
             };
             /**
              * 編集ページで開く
@@ -15243,6 +15251,34 @@ export interface Locale extends ILocale {
              * 未収束
              */
             "notConverged": string;
+            /**
+             * 回転数
+             */
+            "loadRpm": string;
+            /**
+             * ほかの CAE の計算が終わるのを待っています
+             */
+            "waiting": string;
+            /**
+             * 体積力と圧力は、変形する前の形にかかる力として計算します。圧力は、変形しても向きが変わりません
+             */
+            "noteBody": string;
+            /**
+             * 回転による遠心力で剛性が変わる効果は入れていません
+             */
+            "noteModalSpin": string;
+            /**
+             * 加速度 ({ax}, {ay}) m/s²
+             */
+            "bodyAccel": ParameterizedString<"ax" | "ay">;
+            /**
+             * 回転数 {n} min⁻¹、中心 ({x}, {y}) mm
+             */
+            "bodySpin": ParameterizedString<"n" | "x" | "y">;
+            /**
+             * 圧力 {p} MPa
+             */
+            "bodyPressure": ParameterizedString<"p">;
         };
         "_caeEditor": {
             /**
@@ -15450,6 +15486,10 @@ export interface Locale extends ILocale {
                  * w: 板の長さ、h: 板の幅、d: 切欠きの深さ、r: 切欠きの底の半径（d は r 以上、2d は h の、2r は w の 8 割より小さく）
                  */
                 "notch": string;
+                /**
+                 * ro: 外の半径、ri: 穴の半径（0 で穴なし。付けるときは ro の 0.05〜0.95 倍）。回転数は 0 より大きく。対称なので 4 分の 1 だけを解きます。材料と荷重が x 軸・y 軸について対称なときだけ正しく、固有振動では対称な振動だけが出ます
+                 */
+                "disk": string;
             };
             /**
              * 荷重
@@ -15581,6 +15621,58 @@ export interface Locale extends ILocale {
              * {name} は 0 か、{min}〜{max} {unit} の数にしてください（前の値のままです）
              */
             "fieldRangeZero": ParameterizedString<"name" | "min" | "max" | "unit">;
+            /**
+             * 圧力
+             */
+            "pressure": string;
+            /**
+             * 圧力は縁に垂直にかかる 1 mm² あたりの力で、形を押す向きが正です。同じ所の荷重に足されます。頂点を足して辺を分けると、両方の辺に同じ圧力がかかります
+             */
+            "pressureNote": string;
+            /**
+             * {name} は入っていません。荷重と圧力は合わせて {max} 個までです
+             */
+            "loadLimit": ParameterizedString<"name" | "max">;
+            /**
+             * 体積力（自重・加速度・回転）
+             */
+            "body": string;
+            /**
+             * 下向きの重力
+             */
+            "gravity": string;
+            /**
+             * 回転数
+             */
+            "spin": string;
+            /**
+             * 回転の中心 x
+             */
+            "spinX": string;
+            /**
+             * 回転の中心 y
+             */
+            "spinY": string;
+            /**
+             * 密度に加速度を掛けた力が、形の全体にかかります。加速する物に乗った形を調べるときは、加速度と逆の向きを入れます。回転の遠心力は、中心からの距離に比例して外向きにかかります
+             */
+            "bodyNote": string;
+            /**
+             * 体積力か圧力を使ったモデルは version 3 のファイルになり、前の版の Mech-Misskey では開けません
+             */
+            "version3Note": string;
+            /**
+             * 加速度 ax
+             */
+            "accelX": string;
+            /**
+             * 加速度 ay
+             */
+            "accelY": string;
+            /**
+             * 回転円板は x 軸・y 軸について対称とみなして 4 分の 1 だけを解くので、繊維の向きが斜めの材料では使えません。向きを 0° か 90° にするか、つり合った積層にしてください
+             */
+            "presetSkewed": string;
         };
         "_caeFile": {
             /**
@@ -15599,6 +15691,10 @@ export interface Locale extends ILocale {
              * CAE のモデルとして読めませんでした
              */
             "loadFailed": string;
+            /**
+             * 新しい版の Mech-Misskey で作られたファイルなので、この版では開けません
+             */
+            "newer": string;
         };
         "_play": {
             /**

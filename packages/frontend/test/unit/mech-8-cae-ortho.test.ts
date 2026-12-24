@@ -71,7 +71,8 @@ describe('等方の結果は変わらない（直交異方性を足す前の値�
 	// 値は鋼の既定のヤング率が 206 GPa だったころに求めたので、鋼はその値で比べる（既定は 200 GPa に変えた）
 	const steel206 = { ...CAE_MATERIALS.steel, E: 206000 };
 	const cases = [['steel', steel206, 0, 'stress'], ['alT', CAE_MATERIALS.al, 50, 'stress'], ['tiStrainT', CAE_MATERIALS.ti, -30, 'strain']] as const;
-	for (const p of CAE_PRESETS) {
+	// あとの版で足したひな形は、前の値が無いので比べない
+	for (const p of CAE_PRESETS.filter(k => `${k}/steel` in before)) {
 		test(`静解析 ${p}`, () => {
 			const d = presetDefaults(p);
 			for (const [name, mat, dT, plane] of cases) {
@@ -243,7 +244,10 @@ describe('ファイル（version 2）', () => {
 		expect(validateCaeModel({ ...j, ortho: undefined })).toBeNull();
 		expect(validateCaeModel({ ...j, version: 1 })).toBeNull();
 		expect(validateCaeModel({ ...j, plane: 'strain' })).toBeNull();
+		// version 3（2026.12.0-mech.8）は、体積力か圧力のどちらかを使うときだけ
 		expect(validateCaeModel({ ...j, version: 3 })).toBeNull();
+		expect(validateCaeModel({ ...j, version: 4 })).toBeNull();
+		expect(validateCaeModel({ ...j, version: 3, pressures: [{ target: { kind: 'edge', i: 0 }, p: 1 }] })?.version).toBe(3);
 		// 剛性が正定値でない（ν12² ≥ E1/E2）
 		expect(validateCaeModel({ ...j, ortho: { ...j.ortho, E1: 1000, E2: 10000, nu12: 0.4 } })).toBeNull();
 		expect(validateCaeModel({ ...j, ortho: { ...j.ortho, G12: 0 } })).toBeNull();
