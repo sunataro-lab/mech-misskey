@@ -273,6 +273,15 @@ export const MECH_MFM_LIMITS: Readonly<Record<string, number>> = {
 	xbar: 4,
 	cpk: 4,
 	doe: 4,
+	// エンジンの性能曲線・走行性能・1/4 車モデル・タイヤ（2026.12.0-mech.8）。図が 2 つ前後あり、数 ms〜20 ms の計算なので 4
+	engine: 4,
+	vehicle: 4,
+	quartercar: 4,
+	tire: 4,
+	// 風車・プロペラの翼素運動量理論（2026.12.0-mech.8）。翼型の計算から始めて 30 ms ほどかかるので 2。比速度は軽いので 8
+	windturbine: 2,
+	prop: 2,
+	specspeed: 8,
 	step: 4,
 	pid: 4,
 	truss: 4,

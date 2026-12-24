@@ -116,6 +116,13 @@ const MkMfmCutting = defineAsyncComponent(() => import('@/components/MkMfmCuttin
 const MkMfmXbar = defineAsyncComponent(() => import('@/components/MkMfmXbar.vue'));
 const MkMfmCpk = defineAsyncComponent(() => import('@/components/MkMfmCpk.vue'));
 const MkMfmDoe = defineAsyncComponent(() => import('@/components/MkMfmDoe.vue'));
+const MkMfmEngine = defineAsyncComponent(() => import('@/components/MkMfmEngine.vue'));
+const MkMfmVehicle = defineAsyncComponent(() => import('@/components/MkMfmVehicle.vue'));
+const MkMfmQuartercar = defineAsyncComponent(() => import('@/components/MkMfmQuartercar.vue'));
+const MkMfmTire = defineAsyncComponent(() => import('@/components/MkMfmTire.vue'));
+const MkMfmWindturbine = defineAsyncComponent(() => import('@/components/MkMfmWindturbine.vue'));
+const MkMfmProp = defineAsyncComponent(() => import('@/components/MkMfmProp.vue'));
+const MkMfmSpecspeed = defineAsyncComponent(() => import('@/components/MkMfmSpecspeed.vue'));
 const MkMfmWindtunnel = defineAsyncComponent(() => import('@/components/MkMfmWindtunnel.vue'));
 const MkMfmFft = defineAsyncComponent(() => import('@/components/MkMfmFft.vue'));
 const MkMfmCae = defineAsyncComponent(() => import('@/components/MkMfmCae.vue'));
@@ -233,6 +240,13 @@ export default createMfmRenderer<MfmProps>({
 		Xbar: MkMfmXbar,
 		Cpk: MkMfmCpk,
 		Doe: MkMfmDoe,
+		Engine: MkMfmEngine,
+		Vehicle: MkMfmVehicle,
+		Quartercar: MkMfmQuartercar,
+		Tire: MkMfmTire,
+		Windturbine: MkMfmWindturbine,
+		Prop: MkMfmProp,
+		Specspeed: MkMfmSpecspeed,
 	}),
 	getOptions: () => ({
 		advancedMfm: prefer.s.advancedMfm,

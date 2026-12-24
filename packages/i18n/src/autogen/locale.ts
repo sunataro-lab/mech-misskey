@@ -20679,6 +20679,34 @@ export interface Locale extends ILocale {
                  * 2 次元の流れ（格子法）
                  */
                 "cfd": string;
+                /**
+                 * エンジンの性能曲線
+                 */
+                "engine": string;
+                /**
+                 * 車の走行性能と加速
+                 */
+                "vehicle": string;
+                /**
+                 * 1/4 車モデル
+                 */
+                "quartercar": string;
+                /**
+                 * タイヤの摩擦円
+                 */
+                "tire": string;
+                /**
+                 * 風車の出力係数
+                 */
+                "windturbine": string;
+                /**
+                 * プロペラの効率と推力
+                 */
+                "prop": string;
+                /**
+                 * ポンプ・水車の比速度
+                 */
+                "specspeed": string;
             };
             /**
              * 名前でフィルタ
@@ -20801,6 +20829,14 @@ export interface Locale extends ILocale {
                  * 航空宇宙
                  */
                 "aerospace": string;
+                /**
+                 * 自動車
+                 */
+                "automotive": string;
+                /**
+                 * 流体機械・エネルギー
+                 */
+                "turbomachinery": string;
             };
             /**
              * 数式の書き方
@@ -24152,6 +24188,976 @@ export interface Locale extends ILocale {
              * （目安 {par}）
              */
             "parNote": ParameterizedString<"par">;
+        };
+        "_engine": {
+            /**
+             * エンジンの書き方が読めません（例: 1000,90;2000,130;4000,150;6000,135 か T=150@4000 P=80@6000）。点の表の中に空白は入れません
+             */
+            "invalid": string;
+            /**
+             * 長すぎます（{max} 文字まで）
+             */
+            "tooLong": ParameterizedString<"max">;
+            /**
+             * {key} は使えない名前か、数として読めません（使える名前: T P vd s nmax）
+             */
+            "option": ParameterizedString<"key">;
+            /**
+             * {key} は {min}〜{max} {unit} の範囲で書いてください
+             */
+            "range": ParameterizedString<"key" | "min" | "max" | "unit">;
+            /**
+             * {key} は {min} より大きく {max} {unit} 以下で書いてください
+             */
+            "rangeOpen": ParameterizedString<"key" | "min" | "max" | "unit">;
+            /**
+             * {key} がありません。最大トルク T と最高出力 P の両方を書いてください
+             */
+            "need": ParameterizedString<"key">;
+            /**
+             * @ の前後に空白を入れないでください（例: T=150@4000）
+             */
+            "atSpace": string;
+            /**
+             * {key} は 値@回転数 の形で書いてください（例: T=150@4000 P=80@6000）
+             */
+            "pair": ParameterizedString<"key">;
+            /**
+             * 点は {min}〜{max} 個で書いてください（今は {n} 個）
+             */
+            "points": ParameterizedString<"min" | "max" | "n">;
+            /**
+             * 点は 回転数,トルク の組を ; で区切って書いてください（例: 1000,90;2000,130;4000,150）
+             */
+            "pointForm": string;
+            /**
+             * 点は回転数の低い順に、同じ回転数を 2 度使わずに書いてください
+             */
+            "pointOrder": string;
+            /**
+             * 最大トルクの回転数は、最高出力の回転数より低くしてください
+             */
+            "speedOrder": string;
+            /**
+             * 最大トルクが、最高出力の点のトルク（P / ω）以下なので曲線を作れません
+             */
+            "torqueOrder": string;
+            /**
+             * この 2 点では、描く範囲の中でトルクが 0 以下になります。点の表で書いてください
+             */
+            "torqueSign": string;
+            /**
+             * 点の表と T・P は、どちらか一方だけ書いてください
+             */
+            "engineBoth": string;
+            /**
+             * stroke2 を使うときは、排気量 vd も書いてください
+             */
+            "needVd": string;
+            /**
+             * T = {t} N·m @ {nt} min⁻¹、P = {p} kW @ {np} min⁻¹
+             */
+            "title2": ParameterizedString<"t" | "nt" | "p" | "np">;
+            /**
+             * エンジンの性能曲線（{n} 点）
+             */
+            "titlePoints": ParameterizedString<"n">;
+            /**
+             * n [min⁻¹]
+             */
+            "speedAxis": string;
+            /**
+             * 回転数に対するトルクの図
+             */
+            "figTorque": string;
+            /**
+             * 回転数に対する出力の図
+             */
+            "figPower": string;
+            /**
+             * 最大トルク
+             */
+            "maxTorque": string;
+            /**
+             * 最高出力
+             */
+            "maxPower": string;
+            /**
+             * {v}（{n} min⁻¹）
+             */
+            "at": ParameterizedString<"v" | "n">;
+            /**
+             * 正味平均有効圧
+             */
+            "pme": string;
+            /**
+             * 最大トルクで {a} MPa、最高出力で {b} MPa
+             */
+            "pmeValue": ParameterizedString<"a" | "b">;
+            /**
+             * 4 ストローク
+             */
+            "stroke4": string;
+            /**
+             * 2 ストローク
+             */
+            "stroke2": string;
+            /**
+             * 平均ピストン速度
+             */
+            "piston": string;
+            /**
+             * 最高出力で {a} m/s、{n} min⁻¹ で {b} m/s
+             */
+            "pistonValue": ParameterizedString<"a" | "n" | "b">;
+            /**
+             * 丸: 最大トルクと最高出力
+             */
+            "legend": string;
+            /**
+             * P/P_N = {a}λ + {b}λ² − {c}λ³（λ = n / {n} min⁻¹）
+             */
+            "formula": ParameterizedString<"a" | "b" | "c" | "n">;
+            /**
+             * 2 点の間は Leiderman–Khlystov の 3 次式です。トルクが平らなターボエンジンには合いません
+             */
+            "note2": string;
+            /**
+             * 式の出力の山が {n} min⁻¹ になり、書いた最高出力の回転数から {d}% 離れています。点の表で書いてください
+             */
+            "shiftWarn": ParameterizedString<"n" | "d">;
+            /**
+             * 点の間は直線でつないでいます
+             */
+            "notePoints": string;
+            /**
+             * 式の出力の山は {n} min⁻¹ で、書いた最高出力の回転数との差は {d}% です
+             */
+            "peakNote": ParameterizedString<"n" | "d">;
+        };
+        "_vehicle": {
+            /**
+             * 車の書き方が読めません（例: m=1200 T=150@4000 P=80@6000 ig=3.5,2.0,1.4,1.0,0.8 if=4.1 r=0.3）
+             */
+            "invalid": string;
+            /**
+             * {key} は使えない名前か、数として読めません（使える名前: m T P curve ig if r nmax n0 ts eta CdA crr grade drive mu h L wf gm）
+             */
+            "option": ParameterizedString<"key">;
+            /**
+             * {key} がありません。m・ig・if・r と、エンジンの T・P か curve は必ず書きます
+             */
+            "need": ParameterizedString<"key">;
+            /**
+             * エンジンがありません。T=150@4000 P=80@6000 か curve=1000,90;2000,130;4000,150 の形で書いてください
+             */
+            "engineNone": string;
+            /**
+             * 変速比 ig は {max} 個までです（今は {n} 個）
+             */
+            "gears": ParameterizedString<"max" | "n">;
+            /**
+             * 変速比 ig は大きい順に書いてください
+             */
+            "gearOrder": string;
+            /**
+             * drive は fwd（前輪駆動）・rwd（後輪駆動）・awd（四輪駆動）のどれかで書いてください
+             */
+            "drive": string;
+            /**
+             * 重心の高さ h はホイールベース L より小さくしてください
+             */
+            "height": string;
+            /**
+             * 1 速の全減速比 ig × if が {v} で {max} を超えるので、見かけの質量の目安の式が使えません。倍率を gm=1.5 のように書いてください
+             */
+            "needGm": ParameterizedString<"v" | "max">;
+            /**
+             * m = {m} kg、ig = {ig}、if = {fd}、r = {r} m
+             */
+            "title": ParameterizedString<"m" | "ig" | "fd" | "r">;
+            /**
+             * v [km/h]
+             */
+            "speedAxis": string;
+            /**
+             * F [kN]
+             */
+            "forceAxis": string;
+            /**
+             * 走行性能線図。速度に対する各段の駆動力と走行抵抗
+             */
+            "fig": string;
+            /**
+             * 実線: 各段の駆動力（左から 1 速） / 破線の曲線: 走行抵抗
+             */
+            "legend": string;
+            /**
+             * 最高速
+             */
+            "top": string;
+            /**
+             * {v} km/h（{g} 速、回転の上限で決まる）
+             */
+            "topRev": ParameterizedString<"v" | "g">;
+            /**
+             * {v} km/h（{g} 速、駆動力と走行抵抗が釣り合う）
+             */
+            "topBalance": ParameterizedString<"v" | "g">;
+            /**
+             * どの段でも走行抵抗が駆動力より大きいので、走り続けられません
+             */
+            "topNone": string;
+            /**
+             * クラッチをつないで走り続けられる速度がありません（{n} min⁻¹ 以上では、どの段でも走行抵抗が駆動力より大きい）
+             */
+            "topEngaged": ParameterizedString<"n">;
+            /**
+             * クラッチを滑らせたままの最高速
+             */
+            "slip": string;
+            /**
+             * {v} km/h（{g} 速）
+             */
+            "slipValue": ParameterizedString<"v" | "g">;
+            /**
+             * 発進の駆動力が抵抗以下なので動き出せません
+             */
+            "noStart": string;
+            /**
+             * {t} 秒以内に届かない
+             */
+            "noReach": ParameterizedString<"t">;
+            /**
+             * {t} s（通過速度 {v} km/h）
+             */
+            "passSpeed": ParameterizedString<"t" | "v">;
+            /**
+             * 駆動輪の限界
+             */
+            "limit": string;
+            /**
+             * 前輪駆動
+             */
+            "fwd": string;
+            /**
+             * 後輪駆動
+             */
+            "rwd": string;
+            /**
+             * 四輪駆動
+             */
+            "awd": string;
+            /**
+             * 段ごとの駆動力・変速の速度・登れる勾配
+             */
+            "table": string;
+            /**
+             * 段
+             */
+            "colGear": string;
+            /**
+             * 最大の駆動力 [kN]
+             */
+            "colForce": string;
+            /**
+             * 変速 [km/h]
+             */
+            "colShift": string;
+            /**
+             * 登れる勾配 [%]
+             */
+            "colGrade": string;
+            /**
+             * * は駆動輪の限界で決まる勾配
+             */
+            "tractionMark": string;
+            /**
+             * デフォルトを使った値
+             */
+            "defaults": string;
+            /**
+             * 1.04 + 0.0025 (ig·if)²
+             */
+            "gammaRule": string;
+            /**
+             * 発進は回転数 n0 でクラッチを滑らせ、次の段の加速度が上回る所か回転の上限で変速します。変速の間の駆動力は 0 です
+             */
+            "noteAccel": string;
+            /**
+             * 回転する部分の慣性は、質量を {f} 倍して入れています。乗用車向けの目安です
+             */
+            "noteGamma": ParameterizedString<"f">;
+            /**
+             * 回転する部分の慣性は、質量を {f} 倍して入れています
+             */
+            "noteGm": ParameterizedString<"f">;
+            /**
+             * クラッチを滑らせる間と変速の間は、エンジンの慣性を入れずに {f} 倍で計算します
+             */
+            "noteCoast": ParameterizedString<"f">;
+            /**
+             * 駆動輪の限界にある間の加速度は、限界の力から走行抵抗を引いて、車の質量 m で割った値です。回転する部分を加速する分の力は路面を通りません
+             */
+            "noteTraction": string;
+            /**
+             * 四輪の駆動力の配分、トルクコンバーター、タイヤの滑りは入れていません
+             */
+            "noteOmit": string;
+            /**
+             * 横の破線: 駆動輪の限界
+             */
+            "legendLimit": string;
+            /**
+             * 丸: 最高速
+             */
+            "legendTop": string;
+        };
+        "_quartercar": {
+            /**
+             * 1/4 車モデルの書き方が読めません（例: ms=350 mu=40 ks=20 cs=1.5 kt=200）
+             */
+            "invalid": string;
+            /**
+             * 長すぎます（{max} 文字まで）
+             */
+            "tooLong": ParameterizedString<"max">;
+            /**
+             * {key} は使えない名前か、数として読めません（使える名前: ms mu ks cs kt bump gd v）
+             */
+            "option": ParameterizedString<"key">;
+            /**
+             * {key}= を書いてください（例: ms=350 mu=40 ks=20 cs=1.5 kt=200）
+             */
+            "missing": ParameterizedString<"key">;
+            /**
+             * {key} は {min}〜{max} {unit} の範囲で書いてください
+             */
+            "range": ParameterizedString<"key" | "min" | "max" | "unit">;
+            /**
+             * 粗い路面の計算には gd= と v= の両方を書いてください
+             */
+            "pair": string;
+            /**
+             * 車体の加速度
+             */
+            "accel": string;
+            /**
+             * ストローク
+             */
+            "stroke": string;
+            /**
+             * 接地荷重
+             */
+            "load": string;
+            /**
+             * {name}の周波数応答
+             */
+            "figSweep": ParameterizedString<"name">;
+            /**
+             * 路面の変位の振幅 1 mm あたりの大きさです
+             */
+            "legendSweep": string;
+            /**
+             * 丸は不変点です。ばね定数 ks と減衰係数 cs を変えても、この点の値は変わりません
+             */
+            "invariant": string;
+            /**
+             * 固有振動数（減衰なし）: {f1} Hz、{f2} Hz
+             */
+            "freqs": ParameterizedString<"f1" | "f2">;
+            /**
+             * 静的な接地荷重: {w} N
+             */
+            "static": ParameterizedString<"w">;
+            /**
+             * 車体
+             */
+            "body": string;
+            /**
+             * 車輪
+             */
+            "wheel": string;
+            /**
+             * 路面
+             */
+            "road": string;
+            /**
+             * 変位 mm
+             */
+            "stepAxis": string;
+            /**
+             * 高さ {h} mm の段差を越えたときの動き
+             */
+            "figStep": ParameterizedString<"h">;
+            /**
+             * 最大値: 車体の変位 {b} mm、ストローク {s} mm
+             */
+            "stepMax": ParameterizedString<"b" | "s">;
+            /**
+             * 接地荷重の最小値: {n} N（静的な荷重の {p}%）
+             */
+            "stepLoad": ParameterizedString<"n" | "p">;
+            /**
+             * 接地荷重は静的な荷重を下回りません
+             */
+            "stepNoUnload": string;
+            /**
+             * タイヤが離れ始める段差: 約 {h} mm
+             */
+            "liftBump": ParameterizedString<"h">;
+            /**
+             * 段差 {h} mm ではタイヤが路面から離れるので、この線形の計算は合いません
+             */
+            "stepLift": ParameterizedString<"h">;
+            /**
+             * 速い応答と遅い応答の差が大きすぎるので、段差の動きは描きません
+             */
+            "stiff": string;
+            /**
+             * 段差の動きを計算できませんでした
+             */
+            "failed": string;
+            /**
+             * 粗い路面の実効値（gd = {gd} × 10⁻⁶ m³、{v} m/s = {kmh} km/h）
+             */
+            "rms": ParameterizedString<"gd" | "v" | "kmh">;
+            /**
+             * 加速度 {a} m/s²、ストローク {s} mm、接地荷重 {n} N（静的な荷重の {p}%）
+             */
+            "rmsValues": ParameterizedString<"a" | "s" | "n" | "p">;
+            /**
+             * 接地荷重の実効値の 3 倍が静的な荷重を超えます。タイヤが路面から離れるので、この線形の計算は合いません
+             */
+            "rmsLift": string;
+            /**
+             * 路面の粗さは、どの波長でも空間周波数の −2 乗に比例するとみなします。ごく短い波長の凹凸も入るので、遅い走行では大きめに出ます
+             */
+            "noteRoad": string;
+            /**
+             * 変位は静的なつり合いの位置から測ります。段差は路面の高さが急に変わる形とし、タイヤの減衰は入れていません
+             */
+            "noteModel": string;
+        };
+        "_tire": {
+            /**
+             * タイヤの書き方が読めません（例: Fz=4000 C=60 mu=0.9 Fx=0,1500,3000）
+             */
+            "invalid": string;
+            /**
+             * 長すぎます（{max} 文字まで）
+             */
+            "tooLong": ParameterizedString<"max">;
+            /**
+             * {key} は使えない名前か、数として読めません（使える名前: Fz C mu Fx）
+             */
+            "option": ParameterizedString<"key">;
+            /**
+             * {key}= を書いてください（例: Fz=4000 C=60）
+             */
+            "missing": ParameterizedString<"key">;
+            /**
+             * {key} は {min}〜{max}{unit} の範囲で書いてください
+             */
+            "range": ParameterizedString<"key" | "min" | "max" | "unit">;
+            /**
+             * Fx は {max} 個まで書けます
+             */
+            "count": ParameterizedString<"max">;
+            /**
+             * Fx の大きさは摩擦の限界 μFz = {limit} N より小さくしてください
+             */
+            "limit": ParameterizedString<"limit">;
+            /**
+             * 滑り角と横力
+             */
+            "figSlip": string;
+            /**
+             * 摩擦円
+             */
+            "figCircle": string;
+            /**
+             * Fx = {fx} N: 横力の最大 {fy} N、滑り角 {a}° から全体が滑る
+             */
+            "line": ParameterizedString<"fx" | "fy" | "a">;
+            /**
+             * 摩擦の限界 μFz = {f} N
+             */
+            "limitValue": ParameterizedString<"f">;
+            /**
+             * コーナリングパワー C = {c} kN/rad = {d} N/°
+             */
+            "power": ParameterizedString<"c" | "d">;
+            /**
+             * Fx は縦の力で、駆動が正、制動が負です。摩擦円は横力が正の側だけを描いています
+             */
+            "noteCircle": string;
+            /**
+             * Fiala のブラシモデルです。摩擦係数は滑りの速さで変わらず、コーナリングパワーは荷重で変わらないとしています
+             */
+            "noteModel": string;
+        };
+        "_windturbine": {
+            /**
+             * 風車の書き方が読めません（例: B=3 R=40 tsr=7 naca=4412）
+             */
+            "invalid": string;
+            /**
+             * 長すぎます（{max} 文字まで）
+             */
+            "tooLong": ParameterizedString<"max">;
+            /**
+             * {key} は使えない名前か、数として読めません（使える名前: B R tsr naca V pitch hub chord twist）
+             */
+            "option": ParameterizedString<"key">;
+            /**
+             * {key} は {min}〜{max} の範囲で書いてください
+             */
+            "range": ParameterizedString<"key" | "min" | "max">;
+            /**
+             * {key} は {min} より大きく {max} 以下で書いてください
+             */
+            "rangeOpen": ParameterizedString<"key" | "min" | "max">;
+            /**
+             * {key} は {min}〜{max} の整数で書いてください
+             */
+            "rangeInt": ParameterizedString<"key" | "min" | "max">;
+            /**
+             * {key} は根元と先端の 2 つの値を , で区切って書いてください（例: chord=3.5,1.2 twist=16,1）
+             */
+            "pair": ParameterizedString<"key">;
+            /**
+             * 翼の形を書くときは {key}= も書いてください。chord= と twist= の両方が必要です
+             */
+            "both": ParameterizedString<"key">;
+            /**
+             * naca は NACA 4 桁の番号で書いてください（例: 4412）
+             */
+            "naca": string;
+            /**
+             * hub は半径の {min}〜{max} 倍で書いてください
+             */
+            "hub": ParameterizedString<"min" | "max">;
+            /**
+             * 翼弦 chord は半径 R 以下で書いてください
+             */
+            "chordRatio": string;
+            /**
+             * 翼端の速度が音速以上になります。V か tsr を小さくしてください
+             */
+            "sonic": string;
+            /**
+             * NACA {code} はこの計算では解けません（輪郭が自分と交わるなど）
+             */
+            "airfoil": ParameterizedString<"code">;
+            /**
+             * この条件では、翼にかかる力と流れの運動量が釣り合う解を求められませんでした
+             */
+            "failed": string;
+            /**
+             * 出力係数 Cp
+             */
+            "cp": string;
+            /**
+             * 推力係数 Ct
+             */
+            "ct": string;
+            /**
+             * 周速比 λ
+             */
+            "tsrAxis": string;
+            /**
+             * 周速比に対する出力係数
+             */
+            "figCp": string;
+            /**
+             * 周速比に対する推力係数
+             */
+            "figCt": string;
+            /**
+             * 後流の回転を入れた理想の風車
+             */
+            "ideal": string;
+            /**
+             * ベッツの限界 16/27
+             */
+            "betz": string;
+            /**
+             * 周速比 {tsr}
+             */
+            "atTsr": ParameterizedString<"tsr">;
+            /**
+             * 同じ周速比の理想値 {ideal} の {percent}%
+             */
+            "ofIdeal": ParameterizedString<"ideal" | "percent">;
+            /**
+             * この翼の最大の出力係数は {cp}（周速比 {tsr}）
+             */
+            "max": ParameterizedString<"cp" | "tsr">;
+            /**
+             * 風速 {v} m/s
+             */
+            "atWind": ParameterizedString<"v">;
+            /**
+             * 出力 {p}
+             */
+            "power": ParameterizedString<"p">;
+            /**
+             * 推力 {t}
+             */
+            "thrust": ParameterizedString<"t">;
+            /**
+             * 回転数 {n} min⁻¹、翼端の周速 {u} m/s
+             */
+            "speed": ParameterizedString<"n" | "u">;
+            /**
+             * V= に風速 [m/s] を書くと、出力・推力・回転数を出します
+             */
+            "addWind": string;
+            /**
+             * この条件では風車が風から出力を取り出せません
+             */
+            "noPower": string;
+            /**
+             * 隣の翼と重なるほど翼弦が長い部分があります。翼どうしの干渉は計算に入りません
+             */
+            "overlap": string;
+            /**
+             * 翼弦が半径 R より長い部分があり、実際には作れない形です。B か tsr を大きくしてください
+             */
+            "tooWide": string;
+            /**
+             * 翼端のマッハ数が {m} です。圧縮性の影響は計算に入りません
+             */
+            "mach": ParameterizedString<"m">;
+            /**
+             * 軸方向誘導係数 a
+             */
+            "induction": string;
+            /**
+             * 迎角 α
+             */
+            "alpha": string;
+            /**
+             * 半径位置に対する軸方向誘導係数
+             */
+            "figInduction": string;
+            /**
+             * 半径位置に対する迎角
+             */
+            "figAlpha": string;
+            /**
+             * 横の破線は、ベッツの限界になる a = 1/3 です
+             */
+            "inductionNote": string;
+            /**
+             * 翼の根元
+             */
+            "root": string;
+            /**
+             * 翼の先端
+             */
+            "tip": string;
+            /**
+             * 翼弦 {c} m、ねじり角 {twist}°
+             */
+            "section": ParameterizedString<"c" | "twist">;
+            /**
+             * 翼の形は、周速比 {tsr} での理想の形です。揚抗比が最大になる迎角 {alpha}°（揚力係数 {cl}、揚抗比 {ld}）を使っています
+             */
+            "design": ParameterizedString<"tsr" | "alpha" | "cl" | "ld">;
+            /**
+             * 翼弦とねじり角は、根元から先端まで直線で変わるとしています
+             */
+            "linear": string;
+            /**
+             * 翼素運動量理論で計算しています。風は一様で時間とともに変わらず、空気は海面の標準大気としています。出力は軸の出力で、発電機や増速機の損失は入りません
+             */
+            "note": string;
+            /**
+             * 翼型の揚力はパネル法、抗力と失速は簡易のモデルです。レイノルズ数の影響と、回転で失速が遅れる効果は入りません。失速は実際より遅めに出ます
+             */
+            "noteStall": string;
+        };
+        "_prop": {
+            /**
+             * プロペラの書き方が読めません（例: D=0.25 pitch=0.11 B=2 n=8000）
+             */
+            "invalid": string;
+            /**
+             * 長すぎます（{max} 文字まで）
+             */
+            "tooLong": ParameterizedString<"max">;
+            /**
+             * {key} は使えない名前か、数として読めません（使える名前: D pitch B n chord naca alt）
+             */
+            "option": ParameterizedString<"key">;
+            /**
+             * {key}= を書いてください（例: D=0.25 pitch=0.11 B=2 n=8000。D と pitch は m、n は min⁻¹）
+             */
+            "need": ParameterizedString<"key">;
+            /**
+             * {key} は {min}〜{max} の範囲で書いてください
+             */
+            "range": ParameterizedString<"key" | "min" | "max">;
+            /**
+             * {key} は {min} より大きく {max} 以下で書いてください
+             */
+            "rangeOpen": ParameterizedString<"key" | "min" | "max">;
+            /**
+             * {key} は {min}〜{max} の整数で書いてください
+             */
+            "rangeInt": ParameterizedString<"key" | "min" | "max">;
+            /**
+             * naca は NACA 4 桁の番号で書いてください（例: 4412）
+             */
+            "naca": string;
+            /**
+             * pitch は直径 D の {min}〜{max} 倍で書いてください
+             */
+            "pitchRatio": ParameterizedString<"min" | "max">;
+            /**
+             * 翼弦 chord は直径 D の {max} 倍以下で書いてください
+             */
+            "chordRatio": ParameterizedString<"max">;
+            /**
+             * 翼端の周速が音速以上になります。D か n を小さくしてください
+             */
+            "sonic": string;
+            /**
+             * NACA {code} はこの計算では解けません（輪郭が自分と交わるなど）
+             */
+            "airfoil": ParameterizedString<"code">;
+            /**
+             * この条件では、推力が出る解を求められませんでした
+             */
+            "failed": string;
+            /**
+             * 静止推力
+             */
+            "still": string;
+            /**
+             * {t}（軸の出力 {p}、トルク {q} N·m）
+             */
+            "stillText": ParameterizedString<"t" | "p" | "q">;
+            /**
+             * 翼弦
+             */
+            "chordUsed": string;
+            /**
+             * {c} mm（直径の {ratio} 倍で一定）。静止推力は翼弦で大きく変わります
+             */
+            "chordText": ParameterizedString<"c" | "ratio">;
+            /**
+             * 静止時の翼端のマッハ数 {m}
+             */
+            "tipMach": ParameterizedString<"m">;
+            /**
+             * 翼端のマッハ数が 0.7 を超えます。圧縮性の影響は計算に入りません
+             */
+            "mach": string;
+            /**
+             * 最大効率の点では翼端のマッハ数が 1 以上になるため、最大効率の値は使えません。圧縮性の影響は計算に入りません
+             */
+            "bestSonic": string;
+            /**
+             * 隣の翼と重なるほど翼弦が長い部分があります。翼どうしの干渉は計算に入りません
+             */
+            "overlap": string;
+            /**
+             * 前進率 J = V/(nD)
+             */
+            "jAxis": string;
+            /**
+             * 前進率に対するプロペラ効率
+             */
+            "figEta": string;
+            /**
+             * 前進率に対する推力係数とパワー係数
+             */
+            "figCoef": string;
+            /**
+             * 効率 η
+             */
+            "eta": string;
+            /**
+             * 運動量理論の上限
+             */
+            "ideal": string;
+            /**
+             * 推力係数 CT = T/(ρn²D⁴)
+             */
+            "ct": string;
+            /**
+             * パワー係数 CP = P/(ρn³D⁵)
+             */
+            "cp": string;
+            /**
+             * 最大効率
+             */
+            "best": string;
+            /**
+             * {eta}%（J = {j}、同じ推力係数での上限 {ideal}%）
+             */
+            "bestText": ParameterizedString<"eta" | "j" | "ideal">;
+            /**
+             * そのときの前進速度 {v} m/s、推力 {t}、軸の出力 {p}
+             */
+            "bestValues": ParameterizedString<"v" | "t" | "p">;
+            /**
+             * そのときの翼端のマッハ数 {m}
+             */
+            "bestMach": ParameterizedString<"m">;
+            /**
+             * 静止時の CT = {ct}、CP = {cp}
+             */
+            "stillCoef": ParameterizedString<"ct" | "cp">;
+            /**
+             * ピッチはどの半径でも一定で、翼弦線を基準にしています。翼の根元は半径の {hub} 倍の位置です。線図は推力が正の範囲だけです
+             */
+            "noteShape": ParameterizedString<"hub">;
+            /**
+             * 翼素運動量理論で計算しています。空気の密度は {rho} kg/m³（標準大気、高度 {alt} m）です。胴体やハブの影響は入りません
+             */
+            "note": ParameterizedString<"rho" | "alt">;
+            /**
+             * 翼型の揚力はパネル法、抗力と失速は簡易のモデルで、レイノルズ数の影響は入りません。小型のプロペラでは、効率が実際より高めに出ます
+             */
+            "noteStall": string;
+        };
+        "_specspeed": {
+            /**
+             * 比速度の書き方が読めません（例: pump Q=2 H=30 n=1450、turbine P=1000 H=100 n=300）
+             */
+            "invalid": string;
+            /**
+             * 長すぎます（{max} 文字まで）
+             */
+            "tooLong": ParameterizedString<"max">;
+            /**
+             * はじめに pump（ポンプ）か turbine（水車）のどちらかを書いてください（例: pump Q=2 H=30 n=1450）
+             */
+            "kind": string;
+            /**
+             * {word} は読めません（使える語: pump turbine double）
+             */
+            "word": ParameterizedString<"word">;
+            /**
+             * {key} は使えない名前か、数として読めません（ポンプ: Q Qs H n stages、水車: P H n）
+             */
+            "option": ParameterizedString<"key">;
+            /**
+             * {key} はこの種類では使えません（ポンプ: Q Qs H n stages double、水車: P H n）
+             */
+            "notFor": ParameterizedString<"key">;
+            /**
+             * {key}= を書いてください（ポンプは Q か Qs と H と n、水車は P と H と n）
+             */
+            "need": ParameterizedString<"key">;
+            /**
+             * 流量は Q=（m³/min）か Qs=（m³/s）のどちらか 1 つで書いてください
+             */
+            "flow": string;
+            /**
+             * {key} は {min}〜{max} の範囲で書いてください
+             */
+            "range": ParameterizedString<"key" | "min" | "max">;
+            /**
+             * {key} は {min}〜{max} の整数で書いてください
+             */
+            "rangeInt": ParameterizedString<"key" | "min" | "max">;
+            /**
+             * ポンプ: 流量 {q} m³/min（{qs} m³/s）、全揚程 {h} m、{n} min⁻¹
+             */
+            "titlePump": ParameterizedString<"q" | "qs" | "h" | "n">;
+            /**
+             * 水車: 出力 {p} kW、有効落差 {h} m、{n} min⁻¹
+             */
+            "titleTurbine": ParameterizedString<"p" | "h" | "n">;
+            /**
+             * 両吸込
+             */
+            "double": string;
+            /**
+             * {n} 段
+             */
+            "stages": ParameterizedString<"n">;
+            /**
+             * 単位: {unit}
+             */
+            "unit": ParameterizedString<"unit">;
+            /**
+             * 羽根車の片側 1 段あたりの流量 {q} m³/min、揚程 {h} m で計算
+             */
+            "used": ParameterizedString<"q" | "h">;
+            /**
+             * {v}（単位: {unit}）
+             */
+            "other": ParameterizedString<"v" | "unit">;
+            /**
+             * 形式数 K = ω√Q/(gH)^(3/4) = {v}（無次元）
+             */
+            "typeNumber": ParameterizedString<"v">;
+            /**
+             * ω√(P/ρ)/(gH)^(5/4) = {v}（無次元、ρ = {rho} kg/m³）
+             */
+            "powerNumber": ParameterizedString<"v" | "rho">;
+            /**
+             * 比速度と形式の目安の範囲
+             */
+            "fig": string;
+            /**
+             * 目安の形式: {form}
+             */
+            "form": ParameterizedString<"form">;
+            /**
+             * どの形式の目安の範囲よりも小さい比速度です
+             */
+            "below": string;
+            /**
+             * どの形式の目安の範囲よりも大きい比速度です
+             */
+            "above": string;
+            /**
+             * 形式の目安の範囲の間にある比速度です
+             */
+            "between": string;
+            /**
+             * 遠心
+             */
+            "centrifugal": string;
+            /**
+             * 斜流
+             */
+            "mixed": string;
+            /**
+             * 軸流
+             */
+            "axial": string;
+            /**
+             * ペルトン
+             */
+            "pelton": string;
+            /**
+             * フランシス
+             */
+            "francis": string;
+            /**
+             * カプラン
+             */
+            "kaplan": string;
+            /**
+             * 形式の範囲は目安で、資料によって境目が違います。境目の近くではどちらの形式も使われます
+             */
+            "noteBands": string;
+            /**
+             * ペルトン水車の範囲は、ノズル 1 つあたりの出力で計算した値です
+             */
+            "noteNozzle": string;
+            /**
+             * 比速度は、効率が最大になる点の値で計算します。使う単位で値が変わります
+             */
+            "noteBest": string;
         };
     };
 }

@@ -29,6 +29,12 @@ import { parseCutting } from '@/utility/cutting.js';
 import { parseXbar } from '@/utility/xbar.js';
 import { parseCpk } from '@/utility/cpk.js';
 import { runDoe } from '@/utility/doe.js';
+import { parseEngine, parseVehicle } from '@/utility/vehicle.js';
+import { parseQuartercar } from '@/utility/quartercar.js';
+import { parseTire } from '@/utility/tire.js';
+import { parseWindturbine } from '@/utility/windturbine.js';
+import { parseProp } from '@/utility/prop-bemt.js';
+import { parseSpecspeed } from '@/utility/specspeed.js';
 
 const byName = (name: string) => {
 	const e = MFM_CATALOG.find(x => x.name === name);
@@ -63,7 +69,7 @@ describe('MFM の一覧', () => {
 		expect(new Set(names).size).toBe(names.length);
 		for (const n of names) expect(MFM_TAGS).toContain(n);
 		for (const n of Object.keys(MECH_MFM_LIMITS)) expect(names).toContain(n);
-		expect(names.length).toBe(94);
+		expect(names.length).toBe(101);
 	});
 
 	test('分野は決めたものだけで、どの分野にも 1 つ以上ある', () => {
@@ -75,7 +81,7 @@ describe('MFM の一覧', () => {
 		for (const e of MFM_CATALOG) expect(exampleBody(e)).not.toBeNull();
 	});
 
-	test('航空宇宙・CFD・制御・メカトロニクス・加工・品質工学（mech.7）の見本はそれぞれの読み取りで読める', () => {
+	test('航空宇宙・CFD・制御・メカトロニクス・加工・品質工学（mech.7）・自動車・流体機械（mech.8）の見本はそれぞれの読み取りで読める', () => {
 		const parsers: Record<string, (s: string) => unknown> = {
 			atm: parseAtm, orbit: parseOrbit, rocket: parseRocket, nozzle: parseNozzle, aircraft: parseAircraft, wing: parseWing,
 			groundtrack: parseGroundtrack, reentry: parseReentry, attitude: parseAttitude, windtri: parseWindtri, wbal: parseWbal, takeoff: parseTakeoff,
@@ -84,6 +90,13 @@ describe('MFM の一覧', () => {
 			gcode: (src: string) => ('code' in readGcodeMfm(src) ? null : src), cutting: parseCutting,
 			xbar: (src: string) => (parseXbar(src).kind === 'ok' ? src : null), cpk: (src: string) => (parseCpk(src).kind === 'ok' ? src : null),
 			doe: (src: string) => ('code' in runDoe(src) ? null : src),
+			engine: (src: string) => (parseEngine(src).kind === 'ok' ? src : null),
+			vehicle: (src: string) => (parseVehicle(src).kind === 'ok' ? src : null),
+			quartercar: (src: string) => (parseQuartercar(src).kind === 'ok' ? src : null),
+			tire: (src: string) => (parseTire(src).kind === 'ok' ? src : null),
+			windturbine: (src: string) => (parseWindturbine(src).kind === 'ok' ? src : null),
+			prop: (src: string) => (parseProp(src).kind === 'ok' ? src : null),
+			specspeed: (src: string) => (parseSpecspeed(src).kind === 'ok' ? src : null),
 		};
 		for (const [name, parse] of Object.entries(parsers)) {
 			const body = exampleBody(byName(name));

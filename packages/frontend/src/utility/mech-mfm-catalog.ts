@@ -9,7 +9,7 @@
 import { finiteNumber, splitKeyValues } from '@/utility/mech-expr.js';
 
 /** 分野（並べる順） */
-export const MFM_FIELDS = ['common', 'structure', 'composite', 'fracture', 'dynamics', 'thermo', 'heat', 'fluid', 'sph', 'mechanism', 'control', 'mechatronics', 'manufacturing', 'quality', 'design', 'tribology', 'acoustics', 'reliability', 'measure', 'aerospace'] as const;
+export const MFM_FIELDS = ['common', 'structure', 'composite', 'fracture', 'dynamics', 'thermo', 'heat', 'fluid', 'turbomachinery', 'sph', 'mechanism', 'control', 'mechatronics', 'manufacturing', 'quality', 'design', 'tribology', 'acoustics', 'reliability', 'measure', 'automotive', 'aerospace'] as const;
 export type MfmField = typeof MFM_FIELDS[number];
 
 export type MfmCatalogEntry = {
@@ -54,6 +54,9 @@ export const MFM_CATALOG: readonly MfmCatalogEntry[] = [
 	{ name: 'flow', field: 'fluid', example: '$[flow cylinder U=1 R=1 G=4]' },
 	{ name: 'pipe', field: 'fluid', example: '$[pipe D=50 L=10 V=2 e=0.045]' },
 	{ name: 'pump', field: 'fluid', example: '$[pump H0=30 Q0=0.02 Hs=5 K=20000]' },
+	{ name: 'windturbine', field: 'turbomachinery', example: '$[windturbine B=3 R=40 tsr=7 naca=4412 V=10]' },
+	{ name: 'prop', field: 'turbomachinery', example: '$[prop D=0.25 pitch=0.11 B=2 n=8000]' },
+	{ name: 'specspeed', field: 'turbomachinery', example: '$[specspeed pump Q=2 H=30 n=1450]' },
 	{ name: 'orifice', field: 'sph', example: '$[orifice h=100 d=10 W=60]' },
 	{ name: 'poiseuille', field: 'sph', example: '$[poiseuille H=1 nu=1 dpdx=-10]' },
 	{ name: 'hele', field: 'sph', example: '$[hele ratio=10]' },
@@ -100,6 +103,10 @@ export const MFM_CATALOG: readonly MfmCatalogEntry[] = [
 	{ name: 'uncertainty', field: 'measure', example: '$[uncertainty R=V/I V=5±0.01 I=0.1±0.001]' },
 	{ name: 'bridge', field: 'measure', example: '$[bridge half V=5 K=2.1 e=500]' },
 	{ name: 'csv', field: 'measure', example: '$[csv scatter t,v;0,0;1,4.8;2,19.7;3,44.0;4,78.9]' },
+	{ name: 'engine', field: 'automotive', example: '$[engine T=150@4000 P=80@6000 vd=1.5 s=86]' },
+	{ name: 'vehicle', field: 'automotive', example: '$[vehicle m=1200 T=150@4000 P=80@6000 ig=3.5,2.0,1.4,1.0,0.8 if=4.1 r=0.3]' },
+	{ name: 'quartercar', field: 'automotive', example: '$[quartercar ms=350 mu=40 ks=20 cs=1.5 kt=200 bump=30 gd=16 v=20]' },
+	{ name: 'tire', field: 'automotive', example: '$[tire Fz=4000 C=60 mu=0.9 Fx=0,1500,3000]' },
 	{ name: 'atm', field: 'aerospace', example: '$[atm h=10000]' },
 	{ name: 'orbit', field: 'aerospace', example: '$[orbit h1=300 h2=35786]' },
 	{ name: 'groundtrack', field: 'aerospace', example: '$[groundtrack alt=420 i=51.6 orbits=3]' },

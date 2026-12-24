@@ -54,7 +54,7 @@ https://github.com/sindresorhus/file-type/blob/main/core.js
 https://developer.mozilla.org/en-US/docs/Web/Media/Formats/Containers
 */
 
-export const MFM_TAGS = ['tada', 'jelly', 'twitch', 'shake', 'spin', 'jump', 'bounce', 'flip', 'x2', 'x3', 'x4', 'scale', 'position', 'fg', 'bg', 'border', 'font', 'blur', 'rainbow', 'sparkle', 'rotate', 'ruby', 'unixtime', 'naca', 'countdown', 'sandglass', 'linkage', 'bode', 'step', 'pid', 'windtunnel', 'unit', 'gear', 'ra', 'gdt', 'nyquist', 'pzmap', 'pendulum', 'beam', 'mohr', 'truss', 'buckling', 'fft', 'uncertainty', 'bridge', 'cae', 'cycle', 'heat', 'fin', 'hx', 'flow', 'pipe', 'pump', 'vib', 'vib2', 'dpend', 'critspeed', 'balance', 'atm', 'orbit', 'rocket', 'nozzle', 'aircraft', 'wing', 'mixrule', 'laminate', 'plyfail', 'epolar', 'sandwich', 'sif', 'crackgrowth', 'goodman', 'miner', 'orifice', 'poiseuille', 'hele', 'hertz', 'stribeck', 'jbearing', 'spl', 'tube', 'aweight', 'masslaw', 'weibull', 'rbd', 'mtbf', 'cam', 'arm2', 'planet', 'rbearing', 'spring', 'shaft', 'plot', 'csv', 'calc', 'matrix', 'ode', 'frame3d', 'arm6', 'chladni', 'groundtrack', 'reentry', 'attitude', 'windtri', 'wbal', 'takeoff', 'cfd', 'place', 'c2d', 'dcmotor', 'stepper', 'inertia', 'gcode', 'cutting', 'xbar', 'cpk', 'doe'];
+export const MFM_TAGS = ['tada', 'jelly', 'twitch', 'shake', 'spin', 'jump', 'bounce', 'flip', 'x2', 'x3', 'x4', 'scale', 'position', 'fg', 'bg', 'border', 'font', 'blur', 'rainbow', 'sparkle', 'rotate', 'ruby', 'unixtime', 'naca', 'countdown', 'sandglass', 'linkage', 'bode', 'step', 'pid', 'windtunnel', 'unit', 'gear', 'ra', 'gdt', 'nyquist', 'pzmap', 'pendulum', 'beam', 'mohr', 'truss', 'buckling', 'fft', 'uncertainty', 'bridge', 'cae', 'cycle', 'heat', 'fin', 'hx', 'flow', 'pipe', 'pump', 'vib', 'vib2', 'dpend', 'critspeed', 'balance', 'atm', 'orbit', 'rocket', 'nozzle', 'aircraft', 'wing', 'mixrule', 'laminate', 'plyfail', 'epolar', 'sandwich', 'sif', 'crackgrowth', 'goodman', 'miner', 'orifice', 'poiseuille', 'hele', 'hertz', 'stribeck', 'jbearing', 'spl', 'tube', 'aweight', 'masslaw', 'weibull', 'rbd', 'mtbf', 'cam', 'arm2', 'planet', 'rbearing', 'spring', 'shaft', 'plot', 'csv', 'calc', 'matrix', 'ode', 'frame3d', 'arm6', 'chladni', 'groundtrack', 'reentry', 'attitude', 'windtri', 'wbal', 'takeoff', 'cfd', 'place', 'c2d', 'dcmotor', 'stepper', 'inertia', 'gcode', 'cutting', 'xbar', 'cpk', 'doe', 'engine', 'vehicle', 'quartercar', 'tire', 'windturbine', 'prop', 'specspeed'];
 export const MFM_PARAMS: Record<typeof MFM_TAGS[number], string[]> = {
 	tada: ['speed=', 'delay='],
 	jelly: ['speed=', 'delay='],
@@ -172,6 +172,13 @@ export const MFM_PARAMS: Record<typeof MFM_TAGS[number], string[]> = {
 	xbar: [],
 	cpk: [],
 	doe: [],
+	engine: [],
+	vehicle: [],
+	quartercar: [],
+	tire: [],
+	windturbine: [],
+	prop: [],
+	specspeed: [],
 };
 
 /**

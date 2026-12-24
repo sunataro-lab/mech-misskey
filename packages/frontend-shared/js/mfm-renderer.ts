@@ -212,6 +212,15 @@ export type MfmRendererConfig = {
 		Xbar?: Component;
 		Cpk?: Component;
 		Doe?: Component;
+		/** `$[engine …]`・`$[vehicle …]`・`$[quartercar …]`・`$[tire …]` の自動車（props: source = 原文）（Mech-Misskey で追加。2026.12.0-mech.8） */
+		Engine?: Component;
+		Vehicle?: Component;
+		Quartercar?: Component;
+		Tire?: Component;
+		/** `$[windturbine …]`・`$[prop …]`・`$[specspeed …]` の流体機械（props: source = 原文）（Mech-Misskey で追加。2026.12.0-mech.8） */
+		Windturbine?: Component;
+		Prop?: Component;
+		Specspeed?: Component;
 	};
 	/** 描画のたびに呼ばれる (設定の変更をリアクティブに反映するため) 。省略時はすべて有効 */
 	getOptions?: () => {
@@ -239,7 +248,7 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 		//provide('linkNavigationBehavior', props.linkNavigationBehavior);
 
 		const props = _props as P & MfmOptionalProps;
-		const { Url, Link, Mention, A, Time, Emoji, CustomEmoji, Code, CodeInline, Search, Sparkle, Math: MathFormula, Naca, Countdown, Sandglass, Linkage, Bode, Step, Pid, Windtunnel, Unit, Gear, Ra, Gdt, Nyquist, Pzmap, Pendulum, Beam, Mohr, Truss, Buckling, Fft, Uncertainty, Bridge, Cae, Cycle, Heat, Fin, Hx, Flow, Pipe, Pump, Vib, Vib2, Dpend, Critspeed, Balance, Atm, Orbit, Rocket, Nozzle, Aircraft, Wing, Mixrule, Laminate, Plyfail, Epolar, Sandwich, Sif, Crackgrowth, Goodman, Miner, Orifice, Poiseuille, Hele, Hertz, Stribeck, Jbearing, Spl, Tube, Aweight, Masslaw, Weibull, Rbd, Mtbf, Cam, Arm2, Planet, Rbearing, Spring, Shaft, Fnplot, Csv, Calc, Matrix, Ode, Frame3d, Arm6, Chladni, Groundtrack, Reentry, Attitude, Windtri, Wbal, Takeoff, Cfd, Place, C2d, Dcmotor, Stepper, Inertia, Gcode, Cutting, Xbar, Cpk, Doe } = config.components();
+		const { Url, Link, Mention, A, Time, Emoji, CustomEmoji, Code, CodeInline, Search, Sparkle, Math: MathFormula, Naca, Countdown, Sandglass, Linkage, Bode, Step, Pid, Windtunnel, Unit, Gear, Ra, Gdt, Nyquist, Pzmap, Pendulum, Beam, Mohr, Truss, Buckling, Fft, Uncertainty, Bridge, Cae, Cycle, Heat, Fin, Hx, Flow, Pipe, Pump, Vib, Vib2, Dpend, Critspeed, Balance, Atm, Orbit, Rocket, Nozzle, Aircraft, Wing, Mixrule, Laminate, Plyfail, Epolar, Sandwich, Sif, Crackgrowth, Goodman, Miner, Orifice, Poiseuille, Hele, Hertz, Stribeck, Jbearing, Spl, Tube, Aweight, Masslaw, Weibull, Rbd, Mtbf, Cam, Arm2, Planet, Rbearing, Spring, Shaft, Fnplot, Csv, Calc, Matrix, Ode, Frame3d, Arm6, Chladni, Groundtrack, Reentry, Attitude, Windtri, Wbal, Takeoff, Cfd, Place, C2d, Dcmotor, Stepper, Inertia, Gcode, Cutting, Xbar, Cpk, Doe, Engine, Vehicle, Quartercar, Tire, Windturbine, Prop, Specspeed } = config.components();
 
 		const isNote = props.isNote ?? true;
 		const shouldNyaize = props.nyaize ? props.nyaize === 'respect' ? props.author?.isCat : false : false;
@@ -696,9 +705,16 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 						case 'cutting':
 						case 'xbar':
 						case 'cpk':
-						case 'doe': {
+						case 'doe':
+						case 'engine':
+						case 'vehicle':
+						case 'quartercar':
+						case 'tire':
+						case 'windturbine':
+						case 'prop':
+						case 'specspeed': {
 							// Mech-Misskey（mech.12・2026.12.0-mech.6）: 中身は部品の中で読む
-							const component = { calc: Calc, matrix: Matrix, ode: Ode, frame3d: Frame3d, arm6: Arm6, chladni: Chladni, groundtrack: Groundtrack, reentry: Reentry, attitude: Attitude, windtri: Windtri, wbal: Wbal, takeoff: Takeoff, cfd: Cfd, place: Place, c2d: C2d, dcmotor: Dcmotor, stepper: Stepper, inertia: Inertia, gcode: Gcode, cutting: Cutting, xbar: Xbar, cpk: Cpk, doe: Doe }[token.props.name];
+							const component = { calc: Calc, matrix: Matrix, ode: Ode, frame3d: Frame3d, arm6: Arm6, chladni: Chladni, groundtrack: Groundtrack, reentry: Reentry, attitude: Attitude, windtri: Windtri, wbal: Wbal, takeoff: Takeoff, cfd: Cfd, place: Place, c2d: C2d, dcmotor: Dcmotor, stepper: Stepper, inertia: Inertia, gcode: Gcode, cutting: Cutting, xbar: Xbar, cpk: Cpk, doe: Doe, engine: Engine, vehicle: Vehicle, quartercar: Quartercar, tire: Tire, windturbine: Windturbine, prop: Prop, specspeed: Specspeed }[token.props.name];
 							if (component == null) break;
 							return h(component, mechSource(token));
 						}
