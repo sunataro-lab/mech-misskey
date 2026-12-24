@@ -619,6 +619,19 @@ export const ROUTE_DEF = [{
 	},
 	loginRequired: false,
 }, {
+	// Mech-Misskey: ギア比で加速を競うゲームと、ギア比のパズル（?puzzle=…。?car=…&course=…&fd=…&ig=…&n=… は共有された設定。計算は画面だけ。共有はノートで、ログインしているときだけ）
+	path: '/mech-drag',
+	component: page(() => import('@/pages/mech-drag.vue')),
+	query: {
+		puzzle: 'puzzle',
+		car: 'car',
+		course: 'course',
+		fd: 'fd',
+		ig: 'ig',
+		n: 'n',
+	},
+	loginRequired: false,
+}, {
 	// Mech-Misskey: 積層の設計パズル（?puzzle=…。計算は画面だけ。共有はノートで、ログインしているときだけ）
 	path: '/mech-laminate',
 	component: page(() => import('@/pages/mech-laminate.vue')),

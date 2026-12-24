@@ -66,6 +66,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<div :class="$style.cardDesc">{{ i18n.ts._mech._lab.orbitDesc }}</div>
 					</div>
 				</MkA>
+				<MkA to="/mech-drag" class="_panel" :class="$style.card">
+					<div :class="$style.cardIcon"><i class="ti ti-manual-gearbox"></i></div>
+					<div>
+						<div :class="$style.cardTitle">{{ i18n.ts._mech._drag._game.title }}</div>
+						<div :class="$style.cardDesc">{{ i18n.ts._mech._lab.dragDesc }}</div>
+					</div>
+				</MkA>
 				<!-- パズルは /mech-puzzle にまとめた（2026-12-16 のユーザーの決定） -->
 				<MkA to="/mech-puzzle" class="_panel" :class="$style.card">
 					<div :class="$style.cardIcon"><i class="ti ti-puzzle"></i></div>

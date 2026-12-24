@@ -20267,7 +20267,7 @@ export interface Locale extends ILocale {
              */
             "puzzleHubTitle": string;
             /**
-             * 歯車・軌道・積層・橋のパズルをまとめました。目安以内で解くと ★
+             * 歯車・軌道・積層・橋・着陸・ギア比のパズルをまとめました。目安以内で解くと ★
              */
             "puzzleHubDesc": string;
             /**
@@ -20884,6 +20884,14 @@ export interface Locale extends ILocale {
              * 噴射の計画を決めて、月や火星の着地点に降りる問題です。使った燃料を目安以内に抑えると ★
              */
             "landerPuzzleDesc": string;
+            /**
+             * 車のギア比と変速の回転数を決めて、0–100 km/h や最高速の記録を縮めます
+             */
+            "dragDesc": string;
+            /**
+             * ギア比や変速の回転数を決めて、目標の時間や最高速に届かせる問題です。目安に届くと ★
+             */
+            "dragPuzzleDesc": string;
         };
         "_tutorial": {
             /**
@@ -25158,6 +25166,483 @@ export interface Locale extends ILocale {
              * 比速度は、効率が最大になる点の値で計算します。使う単位で値が変わります
              */
             "noteBest": string;
+        };
+        "_drag": {
+            "_game": {
+                /**
+                 * MECH DRAG
+                 */
+                "title": string;
+                /**
+                 * ギア比と変速の回転数を決めて、加速の速さを競います
+                 */
+                "description": string;
+                /**
+                 * 車
+                 */
+                "chooseCar": string;
+                /**
+                 * {m} kg・{drive}
+                 */
+                "carFacts": ParameterizedString<"m" | "drive">;
+                /**
+                 * コース
+                 */
+                "chooseCourse": string;
+                /**
+                 * 選べないコースは、この車ではどう設定しても走り終えられません
+                 */
+                "courseOff": string;
+                /**
+                 * 変速
+                 */
+                "mode": string;
+                /**
+                 * 自動
+                 */
+                "auto": string;
+                /**
+                 * 手動
+                 */
+                "manual": string;
+                /**
+                 * 決めた回転数に達すると、次の段に変速します
+                 */
+                "autoDesc": string;
+                /**
+                 * 走りながら、ボタンかキーで次の段に変速します
+                 */
+                "manualDesc": string;
+                /**
+                 * 最高速は駆動力と走行抵抗の釣り合いで決まるので、変速は自動だけです
+                 */
+                "topAutoOnly": string;
+                /**
+                 * ↑・W・スペースでも変速します
+                 */
+                "manualKeys": string;
+                /**
+                 * スタート
+                 */
+                "start": string;
+                /**
+                 * 止める
+                 */
+                "pause": string;
+                /**
+                 * 続ける
+                 */
+                "resume": string;
+                /**
+                 * 早送り
+                 */
+                "warp": string;
+                /**
+                 * 結果まで進める
+                 */
+                "skip": string;
+                /**
+                 * やめる
+                 */
+                "quit": string;
+                /**
+                 * シフトアップ
+                 */
+                "shiftUp": string;
+                /**
+                 * 変速中
+                 */
+                "shifting": string;
+                /**
+                 * 段
+                 */
+                "gear": string;
+                /**
+                 * 時間
+                 */
+                "time": string;
+                /**
+                 * 距離
+                 */
+                "distance": string;
+                /**
+                 * 回転数
+                 */
+                "rpm": string;
+                /**
+                 * {car}が{course}を走る図
+                 */
+                "sceneLabel": ParameterizedString<"car" | "course">;
+                /**
+                 * 走りの記録
+                 */
+                "result": string;
+                /**
+                 * 時間に対する速度のグラフ
+                 */
+                "speedFig": string;
+                /**
+                 * 記録は駆動力と走行抵抗の釣り合いから出します。走りは速度の伸びが小さくなった所で終えるので、グラフの速度は記録に届かないことがあります
+                 */
+                "topNote": string;
+                /**
+                 * 最高速 {v}（{g} 速、回転の上限で決まる）
+                 */
+                "topRev": ParameterizedString<"v" | "g">;
+                /**
+                 * 最高速 {v}（{g} 速、駆動力と走行抵抗が釣り合う）
+                 */
+                "topBalance": ParameterizedString<"v" | "g">;
+                /**
+                 * 駆動力が足りず、動き出せませんでした
+                 */
+                "noStart": string;
+                /**
+                 * 変速のあとに駆動力が足りず、坂の途中で止まりました
+                 */
+                "stopped": string;
+                /**
+                 * {t} 秒以内に走り終えられませんでした
+                 */
+                "timeout": ParameterizedString<"t">;
+                /**
+                 * 記録
+                 */
+                "history": string;
+                /**
+                 * 記録をノートで共有
+                 */
+                "share": string;
+                /**
+                 * {car}で {course}: {value}
+                 * {setup}
+                 * 同じ設定: {link}
+                 */
+                "shareText": ParameterizedString<"car" | "course" | "value" | "setup" | "link">;
+                /**
+                 * {car}で {course}: {value}（手動で変速）
+                 * {setup}
+                 */
+                "shareTextManual": ParameterizedString<"car" | "course" | "value" | "setup">;
+                /**
+                 * 共有された設定を読み込みました
+                 */
+                "sharedSetup": string;
+                /**
+                 * リンクの設定を読めなかったので、デフォルトの設定にしました
+                 */
+                "badLink": string;
+                /**
+                 * 遊び方
+                 */
+                "howToPlay": string;
+                /**
+                 * 車とコースを選び、最終減速比・各段の変速比・変速する回転数を決めて「スタート」を押します
+                 */
+                "howToPlay1": string;
+                /**
+                 * 比を大きくすると駆動力は増えますが、低い速度で回転の上限に達し、変速が増えます。変速の間は駆動力がかかりません
+                 */
+                "howToPlay2": string;
+                /**
+                 * 線図で、駆動力と走行抵抗の差が大きいほど速く加速します。駆動輪の限界を超える分の駆動力は、エンジンと車輪の回転を速める分を除いて使えません
+                 */
+                "howToPlay3": string;
+                /**
+                 * 車はすべて架空です。エンジンの車は、一定の回転数でクラッチを滑らせて発進します。エンジンやモーターと車輪の慣性モーメント、加速による荷重の移動を入れて、刻み {dt} 秒の 4 次のルンゲ・クッタ法で {limit} 秒まで計算します。クラッチが滑る間のエンジンの慣性とタイヤの滑りは入れていません。この画面の中で計算し、記録はサーバーに送りません
+                 */
+                "model": ParameterizedString<"dt" | "limit">;
+            };
+            "_car": {
+                /**
+                 * 軽い車
+                 */
+                "light": string;
+                /**
+                 * スポーツカー
+                 */
+                "sports": string;
+                /**
+                 * ディーゼルのトラック
+                 */
+                "truck": string;
+                /**
+                 * 電気自動車
+                 */
+                "ev": string;
+            };
+            "_course": {
+                /**
+                 * 0–100 km/h
+                 */
+                "kmh100": string;
+                /**
+                 * 0–400 m
+                 */
+                "m400": string;
+                /**
+                 * 最高速
+                 */
+                "top": string;
+                /**
+                 * 坂道 {d} m（勾配 {s}%）
+                 */
+                "hill": ParameterizedString<"d" | "s">;
+            };
+            "_setup": {
+                /**
+                 * ギア比
+                 */
+                "title": string;
+                /**
+                 * 最終減速比
+                 */
+                "fd": string;
+                /**
+                 * {n} 速
+                 */
+                "gear": ParameterizedString<"n">;
+                /**
+                 * 変速する回転数
+                 */
+                "shift": string;
+                /**
+                 * 段を足す
+                 */
+                "addGear": string;
+                /**
+                 * 段を減らす
+                 */
+                "removeGear": string;
+                /**
+                 * リセット
+                 */
+                "reset": string;
+                /**
+                 * {name}は {min}〜{max} にしてください
+                 */
+                "range": ParameterizedString<"name" | "min" | "max">;
+                /**
+                 * {n} 速の変速比は、1 つ下の段より小さくしてください
+                 */
+                "order": ParameterizedString<"n">;
+                /**
+                 * 段の数は {min}〜{max} にしてください
+                 */
+                "gears": ParameterizedString<"min" | "max">;
+                /**
+                 * 実線: 各段の駆動力（点線は変速する回転数より上） / 破線の曲線: 走行抵抗 / 丸: 最高速
+                 */
+                "legend": string;
+                /**
+                 * 横の破線: 駆動輪の限界
+                 */
+                "legendLimit": string;
+                /**
+                 * 最終減速比 {fd}・変速比 {ig}・変速 {n} min⁻¹
+                 */
+                "summary": ParameterizedString<"fd" | "ig" | "n">;
+            };
+            "_puzzle": {
+                /**
+                 * ギア比のパズル
+                 */
+                "title": string;
+                /**
+                 * 決められた値だけを変えて、目標の時間か最高速に届かせる問題です。目安に届くと ★
+                 */
+                "description": string;
+                /**
+                 * 前の問題
+                 */
+                "prev": string;
+                /**
+                 * 次の問題
+                 */
+                "next": string;
+                /**
+                 * 車
+                 */
+                "car": string;
+                /**
+                 * 駆動方式
+                 */
+                "drive": string;
+                /**
+                 * 路面の摩擦係数
+                 */
+                "mu": string;
+                /**
+                 * 後輪駆動は {rm} kg 重く、伝達効率が {re} 倍になります。四輪駆動は {am} kg 重く、{ae} 倍になります
+                 */
+                "driveParts": ParameterizedString<"rm" | "re" | "am" | "ae">;
+                /**
+                 * 最高速は駆動力と走行抵抗の釣り合いから出します。着くまでに時間がかかり、変速する回転数によっては届かないことがあります
+                 */
+                "topNote": string;
+                /**
+                 * {name}: {v} 以内
+                 */
+                "goalWithin": ParameterizedString<"name" | "v">;
+                /**
+                 * {name}: {v} 以上
+                 */
+                "goalAtLeast": ParameterizedString<"name" | "v">;
+                /**
+                 * {v} 以内
+                 */
+                "within": ParameterizedString<"v">;
+                /**
+                 * {v} 以上
+                 */
+                "atLeast": ParameterizedString<"v">;
+                /**
+                 * 走らせる
+                 */
+                "run": string;
+                /**
+                 * リセット
+                 */
+                "reset": string;
+                /**
+                 * 値を決めて「走らせる」を押すと、結果が出ます
+                 */
+                "notRun": string;
+                /**
+                 * この問題では変えられない値が変わっています
+                 */
+                "fixed": string;
+                /**
+                 * 届かない
+                 */
+                "noReach": string;
+                /**
+                 * 目標に届きませんでした
+                 */
+                "missGoal": string;
+                /**
+                 * 満たしていない条件があります
+                 */
+                "missLimit": string;
+                /**
+                 * 解けました。{par}なら ★
+                 */
+                "solvedHint": ParameterizedString<"par">;
+                /**
+                 * 目安に届きました
+                 */
+                "starred": string;
+                /**
+                 * ノートで共有
+                 */
+                "share": string;
+                /**
+                 * ギア比のパズル {n}「{title}」を {v} で解いた{star}
+                 */
+                "shareText": ParameterizedString<"n" | "title" | "v" | "star">;
+            };
+            "_puzzles": {
+                "shift": {
+                    /**
+                     * 変速の回転数
+                     */
+                    "title": string;
+                    /**
+                     * 変速する回転数だけを変えます。早く変速すると、エンジンの出力を使い切らないまま次の段に移ります
+                     */
+                    "desc": string;
+                };
+                "fd": {
+                    /**
+                     * 最終減速比
+                     */
+                    "title": string;
+                    /**
+                     * 最終減速比だけを変えます。駆動力を大きくするほど、100 km/h までの変速が増えます
+                     */
+                    "desc": string;
+                };
+                "top": {
+                    /**
+                     * 最高速
+                     */
+                    "title": string;
+                    /**
+                     * 5 速の変速比だけを変えます。出力がいちばん大きい回転数の近くで、駆動力と走行抵抗を釣り合わせます
+                     */
+                    "desc": string;
+                };
+                "single": {
+                    /**
+                     * 変速しない電気自動車
+                     */
+                    "title": string;
+                    /**
+                     * 段が 1 つだけの電気自動車です。最終減速比だけで、発進の力と最高速の両方を決めます
+                     */
+                    "desc": string;
+                };
+                "wet": {
+                    /**
+                     * 濡れた路面
+                     */
+                    "title": string;
+                    /**
+                     * 路面が滑りやすいので、1 速の変速比を大きくしても、タイヤの限界を超える駆動力は路面に伝わりません。1 速の変速比だけを変えます
+                     */
+                    "desc": string;
+                };
+                "drive": {
+                    /**
+                     * 雪の坂
+                     */
+                    "title": string;
+                    /**
+                     * 雪の坂を登ります。駆動方式と最終減速比を選びます。加速すると荷重が後ろに移り、駆動輪が伝えられる力は方式で変わります
+                     */
+                    "desc": string;
+                };
+                "climb": {
+                    /**
+                     * トラックの坂
+                     */
+                    "title": string;
+                    /**
+                     * 荷を積んだトラックは、デフォルトの設定では坂で動き出せません。最終減速比と、1 速・2 速の変速比を変えます
+                     */
+                    "desc": string;
+                };
+                "two": {
+                    /**
+                     * 2 段変速の電気自動車
+                     */
+                    "title": string;
+                    /**
+                     * 変速すると 0.25 秒のあいだ力が途切れます。それでも得になる 2 つの変速比と、変速する回転数を探します
+                     */
+                    "desc": string;
+                };
+                "haul": {
+                    /**
+                     * 荷物を運ぶ
+                     */
+                    "title": string;
+                    /**
+                     * トラックの 6 つの段の変速比と、変速する回転数を全部決めます。急な坂で発進できて、平らな道の最高速も落とさない比にします
+                     */
+                    "desc": string;
+                };
+                "master": {
+                    /**
+                     * 仕上げ
+                     */
+                    "title": string;
+                    /**
+                     * 軽い車の 5 つの段の変速比と、変速する回転数を全部決めます。100 km/h までの速さと最高速を両立させます
+                     */
+                    "desc": string;
+                };
+            };
         };
     };
 }

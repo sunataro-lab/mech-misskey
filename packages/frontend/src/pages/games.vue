@@ -35,6 +35,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkMechLanderLogo :class="$style.gliderLogo" :label="i18n.ts._mech._landerGame.title"/>
 				</MkA>
 			</div>
+			<!-- Mech-Misskey: ギア比で加速を競うゲーム（ロゴは SVG の部品で）。パズルは MECH PUZZLE（/mech-puzzle）にまとめた -->
+			<div class="_panel" :class="$style.link">
+				<MkA to="/mech-drag" :class="$style.glider" :aria-label="i18n.ts._mech._drag._game.title">
+					<MkMechDragLogo :class="$style.gliderLogo" :label="i18n.ts._mech._drag._game.title"/>
+				</MkA>
+			</div>
 			<!-- Mech-Misskey: パズルをまとめたページ（歯車・軌道・積層・橋。2026-12-16 のユーザーの決定で、橋の入口もこれに含めた） -->
 			<div class="_panel" :class="$style.link">
 				<MkA to="/mech-puzzle" :class="$style.glider" :aria-label="i18n.ts._mech._lab.puzzleHubTitle">
@@ -47,6 +53,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import MkMechDragLogo from '@/components/MkMechDragLogo.vue';
 import MkMechGliderLogo from '@/components/MkMechGliderLogo.vue';
 import MkMechLanderLogo from '@/components/MkMechLanderLogo.vue';
 import MkMechOrbitLogo from '@/components/MkMechOrbitLogo.vue';

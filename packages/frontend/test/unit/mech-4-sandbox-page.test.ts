@@ -90,6 +90,7 @@ describe('工房のページ', () => {
 		assert.equal(r.container.querySelectorAll('a[href="/mech-cfd"]').length, 1);
 		// 2026.12.0-mech.1 で足した軌道のゲームの入口
 		assert.equal(r.container.querySelectorAll('a[href="/mech-orbit"]').length, 1);
+		assert.equal(r.container.querySelectorAll('a[href="/mech-drag"]').length, 1);
 		// 一番下に数式の書き方（見本の原文 4 つ）。説明の文に「この画面の中で計算」は書かない
 		const pres = [...r.container.querySelectorAll('pre')].map(e => e.textContent ?? '');
 		assert.equal(pres.length, 4);
@@ -98,9 +99,9 @@ describe('工房のページ', () => {
 		assert.notInclude(r.container.textContent ?? '', 'computed on this screen');
 	});
 
-	test('MECH PUZZLE のページに、歯車・軌道・積層・橋のパズルが 10 問ずつ並ぶ', () => {
+	test('MECH PUZZLE のページに、歯車・軌道・積層・橋・着陸・ギア比のパズルが 10 問ずつ並ぶ', () => {
 		const r = render(XPuzzle, { global: { directives, components } });
-		for (const path of ['/mech-sandbox', '/mech-orbit', '/mech-laminate', '/mech-bridge']) {
+		for (const path of ['/mech-sandbox', '/mech-orbit', '/mech-laminate', '/mech-bridge', '/mech-lander', '/mech-drag']) {
 			assert.equal(r.container.querySelectorAll(`a[href^="${path}?puzzle="]`).length, 10, path);
 		}
 	});
