@@ -111,6 +111,8 @@ describe('CAE の編集ページ', () => {
 describe('frame3d の反力の表', () => {
 	test('丸めの残りは 0 と出す', async () => {
 		const { container } = await draw(MkMfmFrame3d, { source: 'nodes=0,0,0;1,1,1 members=1-2 fix=1 load=2:-10,-10,-10' });
+		// 計算は 1 つずつ順に始まるので、表が出るまで待つ
+		await vi.waitFor(() => expect(container.querySelector('tbody td')).not.toBeNull());
 		// 力は部材の向きなので、モーメントは 0
 		expect([...container.querySelectorAll('tbody td')].map(e => e.textContent)).toEqual(['10', '10', '10', '0']);
 	});
