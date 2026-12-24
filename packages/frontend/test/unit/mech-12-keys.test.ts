@@ -70,7 +70,11 @@ describe('図の上のキー', () => {
 
 	test('rbd: 送りのある枠でも同じ', async () => {
 		const { container, reached } = await draw(MkMfmRbd, { source: 'series(0.9,0.9,0.9,0.9,0.9,0.9,0.9,0.9,0.9,0.9,0.9,0.9)' });
-		const region = container.querySelector('[role="region"]')!;
+		const region = await vi.waitFor(() => {
+			const el = container.querySelector('[role="region"]');
+			expect(el).not.toBeNull();
+			return el!;
+		});
 		for (const key of ['Enter', ...ARROWS, 'Tab']) await fireEvent.keyDown(region, { key });
 		expect(reached).toEqual(['Tab']);
 	});

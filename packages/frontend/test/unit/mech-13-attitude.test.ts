@@ -34,11 +34,15 @@ import {
 	rotEnergy,
 	slewInitialMomentum,
 	slewTorque,
-	solveFree,
-	solveSlew,
+	solveFree as solveFreeTimed,
+	solveSlew as solveSlewTimed,
 	wheelCanStop,
 } from '@/utility/attitude.js';
-import type { AttitudeFreeInput, AttitudeSlewInput, Quat, Vec3 } from '@/utility/attitude.js';
+import type { AttitudeFreeInput, AttitudeOptions, AttitudeSlewInput, Quat, Vec3 } from '@/utility/attitude.js';
+
+// 時計を止めて解く。端末が混んでいるときに、画面用の時間の上限（100 ms）に先に当たって結果が変わらないように。上限の試験は now を渡す
+const solveSlew = (input: AttitudeSlewInput, opts: AttitudeOptions = {}) => solveSlewTimed(input, { now: () => 0, ...opts });
+const solveFree = (input: AttitudeFreeInput, opts: AttitudeOptions = {}) => solveFreeTimed(input, { now: () => 0, ...opts });
 
 const DEG = Math.PI / 180;
 
