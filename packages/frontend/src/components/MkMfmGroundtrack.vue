@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span><b>{{ i18n.tsx._mech._groundtrack.period({ T: fmt(view.res.rates.T / 60, 5), TN: fmt(view.res.rates.TN / 60, 5) }) }}</b></span>
 			<span><b>{{ shiftText }}</b></span>
 			<span>{{ i18n.tsx._mech._groundtrack.rates({ raan: fmt(perDay(view.res.rates.raanDot), 4), argp: fmt(perDay(view.res.rates.argpDot), 4) }) }}</span>
-			<span>{{ i18n.tsx._mech._groundtrack.sunSync({ i: view.res.sunSync != null ? fmt(view.res.sunSync, 4) : '—' }) }}</span>
+			<span v-if="view.res.sunSync != null">{{ i18n.tsx._mech._groundtrack.sunSync({ i: fmt(view.res.sunSync, 4) }) }}</span>
 			<span v-if="input.date != null && view.res.gmst0 != null">{{ i18n.tsx._mech._groundtrack.start({ date: utcText(input.date), gmst: fmt(view.res.gmst0, 5) }) }}</span>
 			<span v-else :class="$style.note">{{ i18n.ts._mech._groundtrack.startZero }}</span>
 			<span v-if="!input.j2" :class="$style.note">{{ i18n.ts._mech._groundtrack.j2Off }}</span>

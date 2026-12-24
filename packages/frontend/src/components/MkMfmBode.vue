@@ -164,7 +164,7 @@ function phaseAt(points: { w: number; phaseDeg: number }[], w: number): number {
 	gap: 2px;
 	vertical-align: middle;
 	width: 22em;
-	max-width: 100%;
+	max-width: calc(100% - 26px);
 	margin: 4px 2px;
 	padding: 6px 10px;
 	border: solid 1px var(--MI_THEME-divider);
