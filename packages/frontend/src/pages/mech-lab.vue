@@ -24,6 +24,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 
 			<div :class="$style.cards">
+				<!-- 年末のふりかえり。12 月と 1 月だけ、ログインしているときに出す -->
+				<MkA v-if="showRecap" to="/mech-recap" class="_panel" :class="$style.card">
+					<div :class="$style.cardIcon"><i class="ti ti-calendar-stats"></i></div>
+					<div>
+						<div :class="$style.cardTitle">{{ i18n.tsx._mech._recap.title({ year: recapYear(undefined, now).toString() }) }}</div>
+						<div :class="$style.cardDesc">{{ i18n.ts._mech._recap.description }}</div>
+					</div>
+				</MkA>
 				<MkA to="/mech-sandbox" class="_panel" :class="$style.card">
 					<div :class="$style.cardIcon"><i class="ti ti-settings"></i></div>
 					<div>
@@ -64,6 +72,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div>
 						<div :class="$style.cardTitle">{{ i18n.ts._mech._orbitGame.title }}</div>
 						<div :class="$style.cardDesc">{{ i18n.ts._mech._lab.orbitDesc }}</div>
+					</div>
+				</MkA>
+				<MkA to="/mech-lander" class="_panel" :class="$style.card">
+					<div :class="$style.cardIcon"><i class="ti ti-parachute"></i></div>
+					<div>
+						<div :class="$style.cardTitle">{{ i18n.ts._mech._landerGame.title }}</div>
+						<div :class="$style.cardDesc">{{ i18n.ts._mech._landerGame.description }}</div>
 					</div>
 				</MkA>
 				<!-- パズルは /mech-puzzle にまとめた（2026-12-16 のユーザーの決定） -->
@@ -124,8 +139,10 @@ import { computed, ref, watch } from 'vue';
 import MkInput from '@/components/MkInput.vue';
 import MkMechMfmBuilder from '@/components/MkMechMfmBuilder.vue';
 import { MFM_CATALOG, MFM_FIELDS, filterCatalog, todaysSample } from '@/utility/mech-mfm-catalog.js';
+import { isRecapSeason, recapYear } from '@/utility/mech-recap.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import { definePage } from '@/page.js';
+import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 
 /** 数式の書き方の見本（使い方のページと同じ書き方） */
@@ -137,7 +154,9 @@ const MATH_EXAMPLES = [
 ] as const;
 
 /** 今日のサンプル（開いたときの日付で決める。開いたまま日付が変わっても替えない） */
-const today = todaysSample();
+const now = new Date();
+const today = todaysSample(now);
+const showRecap = $i != null && isRecapSeason(now);
 
 const expanded = ref<string | null>(null);
 const query = ref('');

@@ -20483,6 +20483,100 @@ export interface Locale extends ILocale {
              */
             "landerPuzzleDesc": string;
         };
+        "_recap": {
+            /**
+             * {year}年のふりかえり
+             */
+            "title": ParameterizedString<"year">;
+            /**
+             * 1 年のノートを集計して、投稿数・よく使った MFM・リアクションの多かったノートをまとめます
+             */
+            "description": string;
+            /**
+             * パブリックとホームのノートを集計します。フォロワーと指名のノート、リノートは数えません。ミュートやブロックの関係がある相手への返信と引用は、数に入らないことがあります
+             */
+            "scope": string;
+            /**
+             * 集計する
+             */
+            "start": string;
+            /**
+             * 続きから集計
+             */
+            "resume": string;
+            /**
+             * {n} 件のノートを読み込みました
+             */
+            "progress": ParameterizedString<"n">;
+            /**
+             * ノートの読み込みに失敗しました
+             */
+            "failed": string;
+            /**
+             * 投稿したノート
+             */
+            "notes": string;
+            /**
+             * {n} 件
+             */
+            "count": ParameterizedString<"n">;
+            /**
+             * {date}時点
+             */
+            "asOf": ParameterizedString<"date">;
+            /**
+             * {date}以降
+             */
+            "since": ParameterizedString<"date">;
+            /**
+             * 、
+             */
+            "separator": string;
+            /**
+             * よく使った MFM
+             */
+            "mfm": string;
+            /**
+             * {n} 種類の MFM を使いました
+             */
+            "mfmKinds": ParameterizedString<"n">;
+            /**
+             * 製図・計算の MFM を使ったノートはありません
+             */
+            "mfmNone": string;
+            /**
+             * リアクションの多かったノート
+             */
+            "top": string;
+            /**
+             * リアクションの付いたノートはありません
+             */
+            "topNone": string;
+            /**
+             * リアクション {n}
+             */
+            "reactions": ParameterizedString<"n">;
+            /**
+             * {title}（{period}）
+             */
+            "shareTitle": ParameterizedString<"title" | "period">;
+            /**
+             * 投稿したノート: {n} 件
+             */
+            "shareNotes": ParameterizedString<"n">;
+            /**
+             * よく使った MFM: {list}
+             */
+            "shareMfm": ParameterizedString<"list">;
+            /**
+             * {name}（{n} 件）
+             */
+            "shareMfmItem": ParameterizedString<"name" | "n">;
+            /**
+             * リアクションの多かったノート: {link}
+             */
+            "shareTop": ParameterizedString<"link">;
+        };
         "_tutorial": {
             /**
              * 機械の計算と製図

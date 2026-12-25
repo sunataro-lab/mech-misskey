@@ -593,6 +593,14 @@ export const ROUTE_DEF = [{
 	component: page(() => import('@/pages/mech-lab.vue')),
 	loginRequired: false,
 }, {
+	// Mech-Misskey: 年末のふりかえり（?year=…。集計は押してから画面の中で。共有はノートで）
+	path: '/mech-recap',
+	component: page(() => import('@/pages/mech-recap.vue')),
+	query: {
+		year: 'year',
+	},
+	loginRequired: true,
+}, {
 	// Mech-Misskey: 歯車の砂場と歯車のパズル（?puzzle=…。計算は画面だけ。共有はノートで、ログインしているときだけ）
 	path: '/mech-sandbox',
 	component: page(() => import('@/pages/mech-sandbox.vue')),
