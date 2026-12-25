@@ -13,16 +13,19 @@
 // - 温度は温度差として扱う（20 °C は 20 K の差）
 // - 単位・関数・定数と同じ名前には代入できない（`m=2 kg` は書けず、`mass=2 kg` と書く）
 // - 定数は π（pi）・e・g0 だけ
+//
+// 式は、読む段（compileCalc）と計算する段（evalCalc）に分けてある。工学ノートブック（notebook-eval.ts）は、
+// 同じ式を変数の値だけ替えて何度も計算するので、読んだ結果を使い回す（2026.12.0-mech.9）
 
 import { formatUnitValue, parseUnit, parseUnitCalc, prettyUnit, siUnitText, UnitError } from '@/utility/unit.js';
-import type { Dim } from '@/utility/unit.js';
+import type { CalcUnitInfo, Dim } from '@/utility/unit.js';
 
 /** 原文の長さの上限（文字） */
 export const CALC_MAX_LENGTH = 1300;
 /** 行の数の上限 */
 export const CALC_MAX_LINES = 16;
 /** 1 行の長さの上限（文字） */
-const LINE_MAX_LENGTH = 300;
+export const CALC_LINE_MAX_LENGTH = 300;
 /** 1 行の木の節の数の上限 */
 const MAX_NODES = 300;
 /** かっこ（関数の呼び出しを含む）の入れ子の上限 */
@@ -92,10 +95,12 @@ const FUNCTIONS: Record<string, { n: number | [number, number]; kind: FnKind; f:
 /** 名前に使える文字（英字・ギリシャ文字・数字・_。先頭は数字以外） */
 const NAME_RE = /^[A-Za-zα-ωΑ-Ω_][A-Za-z0-9α-ωΑ-Ω_]*/;
 /** 数（1e3 や .5 も） */
-const NUMBER_RE = /^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/;
+export const CALC_NUMBER_RE = /^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/;
 /** 単位を書ける文字（数のあとに空白を挟まずに続く分） */
 const UNIT_CHARS = /[A-Za-zµμ°℃℉·⋅•.×*/^()\-0-9⁰¹²³⁴⁵⁶⁷⁸⁹⁻]/;
 const UNIT_START = /[A-Za-zµμ°℃℉]/;
+/** 単位の式の中の、単位の名前（kN・m など） */
+const UNIT_NAMES = /[A-Za-zµμ°℃℉]+/g;
 
 type Tok =
 	| { t: 'num'; v: Quantity; unitText: string | null }
@@ -118,11 +123,19 @@ export function dimText(dim: Dim): string {
 	return siUnitText(dim);
 }
 
+/** 単位の式の中で、その名前が最初に出る位置（無ければ −1） */
+function unitNameIndex(text: string, name: string): number {
+	for (const m of text.matchAll(UNIT_NAMES)) {
+		if (m[0] === name) return m.index;
+	}
+	return -1;
+}
+
 /**
  * 数のあとの単位を読む。空白を挟まずにつながった文字のうち、単位として読める一番長い頭を取る
  * （読めた頭のすぐ後ろが英字・数字なら取らない。`kg*g0` は kg までで、g0 を単位の g にしない）
  */
-function readUnit(src: string, start: number, flags: CalcFlags): { q: { scale: number; dim: Dim; force: boolean }; text: string; end: number } | null {
+function readUnit(src: string, start: number, flags: CalcFlags, unitMax: number): { q: { scale: number; dim: Dim; force: boolean }; text: string; end: number } | null {
 	if (!UNIT_START.test(src[start] ?? '')) return null;
 	// 定数・関数の名前（2pi、2 g0）は単位として読まない
 	const name = NAME_RE.exec(src.slice(start))?.[0] ?? '';
@@ -130,7 +143,8 @@ function readUnit(src: string, start: number, flags: CalcFlags): { q: { scale: n
 	if (Object.hasOwn(CONSTANTS, name)) return null;
 	if (Object.hasOwn(FUNCTIONS, name) && src[start + name.length] === '(') return null;
 	let end = start;
-	while (end < src.length && UNIT_CHARS.test(src[end])) end++;
+	const limit = Math.min(src.length, start + unitMax);
+	while (end < limit && UNIT_CHARS.test(src[end])) end++;
 	let lastUnknown: string | null = null;
 	for (let e = end; e > start; e--) {
 		const next = src[e] ?? '';
@@ -157,7 +171,12 @@ function readUnit(src: string, start: number, flags: CalcFlags): { q: { scale: n
 		} catch (err) {
 			// 一番長く読める頭の倍率が範囲の外なら、短く読み直さずに止める（短く読むと式の意味が変わる）
 			if (err instanceof UnitError && err.code === 'range') throw new CalcError('range');
-			if (err instanceof UnitError && err.code === 'unknownUnit' && lastUnknown == null) lastUnknown = err.detail;
+			if (err instanceof UnitError && err.code === 'unknownUnit') {
+				if (lastUnknown == null) lastUnknown = err.detail;
+				// 知らない名前を丸ごと含む頭は、どこで切っても読めないので飛ばす（長くつないだ名前で何度も読み直さないように）
+				const at = unitNameIndex(text, err.detail);
+				if (at >= 0) e = start + at + err.detail.length;
+			}
 		}
 	}
 	// 頭のどこも単位として読めない。英字だけの名前が続くなら、知らない単位として知らせる
@@ -166,13 +185,13 @@ function readUnit(src: string, start: number, flags: CalcFlags): { q: { scale: n
 	return null;
 }
 
-function tokenize(src: string, flags: CalcFlags): Tok[] {
+function tokenize(src: string, flags: CalcFlags, unitMax: number): Tok[] {
 	const out: Tok[] = [];
 	let i = 0;
 	while (i < src.length) {
 		const c = src[i];
 		if (/\s/.test(c)) { i++; continue; }
-		const num = NUMBER_RE.exec(src.slice(i));
+		const num = CALC_NUMBER_RE.exec(src.slice(i));
 		if (num != null) {
 			const v = Number(num[0]);
 			if (!Number.isFinite(v)) throw new CalcError('range');
@@ -180,7 +199,7 @@ function tokenize(src: string, flags: CalcFlags): Tok[] {
 			// 数のすぐあと（空白は 1 つまで）の単位
 			let j = i;
 			if (src[j] === ' ') j++;
-			const u = readUnit(src, j, flags);
+			const u = readUnit(src, j, flags, unitMax);
 			if (u != null) {
 				// 換算のあとの値も範囲を確かめる（`1e300 Gm^2` は数も単位も読めるが、SI では 1e318）
 				out.push({ t: 'num', v: checkRange({ v: v * u.q.scale, dim: u.q.dim, force: u.q.force }), unitText: u.text });
@@ -218,6 +237,11 @@ function checkRange(q: Quantity): Quantity {
 	return q;
 }
 
+function checkDim(q: Quantity): Quantity {
+	if (q.dim.some(d => !Number.isFinite(d) || Math.abs(d) > DIM_MAX)) throw new CalcError('range');
+	return q;
+}
+
 function addDims(a: Dim, b: Dim, sign: 1 | -1): Dim {
 	return a.map((d, i) => d + sign * b[i]) as Dim;
 }
@@ -226,10 +250,38 @@ function requireSame(a: Quantity, b: Quantity): void {
 	if (!sameDim(a.dim, b.dim)) throw new CalcError('dimAdd', `${dimText(a.dim)} / ${dimText(b.dim)}`);
 }
 
-/** 1 行の式を読んで計算する。env は前の行までの代入 */
-function evaluate(src: string, env: ReadonlyMap<string, Quantity>, flags: CalcFlags): Quantity {
-	if (src.length > LINE_MAX_LENGTH) throw new CalcError('tooLong');
-	const toks = tokenize(src, flags);
+/** 計算の手順の 1 つ。式の木を帰りがけ順（子が先、親が後）に並べたもの */
+type CalcOp =
+	| { k: 'num'; q: Quantity }
+	| { k: 'var'; name: string }
+	| { k: 'neg' | 'add' | 'sub' | 'mul' | 'div' | 'pi' | 'pow' }
+	| { k: 'fn'; name: string; n: number }
+	/** ここまで計算できたあとで出す読み取りの誤り（途中の次元の誤りなどを先に知らせるため、読む段では投げない） */
+	| { k: 'err'; code: CalcErrorCode; detail: string };
+
+/** 読み終えた式。変数の値は evalCalc に渡す */
+export type CalcProgram = {
+	ops: readonly CalcOp[];
+	/** 使った単位の印 */
+	flags: Readonly<CalcFlags>;
+	/** 数の後ろの単位として読んだ名前（kN・m など。書いた順、くり返しを含む）。compound は * や / でつないだ中の 2 つ目以降か */
+	unitNames: readonly { name: string; compound: boolean }[];
+	/** 数 1 つだけの式なら、書いた単位（無ければ ''）。ほかは null */
+	literalUnit: string | null;
+};
+
+/** 変数の値の表（Map をそのまま渡せる） */
+export type CalcEnv = { get(name: string): Quantity | undefined };
+
+/**
+ * 1 行の式を読む。変数の名前が決まっているかは、計算する段で確かめる。
+ * unitMax は、数の後ろの単位として読む長さの上限（文字）。長い単位は、頭を短くしながら読み直すので時間がかかる
+ */
+export function compileCalc(src: string, unitMax = Number.POSITIVE_INFINITY): CalcProgram {
+	if (src.length > CALC_LINE_MAX_LENGTH) throw new CalcError('tooLong');
+	const flags: CalcFlags = { angle: false, hz: false, tempOffset: false };
+	const toks = tokenize(src, flags, unitMax);
+	const ops: CalcOp[] = [];
 	let pos = 0;
 	let nodes = 0;
 	const peek = () => toks[pos] as Tok | undefined;
@@ -238,29 +290,25 @@ function evaluate(src: string, env: ReadonlyMap<string, Quantity>, flags: CalcFl
 	const count = () => { if (++nodes > MAX_NODES) throw new CalcError('tooLong'); };
 	const enter = () => { if (++nest > MAX_NEST) throw new CalcError('tooLong'); };
 
-	function expr(depth: number): Quantity {
+	function expr(depth: number): void {
 		if (depth > MAX_DEPTH) throw new CalcError('tooLong');
-		let a = term(depth + 1);
+		term(depth + 1);
 		while (isOp('+') || isOp('-')) {
 			const op = (toks[pos++] as { v: string }).v;
-			const b = term(depth + 1);
+			term(depth + 1);
 			count();
-			requireSame(a, b);
-			a = checkRange({ v: op === '+' ? a.v + b.v : a.v - b.v, dim: a.dim, force: a.force || b.force });
+			ops.push({ k: op === '+' ? 'add' : 'sub' });
 		}
-		return a;
 	}
 
-	function term(depth: number): Quantity {
-		let a = unary(depth + 1);
+	function term(depth: number): void {
+		unary(depth + 1);
 		for (;;) {
 			if (isOp('*') || isOp('/')) {
 				const op = (toks[pos++] as { v: string }).v;
-				const b = unary(depth + 1);
+				unary(depth + 1);
 				count();
-				a = checkRange(op === '*'
-					? { v: a.v * b.v, dim: addDims(a.dim, b.dim, 1), force: a.force || b.force }
-					: { v: a.v / b.v, dim: addDims(a.dim, b.dim, -1), force: a.force || b.force });
+				ops.push({ k: op === '*' ? 'mul' : 'div' });
 				continue;
 			}
 			// 数のすぐあとの π は掛け算（2π）
@@ -268,46 +316,43 @@ function evaluate(src: string, env: ReadonlyMap<string, Quantity>, flags: CalcFl
 			if (t != null && t.t === 'id' && (t.v === 'π' || t.v === 'pi') && pos > 0 && toks[pos - 1].t === 'num') {
 				pos++;
 				count();
-				a = checkRange({ v: a.v * Math.PI, dim: a.dim, force: a.force });
+				ops.push({ k: 'pi' });
 				continue;
 			}
-			return a;
+			return;
 		}
 	}
 
-	function unary(depth: number): Quantity {
+	function unary(depth: number): void {
 		if (depth > MAX_DEPTH) throw new CalcError('tooLong');
-		if (isOp('-')) { pos++; const a = unary(depth + 1); count(); return { ...a, v: -a.v }; }
-		if (isOp('+')) { pos++; return unary(depth + 1); }
-		return power(depth + 1);
+		if (isOp('-')) { pos++; unary(depth + 1); count(); ops.push({ k: 'neg' }); return; }
+		if (isOp('+')) { pos++; unary(depth + 1); return; }
+		power(depth + 1);
 	}
 
-	function power(depth: number): Quantity {
-		const base = primary(depth + 1);
-		if (!isOp('^')) return base;
+	function power(depth: number): void {
+		primary(depth + 1);
+		if (!isOp('^')) return;
 		pos++;
 		// 右結合で、指数には符号を付けられる（2^-1）
-		const ex = unary(depth + 1);
+		unary(depth + 1);
 		count();
-		if (!dimless(ex)) throw new CalcError('dimPow');
-		const dim = base.dim.map(d => d * ex.v) as Dim;
-		if (!dimless(base) && dim.some(d => Math.abs(d - Math.round(d)) > 1e-9)) throw new CalcError('dimPow');
-		return checkRange({ v: base.v ** ex.v, dim: dim.map(d => Math.round(d)) as Dim, force: base.force });
+		ops.push({ k: 'pow' });
 	}
 
-	function primary(depth: number): Quantity {
+	function primary(depth: number): void {
 		if (depth > MAX_DEPTH) throw new CalcError('tooLong');
 		const t = toks[pos++] as Tok | undefined;
 		if (t == null) throw new CalcError('syntax');
 		count();
-		if (t.t === 'num') return t.v;
+		if (t.t === 'num') { ops.push({ k: 'num', q: t.v }); return; }
 		if (t.t === 'op' && t.v === '(') {
 			enter();
-			const inner = expr(depth + 1);
+			expr(depth + 1);
 			if (!isOp(')')) throw new CalcError('syntax');
 			pos++;
 			nest--;
-			return inner;
+			return;
 		}
 		if (t.t !== 'id') throw new CalcError('syntax');
 		if (isOp('(')) {
@@ -316,10 +361,11 @@ function evaluate(src: string, env: ReadonlyMap<string, Quantity>, flags: CalcFl
 			const fn = FUNCTIONS[name];
 			pos++;
 			enter();
-			const args: Quantity[] = [];
+			let n = 0;
 			if (!isOp(')')) {
 				for (;;) {
-					args.push(expr(depth + 1));
+					expr(depth + 1);
+					n++;
 					if (isOp(',')) { pos++; continue; }
 					break;
 				}
@@ -328,17 +374,163 @@ function evaluate(src: string, env: ReadonlyMap<string, Quantity>, flags: CalcFl
 			pos++;
 			nest--;
 			const [lo, hi] = typeof fn.n === 'number' ? [fn.n, fn.n] : fn.n;
-			if (args.length < lo || args.length > hi) throw new CalcError('syntax');
-			return checkRange(callFn(name, fn.kind, fn.f, args));
+			if (n < lo || n > hi) throw new CalcError('syntax');
+			ops.push({ k: 'fn', name, n });
+			return;
 		}
-		if (env.has(t.v)) return env.get(t.v)!;
-		if (Object.hasOwn(CONSTANTS, t.v)) return CONSTANTS[t.v];
-		throw new CalcError('unknownName', t.v);
+		ops.push({ k: 'var', name: t.v });
 	}
 
-	const root = expr(0);
-	if (pos !== toks.length) throw new CalcError('syntax');
-	return root;
+	try {
+		expr(0);
+		if (pos !== toks.length) throw new CalcError('syntax');
+	} catch (err) {
+		if (!(err instanceof CalcError)) throw err;
+		ops.push({ k: 'err', code: err.code, detail: err.detail });
+	}
+
+	const unitNames: { name: string; compound: boolean }[] = [];
+	for (const t of toks) {
+		if (t.t !== 'num' || t.unitText == null) continue;
+		let first = true;
+		for (const [name] of t.unitText.matchAll(UNIT_NAMES)) {
+			unitNames.push({ name, compound: !first });
+			first = false;
+		}
+	}
+	// 数 1 つ（符号つきも）だけの式か
+	const single = ops[0].k === 'num' && (ops.length === 1 || (ops.length === 2 && ops[1].k === 'neg'));
+	const num = single ? toks.find(t => t.t === 'num') : undefined;
+	return { ops, flags, unitNames, literalUnit: num != null ? num.unitText ?? '' : null };
+}
+
+/**
+ * 読み終えた式を計算する。env に無い名前は定数とみなし、定数でもなければ unknownName。
+ * dimsOnly なら大きさは確かめず、次元だけを見る（グラフの変数の値を NaN にして渡す）
+ */
+function run(ops: readonly CalcOp[], env: CalcEnv, dimsOnly: boolean): Quantity {
+	const check = dimsOnly ? checkDim : checkRange;
+	const st: Quantity[] = [];
+	for (const op of ops) {
+		switch (op.k) {
+			case 'num': st.push(op.q); break;
+			case 'var': {
+				const q = env.get(op.name) ?? (Object.hasOwn(CONSTANTS, op.name) ? CONSTANTS[op.name] : null);
+				if (q == null) throw new CalcError('unknownName', op.name);
+				st.push(q);
+				break;
+			}
+			case 'neg': { const a = st.pop()!; st.push({ ...a, v: -a.v }); break; }
+			case 'pi': { const a = st.pop()!; st.push(check({ v: a.v * Math.PI, dim: a.dim, force: a.force })); break; }
+			case 'add':
+			case 'sub': {
+				const b = st.pop()!;
+				const a = st.pop()!;
+				requireSame(a, b);
+				st.push(check({ v: op.k === 'add' ? a.v + b.v : a.v - b.v, dim: a.dim, force: a.force || b.force }));
+				break;
+			}
+			case 'mul': {
+				const b = st.pop()!;
+				const a = st.pop()!;
+				st.push(check({ v: a.v * b.v, dim: addDims(a.dim, b.dim, 1), force: a.force || b.force }));
+				break;
+			}
+			case 'div': {
+				const b = st.pop()!;
+				const a = st.pop()!;
+				st.push(check({ v: a.v / b.v, dim: addDims(a.dim, b.dim, -1), force: a.force || b.force }));
+				break;
+			}
+			case 'pow': {
+				const ex = st.pop()!;
+				const base = st.pop()!;
+				if (!dimless(ex)) throw new CalcError('dimPow');
+				if (dimsOnly) {
+					// 指数がグラフの変数で変わると、結果の次元が点ごとに変わる
+					if (dimless(base)) { st.push({ v: base.v ** ex.v, dim: ZERO_DIM, force: base.force }); break; }
+					if (!Number.isFinite(ex.v)) throw new CalcError('dimPow');
+				}
+				const dim = base.dim.map(d => d * ex.v) as Dim;
+				if (!dimless(base) && dim.some(d => Math.abs(d - Math.round(d)) > 1e-9)) throw new CalcError('dimPow');
+				st.push(check({ v: base.v ** ex.v, dim: dim.map(d => Math.round(d)) as Dim, force: base.force }));
+				break;
+			}
+			case 'fn': {
+				const args = st.splice(st.length - op.n, op.n);
+				const fn = FUNCTIONS[op.name];
+				st.push(check(callFn(op.name, fn.kind, fn.f, args)));
+				break;
+			}
+			case 'err': throw new CalcError(op.code, op.detail);
+		}
+	}
+	return st[0];
+}
+
+/** 読み終えた式を計算する。env は変数の値（前の行までの代入） */
+export function evalCalc(p: CalcProgram, env: CalcEnv): Quantity {
+	return run(p.ops, env, false);
+}
+
+/** 変数 1 つ（x）を動かすグラフのための、次元の確かめ。x の値は使わず、結果の次元だけを返す */
+export function calcDimsOver(p: CalcProgram, env: CalcEnv, x: string, xDim: Dim, xForce = false): { dim: Dim; force: boolean } {
+	const xq: Quantity = { v: Number.NaN, dim: xDim, force: xForce };
+	const q = run(p.ops, { get: name => name === x ? xq : env.get(name) }, true);
+	return { dim: q.dim, force: q.force };
+}
+
+/**
+ * 変数 1 つ（x）の関数にする。次元は先に calcDimsOver で確かめておき、ここでは SI の数だけを計算する。
+ * 計算できない点（0 での割り算、大きすぎる値など）は NaN
+ */
+export function calcFunctionOf(p: CalcProgram, env: CalcEnv, x: string): (x: number) => number {
+	// x によらない所は、先に数にしておく
+	type Node = number | ((x: number) => number);
+	const ok = (v: number) => Math.abs(v) <= ABS_MAX ? v : Number.NaN;
+	const st: Node[] = [];
+	const one = (f: (a: number) => number) => {
+		const a = st.pop()!;
+		st.push(typeof a === 'number' ? ok(f(a)) : t => ok(f(a(t))));
+	};
+	const two = (f: (a: number, b: number) => number) => {
+		const b = st.pop()!;
+		const a = st.pop()!;
+		if (typeof a === 'number') st.push(typeof b === 'number' ? ok(f(a, b)) : t => ok(f(a, b(t))));
+		else st.push(typeof b === 'number' ? t => ok(f(a(t), b)) : t => ok(f(a(t), b(t))));
+	};
+	for (const op of p.ops) {
+		switch (op.k) {
+			case 'num': st.push(op.q.v); break;
+			case 'var': {
+				if (op.name === x) { st.push(t => t); break; }
+				const q = env.get(op.name) ?? (Object.hasOwn(CONSTANTS, op.name) ? CONSTANTS[op.name] : null);
+				if (q == null) throw new CalcError('unknownName', op.name);
+				st.push(q.v);
+				break;
+			}
+			case 'neg': one(a => -a); break;
+			case 'pi': one(a => a * Math.PI); break;
+			case 'add': two((a, b) => a + b); break;
+			case 'sub': two((a, b) => a - b); break;
+			case 'mul': two((a, b) => a * b); break;
+			case 'div': two((a, b) => a / b); break;
+			// NaN の 0 乗は 1 になるので、計算できない点はここで止める
+			case 'pow': two((a, b) => Number.isNaN(a) ? a : a ** b); break;
+			case 'fn': {
+				const f = FUNCTIONS[op.name].f;
+				if (op.n === 1) { one(f); break; }
+				if (op.n === 2) { two(f); break; }
+				const args = st.splice(st.length - op.n, op.n);
+				if (args.every(a => typeof a === 'number')) st.push(ok(f(...args)));
+				else st.push(t => ok(f(...args.map(a => typeof a === 'number' ? a : a(t)))));
+				break;
+			}
+			case 'err': throw new CalcError(op.code, op.detail);
+		}
+	}
+	const root = st[0];
+	return typeof root === 'number' ? () => root : root;
 }
 
 function callFn(name: string, kind: FnKind, f: (...x: number[]) => number, args: Quantity[]): Quantity {
@@ -364,10 +556,14 @@ function callFn(name: string, kind: FnKind, f: (...x: number[]) => number, args:
 	}
 }
 
+/** 関数・定数の名前か（工学ノートブックでも変数の名前に使えないもの。to は `to=` と紛れるため） */
+export function isCalcKeyword(name: string): boolean {
+	return Object.hasOwn(FUNCTIONS, name) || Object.hasOwn(CONSTANTS, name) || name === 'to';
+}
+
 /** 代入できない名前か（単位・関数・定数と同じ名前） */
 function reservedName(name: string): boolean {
-	if (Object.hasOwn(FUNCTIONS, name) || Object.hasOwn(CONSTANTS, name)) return true;
-	if (name === 'to') return true;
+	if (isCalcKeyword(name)) return true;
 	try {
 		parseUnit(name);
 		return true;
@@ -424,19 +620,19 @@ const CALC_CANDIDATES: { dim: Dim; torque?: boolean; units: string[] }[] = [
 	{ dim: [0, 1, -3, 0, -1, 0], units: ['W/(m²·K)'] },
 ];
 
-/** 値を見やすい単位で出す（to= が無いとき）。候補が無い次元は SI の基本の単位の組み合わせ */
-function autoUnit(q: Quantity): { value: string; unit: string } {
-	if (dimless(q)) return { value: formatUnitValue(q.v), unit: '' };
+/** 値が見やすくなる単位（to= が無いとき）と、SI からの倍率。候補が無い次元は SI の基本の単位の組み合わせ */
+export function pickCalcUnit(q: Quantity): { scale: number; unit: string } {
+	if (dimless(q)) return { scale: 1, unit: '' };
 	const group = CALC_CANDIDATES.find(c => sameDim(c.dim, q.dim) && (c.torque == null || c.torque === q.force))
 		?? CALC_CANDIDATES.find(c => sameDim(c.dim, q.dim));
-	if (group == null) return { value: formatUnitValue(q.v), unit: siUnitText(q.dim) };
+	if (group == null) return { scale: 1, unit: siUnitText(q.dim) };
 	for (const u of group.units) {
 		const scale = parseUnitCalc(u).unit.scale;
 		const v = q.v / scale;
-		if (v === 0 || (Math.abs(v) >= 1e-2 && Math.abs(v) < 1e5)) return { value: formatUnitValue(v), unit: u };
+		if (v === 0 || (Math.abs(v) >= 1e-2 && Math.abs(v) < 1e5)) return { scale, unit: u };
 	}
 	const first = group.units[0];
-	return { value: formatUnitValue(q.v / parseUnitCalc(first).unit.scale), unit: first };
+	return { scale: parseUnitCalc(first).unit.scale, unit: first };
 }
 
 /** 1 行を、式・to= に分ける */
@@ -444,6 +640,39 @@ function splitTo(line: string): { body: string; to: string | null } {
 	const m = /^(.*?)(?:\s+to=(\S+)|\s*→\s*(\S+))\s*$/.exec(line);
 	if (m == null) return { body: line, to: null };
 	return { body: m[1], to: m[2] ?? m[3] };
+}
+
+/** 1 行を、代入する名前（無ければ null）・式・結果の単位に分ける */
+export function splitCalcLine(line: string): { name: string | null; expr: string; to: string | null } {
+	const { body, to } = splitTo(line);
+	// 代入（名前=式。== や <= などは無い）
+	const asg = /^([A-Za-zα-ωΑ-Ω_][A-Za-z0-9α-ωΑ-Ω_]*)\s*=(.*)$/.exec(body);
+	return asg != null ? { name: asg[1], expr: asg[2].trim(), to } : { name: null, expr: body, to };
+}
+
+/** 結果の単位の式を読む。読めなければ CalcError */
+export function readCalcUnit(src: string): CalcUnitInfo {
+	try {
+		return parseUnitCalc(src);
+	} catch (err) {
+		if (err instanceof UnitError && err.code === 'unknownUnit') throw new CalcError('unknownUnit', err.detail);
+		if (err instanceof UnitError && err.code === 'range') throw new CalcError('range');
+		throw new CalcError('syntax');
+	}
+}
+
+/** 値を、読んだ単位の数にする。次元が合わなければ dimTo */
+export function calcValueIn(q: Quantity, info: CalcUnitInfo): number {
+	if (!sameDim(info.unit.dim, q.dim)) throw new CalcError('dimTo', `${dimText(q.dim)} / ${dimText(info.unit.dim)}`);
+	const v = q.v / info.unit.scale;
+	if (!Number.isFinite(v) || Math.abs(v) > ABS_MAX) throw new CalcError('range');
+	return v;
+}
+
+/** 値の表示（結果の単位が決まっていないとき） */
+export function showCalcValue(q: Quantity): { value: string; unit: string } {
+	const { scale, unit } = pickCalcUnit(q);
+	return { value: formatUnitValue(q.v / scale), unit };
 }
 
 /**
@@ -463,37 +692,23 @@ export function runCalc(src: string): CalcResult {
 	const lines: CalcLine[] = [];
 	raw.forEach((line, idx) => {
 		try {
-			const { body, to } = splitTo(line);
-			// 代入（名前=式。== や <= などは無い）
-			const asg = /^([A-Za-zα-ωΑ-Ω_][A-Za-z0-9α-ωΑ-Ω_]*)\s*=(.*)$/.exec(body);
-			let name: string | null = null;
-			let expr = body;
-			if (asg != null) {
-				name = asg[1];
-				expr = asg[2].trim();
-				if (reservedName(name)) throw new CalcError('reserved', name);
-			}
+			const { name, expr, to } = splitCalcLine(line);
+			if (name != null && reservedName(name)) throw new CalcError('reserved', name);
 			if (expr === '') throw new CalcError('syntax');
-			const q = evaluate(expr, env, flags);
+			const p = compileCalc(expr);
+			if (p.flags.angle) flags.angle = true;
+			if (p.flags.hz) flags.hz = true;
+			if (p.flags.tempOffset) flags.tempOffset = true;
+			const q = evalCalc(p, env);
 			if (name != null) env.set(name, q);
 			let shown: { value: string; unit: string };
 			if (to != null) {
-				let info;
-				try {
-					info = parseUnitCalc(to);
-				} catch (err) {
-					if (err instanceof UnitError && err.code === 'unknownUnit') throw new CalcError('unknownUnit', err.detail);
-					if (err instanceof UnitError && err.code === 'range') throw new CalcError('range');
-					throw new CalcError('syntax');
-				}
+				const info = readCalcUnit(to);
 				if (info.hz) toHz = true;
 				if (info.angle) flags.angle = true;
-				if (!sameDim(info.unit.dim, q.dim)) throw new CalcError('dimTo', `${dimText(q.dim)} / ${dimText(info.unit.dim)}`);
-				const v = q.v / info.unit.scale;
-				if (!Number.isFinite(v) || Math.abs(v) > ABS_MAX) throw new CalcError('range');
-				shown = { value: formatUnitValue(v), unit: prettyUnit(to) };
+				shown = { value: formatUnitValue(calcValueIn(q, info)), unit: prettyUnit(to) };
 			} else {
-				shown = autoUnit(q);
+				shown = showCalcValue(q);
 			}
 			lines.push({ name, expr, ...shown });
 		} catch (err) {

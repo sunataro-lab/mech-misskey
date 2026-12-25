@@ -20912,6 +20912,10 @@ export interface Locale extends ILocale {
              * ギア比や変速の回転数を決めて、目標の時間や最高速に届かせる問題です。目安に届くと ★
              */
             "dragPuzzleDesc": string;
+            /**
+             * 文章・計算・グラフ・図を並べて、値を変えると全部が計算し直されるノートブックを作ります。ノートに添付できます
+             */
+            "notebookDesc": string;
         };
         "_tutorial": {
             /**
@@ -26489,6 +26493,560 @@ export interface Locale extends ILocale {
              * 図の画像 {n} 枚
              */
             "band": ParameterizedString<"n">;
+        };
+        "_notebook": {
+            /**
+             * MECH NOTEBOOK
+             */
+            "title": string;
+            /**
+             * セルを追加するか、サンプルから始めてください
+             */
+            "empty": string;
+            /**
+             * 何も書かれていません
+             */
+            "emptyCell": string;
+            /**
+             * {n} 番目のセル（{kind}）
+             */
+            "cellName": ParameterizedString<"n" | "kind">;
+            "kind": {
+                /**
+                 * 文章
+                 */
+                "text": string;
+                /**
+                 * 計算
+                 */
+                "calc": string;
+                /**
+                 * グラフ
+                 */
+                "plot": string;
+                /**
+                 * 図
+                 */
+                "figure": string;
+            };
+            /**
+             * セルを追加
+             */
+            "addCell": string;
+            /**
+             * この下に追加
+             */
+            "addBelow": string;
+            /**
+             * 上に移動
+             */
+            "moveUp": string;
+            /**
+             * 下に移動
+             */
+            "moveDown": string;
+            /**
+             * 元に戻す
+             */
+            "undo": string;
+            /**
+             * やり直す
+             */
+            "redo": string;
+            "hint": {
+                /**
+                 * 太字・斜体・打ち消し線・引用・コード・リンク・数式の MFM が使えます。ほかの MFM は文字のまま出ます
+                 */
+                "text": string;
+                /**
+                 * 1 行に 1 つ、「名前 = 式」と書きます。→ で結果の単位、# から後ろは注釈です。「L = 2 m」のように数と単位だけの行は、読む人が値を変えられる入力欄になります。値は下のセルで使えます
+                 */
+                "calc": string;
+                /**
+                 * 横軸の変数の式を、1 行に 1 つ、4 つまで書きます。上のセルの値が使えます。# から後ろは凡例になります
+                 */
+                "plot": string;
+                /**
+                 * 独自の MFM を 1 つ書きます。{open}名前:単位{close} と書いた所に、上のセルの値が数字で入ります
+                 */
+                "figure": ParameterizedString<"open" | "close">;
+            };
+            /**
+             * → を挿入
+             */
+            "insertArrow": string;
+            /**
+             * 横軸
+             */
+            "xAxis": string;
+            /**
+             * 縦軸
+             */
+            "yAxis": string;
+            /**
+             * 変数
+             */
+            "axisName": string;
+            /**
+             * 単位
+             */
+            "axisUnit": string;
+            /**
+             * 始まり
+             */
+            "axisFrom": string;
+            /**
+             * 終わり
+             */
+            "axisTo": string;
+            /**
+             * 始まりと終わりには式も書けます（0 から L まで、など）。単位を付けない数は、軸の単位の数とみなします
+             */
+            "axisHint": string;
+            /**
+             * {name} のスライダー
+             */
+            "slider": ParameterizedString<"name">;
+            /**
+             * 数を入れてください（前の値のままです）
+             */
+            "inputInvalid": string;
+            /**
+             * 元の値に戻す
+             */
+            "resetInputs": string;
+            /**
+             * 「{name}」は単位として読みました。下で変数にもしているので、変数のつもりなら、その行を上に移してください
+             */
+            "asUnit": ParameterizedString<"name">;
+            /**
+             * グラフ（{x}）
+             */
+            "plotLabel": ParameterizedString<"x">;
+            /**
+             * {size} / {max}、セル {cells} / {maxCells}
+             */
+            "usage": ParameterizedString<"size" | "max" | "cells" | "maxCells">;
+            /**
+             * サンプル
+             */
+            "samples": string;
+            /**
+             * 編集中のノートブックを置き換えますか？
+             */
+            "replaceConfirm": string;
+            /**
+             * 置き換えたあとも、このページを開いている間は「元に戻す」で戻せます
+             */
+            "replaceNote": string;
+            /**
+             * この端末に保存できませんでした。ファイルに保存してください
+             */
+            "notSaved": string;
+            /**
+             * 書きかけは、この端末に自動で保存します
+             */
+            "savedHere": string;
+            /**
+             * *.mechnote.json（64 KB まで）。計算は画面の中だけで行います。サーバーに送るのは、ノートで共有するときの添付だけです
+             */
+            "fileNote": string;
+            /**
+             * 工学ノートブックです。添付を開くと、値を変えて計算し直せます
+             */
+            "shareText": string;
+            /**
+             * 結果の画像も添付する
+             */
+            "withImages": string;
+            /**
+             * ほかのサーバーの人にも結果が見えます。4 枚までで、ドライブの容量を使います
+             */
+            "withImagesNote": string;
+            /**
+             * 工学ノートブック「{title}」の結果（{n} / {total}）
+             */
+            "imageCaption": ParameterizedString<"title" | "n" | "total">;
+            /**
+             * 結果の画像を作れませんでした。ノートブックだけを添付しますか？
+             */
+            "imagesFailed": string;
+            /**
+             * {n} 個のセルは、画像に入りませんでした。このまま続けますか？
+             */
+            "imagesOmitted": ParameterizedString<"n">;
+            "_file": {
+                /**
+                 * 開く
+                 */
+                "view": string;
+                /**
+                 * 複製して編集
+                 */
+                "edit": string;
+                /**
+                 * 工学ノートブックとして読めませんでした
+                 */
+                "loadFailed": string;
+            };
+            "_problem": {
+                /**
+                 * 大きすぎます（{max} まで）
+                 */
+                "bytes": ParameterizedString<"max">;
+                /**
+                 * タイトルは {max} 文字までです（いま {n} 文字）
+                 */
+                "title": ParameterizedString<"max" | "n">;
+                /**
+                 * セルは {max} 個までです（いま {n} 個）
+                 */
+                "cells": ParameterizedString<"max" | "n">;
+                /**
+                 * 文章のセルは 1 つ {max} 文字までです（いま {n} 文字）
+                 */
+                "textLength": ParameterizedString<"max" | "n">;
+                /**
+                 * 数式は全体で {max} 個までです（いま {n} 個）
+                 */
+                "math": ParameterizedString<"max" | "n">;
+                /**
+                 * 計算は全体で {max} 行までです（いま {n} 行）
+                 */
+                "calcLines": ParameterizedString<"max" | "n">;
+                /**
+                 * 1 行は {max} 文字までです（いま {n} 文字）
+                 */
+                "lineLength": ParameterizedString<"max" | "n">;
+                /**
+                 * グラフは {max} 個までです（いま {n} 個）
+                 */
+                "plots": ParameterizedString<"max" | "n">;
+                /**
+                 * グラフの式は 1 つに {max} 行までです（いま {n} 行）
+                 */
+                "plotExprs": ParameterizedString<"max" | "n">;
+                /**
+                 * 図は {max} 個までです（いま {n} 個）
+                 */
+                "figures": ParameterizedString<"max" | "n">;
+                /**
+                 * 図のセルは 1 つ {max} 文字までです（いま {n} 文字）
+                 */
+                "figureLength": ParameterizedString<"max" | "n">;
+                /**
+                 * 軸の欄は {max} 文字までです（いま {n} 文字）
+                 */
+                "axisField": ParameterizedString<"max" | "n">;
+                /**
+                 * 直すまで、保存と共有はできません
+                 */
+                "blocked": string;
+            };
+            "_error": {
+                /**
+                 * 式が読めません（例: F = 12 kN * 2 → N）
+                 */
+                "syntax": string;
+                /**
+                 * 長すぎます（1 行は {max} 文字まで、かっこの入れ子は 40 段まで）
+                 */
+                "tooLong": ParameterizedString<"max">;
+                /**
+                 * 長すぎます（{max} 文字まで）
+                 */
+                "figureLong": ParameterizedString<"max">;
+                /**
+                 * 「{name}」は関数・定数の名前なので、変数の名前には使えません
+                 */
+                "reserved": ParameterizedString<"name">;
+                /**
+                 * 単位と値の次元が合いません（{dims}）
+                 */
+                "dimTo": ParameterizedString<"dims">;
+                /**
+                 * 「{name}」はまだ決まっていません。使う行より上で決めてください
+                 */
+                "notYet": ParameterizedString<"name">;
+                /**
+                 * 上の行のエラーで、「{name}」が決まっていません
+                 */
+                "upstream": ParameterizedString<"name">;
+                /**
+                 * 「{name}」はもう使っています。別の名前にしてください
+                 */
+                "duplicate": ParameterizedString<"name">;
+                /**
+                 * 数の後ろの単位の中に、変数と同じ名前「{name}」があります。変数なら (100 N)*{name} のように、数と単位をかっこで囲んでください。単位なら、変数の名前を変えてください
+                 */
+                "unitVar": ParameterizedString<"name" | "name">;
+                /**
+                 * 上限を超えたので計算しません（{max} まで）
+                 */
+                "overLimit": ParameterizedString<"max">;
+                /**
+                 * グラフの式がありません
+                 */
+                "plotEmpty": string;
+                /**
+                 * 横軸の変数の名前「{name}」は使えません
+                 */
+                "axisName": ParameterizedString<"name">;
+                /**
+                 * 横軸の変数の名前を入れてください
+                 */
+                "axisNameEmpty": string;
+                /**
+                 * 横軸の変数「{name}」は、上のセルで使っています。別の名前にしてください
+                 */
+                "axisUsed": ParameterizedString<"name">;
+                /**
+                 * 横軸の範囲は、始まりと終わりの両方を、始まりが小さくなるように入れてください
+                 */
+                "axisRangeX": string;
+                /**
+                 * 縦軸の範囲は、始まりと終わりの両方を、始まりが小さくなるように入れてください。両方とも空なら自動で決めます
+                 */
+                "axisRangeY": string;
+                /**
+                 * 1 つ目の式と次元が違うので、重ねて描けません（{dims}）
+                 */
+                "plotDim": ParameterizedString<"dims">;
+                /**
+                 * 独自の MFM を 1 つだけ書いてください（例: {example}）
+                 */
+                "figureShape": ParameterizedString<"example">;
+                /**
+                 * 図の中に、別の MFM・メンション・リンクは書けません
+                 */
+                "figureNested": string;
+                /**
+                 * 「{name}」という図はありません
+                 */
+                "figureUnknown": ParameterizedString<"name">;
+                /**
+                 * {hole} が読めません。かっこの中は「名前:単位」にしてください
+                 */
+                "figureHole": ParameterizedString<"hole">;
+                /**
+                 * {hole} のすぐ隣に数字を書くと、つながって別の数になります
+                 */
+                "figureJoined": ParameterizedString<"hole">;
+                /**
+                 * 「{name}」の値は、図に入れられる大きさ（0 か、1e-6〜1e9）の外です。単位を変えてください
+                 */
+                "figureRange": ParameterizedString<"name">;
+            };
+            "_sample": {
+                "beam": {
+                    /**
+                     * 片持ちはりのたわみ
+                     */
+                    "title": string;
+                    /**
+                     * 先端に集中荷重を受ける、長方形断面の片持ちはりです。先端のたわみと、固定端の曲げ応力を求めます。
+                     */
+                    "intro": string;
+                    /**
+                     * 先端の荷重
+                     */
+                    "P": string;
+                    /**
+                     * 長さ
+                     */
+                    "L": string;
+                    /**
+                     * 断面の幅
+                     */
+                    "b": string;
+                    /**
+                     * 断面の高さ
+                     */
+                    "h": string;
+                    /**
+                     * ヤング率（鋼）
+                     */
+                    "E": string;
+                    /**
+                     * 断面二次モーメント
+                     */
+                    "I": string;
+                    /**
+                     * 曲げ剛性
+                     */
+                    "EI": string;
+                    /**
+                     * 断面係数
+                     */
+                    "Z": string;
+                    /**
+                     * 最大曲げ応力
+                     */
+                    "sigma": string;
+                    /**
+                     * 先端のたわみ
+                     */
+                    "delta": string;
+                    /**
+                     * たわみ
+                     */
+                    "curve": string;
+                };
+                "shaft": {
+                    /**
+                     * 丸軸のねじり
+                     */
+                    "title": string;
+                    /**
+                     * 中実の丸軸にトルクがかかったときの、最大せん断応力とねじれ角です。グラフで、直径を変えたときの応力を見ます。
+                     */
+                    "intro": string;
+                    /**
+                     * トルク
+                     */
+                    "T": string;
+                    /**
+                     * 直径
+                     */
+                    "d": string;
+                    /**
+                     * 長さ
+                     */
+                    "L": string;
+                    /**
+                     * せん断弾性係数（鋼）
+                     */
+                    "G": string;
+                    /**
+                     * 断面二次極モーメント
+                     */
+                    "Ip": string;
+                    /**
+                     * 最大せん断応力
+                     */
+                    "tau": string;
+                    /**
+                     * ねじれ角
+                     */
+                    "theta": string;
+                    /**
+                     * 最大せん断応力
+                     */
+                    "curve": string;
+                    /**
+                     * 表面の応力は純粋せん断です。モールの応力円の中心は原点になり、主応力の大きさはせん断応力と同じです。
+                     */
+                    "figure": string;
+                };
+                "hx": {
+                    /**
+                     * 向流の熱交換器
+                     */
+                    "title": string;
+                    /**
+                     * ε-NTU 法で、向流の熱交換器の交換熱量と出口の温度を求めます。2 つの流体の熱容量流量が同じときは、この式は使えません。
+                     */
+                    "intro": string;
+                    /**
+                     * 高温側の入口の温度
+                     */
+                    "Thi": string;
+                    /**
+                     * 低温側の入口の温度
+                     */
+                    "Tci": string;
+                    /**
+                     * 高温側の熱容量流量
+                     */
+                    "Ch": string;
+                    /**
+                     * 低温側の熱容量流量
+                     */
+                    "Cc": string;
+                    /**
+                     * 熱通過率 × 伝熱面積
+                     */
+                    "UA": string;
+                    /**
+                     * 伝熱単位数
+                     */
+                    "NTU": string;
+                    /**
+                     * 熱容量流量の比
+                     */
+                    "Cr": string;
+                    /**
+                     * 温度効率
+                     */
+                    "eff": string;
+                    /**
+                     * 交換熱量
+                     */
+                    "Q": string;
+                    /**
+                     * 高温側の出口の温度
+                     */
+                    "Tho": string;
+                    /**
+                     * 低温側の出口の温度
+                     */
+                    "Tco": string;
+                };
+                "wing": {
+                    /**
+                     * 翼の揚力
+                     */
+                    "title": string;
+                    /**
+                     * 揚力線理論（楕円翼）で、有限の幅の翼の揚力を見積もります。迎角は、揚力が 0 になる向きから測ります。失速は考えません。
+                     */
+                    "intro": string;
+                    /**
+                     * 空気の密度
+                     */
+                    "rho": string;
+                    /**
+                     * 速度
+                     */
+                    "V": string;
+                    /**
+                     * 翼面積
+                     */
+                    "S": string;
+                    /**
+                     * アスペクト比
+                     */
+                    "AR": string;
+                    /**
+                     * 迎角
+                     */
+                    "alpha": string;
+                    /**
+                     * 揚力傾斜（1/rad）
+                     */
+                    "slope": string;
+                    /**
+                     * 揚力係数
+                     */
+                    "CL": string;
+                    /**
+                     * 動圧
+                     */
+                    "q": string;
+                    /**
+                     * 揚力
+                     */
+                    "lift": string;
+                    /**
+                     * 誘導抗力係数
+                     */
+                    "drag": string;
+                    /**
+                     * 揚力
+                     */
+                    "curve": string;
+                };
+            };
         };
     };
 }

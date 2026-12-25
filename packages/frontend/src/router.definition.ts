@@ -662,6 +662,14 @@ export const ROUTE_DEF = [{
 	},
 	loginRequired: false,
 }, {
+	// Mech-Misskey: 工学ノートブック（?open=handoff は添付の帯から。計算は画面だけ。書きかけは端末に残す。共有はノートで、ログインしているときだけ。2026.12.0-mech.9）
+	path: '/mech-notebook',
+	component: page(() => import('@/pages/mech-notebook.vue')),
+	query: {
+		open: 'open',
+	},
+	loginRequired: false,
+}, {
 	// Mech-Misskey: 粒子法の工房（バードストライク。?open=handoff は添付の帯から。計算は押してから画面の Web Worker で。共有はノートで、ログインしているときだけ）
 	path: '/mech-sph',
 	component: page(() => import('@/pages/mech-sph.vue')),
