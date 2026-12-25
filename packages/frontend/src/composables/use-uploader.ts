@@ -20,7 +20,7 @@ import { uploadFile, UploadAbortedError } from '@/utility/drive.js';
 import * as os from '@/os.js';
 import { isPreviewable, getType } from '@/utility/lightbox.js';
 import { ensureSignin } from '@/i.js';
-import { UNCOMPRESSED_UPLOAD_ENABLED, effectiveCompressionLevel, fallbackImageMimeType, videoResizeOption } from '@/utility/mech-upload-limits.js';
+import { UNCOMPRESSED_UPLOAD_ENABLED, effectiveCompressionLevel, fallbackImageMimeType, keepsOriginalVideo, losesInMp4, videoResizeOption } from '@/utility/mech-upload-limits.js';
 
 export type UploaderFeatures = {
 	imageEditing?: boolean;
@@ -45,6 +45,7 @@ const VIDEO_COMPRESSION_SUPPORTED_TYPES = [ // TODO
 	'video/mp4',
 	'video/quicktime',
 	'video/x-matroska',
+	'video/webm',
 ];
 
 const IMAGE_PREPROCESS_NEEDED_TYPES = [
@@ -752,9 +753,10 @@ export function useUploader(options: {
 
 			try {
 				const result = await readAndCompressImage(preprocessedFile, config);
-				if (result.size < preprocessedFile.size || preprocessedFile.type === 'image/webp') {
+				if (result.size < preprocessedFile.size || (preprocessedFile.type === 'image/webp' && config.mimeType !== 'image/png')) {
 					// The compression may not always reduce the file size
 					// (and WebP is not browser safe yet)
+					// 透過のある WebP を PNG にすると何倍にもなることがあるので、そのときは元の WebP のまま上げる
 					preprocessedFile = result;
 					item.compressedSize = result.size;
 					item.suffix = '.' + mimeTypeMap[config.mimeType];
@@ -793,7 +795,12 @@ export function useUploader(options: {
 
 			// 回転の情報を当てたあとの、画面に出る向きの大きさで決める
 			const videoTrack = await input.getPrimaryVideoTrack();
+			const audioTrack = await input.getPrimaryAudioTrack();
 			const resizeOption = videoTrack == null ? {} : videoResizeOption(await videoTrack.getDisplayWidth(), await videoTrack.getDisplayHeight());
+
+			if (preprocessedFile.type === 'video/webm' && losesInMp4(videoTrack != null, await videoTrack?.canBeTransparent() ?? false, await audioTrack?.getCodec() ?? null)) {
+				throw new Error('This WebM cannot be converted to MP4 without loss');
+			}
 
 			const currentConversion = await mediabunny.Conversion.init({
 				input,
@@ -809,9 +816,9 @@ export function useUploader(options: {
 				},
 			});
 
-			// このブラウザで読めない・書き出せない映像は、音だけの動画になってしまうので変換しない
-			if (videoTrack != null && currentConversion.discardedTracks.some(x => x.track.type === 'video' && x.track.id === videoTrack.id)) {
-				throw new Error('The video track cannot be converted in this browser');
+			// このブラウザで読めない・書き出せない映像や音声は、変換すると消えてしまうので、元のファイルのまま上げる
+			if (currentConversion.discardedTracks.some(x => x.track === videoTrack || x.track === audioTrack)) {
+				throw new Error('The video or audio track cannot be converted in this browser');
 			}
 
 			currentConversion.onProgress = newProgress => item.preprocessProgress = newProgress;
@@ -828,9 +835,15 @@ export function useUploader(options: {
 
 			item.abortPreprocess = null;
 
-			preprocessedFile = new Blob([output.target.buffer!], { type: output.format.mimeType });
-			item.compressedSize = output.target.buffer!.byteLength;
-			item.suffix = '.mp4';
+			const convertedSize = output.target.buffer!.byteLength;
+			if (keepsOriginalVideo(item.file.type, await videoTrack?.getCodec() ?? null, 'width' in resizeOption || 'height' in resizeOption, item.file.size, convertedSize)) {
+				item.compressedSize = null;
+				item.suffix = '';
+			} else {
+				preprocessedFile = new Blob([output.target.buffer!], { type: output.format.mimeType });
+				item.compressedSize = convertedSize;
+				item.suffix = '.mp4';
+			}
 		} else {
 			item.compressedSize = null;
 			item.suffix = '';

@@ -24,6 +24,19 @@ export function videoResizeOption(displayWidth: number, displayHeight: number): 
 	return displayWidth >= displayHeight ? { width: VIDEO_MAX_SIDE } : { height: VIDEO_MAX_SIDE };
 }
 
+/**
+ * 変換しても小さくならない動画は、元のファイルのまま上げる。
+ * MOV・MKV と HEVC の動画は、大きくなっても、再生できる環境の広い H.264 の MP4 にする
+ */
+export function keepsOriginalVideo(type: string, codec: string | null, resized: boolean, originalSize: number, convertedSize: number): boolean {
+	return (type === 'video/mp4' || type === 'video/webm') && codec !== 'hevc' && !resized && convertedSize >= originalSize;
+}
+
+/** MP4 にすると絵か音が欠ける WebM（音だけ、透過、Vorbis の音声）。Vorbis は、MP4 に入れると読めないブラウザがある */
+export function losesInMp4(hasVideo: boolean, transparent: boolean, audioCodec: string | null): boolean {
+	return !hasVideo || transparent || audioCodec === 'vorbis';
+}
+
 export function hasTransparentPixel(rgba: ArrayLike<number>): boolean {
 	for (let i = 3; i < rgba.length; i += 4) {
 		if (rgba[i] < 255) return true;
