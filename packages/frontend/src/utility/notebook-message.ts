@@ -15,7 +15,8 @@ export function notebookErrorText(err: NotebookError, kind: 'calc' | 'plot' | 'f
 	const name = err.detail;
 	switch (err.code) {
 		case 'syntax': return i18n.ts._mech._notebook._error.syntax;
-		case 'tooLong': return kind === 'figure'
+		// 数の後ろの単位が長すぎるときは、上限が入っている
+		case 'tooLong': return name !== '' ? i18n.tsx._mech._notebook._error.unitLong({ max: name }) : kind === 'figure'
 			? i18n.tsx._mech._notebook._error.figureLong({ max: NOTEBOOK_LIMITS.figureLength })
 			: i18n.tsx._mech._notebook._error.tooLong({ max: NOTEBOOK_LIMITS.lineLength });
 		case 'unknownName': return i18n.tsx._mech._calc.unknownName({ name });

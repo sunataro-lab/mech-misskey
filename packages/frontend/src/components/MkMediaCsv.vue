@@ -39,7 +39,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<div v-if="state === 'ready' && table != null" :class="$style.body" @click.stop>
 			<template v-if="numeric.length > 0">
-				<div :class="$style.controls">
+				<!-- 選択の Enter で、ノートの折りたたみを動かさない -->
+				<div :class="$style.controls" @keydown.enter.stop>
 					<MkSelect v-model="xKey" :items="xItems" small :class="$style.select">
 						<template #label>{{ i18n.ts._mech._csvFile.xAxis }}</template>
 					</MkSelect>
@@ -54,7 +55,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 								type="button"
 								:disabled="!yColumns.includes(j) && yColumns.length >= CSV_FILE_MAX_SERIES"
 								:aria-pressed="yColumns.includes(j)"
-								@keydown.enter.stop
 								@click.stop="toggleY(j)"
 							>
 								{{ columnName(j) }}
@@ -71,18 +71,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 				<div v-else :class="$style.note">{{ i18n.ts._mech._csvFile.noPoints }}</div>
 			</template>
-			<div :class="$style.tableBox" tabindex="0" role="region" :aria-label="i18n.tsx._mech._csvFile.table({ name: media.name })" @keydown.enter.stop>
+			<div :class="$style.tableBox" tabindex="0" role="region" :aria-label="i18n.tsx._mech._csvFile.table({ name: media.name })" @keydown="onTableKey">
 				<table :class="$style.table">
 					<thead v-if="header">
 						<tr>
 							<th></th>
-							<th v-for="j in columnList" :key="j" scope="col" :title="table.head[0][j]">{{ table.head[0][j] ?? '' }}</th>
+							<th v-for="j in columnList" :key="j" scope="col" :title="shown(0, j)">{{ shown(0, j) }}</th>
 						</tr>
 					</thead>
 					<tbody>
 						<tr v-for="i in bodyRows" :key="i">
 							<th scope="row">{{ header ? i : i + 1 }}</th>
-							<td v-for="j in columnList" :key="j" :class="Number.isFinite(table.values[j][i]) ? $style.numeric : null" :title="table.head[i][j]">{{ table.head[i][j] ?? '' }}</td>
+							<td v-for="j in columnList" :key="j" :class="Number.isFinite(table.values[j][i]) ? $style.numeric : null" :title="shown(i, j)">{{ shown(i, j) }}</td>
 						</tr>
 					</tbody>
 				</table>
@@ -113,8 +113,8 @@ import { StlTooLargeError, fetchWithLimit } from '@/utility/stl.js';
 import { CSV_FILE_MAX_BYTES } from '@/utility/preview-kind.js';
 import { FileSlicer } from '@/utility/preview-slicer.js';
 import {
-	CSV_FILE_MAX_CELL, CSV_FILE_MAX_COLUMNS, CSV_FILE_MAX_POINTS, CSV_FILE_MAX_ROWS, CSV_FILE_MAX_SERIES, CSV_FILE_TABLE_ROWS,
-	CsvBinaryError, csvPlot, decodeCsv, numericColumns, readCsv, suggestColumns,
+	CSV_FILE_MAX_COLUMNS, CSV_FILE_MAX_POINTS, CSV_FILE_MAX_ROWS, CSV_FILE_MAX_SERIES, CSV_FILE_SHOWN_CELL, CSV_FILE_TABLE_ROWS,
+	CsvBinaryError, csvPlot, decodeCsv, numericColumns, readCsv, shownCell, suggestColumns,
 } from '@/utility/csv-file.js';
 
 const props = defineProps<{
@@ -209,6 +209,16 @@ const bodyRows = computed(() => {
 	return Array.from({ length: Math.max(0, n) }, (_, i) => i + from);
 });
 
+function shown(i: number, j: number): string {
+	return shownCell(table.value?.head[i]?.[j] ?? '');
+}
+
+/** 表を動かすキーが、前後のノートへの移動などに使われないようにする */
+function onTableKey(ev: KeyboardEvent) {
+	if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+	if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End', ' ', 'Enter'].includes(ev.key)) ev.stopPropagation();
+}
+
 // ---- グラフ ----
 
 const numeric = computed(() => table.value == null ? [] : numericColumns(table.value, header.value));
@@ -255,6 +265,10 @@ const notes = computed(() => {
 	const rows = t.rows - (header.value ? 1 : 0);
 	const out = [i18n.tsx._mech._csvFile.size({ r: number(rows), c: number(t.columns) })];
 	if (encoding.value === 'shift_jis') out.push(i18n.ts._mech._csvFile.sjis);
+	const commas = new Set(t.commas.filter(c => c != null));
+	if (commas.size > 1) out.push(i18n.ts._mech._csvFile.commaMixed);
+	else if (commas.has('decimal')) out.push(i18n.ts._mech._csvFile.commaDecimal);
+	else if (commas.has('group')) out.push(i18n.ts._mech._csvFile.commaGroup);
 	if (numeric.value.length === 0) out.push(i18n.ts._mech._csvFile.noNumbers);
 	if (p != null && p.x.offset !== 0) out.push(i18n.tsx._mech._csvFile.offset({ name: xName.value, v: offsetText(p.x.offset) }));
 	if (p != null && p.y.offset !== 0) out.push(i18n.tsx._mech._csvFile.offset({ name: i18n.ts._mech._csvFile.yAxisShort, v: offsetText(p.y.offset) }));
@@ -264,7 +278,7 @@ const notes = computed(() => {
 	if (t.rowsCut) out.push(i18n.tsx._mech._csvFile.rowsCut({ max: number(CSV_FILE_MAX_ROWS) }));
 	if (t.timedOut) out.push(i18n.tsx._mech._csvFile.timedOut({ n: number(t.rows) }));
 	if (t.columnsCut) out.push(i18n.tsx._mech._csvFile.columnsCut({ max: CSV_FILE_MAX_COLUMNS }));
-	if (t.cellsCut) out.push(i18n.tsx._mech._csvFile.cellsCut({ max: number(CSV_FILE_MAX_CELL) }));
+	if (t.head.some(row => row.some(c => c.length > CSV_FILE_SHOWN_CELL))) out.push(i18n.tsx._mech._csvFile.cellsCut({ max: number(CSV_FILE_SHOWN_CELL) }));
 	if (t.unclosed) out.push(i18n.ts._mech._csvFile.unclosed);
 	return out;
 });
@@ -465,7 +479,8 @@ function offsetText(v: number): string {
 	tbody th {
 		font-weight: normal;
 		text-align: right;
-		opacity: 0.6;
+		// opacity だと、動かないように固定した見出しの上に重なる
+		color: color(from var(--MI_THEME-fg) srgb r g b / 0.6);
 	}
 }
 

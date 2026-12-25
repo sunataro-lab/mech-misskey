@@ -39,7 +39,7 @@ const DIM_MAX = 60;
 
 export type CalcErrorCode =
 	| 'syntax' // 読めない
-	| 'tooLong' // 長すぎる・行が多すぎる・式が深すぎる
+	| 'tooLong' // 長すぎる・行が多すぎる・式が深すぎる（数の後ろの単位が上限より長いときは、detail に上限）
 	| 'unknownName' // 知らない名前（detail に名前）
 	| 'unknownUnit' // 知らない単位（detail に単位）
 	| 'reserved' // 単位・関数・定数と同じ名前への代入（detail に名前）
@@ -99,6 +99,8 @@ export const CALC_NUMBER_RE = /^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/;
 /** 単位を書ける文字（数のあとに空白を挟まずに続く分） */
 const UNIT_CHARS = /[A-Za-zµμ°℃℉·⋅•.×*/^()\-0-9⁰¹²³⁴⁵⁶⁷⁸⁹⁻]/;
 const UNIT_START = /[A-Za-zµμ°℃℉]/;
+/** 単位のすぐ後ろにあれば、そこでは切れない文字 */
+const UNIT_JOINED = /[A-Za-z0-9α-ωΑ-Ω_µμ°]/;
 /** 単位の式の中の、単位の名前（kN・m など） */
 const UNIT_NAMES = /[A-Za-zµμ°℃℉]+/g;
 
@@ -131,6 +133,21 @@ function unitNameIndex(text: string, name: string): number {
 	return -1;
 }
 
+/** 単位の式の、次の 1 つ分（べき、または * や / でつないだ単位かかっこ） */
+const UNIT_NEXT = /^(?:[·⋅•.×*/](?:[A-Za-zµμ°℃℉]+|\([^()]*\)))?(?:\^(?:[-⁻]?\d+(?:\.\d+)?|\([-\d./]+\))|[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+)?/;
+
+/** 長さの上限で切って読んだ単位が、まだ後ろに続いているか（切ったままだと、残りのべきや単位が数の式として読まれる） */
+function unitGoesOn(src: string, start: number, end: number): boolean {
+	const next = UNIT_NEXT.exec(src.slice(end))![0];
+	if (next === '' || UNIT_JOINED.test(src[end + next.length] ?? '')) return false;
+	try {
+		parseUnitCalc(src.slice(start, end + next.length));
+		return true;
+	} catch (err) {
+		return err instanceof UnitError && err.code === 'range';
+	}
+}
+
 /**
  * 数のあとの単位を読む。空白を挟まずにつながった文字のうち、単位として読める一番長い頭を取る
  * （読めた頭のすぐ後ろが英字・数字なら取らない。`kg*g0` は kg までで、g0 を単位の g にしない）
@@ -145,10 +162,11 @@ function readUnit(src: string, start: number, flags: CalcFlags, unitMax: number)
 	let end = start;
 	const limit = Math.min(src.length, start + unitMax);
 	while (end < limit && UNIT_CHARS.test(src[end])) end++;
+	const cut = end < src.length && UNIT_CHARS.test(src[end]);
 	let lastUnknown: string | null = null;
 	for (let e = end; e > start; e--) {
 		const next = src[e] ?? '';
-		if (/[A-Za-z0-9α-ωΑ-Ω_µμ°]/.test(next)) continue;
+		if (UNIT_JOINED.test(next)) continue;
 		const text = src.slice(start, e);
 		// 末尾の演算子・開きかっこで終わるものは取らない
 		if (/[·⋅•.×*/^(\-]$/.test(text)) continue;
@@ -164,6 +182,7 @@ function readUnit(src: string, start: number, flags: CalcFlags, unitMax: number)
 		if (!ok || depth !== 0) continue;
 		try {
 			const info = parseUnitCalc(text);
+			if (cut && unitGoesOn(src, start, e)) throw new CalcError('tooLong', String(unitMax));
 			if (info.angle) flags.angle = true;
 			if (info.hz) flags.hz = true;
 			if (info.tempOffset) flags.tempOffset = true;
@@ -275,7 +294,7 @@ export type CalcEnv = { get(name: string): Quantity | undefined };
 
 /**
  * 1 行の式を読む。変数の名前が決まっているかは、計算する段で確かめる。
- * unitMax は、数の後ろの単位として読む長さの上限（文字）。長い単位は、頭を短くしながら読み直すので時間がかかる
+ * unitMax は、数の後ろの単位として読む長さの上限（文字）。長い単位は、頭を短くしながら読み直すので時間がかかる。超えたら tooLong
  */
 export function compileCalc(src: string, unitMax = Number.POSITIVE_INFINITY): CalcProgram {
 	if (src.length > CALC_LINE_MAX_LENGTH) throw new CalcError('tooLong');

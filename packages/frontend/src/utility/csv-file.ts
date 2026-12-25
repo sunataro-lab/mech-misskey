@@ -20,6 +20,8 @@ export const CSV_FILE_MAX_COLUMNS = 64;
 export const CSV_FILE_MAX_CELL = 1000;
 /** 表に出す行の数（見出しを除く） */
 export const CSV_FILE_TABLE_ROWS = 200;
+/** 表に出す 1 セルの文字の上限。長い字がたくさん並ぶと、描くのが遅くなる */
+export const CSV_FILE_SHOWN_CELL = 200;
 /** グラフの 1 本の点の上限。超えたら間引く */
 export const CSV_FILE_MAX_POINTS = 1000;
 export const CSV_FILE_MAX_SERIES = 4;
@@ -27,6 +29,9 @@ export const CSV_FILE_MAX_SERIES = 4;
 const NUMBER_ABS_MAX = 1e100;
 
 export type CsvDelimiter = ',' | '\t' | ';';
+
+/** 数の中の記号の読み方。group は 1,234.5 の形（, が 3 桁の区切り）、decimal は 1.234,5 の形（, が小数点） */
+export type CsvNumberStyle = 'group' | 'decimal';
 
 export class CsvBinaryError extends Error {
 	constructor() {
@@ -140,45 +145,113 @@ export class CsvReader {
 const SNIFF_ROWS = 20;
 const SNIFF_CHARS = 64 * 1024;
 
-/** 先頭の何行かを 3 通りで読み、列の数がいちばんそろう区切りを選ぶ */
+/**
+ * 先頭の何行かを 3 通りで読み、列の数がそろう行の割合がいちばん高い区切りを選ぶ。
+ * 同じなら数として読めるセルの割合が高い方（0,5;1,5 は , でも列がそろうが、5;1 は数にならない）、それも同じならタブ・;・, の順
+ */
 export function sniffDelimiter(text: string): CsvDelimiter {
 	const head = text.slice(0, SNIFF_CHARS);
 	let best: CsvDelimiter = ',';
-	let bestScore = 0;
-	for (const delimiter of [',', '\t', ';'] as const) {
+	let bestEven = 0;
+	let bestNumeric = 0;
+	for (const delimiter of ['\t', ';', ','] as const) {
 		const reader = new CsvReader(head, delimiter);
 		const widths = new Map<number, number>();
 		let rows = 0;
+		let cells = 0;
+		let numbers = 0;
 		for (; rows < SNIFF_ROWS; rows++) {
 			const row = reader.next();
 			if (row == null) break;
 			widths.set(row.length, (widths.get(row.length) ?? 0) + 1);
+			for (const cell of row) {
+				if (cell.trim() === '') continue;
+				cells++;
+				if (Number.isFinite(csvNumber(cell, 'group')) || Number.isFinite(csvNumber(cell, 'decimal'))) numbers++;
+			}
 		}
-		let score = 0;
+		let even = 0;
 		for (const [width, count] of widths) {
-			// そろった行の割合が第一で、同じなら列の多い方
-			if (width > 1) score = Math.max(score, count / rows + width / 1e4);
+			if (width > 1) even = Math.max(even, count / rows);
 		}
-		if (score > bestScore) {
+		if (even === 0) continue;
+		const numeric = cells === 0 ? 0 : numbers / cells;
+		if (even > bestEven || (even === bestEven && numeric > bestNumeric)) {
 			best = delimiter;
-			bestScore = score;
+			bestEven = even;
+			bestNumeric = numeric;
 		}
 	}
 	return best;
 }
 
-/** セルを数として読む。数でなければ NaN。; 区切りでは小数点のカンマ、ほかでは 3 桁ごとのカンマを読む */
-export function csvNumber(cell: string, delimiter: CsvDelimiter): number {
+/** 全角の数字と記号（＋，－．など）とマイナス記号を半角にする */
+function halfWidth(s: string): string {
+	return /[\uff0b-\uff19\uff25\uff45\u2212]/.test(s)
+		? s.replace(/[\uff0b-\uff19\uff25\uff45]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replaceAll('\u2212', '-')
+		: s;
+}
+
+/** セルを数として読む。数でなければ NaN */
+export function csvNumber(cell: string, style: CsvNumberStyle): number {
 	let s = cell.trim();
 	if (s === '' || s.length > 40) return Number.NaN;
-	if (s.includes(',')) {
-		if (delimiter === ';' && /^[+-]?\d*,\d+(?:e[+-]?\d+)?$/i.test(s)) s = s.replace(',', '.');
-		else if (/^[+-]?\d{1,3}(?:,\d{3})+(?:\.\d*)?$/.test(s)) s = s.replaceAll(',', '');
-		else return Number.NaN;
+	s = halfWidth(s);
+	if (style === 'decimal') {
+		if (/^[+-]?[1-9]\d{0,2}(?:\.\d{3})+(?:,\d*)?$/.test(s)) s = s.replaceAll('.', '').replace(',', '.');
+		else if (/^[+-]?\d*,\d+(?:e[+-]?\d+)?$/i.test(s)) s = s.replace(',', '.');
+	} else if (/^[+-]?[1-9]\d{0,2}(?:,\d{3})+(?:\.\d*)?$/.test(s)) {
+		s = s.replaceAll(',', '');
 	}
 	if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(s)) return Number.NaN;
 	const v = Number(s);
 	return Math.abs(v) <= NUMBER_ABS_MAX ? v : Number.NaN;
+}
+
+/** 列ごとの、数の中の , と . の読み方を決める手がかり */
+type StyleHints = {
+	/** decimal でしか読めないセルの数（1,5 や 0,125、1.234,5） */
+	decimal: number;
+	/** group でしか読めないセルの数（1,234,567 や 1,234.5、0.5） */
+	group: number;
+	/** 数として読めて、, のあるセルがある（1,234 のように、どちらでも読めるものも） */
+	comma: boolean;
+	/** decimal で読むと group と違う値になる行と、その値 */
+	rows: number[];
+	values: number[];
+};
+
+/** セルを group で読んだ値を返し、decimal と違えば手がかりに足す */
+function readCell(cell: string, row: number, hints: StyleHints): number {
+	const group = csvNumber(cell, 'group');
+	if (!/[,.\uff0c\uff0e]/.test(cell)) return group;
+	const decimal = csvNumber(cell, 'decimal');
+	const comma = /[,\uff0c]/.test(cell);
+	if (comma && (Number.isFinite(group) || Number.isFinite(decimal))) hints.comma = true;
+	if (Number.isFinite(group)) {
+		if (!Number.isFinite(decimal) || decimal === group) hints.group++;
+	} else if (Number.isFinite(decimal) && comma) {
+		hints.decimal++;
+	}
+	if (!Object.is(group, decimal)) {
+		hints.rows.push(row);
+		hints.values.push(decimal);
+	}
+	return group;
+}
+
+/**
+ * 列ごとに読み方を決める。その列の中に決め手が無ければ（1,234 だけの列など）、表の全体の決め手に合わせ、
+ * それも無ければ区切りで決める（; の表では , を小数点とみる）
+ */
+function decideStyles(hints: StyleHints[], delimiter: CsvDelimiter): CsvNumberStyle[] {
+	const decimal = hints.reduce((n, h) => n + h.decimal, 0);
+	const group = hints.reduce((n, h) => n + h.group, 0);
+	return hints.map((h) => {
+		if (h.decimal > 0 || h.group > 0) return h.decimal > h.group ? 'decimal' : 'group';
+		if (decimal !== group) return decimal > group ? 'decimal' : 'group';
+		return h.comma && delimiter === ';' ? 'decimal' : 'group';
+	});
 }
 
 export type CsvTable = {
@@ -191,6 +264,8 @@ export type CsvTable = {
 	columns: number;
 	/** 列ごとの値（1 行目も含む。数でなければ NaN） */
 	values: Float64Array[];
+	/** 数の中に , のある列を、どう読んだか（無い列は null） */
+	commas: (CsvNumberStyle | null)[];
 	/** 1 行目が見出しに見えるか */
 	header: boolean;
 	/** 行の上限で止めた */
@@ -207,6 +282,7 @@ export async function readCsv(text: string, slicer: FileSlicer): Promise<CsvTabl
 	const reader = new CsvReader(text, delimiter);
 	const head: string[][] = [];
 	const values: Float64Array[] = [];
+	const hints: StyleHints[] = [];
 	let rows = 0;
 	let rowsCut = false;
 	let timedOut = false;
@@ -226,8 +302,11 @@ export async function readCsv(text: string, slicer: FileSlicer): Promise<CsvTabl
 				values[j] = grown;
 			}
 		}
-		while (values.length < row.length) values.push(new Float64Array(capacity).fill(Number.NaN));
-		for (let j = 0; j < row.length; j++) values[j][rows] = csvNumber(row[j], delimiter);
+		while (values.length < row.length) {
+			values.push(new Float64Array(capacity).fill(Number.NaN));
+			hints.push({ decimal: 0, group: 0, comma: false, rows: [], values: [] });
+		}
+		for (let j = 0; j < row.length; j++) values[j][rows] = readCell(row[j], rows, hints[j]);
 		if (head.length <= CSV_FILE_TABLE_ROWS) head.push(row);
 		rows++;
 		if (rows % 64 === 0 && slicer.due()) {
@@ -241,11 +320,16 @@ export async function readCsv(text: string, slicer: FileSlicer): Promise<CsvTabl
 			}
 		}
 	}
+	const styles = decideStyles(hints, delimiter);
+	for (const [j, h] of hints.entries()) {
+		if (styles[j] === 'decimal') h.rows.forEach((row, k) => { values[j][row] = h.values[k]; });
+	}
 	const trimmed = values.map(v => v.subarray(0, rows));
 	return {
 		delimiter, head, rows,
 		columns: values.length,
 		values: trimmed,
+		commas: hints.map((h, j) => h.comma ? styles[j] : null),
 		header: looksLikeHeader(head, trimmed),
 		rowsCut, timedOut,
 		columnsCut: reader.columnsCut,
@@ -387,4 +471,11 @@ export function csvPlot(table: CsvTable, header: boolean, xColumn: number | null
 	});
 	if (!(x1 >= x0)) return null;
 	return { series, x: csvAxis(x0, x1, 0.02, 5), y: csvAxis(y0, y1, 0.08, 6), decimated, missing };
+}
+
+/** 表に出す字。長ければ切って … を付ける */
+export function shownCell(cell: string): string {
+	if (cell.length <= CSV_FILE_SHOWN_CELL) return cell;
+	// サロゲートの組の間では切らない
+	return `${cell.slice(0, CSV_FILE_SHOWN_CELL).replace(/[\ud800-\udbff]$/, '')}…`;
 }

@@ -41,6 +41,7 @@ export type NotebookErrorCode =
 	| 'figureUnknown' // 目録に無い名前（detail に名前）
 	| 'figureHole' // {名前:単位} が読めない（detail に書いた所）
 	| 'figureJoined' // {名前:単位} の隣に数字がある（detail に書いた所）
+	| 'figureSign' // 負の値の {名前:単位} の前に符号がある（detail に書いた所）
 	| 'figureRange'; // 図に入れられない大きさ（detail に名前）
 
 export type NotebookError = { code: NotebookErrorCode; detail: string };
@@ -79,9 +80,9 @@ export type NotebookCellResult =
 	| { kind: 'text' }
 	| { kind: 'calc'; rows: NotebookRow[]; flags: CalcFlags; hzAngle: boolean }
 	/** draw は点を計算する（重いので、見えているグラフだけで呼ぶ）。error があれば null */
-	| { kind: 'plot'; error: NotebookError | null; lines: { label: string; error: NotebookError | null }[]; draw: (() => NotebookDrawing) | null }
+	| { kind: 'plot'; error: NotebookError | null; lines: { label: string; error: NotebookError | null }[]; draw: (() => NotebookDrawing) | null; tempOffset: boolean }
 	/** source は値を入れたあとの MFM。error があれば null */
-	| { kind: 'figure'; source: string | null; error: NotebookError | null };
+	| { kind: 'figure'; source: string | null; error: NotebookError | null; tempOffset: boolean };
 
 export type NotebookResult = { cells: NotebookCellResult[] };
 
@@ -141,7 +142,8 @@ function readInputLine(line: string): { start: number; end: number; value: numbe
 	if (m == null) return null;
 	let p: CalcProgram;
 	try {
-		p = compileCached(expr);
+		// 計算するとき（evalLine）と同じに、空白は 1 つにまとめて読む
+		p = compileCached(expr.replace(/\s+/g, ' '));
 	} catch {
 		return null;
 	}
@@ -280,15 +282,15 @@ export function evaluateNotebook(book: Notebook, overrides?: ReadonlyMap<string,
 				return { kind: 'calc', rows, flags, hzAngle: toHz && seen.angle };
 			}
 			case 'plot': {
-				if (++plots > L.plots) return { kind: 'plot', error: { code: 'overLimit', detail: String(L.plots) }, lines: [], draw: null };
+				if (++plots > L.plots) return { kind: 'plot', error: { code: 'overLimit', detail: String(L.plots) }, lines: [], draw: null, tempOffset: false };
 				return evalPlot(cell, scope);
 			}
 			case 'figure': {
-				if (++figures > L.figures) return { kind: 'figure', source: null, error: { code: 'overLimit', detail: String(L.figures) } };
+				if (++figures > L.figures) return { kind: 'figure', source: null, error: { code: 'overLimit', detail: String(L.figures) }, tempOffset: false };
 				try {
-					return { kind: 'figure', source: fillFigure(cell.text, scope), error: null };
+					return { kind: 'figure', ...fillFigure(cell.text, scope), error: null };
 				} catch (err) {
-					return { kind: 'figure', source: null, error: toError(err) };
+					return { kind: 'figure', source: null, error: toError(err), tempOffset: false };
 				}
 			}
 		}
@@ -314,6 +316,7 @@ function evalLine(line: string, index: number, scope: Scope, flags: CalcFlags): 
 	row.name = name;
 	row.expr = expr;
 	let hz = false;
+	let tempTo = false;
 	try {
 		if (name != null && isCalcKeyword(name)) throw new NotebookEvalError('reserved', name);
 		if (name != null && scope.has(name)) throw new NotebookEvalError('duplicate', name);
@@ -327,6 +330,7 @@ function evalLine(line: string, index: number, scope: Scope, flags: CalcFlags): 
 			shown = { value: formatUnitValue(calcValueIn(q, info)), unit: prettyUnit(to) };
 			hz = info.hz;
 			angle ||= info.angle;
+			tempTo = info.tempOffset;
 		} else {
 			shown = showCalcValue(q);
 		}
@@ -337,7 +341,7 @@ function evalLine(line: string, index: number, scope: Scope, flags: CalcFlags): 
 		if (input != null) row.input = { value: input.value, unit: prettyUnit(input.unit) };
 		if (angle) flags.angle = true;
 		if (p.flags.hz) flags.hz = true;
-		if (p.flags.tempOffset) flags.tempOffset = true;
+		if (p.flags.tempOffset || tempTo) flags.tempOffset = true;
 		if (name != null) scope.set(name, q);
 	} catch (err) {
 		row.error = toError(err);
@@ -354,13 +358,13 @@ function sameDim(a: Dim, b: Dim): boolean {
 
 const NO_DIM: Dim = [0, 0, 0, 0, 0, 0];
 
-type Axis = { scale: number; dim: Dim; force: boolean; unit: string };
+type Axis = { scale: number; dim: Dim; force: boolean; unit: string; tempOffset: boolean };
 
 function readAxisUnit(src: string): Axis | null {
 	const unit = src.trim();
 	if (unit === '') return null;
 	const info = readCalcUnit(unit);
-	return { scale: info.unit.scale, dim: info.unit.dim, force: info.unit.hasForce, unit: prettyUnit(unit) };
+	return { scale: info.unit.scale, dim: info.unit.dim, force: info.unit.hasForce, unit: prettyUnit(unit), tempOffset: info.tempOffset };
 }
 
 /** 軸の範囲の端。単位も変数も無い数だけの式は、軸の単位の数とみなす */
@@ -380,7 +384,7 @@ function evalAxisRange(which: 'x' | 'y', from: string, to: string, unit: Axis | 
 		// 0 だけを単位なしで書いてよい（0 から L まで、など）
 		const lead = b.bare && !a.bare ? a.q : b.q;
 		const picked = pickCalcUnit({ ...lead, v: Math.max(Math.abs(a.q.v), Math.abs(b.q.v)) });
-		axis = { scale: picked.scale, dim: lead.dim, force: lead.force, unit: picked.unit };
+		axis = { scale: picked.scale, dim: lead.dim, force: lead.force, unit: picked.unit, tempOffset: false };
 	}
 	const si = ({ q, bare }: { q: Quantity; bare: boolean }): number => {
 		if (bare && (unit != null || q.v === 0)) return q.v * axis.scale;
@@ -405,7 +409,7 @@ function evalPlot(cell: PlotCell, scope: Scope): Extract<NotebookCellResult, { k
 		return { long, expr, to, label: note !== '' ? note : name ?? expr };
 	});
 	const lines = src.map(s => ({ label: s.label, error: null as NotebookError | null }));
-	const fail = (err: unknown) => ({ kind: 'plot' as const, error: toError(err), lines, draw: null });
+	const fail = (err: unknown) => ({ kind: 'plot' as const, error: toError(err), lines, draw: null, tempOffset: false });
 	try {
 		const x = cell.x.name.trim();
 		if (!NAME_ONLY.test(x) || isCalcKeyword(x)) throw new NotebookEvalError('axisName', x);
@@ -430,7 +434,7 @@ function evalPlot(cell: PlotCell, scope: Scope): Extract<NotebookCellResult, { k
 				fns.push(null);
 			}
 		}
-		if (dim == null) return { kind: 'plot', error: null, lines, draw: null };
+		if (dim == null) return { kind: 'plot', error: null, lines, draw: null, tempOffset: false };
 		const yDim = dim;
 
 		let yAxis = readAxisUnit(cell.y.unit);
@@ -444,7 +448,7 @@ function evalPlot(cell: PlotCell, scope: Scope): Extract<NotebookCellResult, { k
 			ySi = r.range;
 			yAxis = r.axis;
 		}
-		return { kind: 'plot', error: null, lines, draw: () => drawPlot(fns, x, xSi, xAxis, yDim, yAxis, ySi) };
+		return { kind: 'plot', error: null, lines, draw: () => drawPlot(fns, x, xSi, xAxis, yDim, yAxis, ySi), tempOffset: xAxis.tempOffset || (yAxis?.tempOffset ?? false) };
 	} catch (err) {
 		return fail(err);
 	}
@@ -511,9 +515,10 @@ export function figureNumber(v: number): string | null {
 	return String(r);
 }
 
-/** `{名前:単位}` に値を入れ、独自の MFM 1 つだけの文になっていることを確かめて返す */
-function fillFigure(text: string, scope: Scope): string {
+/** `{名前:単位}` に値を入れ、独自の MFM 1 つだけの文になっていることを確かめて返す。tempOffset は °C・°F で入れた値があるか */
+function fillFigure(text: string, scope: Scope): { source: string; tempOffset: boolean } {
 	if (text.length > NOTEBOOK_LIMITS.figureLength) throw new CalcError('tooLong');
+	let tempOffset = false;
 	const filled = text.trim().replace(/\{([^{}]*)\}/g, (hole: string, inner: string, at: number, whole: string) => {
 		const m = /^\s*([^\s:]+)\s*(?::\s*(\S*)\s*)?$/.exec(inner);
 		if (m == null || !NAME_ONLY.test(m[1])) throw new NotebookEvalError('figureHole', hole);
@@ -522,9 +527,12 @@ function fillFigure(text: string, scope: Scope): string {
 		const q = scope.get(m[1]);
 		if (q == null) throw new CalcError('unknownName', m[1]);
 		const unit = m[2] ?? '';
-		const v = unit === '' ? calcValueIn(q, { unit: { scale: 1, dim: NO_DIM, offset: null, hasForce: false }, angle: false, hz: false, tempOffset: false }) : calcValueIn(q, readCalcUnit(unit));
-		const s = figureNumber(v);
+		const info = unit === '' ? { unit: { scale: 1, dim: NO_DIM, offset: null, hasForce: false }, angle: false, hz: false, tempOffset: false } : readCalcUnit(unit);
+		const s = figureNumber(calcValueIn(q, info));
 		if (s == null) throw new NotebookEvalError('figureRange', m[1]);
+		// 引数の値の頭（L=-{x} など）に符号が 2 つ続くと、数として読めない。式の途中（s-{a}）は読める
+		if (s.startsWith('-') && /(?:^|[\s=,;])[+\-−]$/.test(whole.slice(0, at))) throw new NotebookEvalError('figureSign', hole);
+		if (info.tempOffset) tempOffset = true;
 		return s;
 	});
 	const nodes = mfm.parse(filled);
@@ -533,7 +541,7 @@ function fillFigure(text: string, scope: Scope): string {
 	if (!FIGURE_NAMES.has(fn.props.name)) throw new NotebookEvalError('figureUnknown', fn.props.name);
 	const plain = (list: readonly mfm.MfmNode[]): boolean => list.every(node => FIGURE_NODES.has(node.type) && (node.children == null || plain(node.children)));
 	if (!plain(fn.children)) throw new NotebookEvalError('figureNested');
-	return filled;
+	return { source: filled, tempOffset };
 }
 
 //#endregion
