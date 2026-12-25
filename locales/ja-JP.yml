@@ -6781,3 +6781,12 @@ _mech:
   _entrance:
     play: "背景のアニメーションを動かす"
     pause: "背景のアニメーションを止める"
+  _figure:
+    savePng: "PNG で保存"
+    saving: "画像を作っています"
+    errorTimeout: "時間がかかりすぎるため、画像にできませんでした"
+    errorTooLarge: "図が大きすぎるため、画像にできません"
+    errorFailed: "画像にできませんでした"
+    reasonRun: "押してから計算する図は、画像にできません"
+    reasonClock: "時刻で変わる図は、画像にできません"
+    reasonMath: "数式で描く図は、画像にできません"

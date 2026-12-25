@@ -95,11 +95,12 @@ function loadCoast(): Promise<Coast | null> {
 </script>
 
 <script lang="ts" setup>
-import { computed, ref, shallowRef, watch } from 'vue';
+import { computed, nextTick, ref, shallowRef, watch } from 'vue';
 import MkMfmMechCard from '@/components/MkMfmMechCard.vue';
 import { GROUNDTRACK_MAX_A, GROUNDTRACK_MAX_E, GROUNDTRACK_MAX_LENGTH, GROUNDTRACK_MIN_PERIGEE, GT_RE, GroundtrackError, computeGroundtrack, parseGroundtrack } from '@/utility/groundtrack.js';
 import type { GroundtrackInput, GroundtrackResult } from '@/utility/groundtrack.js';
 import { fmt } from '@/utility/mech-expr.js';
+import { useMechStill } from '@/utility/mech-still.js';
 import { i18n } from '@/i18n.js';
 
 const props = defineProps<{
@@ -174,11 +175,16 @@ function utcText(ms: number): string {
 
 // 海岸線は見えてから別のファイルを読む（読むのと path を作るのはモジュールで 1 回だけ）。読めなければ格子だけ描く
 const coast = shallowRef<Coast | null>(null);
+// 静止画では、海岸線が入るまで待ってもらう
+const still = useMechStill();
+const release = input != null ? still?.hold() : undefined;
 
 const stopSeen = watch(seen, async (v) => {
 	if (!v || input == null) return;
 	stopSeen();
 	coast.value = await loadCoast();
+	if (coast.value == null) still?.fail();
+	if (release != null) nextTick(release);
 });
 </script>
 

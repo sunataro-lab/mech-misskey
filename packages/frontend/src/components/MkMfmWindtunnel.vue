@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<span :class="$style.title">{{ i18n.tsx._mech._windtunnel.title({ code }) }}</span>
 	<span :class="$style.tunnel" role="button" tabindex="0" :aria-pressed="playing" :aria-label="i18n.ts._mech._windtunnel.play" @click="toggle" @keydown.enter.prevent.stop="onKey" @keydown.space.prevent.stop="onKey">
 		<canvas ref="canvasEl" :class="$style.canvas" role="img" :aria-label="`NACA ${code} α=${angle}°`"></canvas>
-		<span v-if="!playing" :class="$style.overlay">
+		<span v-if="!playing && still == null" :class="$style.overlay">
 			<i class="ti ti-player-play"></i> {{ i18n.ts._mech._windtunnel.play }}
 		</span>
 	</span>
@@ -63,6 +63,7 @@ import { simpleAero, surfaceAt } from '@/utility/panel.js';
 import { VIEW, spawnParticle, stepParticles, streamline, toWind, windtunnelFor } from '@/utility/windtunnel.js';
 import { useSeenOnce } from '@/utility/mech-seen.js';
 import { niceRange, niceTicks } from '@/utility/control-plot.js';
+import { useMechStill } from '@/utility/mech-still.js';
 import { i18n } from '@/i18n.js';
 
 const props = defineProps<{
@@ -88,6 +89,7 @@ const canvasEl = useTemplateRef('canvasEl');
 // 見えてから解く（mech.5 の D）。翼を解くのは番号が変わったときだけ（迎角によらない。数ミリ秒）。
 // 同じ番号の風洞はノートやタイムラインのどこにあっても解いた結果を分け合う。解けない番号は null
 const near = useSeenOnce(rootEl);
+const still = useMechStill();
 const flow = computed(() => near.value ? windtunnelFor(props.code) : null);
 // 中身（つまみ・Cp の図・キャンバス）を出すのは flow があるときだけ。出していないあいだは下の値を読まないが、型のために空の解を置く
 const EMPTY: AirfoilSolution = { params: { m: 0, p: 0, t: 0 }, nodes: [], mid: [], theta: [], len: [], gammaCos: [], gammaSin: [], vtCos: [], vtSin: [], alphaZeroLift: 0 };
@@ -152,7 +154,7 @@ function updateStreamlines() {
 function resizeCanvas(): CanvasRenderingContext2D | null {
 	const canvas = canvasEl.value;
 	if (canvas == null) return null;
-	const ratio = window.devicePixelRatio || 1;
+	const ratio = still?.pixelRatio ?? (window.devicePixelRatio || 1);
 	const w = Math.max(1, Math.round(canvas.clientWidth * ratio));
 	const h = Math.max(1, Math.round(canvas.clientHeight * ratio));
 	if (canvas.width !== w || canvas.height !== h) {
@@ -368,6 +370,14 @@ onMounted(() => {
 
 // キャンバスは解けたあとに出るので、出てきたときに大きさを見る
 watch(canvasEl, (canvas, old) => {
+	if (still != null) {
+		// 静止画では、出てきたその場で流線を 1 回だけ描く
+		if (canvas != null) {
+			updateStreamlines();
+			draw();
+		}
+		return;
+	}
 	if (old != null) resizeObserver?.unobserve(old);
 	if (canvas == null) {
 		// キャンバスが消えたら（読めない番号になったときなど）、全体で見る形に戻す

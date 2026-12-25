@@ -6664,3 +6664,12 @@ _mech:
   _entrance:
     play: "Play background animation"
     pause: "Pause background animation"
+  _figure:
+    savePng: "Save as PNG"
+    saving: "Creating image"
+    errorTimeout: "Creating the image took too long"
+    errorTooLarge: "This figure is too large to save as an image"
+    errorFailed: "Couldn't create the image"
+    reasonRun: "Figures that run a calculation on demand can't be saved as images"
+    reasonClock: "Figures that change with time can't be saved as images"
+    reasonMath: "Figures drawn as math formulas can't be saved as images"

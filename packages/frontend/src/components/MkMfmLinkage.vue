@@ -49,6 +49,7 @@ import { computed, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watc
 import type { LinkageParams } from '@@/js/mfm-extra.js';
 import type { LinkageMotion, Point } from '@/utility/linkage.js';
 import { advanceMotion, boundsOf, classifyLinkage, crankRange, initialMotion, sampleCycle, solveNearby } from '@/utility/linkage.js';
+import { useMechStill } from '@/utility/mech-still.js';
 import { i18n } from '@/i18n.js';
 import { prefer } from '@/preferences.js';
 
@@ -119,7 +120,7 @@ const pose = computed(() => {
 
 // 動かすかどうか。アニメーションを減らす設定と、OS の動きを減らす設定のときは止めて出す（押せば動く）
 const reduceMotion = !prefer.s.animation || !prefer.s.animatedMfm || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const playing = ref(!reduceMotion);
+const playing = ref(!reduceMotion && useMechStill() == null);
 const visible = ref(false);
 
 let rafId: number | null = null;

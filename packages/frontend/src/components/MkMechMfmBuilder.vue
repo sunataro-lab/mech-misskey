@@ -26,6 +26,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 	<div :class="$style.buttons">
 		<MkButton small rounded @click="copyToClipboard(text)"><i class="ti ti-copy"></i> {{ i18n.ts._mech._lab.copy }}</MkButton>
+		<MkButton v-if="savable" small rounded :wait="saving" @click="savePng"><i class="ti ti-photo-down"></i> {{ i18n.ts._mech._figure.savePng }}</MkButton>
 		<MkButton v-if="$i != null" small rounded @click="note"><i class="ti ti-pencil"></i> {{ i18n.ts._mech._lab.builderNote }}</MkButton>
 		<MkButton small rounded @click="reset"><i class="ti ti-refresh"></i> {{ i18n.ts._mech._lab.builderReset }}</MkButton>
 	</div>
@@ -40,6 +41,7 @@ import MkButton from '@/components/MkButton.vue';
 import { builderForm, buildMfm } from '@/utility/mech-mfm-catalog.js';
 import type { MfmCatalogEntry } from '@/utility/mech-mfm-catalog.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
+import { isSavableFigure, saveFigureAsPng } from '@/utility/mech-figure-save.js';
 import { stepOfValue } from '@/utility/number-step.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
@@ -85,6 +87,20 @@ watch(text, (t) => {
 onUnmounted(() => {
 	if (timer != null) window.clearTimeout(timer);
 });
+
+/** いま描いている図を画像にできるか */
+const savable = computed(() => isSavableFigure(shown.value));
+const saving = ref(false);
+
+async function savePng() {
+	if (saving.value) return;
+	saving.value = true;
+	try {
+		await saveFigureAsPng(shown.value);
+	} finally {
+		saving.value = false;
+	}
+}
 
 function reset() {
 	values.value = form?.keys.map(k => k.value) ?? [];

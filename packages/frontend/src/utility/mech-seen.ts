@@ -6,8 +6,9 @@
 // 独自の MFM を、画面に近づいてから計算するための小物（Mech-Misskey で追加。mech.5 の D）。
 // だれが書いたノートでも見た人の画面で描くので、タイムラインに何十個並んでも、見えていないものは計算しない
 
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { getScrollContainer } from '@@/js/scroll.js';
+import { useMechStill } from '@/utility/mech-still.js';
 import type { Ref } from 'vue';
 
 const waiting: (() => void)[] = [];
@@ -50,7 +51,16 @@ export function useSeenOnce(el: Readonly<Ref<Element | null | undefined>>, rootM
 	const seen = ref(false);
 	let observer: IntersectionObserver | null = null;
 	let unmounted = false;
+	// 静止画モードでは、画面の外でも見えたものとして扱う（順番待ちは同じ。描けたら知らせる）
+	const release = useMechStill()?.hold();
 	onMounted(() => {
+		if (release != null) {
+			startInTurn(() => {
+				if (!unmounted) seen.value = true;
+				nextTick(release);
+			});
+			return;
+		}
 		if (typeof IntersectionObserver === 'undefined' || el.value == null) {
 			seen.value = true;
 			return;

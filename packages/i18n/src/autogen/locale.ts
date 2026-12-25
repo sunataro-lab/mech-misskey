@@ -25682,5 +25682,39 @@ export interface Locale extends ILocale {
              */
             "pause": string;
         };
+        "_figure": {
+            /**
+             * PNG で保存
+             */
+            "savePng": string;
+            /**
+             * 画像を作っています
+             */
+            "saving": string;
+            /**
+             * 時間がかかりすぎるため、画像にできませんでした
+             */
+            "errorTimeout": string;
+            /**
+             * 図が大きすぎるため、画像にできません
+             */
+            "errorTooLarge": string;
+            /**
+             * 画像にできませんでした
+             */
+            "errorFailed": string;
+            /**
+             * 押してから計算する図は、画像にできません
+             */
+            "reasonRun": string;
+            /**
+             * 時刻で変わる図は、画像にできません
+             */
+            "reasonClock": string;
+            /**
+             * 数式で描く図は、画像にできません
+             */
+            "reasonMath": string;
+        };
     };
 }
