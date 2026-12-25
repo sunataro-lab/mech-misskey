@@ -25672,5 +25672,15 @@ export interface Locale extends ILocale {
                 };
             };
         };
+        "_entrance": {
+            /**
+             * 背景のアニメーションを動かす
+             */
+            "play": string;
+            /**
+             * 背景のアニメーションを止める
+             */
+            "pause": string;
+        };
     };
 }
