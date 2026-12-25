@@ -6688,3 +6688,6 @@ _mech:
       master:
         title: "Final exam"
         desc: "Set all five gears of the light car and the shift speed. Combine a quick run to 100 km/h with a high top speed"
+  _entrance:
+    play: "Play background animation"
+    pause: "Pause background animation"

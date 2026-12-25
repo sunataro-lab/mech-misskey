@@ -340,6 +340,8 @@ export async function common(createVue: () => Promise<App<Element>>) {
 function removeSplash() {
 	const splash = window.document.getElementById('splash');
 	if (splash) {
+		// 歯車の前のロケットを飛ばす（Mech-Misskey で追加。動きは loader/style.css。消えるまでの時間は変えない）
+		if (prefer.s.animation && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) splash.classList.add('launch');
 		splash.style.opacity = '0';
 		splash.style.pointerEvents = 'none';
 
