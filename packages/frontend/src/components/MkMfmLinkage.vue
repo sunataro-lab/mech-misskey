@@ -176,7 +176,7 @@ onUnmounted(() => {
 	flex-direction: column;
 	align-items: center;
 	vertical-align: middle;
-	max-width: 100%;
+	max-width: calc(100% - 26px);
 	margin: 4px 2px;
 	padding: 6px 10px 4px;
 	border: solid 1px var(--MI_THEME-divider);

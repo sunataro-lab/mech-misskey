@@ -7,7 +7,6 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/vue';
-import { nextTick } from 'vue';
 import { components } from '@/components/index.js';
 import { directives } from '@/directives/index.js';
 import MkMfmCae from '@/components/MkMfmCae.vue';
@@ -55,10 +54,13 @@ function labels(root: Element): string[] {
 	return [...root.querySelectorAll('button')].map(b => b.textContent.trim());
 }
 
+/** カードの中が描かれるまで待つ（前の MFM の計算が終わってから、順に始まるため） */
+const drawn = (root: Element) => waitFor(() => button(root, cae.solve));
+
 describe('$[cae cylinder]', () => {
 	test('内圧を MPa で出し、板の厚さは出さない。解くと σr・σz・σθ と、軸方向の反力が出る', async () => {
 		const { container } = render(MkMfmCae, { global, props: { source: 'cylinder ri=50 ro=100 pin=10' } });
-		await nextTick();
+		await drawn(container);
 		expect(container.textContent).toContain(`ri = 50, ro = 100 mm, ${cae.loadPin} 10 MPa`);
 		expect(container.textContent).not.toMatch(/t = \d/);
 		expect(container.textContent).toContain(cae.noteAxisym);
@@ -73,7 +75,7 @@ describe('$[cae cylinder]', () => {
 
 	test('平面のひな形は今までどおり', async () => {
 		const { container } = render(MkMfmCae, { global, props: { source: 'plate-hole' } });
-		await nextTick();
+		await drawn(container);
 		expect(container.textContent).toContain('t = 1 mm');
 		await fireEvent.click(button(container, cae.solve));
 		await waitFor(() => expect(container.textContent).toContain('Rx ='));
@@ -83,7 +85,7 @@ describe('$[cae cylinder]', () => {
 
 	test('熱伝導は、1 周分の熱を出す', async () => {
 		const { container } = render(MkMfmCae, { global, props: { source: 'cylinder mode=heat' } });
-		await nextTick();
+		await drawn(container);
 		expect(container.textContent).not.toMatch(/t = \d/);
 		expect(container.textContent).toContain(cae.noteAxisymHeat);
 		expect(container.textContent).toContain(cae.noteHeatSolid);

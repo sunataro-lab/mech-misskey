@@ -9,7 +9,11 @@ import { describe, expect, test } from 'vitest';
 import { MFM_TAGS } from '@@/js/const.js';
 import { MECH_MFM_LIMITS } from '@@/js/mfm-extra.js';
 import { MFM_CATALOG, builderForm, exampleBody } from '@/utility/mech-mfm-catalog.js';
-import { ODE_MAX_LENGTH, ODE_SAMPLES, OdeError, parseOde, solveOde } from '@/utility/mech-ode.js';
+import { ODE_MAX_LENGTH, ODE_SAMPLES, OdeError, parseOde, solveOde as solveOdeTimed } from '@/utility/mech-ode.js';
+import type { OdeInput, OdeOptions } from '@/utility/mech-ode.js';
+
+// 時計を止めて解く。端末が混んでいるときに、画面用の時間の上限（100 ms）に先に当たって結果が変わらないように。上限の試験は now を渡す
+const solveOde = (input: OdeInput, opts: OdeOptions = {}) => solveOdeTimed(input, { now: () => 0, ...opts });
 
 function errCode(src: string): string {
 	try {

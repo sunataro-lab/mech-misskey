@@ -55,7 +55,8 @@ watch(near, (v) => {
 	gap: 3px;
 	vertical-align: middle;
 	width: 22em;
-	max-width: 100%;
+	// 余白・枠・margin の分（26px）を引く。引かないと、狭い画面で親の幅から右にはみ出して切れる（$[…] のカードの部品で共通）
+	max-width: calc(100% - 26px);
 	margin: 4px 2px;
 	padding: 6px 10px;
 	border: solid 1px var(--MI_THEME-divider);
