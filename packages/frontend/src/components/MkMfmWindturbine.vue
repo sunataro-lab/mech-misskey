@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- MFM の $[windturbine B=3 R=40 tsr=7 naca=4412]: 風車の出力係数・推力係数と周速比の線図、翼に沿った誘導係数と迎角（Mech-Misskey で追加。2026.12.0-mech.8） -->
 <template>
-<MkMfmMechCard v-model:seen="seen" :source="source" name="windturbine" :pendingHeight="parsed.kind === 'ok' ? 520 : undefined" :error="seen ? view.error : null" :title="seen ? view.title : ''">
+<MkMfmMechCard v-model:seen="seen" :source="source" name="windturbine" :pendingHeight="parsed.kind === 'ok' ? 670 : undefined" :error="seen ? view.error : null" :title="seen ? view.title : ''">
 	<template v-if="view.input != null && view.result != null && performancePlot != null && spanPlot != null">
 		<span :class="$style.modes">
 			<button class="_button" :class="[$style.modeButton, performance === 'cp' ? $style.active : null]" type="button" :aria-pressed="performance === 'cp'" @keydown.enter.stop @click="performance = 'cp'">{{ i18n.ts._mech._windturbine.cp }}</button>
@@ -165,7 +165,8 @@ const performancePlot = computed<Plot | null>(() => {
 	const { input, result: r } = view.value;
 	if (input == null || r == null) return null;
 	const xRange: [number, number] = [0, input.tsr * 2];
-	const xTicks = niceTicks(0, input.tsr * 2, 5);
+	// 右の端の目盛りは、軸の名前と重なるので出さない
+	const xTicks = niceTicks(0, input.tsr * 2, 7).filter(t => t.v < 0.8 * xRange[1]);
 	if (performance.value === 'cp') {
 		return {
 			xRange,
@@ -203,7 +204,7 @@ const spanPlot = computed<Plot | null>(() => {
 	return {
 		xRange: [0, 1],
 		yRange,
-		xTicks: niceTicks(0, 1, 5),
+		xTicks: niceTicks(0, 1, 5).filter(t => t.v < 0.9),
 		yTicks: niceTicks(yRange[0], yRange[1], 4),
 		series: [{ points }],
 		hlines: span.value === 'a' ? [1 / 3] : [0],

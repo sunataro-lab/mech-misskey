@@ -9,7 +9,7 @@ import { MeshError, buildMesh } from '@/utility/cae-mesh.js';
 import type { CaeMesh } from '@/utility/cae-mesh.js';
 import { CaeSolveError, optimizeTopology, solveModes, solveStatic } from '@/utility/cae-fem.js';
 import type { CaeField, CaeMode, TopoStep } from '@/utility/cae-fem.js';
-import { estimateError, refineStatic, sharpCorners } from '@/utility/cae-adapt.js';
+import { estimateError, refineStatic, sharpCorners, singularAt } from '@/utility/cae-adapt.js';
 import type { AdaptRound, AdaptStop, CaeErrorEstimate } from '@/utility/cae-adapt.js';
 import { solveBuckling } from '@/utility/cae-buckling.js';
 import type { CaeBuckling } from '@/utility/cae-buckling.js';
@@ -48,6 +48,8 @@ export type CaeAdaptInfo = {
 	stop: AdaptStop | 'timeout' | 'cancelled' | null;
 	/** 鋭い入り隅の頂点の番号（細かくするほど応力が上がり続ける所） */
 	sharp: number[];
+	/** 最大の応力の点が、応力がいくらでも大きくなりうる所の近くか（singularAt） */
+	singular: 'sharp' | 'edge' | null;
 };
 
 export type CaeErrorCode = 'geometry' | 'tooMany' | 'holeSmall' | 'mesh' | 'unstable' | 'noSupport' | 'noLoad' | 'tempMismatch' | CaeAnalysisProblem | 'refineTemp' | 'failed' | 'timeout' | 'cancelled' | 'unsupported';
@@ -78,7 +80,7 @@ function runRefine(req: CaeRequest, onProgress?: (p: CaeProgress) => void): CaeR
 	if (req.temp != null) return { ok: false, code: 'refineTemp' };
 	const sharp = sharpCorners(req.model);
 	const rounds: CaeAdaptInfo['rounds'] = [];
-	const toResult = (r: AdaptRound, stop: AdaptStop | null): CaeStaticResult => ({ ok: true, analysis: 'static', mesh: r.mesh, field: r.field, error: r.error, adapt: { rounds: [...rounds], stop, sharp } });
+	const toResult = (r: AdaptRound, stop: AdaptStop | null): CaeStaticResult => ({ ok: true, analysis: 'static', mesh: r.mesh, field: r.field, error: r.error, adapt: { rounds: [...rounds], stop, sharp, singular: singularAt(req.model, r.mesh, r.peak.node) } });
 	try {
 		const done = refineStatic(req.model, {
 			maxNodes: CAE_MAX_NODES.static,

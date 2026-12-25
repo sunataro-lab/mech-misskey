@@ -189,6 +189,7 @@ const verdict = computed(() => {
 	if (r.star) return `★ ${i18n.ts._mech._drag._puzzle.starred}`;
 	if (r.solved) return i18n.tsx._mech._drag._puzzle.solvedHint({ par: goalText(puzzle.value.course, puzzle.value.par, true) });
 	if (r.outcome.status === 'noStart') return i18n.ts._mech._drag._game.noStart;
+	if (r.outcome.status === 'slipOnly') return i18n.ts._mech._drag._game.slipOnly;
 	if (r.outcome.status === 'stopped') return i18n.ts._mech._drag._game.stopped;
 	if (r.outcome.value == null) return i18n.tsx._mech._drag._game.timeout({ t: RUN_LIMIT_S });
 	return r.limits.every(l => l.ok) ? i18n.ts._mech._drag._puzzle.missGoal : i18n.ts._mech._drag._puzzle.missLimit;
@@ -270,7 +271,11 @@ function remember(key: typeof SOLVED_KEY | typeof STAR_KEY) {
 		// 読めなければ空から
 	}
 	if (keys.includes(puzzle.value.key)) return;
-	miLocalStorage.setItem(key, JSON.stringify([...keys, puzzle.value.key]));
+	try {
+		miLocalStorage.setItem(key, JSON.stringify([...keys, puzzle.value.key]));
+	} catch {
+		// 容量が足りなければ残せないが、結果は出す
+	}
 }
 
 function goto(i: number) {

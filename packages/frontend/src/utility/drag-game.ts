@@ -9,7 +9,8 @@
 //
 // 見かけの質量は、車ごとの慣性モーメントから出す。エンジンの角加速度は a i/r なので、
 //   m a = (T − I_e a i/r) i η/r − I_w a/r² − R  から  m_eff = m + I_w/r² + η I_e i²/r²
-// クラッチが滑る間はエンジンの回転が一定なので I_e の項は無い。駆動輪の限界にあるときは、路面の力と m だけで決まる（vehicle.ts の driveAccel）
+// クラッチが滑る間はエンジンの回転が一定なので I_e の項は無い。駆動輪の限界にあるときは、路面の力と m だけで決まる（vehicle.ts の driveAccel。
+// 駆動しない車輪の慣性は略す。前輪・後輪駆動の車で 2 % ほど）
 
 import { niceTicks } from '@/utility/control-plot.js';
 import type { Tick } from '@/utility/control-plot.js';
@@ -289,7 +290,8 @@ export function reached(course: DragCourse, s: { v: number; x: number }): boolea
 
 export type DragOutcome = {
 	course: DragCourse;
-	status: RunResult['status'];
+	/** slipOnly は、変速比が小さすぎて、どの段でもクラッチがつながる速度に届かない（最高速のコースだけ） */
+	status: RunResult['status'] | 'slipOnly';
 	/** 時間 [s]（0.01 秒に丸めた値）か、最高速 [km/h]（0.1 に丸めた値）。届かなければ null */
 	value: number | null;
 	/** 最高速のときの段（0 から）と、何で決まったか */
@@ -311,7 +313,7 @@ export function measure(car: RunCar, course: DragCourse, rule: ShiftRule): DragO
 		const top = topSpeed(car);
 		return {
 			course,
-			status: top == null ? 'noStart' : 'done',
+			status: top != null ? 'done' : driveForce(car, 0, 0) > resistance(car.road, 0) ? 'slipOnly' : 'noStart',
 			value: top == null ? null : roundResult(course, top.v * 3.6),
 			top: top == null ? null : { gear: top.gear, by: top.by },
 		};
@@ -362,7 +364,7 @@ function topFlat(car: RunCar, run: DragRun, s: RunState): boolean {
 
 /** steps 刻み進める（trace と shiftSteps には書き足す）。終わったら、そこで止まる */
 export function continueRun(car: RunCar, course: DragCourse, run: DragRun, rule: ShiftRule, steps: number): DragRun {
-	const topV = course === 'top' ? (topSpeed(car)?.v ?? 0) * TOP_SHOWN : Infinity;
+	const topV = course === 'top' ? (topSpeed(car)?.v ?? Infinity) * TOP_SHOWN : Infinity;
 	let s = run.state;
 	let status = run.status;
 	for (let k = 0; k < steps && status === 'running'; k++) {
@@ -432,7 +434,8 @@ export function forcePlot(car: RunCar, shift: number, knees: readonly number[]):
 	return {
 		xRange: [0, vEnd * 3.6],
 		yRange: [0, yTop],
-		xTicks: niceTicks(0, vEnd * 3.6, 5),
+		// 右の端の目盛りは、軸の名前と重なるので出さない
+		xTicks: niceTicks(0, vEnd * 3.6, 5).filter(t => t.v < 0.82 * vEnd * 3.6),
 		yTicks: niceTicks(0, yTop, 4),
 		series,
 		hlines: limited ? [car.maxForce / 1000] : [],
@@ -448,7 +451,7 @@ export function speedPlot(trace: readonly [number, number][]): DragPlot {
 	return {
 		xRange: [0, tEnd],
 		yRange: [0, vMax],
-		xTicks: niceTicks(0, tEnd, 6),
+		xTicks: niceTicks(0, tEnd, 6).filter(t => t.v < 0.9 * tEnd),
 		yTicks: niceTicks(0, vMax, 4),
 		series: [{ points: [...trace], style: 0 }],
 		hlines: [],

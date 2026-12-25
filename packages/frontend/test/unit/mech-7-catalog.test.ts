@@ -81,7 +81,7 @@ describe('MFM の一覧', () => {
 		for (const e of MFM_CATALOG) expect(exampleBody(e)).not.toBeNull();
 	});
 
-	test('航空宇宙・CFD・制御・メカトロニクス・加工・品質工学（mech.7）・自動車・流体機械（mech.8）の見本はそれぞれの読み取りで読める', () => {
+	test('航空宇宙・CFD・制御・メカトロニクス・加工・品質工学（mech.7）・自動車・流体機械（2026.12.0-mech.8）の見本はそれぞれの読み取りで読める', () => {
 		const parsers: Record<string, (s: string) => unknown> = {
 			atm: parseAtm, orbit: parseOrbit, rocket: parseRocket, nozzle: parseNozzle, aircraft: parseAircraft, wing: parseWing,
 			groundtrack: parseGroundtrack, reentry: parseReentry, attitude: parseAttitude, windtri: parseWindtri, wbal: parseWbal, takeoff: parseTakeoff,

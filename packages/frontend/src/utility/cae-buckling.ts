@@ -42,6 +42,8 @@ export type CaeBuckling = {
 	safeUpTo: number;
 	/** 調べる倍率の上限（ひずみの 2 乗平均が 1 になる倍率）。これより大きい倍率は返さない */
 	searchLimit: number;
+	/** 面内の応力が丸めの誤差しか無い（自由に伸びるだけなど）。倍率は求めない */
+	stressFree: boolean;
 	/** 倍率 1 での、要素の中の平均の応力から出したミーゼス応力 [MPa]（降伏と比べるときに使う。支えの角の特異な値を避けるため） */
 	elementMises: Float64Array;
 	/** elementMises の最大 */
@@ -504,7 +506,7 @@ export function solveBuckling(model: CaeModel, mesh: CaeMesh, opts: { count?: nu
 	// 自由に伸びるだけの形では、応力は丸めの誤差しか無い（誤差の目安と同じ基準）。その倍率に意味は無いので、座屈なしとする
 	if (stressFree) {
 		opts.onProgress?.(1);
-		return { field, modes: [], complete: true, negative: null, negativeConverged: true, safeUpTo: searchLimit, searchLimit, elementMises, maxElementMises };
+		return { field, modes: [], complete: true, negative: null, negativeConverged: true, safeUpTo: searchLimit, searchLimit, stressFree, elementMises, maxElementMises };
 	}
 	const pencil = new Pencil(asm.k, kg);
 	const f0 = pencil.factor(0);
@@ -537,6 +539,7 @@ export function solveBuckling(model: CaeModel, mesh: CaeMesh, opts: { count?: nu
 		negativeConverged: neg.complete,
 		safeUpTo: pos.safe,
 		searchLimit,
+		stressFree,
 		elementMises,
 		maxElementMises,
 	};

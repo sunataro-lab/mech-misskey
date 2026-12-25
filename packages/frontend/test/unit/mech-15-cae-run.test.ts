@@ -146,7 +146,7 @@ describe('順番待ち', () => {
 	});
 
 	test('細分化の途中の結果は、時間切れ・中止でも残る', async () => {
-		const partial = { ok: true, analysis: 'static', adapt: { rounds: [{ nodes: 1, eta: 0.1, peak: 1 }], stop: null, sharp: [] } } as unknown as CaeStaticResult;
+		const partial = { ok: true, analysis: 'static', adapt: { rounds: [{ nodes: 1, eta: 0.1, peak: 1 }], stop: null, sharp: [], singular: null } } as unknown as CaeStaticResult;
 		for (const how of ['timeout', 'cancelled', 'failed'] as const) {
 			const j = startCae({ ...req, refine: true });
 			const w = workers.at(-1)!;

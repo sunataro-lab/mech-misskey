@@ -69,7 +69,6 @@ import XAudio from '@/components/MkMediaAudio.vue';
 import XImage from '@/components/MkMediaImage.vue';
 import XVideo from '@/components/MkMediaVideo.vue';
 import XModel from '@/components/MkMediaModel.vue';
-import XCae from '@/components/MkMediaCae.vue';
 import * as os from '@/os.js';
 import { prefer } from '@/preferences.js';
 import { isPreviewable, getType } from '@/utility/lightbox.js';
@@ -81,6 +80,7 @@ import { isGcodeFile } from '@/utility/gcode-file.js';
 
 // 粒子法の条件の帯は、計算の部品を引くので添付があるときだけ読み込む
 const XSph = defineAsyncComponent(() => import('@/components/MkMediaSph.vue'));
+const XCae = defineAsyncComponent(() => import('@/components/MkMediaCae.vue'));
 // G コードの帯（three.js は「3D で見る」を押したときに読む）
 const XGcode = defineAsyncComponent(() => import('@/components/MkMediaGcode.vue'));
 

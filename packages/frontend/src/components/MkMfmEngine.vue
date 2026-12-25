@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- MFM の $[engine 1000,90;2000,130;…]・$[engine T=150@4000 P=80@6000]: エンジンの性能曲線（Mech-Misskey で追加。2026.12.0-mech.8） -->
 <template>
-<MkMfmMechCard v-model:seen="seen" :source="source" name="engine" :pendingHeight="parsed.kind === 'ok' ? 400 : undefined" :error="seen ? error : null" :title="view?.title ?? ''">
+<MkMfmMechCard v-model:seen="seen" :source="source" name="engine" :pendingHeight="parsed.kind === 'ok' ? 490 : undefined" :error="seen ? error : null" :title="view?.title ?? ''">
 	<template v-if="view != null">
 		<MkMfmPlot v-bind="view.torquePlot" :xLabel="i18n.ts._mech._engine.speedAxis" yLabel="T [N·m]" :ariaLabel="i18n.ts._mech._engine.figTorque"/>
 		<MkMfmPlot v-bind="view.powerPlot" :xLabel="i18n.ts._mech._engine.speedAxis" yLabel="P [kW]" :ariaLabel="i18n.ts._mech._engine.figPower"/>

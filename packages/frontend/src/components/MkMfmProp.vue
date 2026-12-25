@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- MFM の $[prop D=0.25 pitch=0.11 B=2 n=8000]: プロペラの効率・推力係数・パワー係数と前進率の線図、静止推力（Mech-Misskey で追加。2026.12.0-mech.8） -->
 <template>
-<MkMfmMechCard v-model:seen="seen" :source="source" name="prop" :pendingHeight="parsed.kind === 'ok' ? 480 : undefined" :error="seen ? view.error : null" :title="seen ? view.title : ''">
+<MkMfmMechCard v-model:seen="seen" :source="source" name="prop" :pendingHeight="parsed.kind === 'ok' ? 600 : undefined" :error="seen ? view.error : null" :title="seen ? view.title : ''">
 	<template v-if="view.input != null && view.result != null && view.etaPlot != null && view.coefPlot != null">
 		<span :class="$style.info">
 			<span><b>{{ i18n.ts._mech._prop.still }}</b>: {{ i18n.tsx._mech._prop.stillText({ t: newton(view.result.still.thrust), p: watt(view.result.still.power), q: fmt(view.result.still.torque, 3) }) }}</span>
@@ -111,7 +111,8 @@ function plotsOf(r: PropResult): { etaPlot: Plot; coefPlot: Plot } {
 	const jMax = r.curve[r.curve.length - 1].J;
 	const top = Math.max(...r.curve.map(p => Math.max(p.ct, p.cp))) * 1.1;
 	const line = (f: (p: PropResult['curve'][number]) => number) => r.curve.map((p): [number, number] => [p.J, f(p)]);
-	const x = { xRange: [0, jMax] as [number, number], xTicks: niceTicks(0, jMax, 5) };
+	// 右の端の目盛りは、軸の名前と重なるので出さない
+	const x = { xRange: [0, jMax] as [number, number], xTicks: niceTicks(0, jMax, 7).filter(t => t.v < 0.8 * jMax) };
 	return {
 		etaPlot: {
 			...x,

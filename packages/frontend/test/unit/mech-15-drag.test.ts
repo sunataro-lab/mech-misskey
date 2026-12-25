@@ -156,6 +156,11 @@ describe('走り', () => {
 		expect(startRun(car).status).toBe('noStart');
 		expect(measure(car, 'hill', shiftAt(2000))).toMatchObject({ status: 'noStart', value: null });
 
+		// 比が小さすぎると、動き出せても、どの段でもクラッチがつながらない。走りは見せる
+		const slip = dragRunCar('light', { fd: 2, ig: [0.8, 0.7, 0.6], shift: 5500 }, 'top');
+		expect(measure(slip, 'top', shiftAt(5500))).toMatchObject({ status: 'slipOnly', value: null });
+		expect(finishRun(slip, 'top', shiftAt(5500)).state.x).toBeGreaterThan(100);
+
 		// 手動で早く変速しすぎると、力が足りずに止まる（後ろへは下がらない）
 		const s = defaultSetup('truck');
 		const hill = dragRunCar('truck', s, 'hill');

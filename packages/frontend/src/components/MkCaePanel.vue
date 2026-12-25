@@ -35,7 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<template v-if="result?.ok && result.analysis === 'static'">
 			<!-- 自動の細分化（2026.12.0-mech.8）。熱伝導の温度を使っている間は、メッシュが変わると合わないので出さない。
 				計算中も消さない（隣のボタンがずれて押し間違える。disabled にすると焦点が外れる） -->
-			<button v-if="temperature == null" class="_button" :class="[$style.button, running ? $style.busy : null]" type="button" :aria-disabled="running" @keydown.enter.stop @click="running || run(true)"><i class="ti ti-grid-dots"></i> {{ i18n.ts._mech._cae.refine }}</button>
+			<button v-if="temperature == null" class="_button" :class="[$style.button, running || refined ? $style.busy : null]" type="button" :aria-disabled="running || refined" @keydown.enter.stop @click="running || refined || run(true)"><i class="ti ti-grid-dots"></i> {{ i18n.ts._mech._cae.refine }}</button>
 			<button v-for="q in quantities" :key="q" class="_button" :class="[$style.button, show === q ? $style.active : null]" type="button" :aria-pressed="show === q" @keydown.enter.stop @click="show = q">{{ quantityLabel(q) }}</button>
 		</template>
 		<template v-if="result?.ok && result.analysis === 'modal'">
@@ -73,7 +73,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 	<progress v-if="running" :class="$style.progress" :value="progress" max="1"></progress>
 	<!-- 読み上げで知らせる入れ物は常に置き、中の文だけを出し入れする -->
-	<div :class="$style.note" role="status"><template v-if="waiting">{{ i18n.ts._mech._cae.waiting }}</template><template v-else-if="adapt?.stop != null">{{ i18n.ts._mech._cae.adaptStop[adapt.stop] }}</template></div>
+	<div :class="$style.note" role="status"><template v-if="waiting">{{ i18n.ts._mech._cae.waiting }}</template><template v-else-if="!running && adapt?.stop != null">{{ i18n.ts._mech._cae.adaptStop[adapt.stop] }}</template></div>
 	<div v-if="geometry !== 'ok'" :class="$style.error"><i class="ti ti-alert-triangle"></i> {{ i18n.ts._mech._cae.geometry[geometry] }}</div>
 	<div v-else-if="problem != null" :class="$style.error"><i class="ti ti-alert-triangle"></i> {{ i18n.ts._mech._cae.errors[problem] }}</div>
 	<div v-else-if="result != null && !result.ok" :class="$style.error"><i class="ti ti-alert-triangle"></i> {{ errorText(result.code) }}</div>
@@ -94,7 +94,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span v-else>{{ i18n.ts._mech._cae.reaction }}: Rx = {{ fmt(result.field.reaction[0]) }}, Ry = {{ fmt(result.field.reaction[1]) }} N</span>
 			<span>{{ i18n.tsx._mech._cae.errorInfo({ eta: fmt(result.error.eta * 100, 2) }) }}</span>
 			<details v-if="adapt != null">
-				<summary>{{ i18n.ts._mech._cae.adaptLog }}</summary>
+				<summary @keydown.enter.stop>{{ i18n.ts._mech._cae.adaptLog }}</summary>
 				<div v-for="(a, i) in adapt.rounds" :key="i">{{ i === 0 ? i18n.ts._mech._cae.adaptFirst : i18n.tsx._mech._cae.adaptRound({ i }) }}: {{ i18n.tsx._mech._cae.adaptValues({ nodes: a.nodes, eta: fmt(a.eta * 100, 2) }) }}{{ i18n.ts._mech._punct.sep }}{{ adaptPeak(a.peak) }}</div>
 			</details>
 		</template>
@@ -115,6 +115,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span>{{ i18n.tsx._mech._cae.topoInfo({ iteration: result.topo.iteration, volume: fmt(result.topo.volume * 100, 3), compliance: fmt(result.topo.compliance) }) }}</span>
 		</template>
 	</div>
+	<div v-if="thinBore" :class="$style.note"><i class="ti ti-info-circle"></i> {{ analysis === 'heat' ? i18n.ts._mech._cae.thinBoreHeat : i18n.ts._mech._cae.thinBore }}</div>
 	<div v-if="peakRising" :class="$style.note"><i class="ti ti-info-circle"></i> {{ i18n.ts._mech._cae.risingNote }}</div>
 	<div v-if="adapt != null && adapt.sharp.length > 0" :class="$style.note"><i class="ti ti-info-circle"></i> {{ i18n.tsx._mech._cae.sharpNote({ points: sharpPoints }) }}</div>
 	<div v-if="temperature != null && result?.ok && result.analysis === 'static'" :class="$style.note">{{ i18n.ts._mech._cae.errors.refineTemp }}</div>
@@ -123,7 +124,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div v-if="bodyText != null" :class="$style.info"><span>{{ bodyText }}</span></div>
 	<div v-if="loadNote != null" :class="$style.note">{{ loadNote }}</div>
 	<div v-if="axisym && problem == null" :class="$style.note">{{ analysis === 'heat' ? i18n.ts._mech._cae.noteAxisymHeat : i18n.ts._mech._cae.noteAxisym }}</div>
-	<div :class="$style.note">{{ analysis === 'heat' && axisym ? i18n.ts._mech._cae.noteHeatSolid : analysis === 'heat' ? i18n.ts._mech._cae.noteHeat : analysis === 'topology' ? i18n.ts._mech._cae.noteTopology : analysis === 'modal' ? i18n.ts._mech._cae.noteModal : analysis === 'buckling' ? i18n.ts._mech._cae.noteBuckling : i18n.ts._mech._cae.noteStatic }}</div>
+	<div :class="$style.note">{{ analysis === 'heat' && axisym ? i18n.ts._mech._cae.noteHeatSolid : analysis === 'heat' ? i18n.ts._mech._cae.noteHeat : analysis === 'topology' ? i18n.ts._mech._cae.noteTopology : analysis === 'modal' ? i18n.ts._mech._cae.noteModal : analysis === 'buckling' ? i18n.ts._mech._cae.noteBuckling : analysisProblem(model, 'buckling') != null ? i18n.ts._mech._cae.noteStaticAxisym : i18n.ts._mech._cae.noteStatic }}</div>
 </div>
 </template>
 
@@ -133,6 +134,7 @@ import MkCaeView from '@/components/MkCaeView.vue';
 import { checkGeometry, hasBody, hasPressure, isAxisym } from '@/utility/cae-model.js';
 import type { CaeModel } from '@/utility/cae-model.js';
 import type { CaeMode } from '@/utility/cae-fem.js';
+import { boreTooCoarse } from '@/utility/cae-mesh.js';
 import type { CaeMesh } from '@/utility/cae-mesh.js';
 import { HEAT_QUANTITIES, analysisProblem } from '@/utility/cae-presets.js';
 import type { CaeAnalysis, CaeQuantity } from '@/utility/cae-presets.js';
@@ -302,7 +304,7 @@ const selectedMode = computed((): CaeMode | null => {
 
 //#region 誤差の目安・自動の細分化・座屈（2026.12.0-mech.8）
 
-/** 1 回細かくして最大の応力がこの倍率より上がったら、注意を出す（上がりきった穴あき板・切欠きでは 1.003 以下） */
+/** 1 回細かくして最大の応力がこの倍率より上がったら、注意を出す（なめらかな切欠きや直交異方性の穴の縁でも、1.08 ほどまで上がることがある） */
 const RISING = 1.05;
 
 /** 要素ごとの誤差の目安 [%] */
@@ -316,10 +318,26 @@ const sharpPoints = computed(() => {
 	const at = (adapt.value?.sharp ?? []).flatMap(i => (i < props.model.outline.length ? [props.model.outline[i]] : []));
 	return at.slice(0, 3).map(([x, y]) => `(${fmt(x)}, ${fmt(y)})`).join(', ') + (at.length > 3 ? ', …' : '');
 });
-/** 最大の応力が、最後の回でも上がり続けているか（支えの角や 1 点の荷重では、細かくするほど大きくなる） */
+/**
+ * 最大の応力が、最後の回でも上がり続けているか（支えの角や 1 点の荷重では、細かくするほど大きくなる）。
+ * そういう所に最大があるときだけ出す。鋭い入り隅は sharpNote で足りる。途中と、1 回だけ細かくして止めたときは、まだ分からないので出さない
+ */
 const peakRising = computed(() => {
-	const r = adapt.value?.rounds ?? [];
-	return r.length > 1 && r[r.length - 1].peak > r[r.length - 2].peak * RISING;
+	const a = adapt.value;
+	if (a == null || a.stop == null || a.singular !== 'edge') return false;
+	const r = a.rounds;
+	if (r.length < ((a.stop === 'cancelled' || a.stop === 'timeout') ? 3 : 2)) return false;
+	return r[r.length - 1].peak > r[r.length - 2].peak * RISING;
+});
+/** 自動の細分化を終えた結果か。もう一度押しても同じ計算になるので、ボタンを休ませる（時間切れ・中止のあとは押せる） */
+const refined = computed(() => {
+	const stop = adapt.value?.stop;
+	return stop != null && stop !== 'cancelled' && stop !== 'timeout';
+});
+/** 軸対称の中心の穴の半径に比べて、メッシュが粗いか */
+const thinBore = computed(() => {
+	const r = result.value;
+	return r?.ok === true && axisym.value && boreTooCoarse(props.model, r.mesh);
 });
 
 function adaptPeak(peak: number): string {
@@ -331,11 +349,12 @@ const bucklingLines = computed((): string[] => {
 	const b = buckling.value;
 	if (b == null) return [];
 	const lines: string[] = [];
-	if (!b.complete) lines.push(b.safeUpTo > 0 ? i18n.tsx._mech._cae.bucklingIncomplete({ s: fmt(b.safeUpTo, 3) }) : i18n.ts._mech._cae.bucklingUnknown);
+	if (b.stressFree) lines.push(i18n.ts._mech._cae.bucklingStressFree);
+	else if (!b.complete) lines.push(b.safeUpTo > 0 ? i18n.tsx._mech._cae.bucklingIncomplete({ s: fmt(b.safeUpTo, 3) }) : i18n.ts._mech._cae.bucklingUnknown);
 	else if (b.modes.length === 0) lines.push(i18n.tsx._mech._cae.bucklingNone({ s: fmt(b.safeUpTo, 3) }));
 	if (b.negative != null) lines.push(i18n.tsx._mech._cae.bucklingNegative({ factor: fmt(b.negative) }) + (b.negativeConverged ? '' : `${i18n.ts._mech._punct.open}${i18n.ts._mech._cae.notConverged}${i18n.ts._mech._punct.close}`));
 	// 降伏と比べるのは、要素の中で平均した応力（支えの角の特異な値で決まらないように）。直交異方性では比べない
-	if (props.model.ortho == null && b.maxElementMises > 0) {
+	if (props.model.ortho == null && b.maxElementMises > 1e-6 * props.model.material.sy) {
 		const y = props.model.material.sy / b.maxElementMises;
 		lines.push(b.modes.length > 0 && y < b.modes[0].factor ? i18n.tsx._mech._cae.bucklingYieldFirst({ factor: fmt(y, 3) }) : i18n.tsx._mech._cae.bucklingYield({ factor: fmt(y, 3) }));
 	}
@@ -366,6 +385,11 @@ watch(() => [props.analysis, props.model.ortho != null, axisym.value] as const, 
 	show.value = defaultShow(a, props.model, show.value);
 });
 
+/** 細分化した a が、同じ細分化の b より節点が少ないか */
+function coarser(a: CaeResult, b: CaeResult): boolean {
+	return a.ok && b.ok && a.analysis === 'static' && b.analysis === 'static' && b.adapt != null && a.mesh.xy.length < b.mesh.xy.length;
+}
+
 async function run(refine: boolean): Promise<void> {
 	// 自動の細分化では、初めの途中の結果が出るまで、前の結果を残す（待っている間や、すぐ止めたときに空にならないように）
 	const before = refine && result.value?.ok ? result.value : null;
@@ -388,6 +412,8 @@ async function run(refine: boolean): Promise<void> {
 		if (p.density != null) liveDensity.value = p.density;
 		// 自動の細分化の途中の結果。節点の番号が変わるので、読み取りの点は消す
 		if (p.partial != null) {
+			// 途中で止めた細分化をやり直すときは、前より粗い結果で上書きしない
+			if (before != null && result.value === before && coarser(p.partial, before)) return;
 			probeNode.value = null;
 			result.value = p.partial;
 		}
@@ -399,8 +425,8 @@ async function run(refine: boolean): Promise<void> {
 	job = null;
 	running.value = false;
 	waiting.value = false;
-	if (!r.ok && before != null && result.value === before) {
-		if (r.code !== 'cancelled') refineError.value = r.code;
+	if (before != null && result.value === before && (!r.ok || coarser(r, before))) {
+		if (!r.ok && r.code !== 'cancelled') refineError.value = r.code;
 		return;
 	}
 	if (refine) probeNode.value = null;
@@ -484,19 +510,17 @@ function downloadCsv(): void {
 	if (r.analysis === 'static') {
 		const f = r.field;
 		const { ux, uy } = splitDisp(f.u);
+		// 軸対称では、画面と同じ r・z の名前にする（列の並びは同じ）
+		const names = axisym.value ? ['ur_mm', 'uz_mm', 'sr_MPa', 'sz_MPa', 'trz_MPa'] : ['ux_mm', 'uy_mm', 'sx_MPa', 'sy_MPa', 'txy_MPa'];
 		cols = [
-			{ name: 'ux_mm', values: ux },
-			{ name: 'uy_mm', values: uy },
-			{ name: 'sx_MPa', values: f.sx },
-			{ name: 'sy_MPa', values: f.sy },
-			{ name: 'txy_MPa', values: f.txy },
+			...[ux, uy, f.sx, f.sy, f.txy].map((values, i) => ({ name: names[i], values })),
 			{ name: 'mises_MPa', values: f.mises },
 		];
 		if (props.model.ortho != null && f.strength != null) cols.push({ name: 'tsaiwu_inv_R', values: f.strength });
 		cols.push({ name: 'safety', values: safetyFactor(props.model, f) });
 		const t = usedTemp.value;
 		if (t != null) cols.push({ name: 'dT_K', values: t });
-		// 軸対称の周方向の応力。前からの列の並びを変えないよう、いちばん後ろに足す（sx・sy・txy は σr・σz・τrz）
+		// 軸対称の周方向の応力。前からの列の並びを変えないよう、いちばん後ろに足す
 		if (f.st != null) cols.push({ name: 'stheta_MPa', values: f.st });
 		name = 'mech-cae-static.csv';
 	} else if (r.analysis === 'heat') {
@@ -504,7 +528,7 @@ function downloadCsv(): void {
 		const fr = h.frames?.[Math.min(frameIndex.value, h.frames.length - 1)] ?? null;
 		cols = fr != null
 			? [{ name: 'T_C', values: fr.T }, { name: 'q_W_m2', values: fr.q }]
-			: [{ name: 'T_C', values: h.T }, { name: 'qx_W_m2', values: h.qx }, { name: 'qy_W_m2', values: h.qy }, { name: 'q_W_m2', values: h.qmag }];
+			: [{ name: 'T_C', values: h.T }, { name: axisym.value ? 'qr_W_m2' : 'qx_W_m2', values: h.qx }, { name: axisym.value ? 'qz_W_m2' : 'qy_W_m2', values: h.qy }, { name: 'q_W_m2', values: h.qmag }];
 		name = fr != null ? `mech-cae-heat-t${Number(fr.t.toPrecision(4))}s.csv` : 'mech-cae-heat.csv';
 	} else {
 		return;

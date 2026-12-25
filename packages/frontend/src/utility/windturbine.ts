@@ -138,7 +138,7 @@ export type WindturbineResult = {
 	cp: number;
 	ct: number;
 	rows: SectionRow[];
-	/** 周速比ごとの値。最後に出力が正になる点の次まで（出力が正の点が無ければ全部） */
+	/** 周速比ごとの値。最後に出力が正になる点の次まで（出力が正の点が無ければ全部）。書いた周速比の点までは必ず残す */
 	curve: { tsr: number; cp: number; ct: number; ideal: number }[];
 	/** 出力係数が最大の点（線図の範囲の中。端なら null） */
 	max: { tsr: number; cp: number } | null;

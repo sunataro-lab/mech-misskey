@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- MFM の $[specspeed pump Q=2 H=30 n=1450] / $[specspeed turbine P=1000 H=100 n=300]: ポンプと水車の比速度と、形式の目安の範囲（Mech-Misskey で追加。2026.12.0-mech.8） -->
 <template>
-<MkMfmMechCard v-model:seen="seen" :source="source" name="specspeed" :pendingHeight="parsed.kind === 'ok' ? 230 : undefined" :error="seen ? view.error : null" :title="seen ? view.title : ''">
+<MkMfmMechCard v-model:seen="seen" :source="source" name="specspeed" :pendingHeight="parsed.kind === 'ok' ? 295 : undefined" :error="seen ? view.error : null" :title="seen ? view.title : ''">
 	<template v-if="view.input != null && view.result != null">
 		<span :class="$style.main">
 			<b>n<sub>s</sub> = {{ fmt(view.result.ns) }}</b>

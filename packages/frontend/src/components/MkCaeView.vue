@@ -26,6 +26,7 @@ import type { CaeMesh } from '@/utility/cae-mesh.js';
 import type { CaeField, CaeMode } from '@/utility/cae-fem.js';
 import { isAxisym, signedArea } from '@/utility/cae-model.js';
 import type { CaeModel } from '@/utility/cae-model.js';
+import { viewBox } from '@/utility/cae-edit.js';
 import type { CaeQuantity } from '@/utility/cae-presets.js';
 import { SAFETY_MAX, nearestNode, safetyFactor } from '@/utility/cae-export.js';
 import { fmt } from '@/utility/mech-expr.js';
@@ -167,15 +168,8 @@ const extent = computed(() => {
 /** 軸対称のモデルか（2026.12.0-mech.8） */
 const axisym = computed(() => isAxisym(props.model));
 
-/**
- * 図に入れる範囲。軸対称では回転軸（x = 0）まで広げる。形が軸から離れすぎていて（薄い円筒など）、
- * 軸まで入れると形が小さくなりすぎるときは、形だけにする
- */
-const frameBox = computed(() => {
-	const { minX, minY, maxX, maxY, size } = extent.value;
-	const left = axisym.value && minX <= 2 * size ? Math.min(0, minX) : minX;
-	return { minX: left, minY, maxX, maxY, size: Math.max(maxX - left, maxY - minY) || 1 };
-});
+/** 図に入れる範囲 */
+const frameBox = computed(() => viewBox(props.model));
 
 const autoScale = computed(() => {
 	const f = props.field;

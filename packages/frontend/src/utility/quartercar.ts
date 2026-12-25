@@ -376,8 +376,9 @@ export function solveQuartercar(input: QuartercarInput): QuartercarResult | null
 	const weight = staticLoad(input);
 	const [w1, w2] = naturalFrequencies(input);
 	const hz = (w: number) => w / (2 * Math.PI);
-	const sweep = sweepFrequencies(input).map(w => ({ f: hz(w), gain: quartercarGain(input, w) }));
-	if (![w1, w2].every(Number.isFinite) || !sweep.every(p => Object.values(p.gain).every(Number.isFinite))) return null;
+	// 質量の比が極端だと、共振の点で分母が丸めで 0 になることがある。その点だけを除く
+	const sweep = sweepFrequencies(input).map(w => ({ f: hz(w), gain: quartercarGain(input, w) })).filter(p => Object.values(p.gain).every(Number.isFinite));
+	if (![w1, w2].every(Number.isFinite) || sweep.length < 2) return null;
 	const inv = invariantPoints(input);
 	let rms: QuartercarRms | null = null;
 	if (input.road != null) {

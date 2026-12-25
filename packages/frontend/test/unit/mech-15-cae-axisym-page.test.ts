@@ -12,6 +12,8 @@ import { components } from '@/components/index.js';
 import { directives } from '@/directives/index.js';
 import MkMfmCae from '@/components/MkMfmCae.vue';
 import XMechCae from '@/pages/mech-cae.vue';
+import { CAE_HANDOFF_KEY } from '@/utility/cae-model.js';
+import { parseCaeMfm } from '@/utility/cae-presets.js';
 import { runCae } from '@/utility/cae-run.js';
 import type { CaeRequest } from '@/utility/cae-run.js';
 import { i18n } from '@/i18n.js';
@@ -98,8 +100,8 @@ describe('編集ページ', () => {
 		expect(container.textContent).toContain(editor.accelZ);
 		expect(container.textContent).toContain(editor.planeNoteAxisym);
 		expect(container.textContent).toContain(editor.version3Note);
-		// 使えるので、理由は出ない
-		expect(container.querySelector('[role="alert"]')).toBeNull();
+		// 固定した左の辺が回転軸の上に来るので、直し方を出す
+		expect(container.querySelector('[role="alert"]')?.textContent).toBe(cae.errors.axisSupport);
 		await fireEvent.click(button(container, editor.planes.stress));
 		expect(container.textContent).toContain(editor.thickness);
 	});
@@ -117,11 +119,32 @@ describe('編集ページ', () => {
 		await fireEvent.click(button(container, editor.planes.axisym));
 		expect(container.querySelector('[role="alert"]')).toBeNull();
 		cleanup();
-		// 横向きの荷重がかかった穴あき板は使えるが、左の辺（軸の上）に熱の条件があると断る
+		// 横向きの荷重がかかった穴あき板は使えるが、左の辺（軸の上）に熱の条件があると、熱伝導でだけ断る
 		const heat = render(XMechCae, { global, props: { mfm: 'plate-hole mode=heat' } }).container;
 		await fireEvent.click(button(heat, editor.planes.axisym));
-		const alert = heat.querySelector('[role="alert"]');
-		expect(alert?.textContent).toBe(cae.geometry.axisHeat);
+		expect(heat.querySelector('[role="alert"]')?.textContent).toBe(cae.errors.axisHeat);
 		expect(button(heat, cae.solve).disabled).toBe(true);
+	});
+
+	test('軸対称の間は直交異方性の材料を選べない。残った値を 0 に直しても、欄はすぐには消えない', async () => {
+		const { container } = render(XMechCae, { global, props: { mfm: 'column' } });
+		const ax = () => [...container.querySelectorAll('input')].find(e => e.closest('div')?.parentElement?.textContent.includes(editor.accelX)) ?? null;
+		await fireEvent.update(ax()!, '5');
+		await fireEvent.click(button(container, editor.planes.axisym));
+		expect(button(container, 'CFRP').disabled).toBe(true);
+		expect(container.textContent).toContain(cae.errors.axisBody);
+		await fireEvent.update(ax()!, '0');
+		expect(container.textContent).not.toContain(cae.errors.axisBody);
+		expect(ax()).not.toBeNull();
+	});
+
+	test('添付から開いた軸対称の形でも、残った値を 0 に直したとき、欄はすぐには消えない', async () => {
+		const m = parseCaeMfm('cylinder')!.model;
+		window.sessionStorage.setItem(CAE_HANDOFF_KEY, JSON.stringify({ ...m, version: 3, body: { ax: 5, ay: 0, omega: 100, cx: 3, cy: 0 } }));
+		const { container } = render(XMechCae, { global, props: { open: 'handoff' } });
+		const field = (label: string) => [...container.querySelectorAll('input')].find(e => e.closest('div')?.parentElement?.textContent.includes(label)) ?? null;
+		expect(field(editor.accelX)?.value).toBe('5');
+		await fireEvent.update(field(editor.accelX)!, '0');
+		expect(field(editor.accelX)).not.toBeNull();
 	});
 });

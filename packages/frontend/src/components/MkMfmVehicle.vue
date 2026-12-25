@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- MFM の $[vehicle m=1200 T=150@4000 P=80@6000 ig=3.5,2.0,1.4,1.0,0.8 if=4.1 r=0.3]: 走行性能線図と加速（Mech-Misskey で追加。2026.12.0-mech.8） -->
 <template>
-<MkMfmMechCard v-model:seen="seen" :source="source" name="vehicle" :pendingHeight="parsed.kind === 'ok' ? 560 : undefined" :error="seen ? error : null" :title="view?.title ?? ''">
+<MkMfmMechCard v-model:seen="seen" :source="source" name="vehicle" :pendingHeight="parsed.kind === 'ok' ? 620 : undefined" :error="seen ? error : null" :title="view?.title ?? ''">
 	<template v-if="view != null">
 		<MkMfmPlot v-bind="view.plot" :xLabel="i18n.ts._mech._vehicle.speedAxis" :yLabel="i18n.ts._mech._vehicle.forceAxis" :ariaLabel="i18n.ts._mech._vehicle.fig"/>
 		<span :class="$style.note">{{ view.legend }}</span>

@@ -7,7 +7,7 @@
 // 境界に点を並べ、内側に点をまき、ドロネー分割（Bowyer–Watson）して、形の外の三角形を捨てる。
 // 穴の縁と入り隅の近くは細かくする。最後に辺の中点を足して 2 次の三角形（6 節点）にする
 
-import { distToSegment, pointInPolygon, polygonArea, signedArea } from '@/utility/cae-model.js';
+import { axisTolerance, distToSegment, isAxisym, pointInPolygon, polygonArea, signedArea } from '@/utility/cae-model.js';
 import type { CaeModel, Vec2 } from '@/utility/cae-model.js';
 
 export type CaeMesh = {
@@ -50,7 +50,7 @@ type Grader = (p: Vec2) => number;
 export type SizeTarget = { mesh: CaeMesh; size: Float64Array };
 
 /** 場所ごとの要素の大きさ。穴の縁と入り隅の近くを小さくし、離れるにつれて大きくする */
-function makeGrader(m: CaeModel, h: number): Grader {
+function makeGrader(m: CaeModel, h: number, boreLevels = BORE_LEVELS): Grader {
 	const poly = m.outline;
 	const n = poly.length;
 	const reentrant: Vec2[] = [];
@@ -64,8 +64,9 @@ function makeGrader(m: CaeModel, h: number): Grader {
 		if (cross * orient < 0) reentrant.push(b); // 反時計回りの外形で右に曲がる = 入り隅（時計回りなら逆）
 	}
 	const grow = 0.35;
+	const bore = boreLevels > 1 ? boreSize(m, h / boreLevels) : () => Infinity;
 	return ([x, y]) => {
-		let s = h;
+		let s = Math.min(h, bore([x, y]));
 		for (const hole of m.holes) {
 			const s0 = Math.min(h, 2 * Math.PI * hole.r / 40);
 			const d = Math.max(0, Math.hypot(x - hole.x, y - hole.y) - hole.r);
@@ -76,6 +77,62 @@ function makeGrader(m: CaeModel, h: number): Grader {
 		}
 		return s;
 	};
+}
+
+/** 初めのメッシュと自動の細分化で、軸対称の細い中心の穴のために細かくする限り（要素の大きさに対する比の逆数） */
+const BORE_LEVELS = 8;
+export const BORE_LEVELS_REFINED = 64;
+
+/** 軸対称の、内側を向いた面（中心の穴の面）の線分。軸に触れるものは除く（2026.12.0-mech.8） */
+function boreEdges(m: CaeModel): number[] {
+	if (!isAxisym(m)) return [];
+	const poly = m.outline;
+	const tol = axisTolerance(m);
+	const orient = signedArea(poly) >= 0 ? 1 : -1;
+	return poly.flatMap(([ax, ay], i) => {
+		const [bx, by] = poly[(i + 1) % poly.length];
+		return (by - ay) * orient < 0 && ax > tol && bx > tol ? [i] : [];
+	});
+}
+
+/**
+ * 軸対称の中心の穴の面の近くの、要素の大きさの上限（無ければ Infinity）。円周の向きの応力は半径の程度の距離で変わるので、
+ * 面では半径の半分までにし、離れるにつれて大きくする。下限は floor（細すぎる穴で節点の数が上限を超えないように）
+ */
+export function boreSize(m: CaeModel, floor: number): (p: Vec2) => number {
+	const poly = m.outline;
+	const edges = boreEdges(m).map((i): [Vec2, Vec2] => [poly[i], poly[(i + 1) % poly.length]]);
+	if (edges.length === 0) return () => Infinity;
+	return ([x, y]) => {
+		let s = Infinity;
+		for (const [a, b] of edges) {
+			const dx = b[0] - a[0]; const dy = b[1] - a[1];
+			const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy)));
+			const r = a[0] + t * dx;
+			s = Math.min(s, Math.max(floor, r / 2) + 0.35 * Math.hypot(x - r, y - a[1] - t * dy));
+		}
+		return s;
+	};
+}
+
+/** 穴の面の要素の長さの、半径に対する比の上限 */
+const BORE_COARSE = 1.2;
+
+/** 中心の穴の半径に比べて、穴の面の要素が粗すぎるか（応力が小さく出る。2026.12.0-mech.8） */
+export function boreTooCoarse(m: CaeModel, mesh: CaeMesh): boolean {
+	const edges = new Set(boreEdges(m));
+	if (edges.size === 0) return false;
+	return mesh.boundary.some(([a, , b, kind, i]) => {
+		if (kind !== 0 || !edges.has(i)) return false;
+		const len = Math.hypot(mesh.xy[a * 2] - mesh.xy[b * 2], mesh.xy[a * 2 + 1] - mesh.xy[b * 2 + 1]);
+		return len > BORE_COARSE * Math.min(mesh.xy[a * 2], mesh.xy[b * 2]);
+	});
+}
+
+/** 中心の穴の面の要素の、いちばん長い辺の長さ（中心の穴が無ければ 0） */
+export function boreLength(m: CaeModel, mesh: CaeMesh): number {
+	const edges = new Set(boreEdges(m));
+	return mesh.boundary.reduce((max, [a, , b, kind, i]) => (kind === 0 && edges.has(i) ? Math.max(max, Math.hypot(mesh.xy[a * 2] - mesh.xy[b * 2], mesh.xy[a * 2 + 1] - mesh.xy[b * 2 + 1])) : max), 0);
 }
 
 /** 細分化の前の、場所ごとの要素の大きさ */
@@ -209,17 +266,31 @@ type MeshPoints = {
  * target があれば（2026.12.0-mech.8 の自動の細分化）、要素の大きさはモデルの値ではなく target に合わせ、
  * maxNodes を超えそうなときは target を一様に緩めて作り直す
  */
-export function buildMesh(m: CaeModel, opts: { maxNodes?: number; target?: SizeTarget } = {}): CaeMesh {
+export function buildMesh(m: CaeModel, opts: { maxNodes?: number; target?: SizeTarget; boreNodes?: number } = {}): CaeMesh {
 	const maxNodes = opts.maxNodes ?? 4000;
 	const h = m.meshSize ?? autoMeshSize(m);
-	if (opts.target == null) return triangulate(m, h, maxNodes, gradedPoints(m, h, maxNodes));
+	if (opts.target == null) {
+		// 軸対称の細長い管では、中心の穴の面を細かくすると節点が足りなくなる。収まるまで緩め、だめなら細かくしない
+		if (boreEdges(m).length > 0) {
+			for (const limit of new Set([Math.min(maxNodes, opts.boreNodes ?? maxNodes), maxNodes])) {
+				for (let levels = BORE_LEVELS; levels > 1; levels /= 2) {
+					try {
+						return triangulate(m, h, limit, gradedPoints(m, h, limit, levels));
+					} catch (err) {
+						if (!(err instanceof MeshError)) throw err;
+					}
+				}
+			}
+		}
+		return triangulate(m, h, maxNodes, gradedPoints(m, h, maxNodes, 1));
+	}
 	return buildToTarget(m, h, maxNodes, opts.target);
 }
 
 /** モデルの要素の大きさと、穴・入り隅の近さで点を並べる */
-function gradedPoints(m: CaeModel, h: number, maxNodes: number): MeshPoints {
+function gradedPoints(m: CaeModel, h: number, maxNodes: number, boreLevels: number): MeshPoints {
 	const nodesOf = (v: number, b: number) => nodeCount(m, v, b);
-	const grade = makeGrader(m, h);
+	const grade = makeGrader(m, h, boreLevels);
 	const poly = m.outline;
 	const nv = poly.length;
 	const pts: Vec2[] = [];
@@ -278,7 +349,8 @@ function gradedPoints(m: CaeModel, h: number, maxNodes: number): MeshPoints {
 	if (holeTooSmall(m, h)) throw new MeshError('holeSmall');
 	if (nodesOf(nBoundary, nBoundary) > maxNodes) throw new MeshError('tooMany');
 	// 内側の点（粗い升目から細かい升目へ。近くに点が無いものだけ入れる）
-	const hMin = Math.max(1e-9, Math.min(h / 4, ...m.holes.map(ho => Math.min(h, 2 * Math.PI * ho.r / 40))));
+	const bore = boreLevels > 1 && boreEdges(m).length > 0 ? [Math.max(h / boreLevels, Math.min(...poly.filter(([x]) => x > axisTolerance(m)).map(([x]) => x)) / 2)] : [];
+	const hMin = Math.max(1e-9, Math.min(h / 4, ...bore, ...m.holes.map(ho => Math.min(h, 2 * Math.PI * ho.r / 40))));
 	// 升目は h/16 より小さくしない（大きい半径で探すときに升目を何万も回らない）
 	const grid = new PointGrid(Math.max(hMin, h / 16), pts);
 	for (let i = 0; i < pts.length; i++) grid.add(i);

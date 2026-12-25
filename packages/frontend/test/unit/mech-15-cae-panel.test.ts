@@ -90,7 +90,8 @@ describe('自動の細分化の画面', () => {
 	});
 
 	test('最大の応力が上がり続ける片持ちはりには注意を出し、収まる穴あき板には出さない', async () => {
-		for (const [src, rising] of [['cantilever', true], ['plate-hole', false]] as const) {
+		// 半円の切欠きは、最後の回でも最大が 5 % ほど上がるが、弧の底なので収まる所
+		for (const [src, rising] of [['cantilever', true], ['plate-hole', false], ['notch d=10 r=10', false]] as const) {
 			const { container, button } = open(src);
 			await fireEvent.click(button(cae.solve));
 			jobs.at(-1)!.done(runCae(jobs.at(-1)!.req));
@@ -102,15 +103,45 @@ describe('自動の細分化の画面', () => {
 			progress({ p: 0.3, partial: partials[1] });
 			await flush();
 			expect(container.querySelectorAll('details > div')).toHaveLength(2);
+			// Enter で開ける（ノートのキー操作に渡さない）
+			const outside = vi.fn();
+			container.addEventListener('keydown', outside);
+			await fireEvent.keyDown(container.querySelector('summary')!, { key: 'Enter' });
+			expect(outside).not.toHaveBeenCalled();
 			expect(container.querySelector('[role="status"]')!.textContent.trim()).toBe('');
 			done(last);
 			await flush();
 			expect(container.querySelector('[role="status"]')!.textContent).toBe(cae.adaptStop[(last as CaeStaticResult).adapt!.stop!]);
 			expect(container.textContent.includes(cae.risingNote)).toBe(rising);
+			// 終えたあとは、もう一度押しても始まらない
+			const count = jobs.length;
+			expect(button(cae.refine).getAttribute('aria-disabled')).toBe('true');
+			await fireEvent.click(button(cae.refine));
+			expect(jobs).toHaveLength(count);
 			cleanup();
 		}
 	}, 60_000);
 });
+
+test('途中で止めた細分化をやり直すとき、前より粗い途中の結果では上書きしない', async () => {
+	const { container, button } = open('cantilever');
+	await fireEvent.click(button(cae.solve));
+	jobs[0].done(runCae(jobs[0].req));
+	await flush();
+	await fireEvent.click(button(cae.refine));
+	const partials: CaeStaticResult[] = [];
+	runCae(jobs[1].req, p => { if (p.partial != null) partials.push(p.partial); });
+	jobs[1].done({ ...partials[2], adapt: { ...partials[2].adapt!, stop: 'cancelled' } });
+	await flush();
+	const best = container.querySelector('b')!.textContent;
+	await fireEvent.click(button(cae.refine));
+	jobs[2].progress({ p: 0.1, partial: partials[0] });
+	await flush();
+	expect(container.querySelector('b')!.textContent).toBe(best);
+	jobs[2].done({ ...partials[0], adapt: { ...partials[0].adapt!, stop: 'cancelled' } });
+	await flush();
+	expect(container.querySelector('b')!.textContent).toBe(best);
+}, 60_000);
 
 describe('座屈の画面', () => {
 	async function solved(src: string, change?: (m: CaeRequest['model']) => CaeRequest['model'], result?: (r: CaeResult) => CaeResult) {

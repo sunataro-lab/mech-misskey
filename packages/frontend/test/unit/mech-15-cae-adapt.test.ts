@@ -12,9 +12,9 @@ import { MeshError, buildMesh } from '@/utility/cae-mesh.js';
 import type { CaeMesh } from '@/utility/cae-mesh.js';
 import { applyBoundary, bMatrix, solveStatic } from '@/utility/cae-fem.js';
 import type { CaeField } from '@/utility/cae-fem.js';
-import { ETA_TARGET, estimateError, refineStatic, sharpCorners } from '@/utility/cae-adapt.js';
+import { ETA_TARGET, estimateError, refineStatic, sharpCorners, singularAt } from '@/utility/cae-adapt.js';
 import type { AdaptRound } from '@/utility/cae-adapt.js';
-import { presetDefaults, presetModel } from '@/utility/cae-presets.js';
+import { parseCaeMfm, presetDefaults, presetModel } from '@/utility/cae-presets.js';
 
 const SLOW = 60000;
 
@@ -295,6 +295,57 @@ describe('目標の大きさに合わせたメッシュ', () => {
 		expect(gap(1)).toBeLessThan(2);
 		expect(gap(-1)).toBeGreaterThan(2.5);
 	}, SLOW);
+});
+
+describe('最大の点が、応力がいくらでも大きくなる所か', () => {
+	const at = (m: CaeModel) => {
+		const last = refineStatic(m, { maxNodes: 4000 }).rounds.at(-1)!;
+		return { where: singularAt(m, last.mesh, last.peak.node), peak: last.peak.value };
+	};
+
+	test('対称面で切った 4 分の 1 の穴あき板は、支えの端が最大でも、収まる所とみなす', () => {
+		// 半径 1 の穴、幅 50。無限に広い板の応力集中係数は 3
+		const arc = Array.from({ length: 25 }, (_, i): Vec2 => [Math.cos(Math.PI / 2 * (24 - i) / 24), Math.sin(Math.PI / 2 * (24 - i) / 24)]);
+		arc[0][0] = 0; arc[24][1] = 0;
+		const m = rect({
+			outline: [...arc, [50, 0], [50, 50], [0, 50]],
+			supports: [{ target: { kind: 'edge', i: 24 }, fix: 'y' }, { target: { kind: 'edge', i: 27 }, fix: 'x' }],
+			loads: [{ target: { kind: 'edge', i: 25 }, fx: 2000, fy: 0 }],
+			meshSize: null,
+		});
+		const r = at(m);
+		expect(Math.abs(r.peak / 60 - 1)).toBeLessThan(0.03);
+		expect(r.where).toBeNull();
+	});
+
+	test('固定した辺の端と、入り隅は、上がり続ける所とみなす', () => {
+		expect(at(parseCaeMfm('cantilever')!.model).where).toBe('edge');
+		expect(at(bracket()).where).toBe('sharp');
+		expect(at(plate()).where).toBeNull();
+	});
+
+	test('対称面を頂点で分けても、軸の上の角でも、端とみなさない', () => {
+		const y0 = { fix: 'y' as const };
+		const split = rect({ outline: [[0, 0], [50, 0], [100, 0], [100, 40], [0, 40]], supports: [{ target: { kind: 'edge', i: 0 }, ...y0 }, { target: { kind: 'edge', i: 1 }, ...y0 }] });
+		const nodeAt = (mesh: CaeMesh, x: number, y: number) => [...Array(mesh.corners).keys()].find(i => mesh.xy[i * 2] === x && mesh.xy[i * 2 + 1] === y)!;
+		const a = buildMesh(split);
+		expect(singularAt(split, a, nodeAt(a, 50, 0))).toBeNull();
+		// 片方だけを支えたときの切れ目は含める
+		expect(singularAt({ ...split, supports: split.supports.slice(0, 1) }, a, nodeAt(a, 50, 0))).toBe('edge');
+		const disc = rect({ plane: 'axisym', supports: [{ target: { kind: 'edge', i: 0 }, ...y0 }] });
+		const b = buildMesh(disc);
+		expect(singularAt(disc, b, nodeAt(b, 0, 0))).toBeNull();
+		expect(singularAt({ ...disc, supports: [{ target: { kind: 'edge', i: 0 }, fix: 'xy' }] }, b, nodeAt(b, 60, 0))).toBe('edge');
+	});
+
+	test('途中で切れる圧力の端は、応力が有限なので含めない', () => {
+		const m = rect({ outline: [[0, 0], [100, 0], [100, 60], [60, 60], [40, 60], [0, 60]], supports: [{ target: { kind: 'edge', i: 0 }, fix: 'xy' }], pressures: [{ target: { kind: 'edge', i: 3 }, p: 10 }] });
+		const mesh = buildMesh(m, { maxNodes: 4000 });
+		const node = [...Array(mesh.corners).keys()].find(i => mesh.xy[i * 2] === 40 && mesh.xy[i * 2 + 1] === 60)!;
+		expect(singularAt(m, mesh, node)).toBeNull();
+		// 同じ所の荷重なら含める
+		expect(singularAt({ ...m, pressures: [], loads: [{ target: { kind: 'edge', i: 3 }, fx: 0, fy: -100 }] }, mesh, node)).toBe('edge');
+	});
 });
 
 describe('鋭い入り隅', () => {

@@ -8,16 +8,17 @@
 import { describe, expect, test } from 'vitest';
 import type { CaeModel, CaeTarget, Vec2 } from '@/utility/cae-model.js';
 import { CAE_MATERIALS, axisTolerance, axisymProblem, checkGeometry, finalizeModel, isAxisym, modelVersion, onAxis, orthoPreset, validateCaeModel, withOrtho, withPlane } from '@/utility/cae-model.js';
-import { insertVertex, setBody, setHeatBc, setLoad, setPressure, thermalKey } from '@/utility/cae-edit.js';
+import { insertVertex, setBody, setHeatBc, setLoad, setPressure, setSupport, thermalKey } from '@/utility/cae-edit.js';
 import { CaeSolveError, applyBoundary, elasticity, optimizeTopology, solveModes, solveStatic } from '@/utility/cae-fem.js';
 import type { CaeField } from '@/utility/cae-fem.js';
 import { solveBuckling } from '@/utility/cae-buckling.js';
 import { solveHeat } from '@/utility/cae-heat.js';
-import { buildMesh } from '@/utility/cae-mesh.js';
+import { boreTooCoarse, buildMesh } from '@/utility/cae-mesh.js';
 import type { CaeMesh } from '@/utility/cae-mesh.js';
 import { estimateError, sharpCorners } from '@/utility/cae-adapt.js';
 import { meshFingerprint, safetyFactor } from '@/utility/cae-export.js';
 import { CAE_ANALYSES, analysisProblem, parseCaeMfm, presetDefaults, presetOrthoProblem, presetSource, readPressure } from '@/utility/cae-presets.js';
+import type { CaeAnalysis } from '@/utility/cae-presets.js';
 import { runCae } from '@/utility/cae-run.js';
 
 const G = 9.80665;
@@ -374,28 +375,37 @@ describe('支え', () => {
 describe('軸対称にならないものを断る', () => {
 	const base = solid(0, 50, 40, { holes: [{ x: 25, y: 20, r: 5 }] });
 	const json = (m: CaeModel) => JSON.parse(JSON.stringify(m)) as unknown;
-	const cases: [string, CaeModel, string][] = [
+	test.each([
 		['半径が負の頂点', { ...base, outline: [[-1, 0], [50, 0], [50, 40], [0, 40]] }, 'axisRadius'],
 		['半径が負の側の穴', { ...base, outline: [[-50, 0], [50, 0], [50, 40], [-50, 40]], holes: [{ x: -25, y: 20, r: 5 }] }, 'axisRadius'],
-		['穴への荷重', setLoad(base, { kind: 'hole', i: 0 }, 0, 10), 'axisHoleLoad'],
-		['軸の上の頂点への半径方向の荷重', setLoad(base, vertex(0), 10, 0), 'axisLoad'],
-		['軸の上の辺への荷重', setLoad(base, edge(3), 0, 10), 'axisLoad'],
-		['軸の上の辺への圧力', setPressure(base, edge(3), 10), 'axisLoad'],
-		['半径の向きの加速度', setBody(base, { ax: 1 }), 'axisBody'],
-		['中心が軸の上に無い回転', setBody(base, { omega: 10, cx: 5 }), 'axisBody'],
-		['軸の上の辺の熱流束', setHeatBc(base, edge(3), { kind: 'flux', q: 100 }), 'axisHeat'],
-		['軸の上の辺の熱伝達', setHeatBc(base, edge(3), { kind: 'conv', h: 10, Tinf: 20 }), 'axisHeat'],
-		['軸の上の辺の温度', setHeatBc(base, edge(3), { kind: 'temp', T: 100 }), 'axisHeat'],
 		['直交異方性の材料', { ...base, ortho: orthoPreset('cfrp') }, 'axisOrtho'],
-	];
-
-	test.each(cases)('%s', (_, m, why) => {
+	] as [string, CaeModel, string][])('形: %s', (_, m, why) => {
 		expect(axisymProblem(m)).toBe(why);
 		expect(checkGeometry(m)).toBe(why);
 		expect(runCae({ analysis: 'static', model: m })).toEqual({ ok: false, code: 'geometry' });
 		expect(validateCaeModel(json({ ...finalizeModel(m), version: 3 }))).toBeNull();
-		// 平面なら、同じ条件でも断らない
 		expect(axisymProblem({ ...m, plane: 'stress' })).toBeNull();
+	});
+
+	test.each([
+		['穴への荷重', setLoad(base, { kind: 'hole', i: 0 }, 0, 10), 'static', 'axisHoleLoad'],
+		['軸の上の頂点への半径方向の荷重', setLoad(base, vertex(0), 10, 0), 'static', 'axisLoad'],
+		['軸の上の辺への荷重', setLoad(base, edge(3), 0, 10), 'static', 'axisLoad'],
+		['軸の上の辺への圧力', setPressure(base, edge(3), 10), 'static', 'axisLoad'],
+		['軸の上の辺で軸方向を止める支え', setSupport(base, edge(3), 'y'), 'static', 'axisSupport'],
+		['半径の向きの加速度', setBody(base, { ax: 1 }), 'static', 'axisBody'],
+		['中心が軸の上に無い回転', setBody(base, { omega: 10, cx: 5 }), 'static', 'axisBody'],
+		['軸の上の辺の熱流束', setHeatBc(base, edge(3), { kind: 'flux', q: 100 }), 'heat', 'axisHeat'],
+		['軸の上の辺の熱伝達', setHeatBc(base, edge(3), { kind: 'conv', h: 10, Tinf: 20 }), 'heat', 'axisHeat'],
+		['軸の上の辺の温度', setHeatBc(base, edge(3), { kind: 'temp', T: 100 }), 'heat', 'axisHeat'],
+		['軸の上の頂点の温度', setHeatBc(base, vertex(0), { kind: 'temp', T: 100 }), 'heat', 'axisHeat'],
+	] as [string, CaeModel, CaeAnalysis, string][])('条件: %s は、それを使う計算でだけ断り、ファイルは開ける', (_, m, analysis, why) => {
+		expect(analysisProblem(m, analysis)).toBe(why);
+		expect(runCae({ analysis, model: m })).toEqual({ ok: false, code: why });
+		expect(analysisProblem(m, analysis === 'static' ? 'heat' : 'static')).toBeNull();
+		expect(validateCaeModel(json(finalizeModel(m)))).toEqual(finalizeModel(m));
+		// 平面なら、同じ条件でも断らない
+		expect(analysisProblem({ ...m, plane: 'stress' }, analysis)).toBeNull();
 	});
 
 	test('使えるものは断らない', () => {
@@ -403,10 +413,14 @@ describe('軸対称にならないものを断る', () => {
 		ok = setLoad(ok, vertex(1), 10, 10);
 		ok = setLoad(ok, edge(1), 10, 10);
 		ok = setPressure(ok, { kind: 'hole', i: 0 }, 10);
+		ok = setSupport(ok, edge(3), 'x');
 		ok = setBody(ok, { ay: -G, omega: 10, cy: 7 });
-		ok = setHeatBc(ok, vertex(0), { kind: 'temp', T: 100 });
+		ok = setHeatBc(ok, vertex(1), { kind: 'temp', T: 100 });
 		expect(checkGeometry(ok)).toBe('ok');
-		expect(checkGeometry(setBody(base, { cx: 5 }))).toBe('ok'); // 回していなければ、中心は効かない
+		for (const m of [ok, setBody(base, { cx: 5 })]) { // 回していなければ、中心は効かない
+			expect(analysisProblem(m, 'static')).toBeNull();
+			expect(analysisProblem(m, 'heat')).toBeNull();
+		}
 		expect(validateCaeModel(json(finalizeModel(ok)))).toEqual(finalizeModel(ok));
 	});
 
@@ -487,6 +501,86 @@ describe('平面で解いた温度を、軸対称の応力に使わない', () =
 	});
 });
 
+describe('細い中心の穴', () => {
+	// 外圧 10 MPa、外半径 50。内面のミーゼスは σθ = −2p·ro²/(ro² − ri²)
+	const bored = (ri: number, extra: Partial<CaeModel> = {}) => ({ ...solid(ri, 50, 30), pressures: [{ target: edge(1), p: 10 }], ...extra });
+	const exact = (ri: number) => 20 * 2500 / (2500 - ri * ri);
+
+	test('内面の応力が、初めのメッシュで 4 % 以内。粗いままのときは知らせる', () => {
+		for (const ri of [2.5, 1, 0.5]) {
+			const m = bored(ri);
+			const r = runCae({ analysis: 'static', model: m });
+			if (!r.ok || r.analysis !== 'static') throw new Error('static');
+			expect(Math.abs(r.field.maxMises / exact(ri) - 1), `ri = ${ri}`).toBeLessThan(0.04);
+			expect(boreTooCoarse(m, r.mesh), `ri = ${ri}`).toBe(false);
+		}
+		for (const ri of [0.1, 0.01]) {
+			const m = bored(ri);
+			expect(boreTooCoarse(m, buildMesh(m)), `ri = ${ri}`).toBe(true);
+		}
+		// 中実・平面では出さない
+		expect(boreTooCoarse(solid(0, 50, 30), buildMesh(solid(0, 50, 30)))).toBe(false);
+		expect(boreTooCoarse({ ...bored(0.01), plane: 'stress' }, buildMesh({ ...bored(0.01), plane: 'stress' }))).toBe(false);
+	});
+
+	test('自動の細分化では、0.1 mm の穴まで合い、それより細ければ知らせが残る', () => {
+		for (const [ri, ok] of [[1, true], [0.1, true], [0.001, false]] as const) {
+			const m = bored(ri);
+			const r = runCae({ analysis: 'static', model: m, refine: true });
+			if (!r.ok || r.analysis !== 'static') throw new Error('static');
+			expect(r.mesh.xy.length / 2).toBeLessThanOrEqual(6000);
+			expect(boreTooCoarse(m, r.mesh), `ri = ${ri}`).toBe(!ok);
+			if (ok) expect(Math.abs(r.field.maxMises / exact(ri) - 1), `ri = ${ri}`).toBeLessThan(0.02);
+		}
+	}, 60_000);
+
+	test('細長い管と深い穴も、要素の大きさを書かずに解ける（穴の面の細かさは、節点の数に収まるまで緩める）', () => {
+		for (const [ri, ro, l, tol] of [[0.5, 2, 200, 0.04], [1, 5, 500, 0.06], [0.5, 1, 1000, 0.04], [0.1, 10, 1000, 0.4]] as const) {
+			const m = solid(ri, ro, l, { pressures: [{ target: edge(1), p: 10 }] });
+			const mises = 20 * ro * ro / (ro * ro - ri * ri);
+			for (const refine of [false, true]) {
+				const r = runCae({ analysis: 'static', model: m, refine });
+				if (!r.ok || r.analysis !== 'static') throw new Error(`static: ${ri}-${ro}, ${l}`);
+				const err = Math.abs(r.field.maxMises / mises - 1);
+				expect(err, `${ri}-${ro}, ${l}, ${refine}`).toBeLessThan(tol);
+				// 細分化で、初めの回より悪くならない（初めの回は、節点を残すために穴の面を粗めにする）
+				if (r.adapt != null) expect(err).toBeLessThan(Math.abs(r.adapt.rounds[0].peak / mises - 1) + 0.005);
+				// 1 割以上ずれるときは、必ず知らせる
+				if (err > 0.1) expect(boreTooCoarse(m, r.mesh)).toBe(true);
+			}
+			expect(runCae({ analysis: 'heat', model: setHeatBc(setHeatBc(m, edge(1), { kind: 'temp', T: 20 }), edge(3), { kind: 'temp', T: 100 }) }).ok).toBe(true);
+		}
+	}, 60_000);
+
+	test('要素の大きさを小さくすると、穴の面の応力は良くなる', () => {
+		const err = (meshSize: number | null) => {
+			const r = runCae({ analysis: 'static', model: bored(0.3, { meshSize }) });
+			if (!r.ok || r.analysis !== 'static') throw new Error('static');
+			return Math.abs(r.field.maxMises / exact(0.3) - 1);
+		};
+		const errs = [null, 2.5, 2].map(err);
+		expect(errs[1]).toBeLessThan(errs[0]);
+		expect(errs[2]).toBeLessThan(errs[1]);
+	});
+
+	test('細い穴のある長い軸でも、溝の底の応力は、短い軸と同じ値になる', () => {
+		const shaft = (l: number, refine: boolean) => {
+			// 外周の半円の溝（半径 5）。端から十分離れているので、長さで変わらないはず
+			const arc = Array.from({ length: 23 }, (_, i): Vec2 => { const t = Math.PI * (i + 1) / 24; return [20 - 5 * Math.sin(t), l / 2 - 5 * Math.cos(t)]; });
+			const outline: Vec2[] = [[1, 0], [20, 0], [20, l / 2 - 5], ...arc, [20, l / 2 + 5], [20, l], [1, l]];
+			const r = runCae({ analysis: 'static', model: solid(1, 20, l, { outline, loads: [{ target: edge(outline.length - 2), fx: 0, fy: 1000 }] }), refine });
+			if (!r.ok || r.analysis !== 'static') throw new Error('static');
+			return { peak: r.field.maxMises, rounds: r.adapt?.rounds.length ?? 1 };
+		};
+		const short = shaft(100, true);
+		for (const l of [200, 300]) {
+			const long = shaft(l, true);
+			expect(long.rounds).toBeGreaterThan(1);
+			expect(Math.abs(long.peak / short.peak - 1), `L = ${l}`).toBeLessThan(0.03);
+		}
+	}, 60_000);
+});
+
 describe('誤差の目安と、自動の細分化', () => {
 	test('応力が一様なら 0', () => {
 		for (const m of [solid(0, 20, 30, { loads: [{ target: edge(2), fx: 0, fy: 1000 }] }), solid(0, 20, 20, { pressures: [{ target: edge(1), p: 3 }] }), solid(10, 20, 30, { dT: 50 })]) {
@@ -553,6 +647,14 @@ describe('ひな形 cylinder', () => {
 		const d = presetDefaults('cylinder');
 		expect(parseCaeMfm(presetSource('cylinder', d.dims, d.load, false)!)!.model).toEqual(p.model);
 		expect(readPressure('-3 kPa')).toBeCloseTo(-0.003, 15);
+	});
+
+	test('熱伝導では、書いたときだけ内圧を付ける。応力の名前は画面と同じものも読む', () => {
+		expect(parseCaeMfm('cylinder mode=heat')!.model.pressures ?? []).toEqual([]);
+		expect(parseCaeMfm('cylinder mode=heat pin=5')!.model.pressures).toEqual([{ target: edge(3), p: 5 }]);
+		expect(parseCaeMfm('cylinder show=sr')!.show).toBe('sx');
+		expect(parseCaeMfm('cylinder show=trz')!.show).toBe('txy');
+		expect(parseCaeMfm('plate-hole show=sr')).toBeNull();
 	});
 
 	test('読まないもの', () => {

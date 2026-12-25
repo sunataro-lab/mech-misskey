@@ -425,30 +425,44 @@ export function onAxis(m: Pick<CaeModel, 'outline'>, t: CaeTarget): boolean {
 	}
 }
 
-/**
- * 軸対称にならない理由（2026.12.0-mech.8）。
- * axisRadius = 半径が負、axisOrtho = 直交異方性の材料、axisHoleLoad = 穴への荷重（穴は輪の形の空洞なので、圧力だけ）、
- * axisLoad = 軸の上の辺への荷重・圧力（面積が 0）と、軸の上の頂点への半径方向の荷重、
- * axisBody = 半径方向の加速度か、z 軸のまわりでない回転、axisHeat = 軸の上の辺への熱の条件（熱が通る面積が 0）
- */
-export type AxisymProblem = 'axisRadius' | 'axisOrtho' | 'axisHoleLoad' | 'axisLoad' | 'axisBody' | 'axisHeat';
+/** 軸対称の形にならない理由（2026.12.0-mech.8）。axisRadius = 半径が負、axisOrtho = 直交異方性の材料 */
+export type AxisymProblem = 'axisRadius' | 'axisOrtho';
 
-/** 軸対称として解けない理由（解けるか、軸対称でなければ null）。荷重などの番号は合っているものとする */
+/** 軸対称の形にならない理由（なるか、軸対称でなければ null） */
 export function axisymProblem(m: CaeModel): AxisymProblem | null {
 	if (!isAxisym(m)) return null;
 	const tol = axisTolerance(m);
 	if (m.outline.some(([x]) => x < -tol) || m.holes.some(h => h.x - h.r <= tol)) return 'axisRadius';
-	if (m.ortho != null) return 'axisOrtho';
+	return m.ortho != null ? 'axisOrtho' : null;
+}
+
+/**
+ * 軸対称では使えない条件（2026.12.0-mech.8）。どれもその計算でだけ断る（別の計算の条件は、残っていても害が無い）。
+ * axisHoleLoad = 穴への荷重（穴は輪の形の空洞なので、圧力だけ）、
+ * axisLoad = 軸の上の辺への荷重・圧力（面積が 0）と、軸の上の頂点への半径方向の荷重、
+ * axisSupport = 軸の上の辺で軸方向を止める支え（面積が 0）、axisBody = 半径方向の加速度か、z 軸のまわりでない回転、
+ * axisHeat = 軸の上の辺・頂点への熱の条件（熱が通る面積が 0）
+ */
+export type AxisymConditionProblem = 'axisHoleLoad' | 'axisLoad' | 'axisSupport' | 'axisBody' | 'axisHeat';
+
+/** 応力解析で使えない荷重・支え・体積力の理由（使えるか、軸対称でなければ null）。番号は合っているものとする */
+export function axisymStaticProblem(m: CaeModel): AxisymConditionProblem | null {
+	if (!isAxisym(m)) return null;
 	for (const { target, fx, fy } of m.loads) {
 		if (fx === 0 && fy === 0) continue;
 		if (target.kind === 'hole') return 'axisHoleLoad';
 		if (onAxis(m, target) && (target.kind === 'edge' || fx !== 0)) return 'axisLoad';
 	}
 	if ((m.pressures ?? []).some(q => q.p !== 0 && onAxis(m, q.target))) return 'axisLoad';
+	// 面積 0 の線で受けることになり、変位も応力もメッシュの細かさだけで決まってしまう。頂点は、荷重を受けない位置決めに要るので断らない
+	if (m.supports.some(({ target, fix }) => target.kind === 'edge' && fix !== 'x' && onAxis(m, target))) return 'axisSupport';
 	if (m.body != null && (m.body.ax !== 0 || (m.body.omega !== 0 && m.body.cx !== 0))) return 'axisBody';
-	// 軸の上の辺の温度も、面積が 0 なので本当は何も決めない。解くと、入る熱がメッシュの細かさだけで決まってしまう
-	if ((m.heat?.bcs ?? []).some(b => b.target.kind === 'edge' && onAxis(m, b.target))) return 'axisHeat';
 	return null;
+}
+
+/** 熱伝導で使えない条件の理由。温度も、入る熱と最高の温度がメッシュの細かさだけで決まってしまう */
+export function axisymHeatProblem(m: CaeModel): AxisymConditionProblem | null {
+	return isAxisym(m) && (m.heat?.bcs ?? []).some(b => onAxis(m, b.target)) ? 'axisHeat' : null;
 }
 
 export type CaeGeometry = 'ok' | 'outline' | 'selfIntersect' | 'hole' | 'target' | AxisymProblem;

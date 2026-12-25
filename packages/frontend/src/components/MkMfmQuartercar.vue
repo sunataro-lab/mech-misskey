@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- MFM の $[quartercar ms=350 mu=40 ks=20 cs=1.5 kt=200 bump=10 gd=16 v=20]: 1/4 車モデルの周波数応答、段差を越えたときの動き、粗い路面の実効値（Mech-Misskey で追加。2026.12.0-mech.8） -->
 <template>
-<MkMfmMechCard v-model:seen="seen" :source="source" name="quartercar" :pendingHeight="parsed.kind === 'ok' ? 580 : undefined" :error="seen ? view.error : null" :title="seen ? view.title : ''">
+<MkMfmMechCard v-model:seen="seen" :source="source" name="quartercar" :pendingHeight="parsed.kind === 'ok' ? 645 : undefined" :error="seen ? view.error : null" :title="seen ? view.title : ''">
 	<template v-if="view.result != null && sweepPlot != null">
 		<span :class="$style.tabs">
 			<button v-for="q in QUANTITIES" :key="q" class="_button" :class="[$style.tab, quantity === q ? $style.active : null]" type="button" :aria-pressed="quantity === q" @keydown.enter.stop @click="quantity = q">{{ quantityName(q) }}</button>
@@ -169,7 +169,7 @@ const sweepPlot = computed<Plot | null>(() => {
 		xRange,
 		yRange: [lo, hi],
 		// 右の端の目盛りは、軸の名前と重なるので出さない
-		xTicks: decadeTicks(xRange[0], xRange[1] - 0.08 * (xRange[1] - xRange[0])),
+		xTicks: decadeTicks(xRange[0], xRange[1] - 0.1 * (xRange[1] - xRange[0])),
 		yTicks: decadeTicks(lo, hi),
 		series: [{ points }],
 		markers: q === 'load' ? [] : [[Math.log10(r.invariants[q].f), log(r.invariants[q].gain)]],

@@ -61,7 +61,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button
 				ref="shiftEl"
 				class="_button" type="button" :class="$style.shiftUp" :disabled="!canShift"
-				@keydown.enter.stop="onShiftEnter" @pointerdown.prevent="onShiftPointer" @click="onShiftClick" @contextmenu.prevent
+				@keydown.enter.stop="onEnterRepeat" @pointerdown.prevent="onShiftPointer" @click="onShiftClick" @contextmenu.prevent
 			><i class="ti ti-arrow-big-up-lines"></i> {{ i18n.ts._mech._drag._game.shiftUp }}</button>
 		</div>
 		<div :class="$style.buttons">
@@ -116,11 +116,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div :class="$style.row">
 				<button
 					v-for="m in MODES" :key="m"
-					class="_button" type="button" :class="[$style.chip, mode === m ? $style.chipOn : null]" :disabled="m === 'manual' && course === 'top'" :aria-pressed="mode === m"
+					class="_button" type="button" :class="[$style.chip, mode === m ? $style.chipOn : null]" :disabled="m === 'manual' && (course === 'top' || oneGear)" :aria-pressed="mode === m"
 					@keydown.enter.stop @click="mode = m"
 				>{{ i18n.ts._mech._drag._game[m] }}</button>
 			</div>
-			<div :class="$style.small">{{ course === 'top' ? i18n.ts._mech._drag._game.topAutoOnly : mode === 'manual' ? i18n.ts._mech._drag._game.manualDesc : i18n.ts._mech._drag._game.autoDesc }}</div>
+			<div :class="$style.small">{{ course === 'top' ? i18n.ts._mech._drag._game.topAutoOnly : oneGear ? i18n.ts._mech._drag._game.oneGear : mode === 'manual' ? i18n.ts._mech._drag._game.manualDesc : i18n.ts._mech._drag._game.autoDesc }}</div>
 		</div>
 
 		<div class="_panel _gaps_m" :class="$style.panel">
@@ -152,7 +152,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div :class="$style.note">{{ i18n.ts._mech._drag._setup.legend }}<template v-if="force.limited"> / {{ i18n.ts._mech._drag._setup.legendLimit }}</template></div>
 			</template>
 			<div :class="$style.buttons">
-				<MkButton primary gradate large rounded :disabled="problem != null" @click="begin"><i class="ti ti-flag"></i> {{ i18n.ts._mech._drag._game.start }}</MkButton>
+				<MkButton primary gradate large rounded :disabled="problem != null" @keydown.enter="onEnterRepeat" @click="begin"><i class="ti ti-flag"></i> {{ i18n.ts._mech._drag._game.start }}</MkButton>
 			</div>
 		</div>
 	</template>
@@ -255,6 +255,12 @@ const force = computed(() => problem.value == null ? forcePlot(dragRunCar(carKey
 function setInputs(s: DragSetup) {
 	inputs.value = { ...s, ig: [...s.ig] };
 }
+
+/** 段が 1 つなら変速しないので、手動は選べない */
+const oneGear = computed(() => inputs.value.ig.length < 2);
+watch(oneGear, v => {
+	if (v) mode.value = 'auto';
+}, { flush: 'sync' });
 
 function changeGears(s: DragSetup | null) {
 	if (s != null) setInputs(s);
@@ -463,8 +469,8 @@ function onShiftClick(ev: MouseEvent) {
 	releaseFocus(ev);
 }
 
-/** Enter の押しっぱなしでは変速しない（ブラウザは繰り返しのたびに click を出す） */
-function onShiftEnter(ev: KeyboardEvent) {
+/** Enter の押しっぱなしでは、変速・スタートを繰り返さない（ブラウザは繰り返しのたびに click を出す） */
+function onEnterRepeat(ev: KeyboardEvent) {
 	if (ev.repeat) ev.preventDefault();
 }
 
@@ -494,6 +500,7 @@ const banner = computed<{ text: string; good: boolean } | null>(() => {
 	}
 	switch (o.status) {
 		case 'noStart': return { text: i18n.ts._mech._drag._game.noStart, good: false };
+		case 'slipOnly': return { text: i18n.ts._mech._drag._game.slipOnly, good: false };
 		case 'stopped': return { text: i18n.ts._mech._drag._game.stopped, good: false };
 		default: return { text: i18n.tsx._mech._drag._game.timeout({ t: RUN_LIMIT_S }), good: false };
 	}

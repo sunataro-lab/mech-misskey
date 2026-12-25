@@ -75,7 +75,8 @@ const analysis = ref<CaeAnalysis>('static');
 const ANALYSES = computed((): CaeAnalysis[] => {
 	const m = model.value;
 	if (m == null) return [];
-	return CAE_ANALYSES.filter(a => (a !== 'heat' || m.heat != null) && analysisProblem(m, a) == null);
+	// 応力解析は、使えない条件があっても出す（理由が分かるように）
+	return CAE_ANALYSES.filter(a => a === 'static' || ((a !== 'heat' || m.heat != null) && analysisProblem(m, a) == null));
 });
 let abort: AbortController | null = null;
 

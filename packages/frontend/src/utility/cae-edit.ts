@@ -141,14 +141,24 @@ export function loadOf(model: CaeModel, target: CaeTarget): { fx: number; fy: nu
 	return { fx: l?.fx ?? 0, fy: l?.fy ?? 0 };
 }
 
-/** 押した点にいちばん近い頂点・穴・辺（形の大きさの 5 % より遠ければ null）。頂点を先に見る */
-export function nearestTarget(model: CaeModel, x: number, y: number): CaeTarget | null {
+/**
+ * 図に入れる範囲（2026.12.0-mech.8）。軸対称では回転軸（x = 0）まで広げる。形が軸から離れすぎていて（薄い円筒など）、
+ * 軸まで入れると形が小さくなりすぎるときは、形だけにする
+ */
+export function viewBox(model: CaeModel): { minX: number; minY: number; maxX: number; maxY: number; size: number } {
 	let minX = Infinity; let minY = Infinity; let maxX = -Infinity; let maxY = -Infinity;
 	for (const [px, py] of model.outline) {
 		minX = Math.min(minX, px); minY = Math.min(minY, py);
 		maxX = Math.max(maxX, px); maxY = Math.max(maxY, py);
 	}
-	const tol = 0.05 * (Math.max(maxX - minX, maxY - minY) || 1);
+	const size = Math.max(maxX - minX, maxY - minY) || 1;
+	if (isAxisym(model) && minX <= 2 * size) minX = Math.min(0, minX);
+	return { minX, minY, maxX, maxY, size: Math.max(maxX - minX, maxY - minY) || 1 };
+}
+
+/** 押した点にいちばん近い頂点・穴・辺（図の範囲の大きさの 5 % より遠ければ null）。頂点を先に見る */
+export function nearestTarget(model: CaeModel, x: number, y: number): CaeTarget | null {
+	const tol = 0.05 * viewBox(model).size;
 	let best: CaeTarget | null = null;
 	let bestD = tol;
 	model.outline.forEach(([px, py], i) => {
