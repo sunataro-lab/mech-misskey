@@ -26118,5 +26118,377 @@ export interface Locale extends ILocale {
              */
             "reasonTime": ParameterizedString<"s">;
         };
+        "_postTools": {
+            /**
+             * 工学の道具
+             */
+            "title": string;
+            /**
+             * 数式
+             */
+            "formula": string;
+            /**
+             * DOI から文献
+             */
+            "doi": string;
+            /**
+             * 図を画像で添付
+             */
+            "figure": string;
+            /**
+             * 工学ノートブック
+             */
+            "notebook": string;
+            /**
+             * 新しいタブで開きます
+             */
+            "notebookCaption": string;
+            /**
+             * 本文に入れる
+             */
+            "insert": string;
+        };
+        "_formula": {
+            /**
+             * 数式を入れる
+             */
+            "title": string;
+            /**
+             * 数式を直す
+             */
+            "titleEdit": string;
+            /**
+             * TeX
+             */
+            "tex": string;
+            /**
+             * 式を書く場所
+             */
+            "place": string;
+            /**
+             * 記号の種類
+             */
+            "palette": string;
+            /**
+             * 次の □ へ
+             */
+            "nextHole": string;
+            /**
+             * TeX の書き方に間違いがあります。このままでも入れられます
+             */
+            "syntax": string;
+            /**
+             * 1 つの式は {max} 文字までです（いま {n} 文字）
+             */
+            "tooLong": ParameterizedString<"max" | "n">;
+            /**
+             * 1 つのノートの数式は {max} 個までです
+             */
+            "tooMany": ParameterizedString<"max">;
+            /**
+             * $ の入った式は、文中には書けません。「別の行に書く」を選んでください
+             */
+            "dollar": string;
+            /**
+             * 改行の入った式は、文中には書けません。「別の行に書く」を選んでください
+             */
+            "newline": string;
+            /**
+             * いまのカーソルの場所では、数式として読まれません。コードなどの外にカーソルを移してください
+             */
+            "wrongPlace": string;
+            "group": {
+                /**
+                 * 基本
+                 */
+                "shape": string;
+                /**
+                 * 微積分
+                 */
+                "calculus": string;
+                /**
+                 * 行列
+                 */
+                "matrix": string;
+                /**
+                 * ギリシャ文字
+                 */
+                "greek": string;
+                /**
+                 * 記号
+                 */
+                "symbol": string;
+                /**
+                 * 単位
+                 */
+                "unit": string;
+            };
+            "piece": {
+                /**
+                 * 分数
+                 */
+                "frac": string;
+                /**
+                 * 平方根
+                 */
+                "sqrt": string;
+                /**
+                 * n 乗根
+                 */
+                "root": string;
+                /**
+                 * 上付き
+                 */
+                "sup": string;
+                /**
+                 * 下付き
+                 */
+                "sub": string;
+                /**
+                 * 下付きと上付き
+                 */
+                "subsup": string;
+                /**
+                 * かっこ
+                 */
+                "paren": string;
+                /**
+                 * 絶対値
+                 */
+                "abs": string;
+                /**
+                 * ベクトル（太字）
+                 */
+                "vector": string;
+                /**
+                 * 上線
+                 */
+                "bar": string;
+                /**
+                 * 時間微分（ドット）
+                 */
+                "dot": string;
+                /**
+                 * ハット
+                 */
+                "hat": string;
+                /**
+                 * 総和
+                 */
+                "sum": string;
+                /**
+                 * 定積分
+                 */
+                "integral": string;
+                /**
+                 * 微分
+                 */
+                "derivative": string;
+                /**
+                 * 偏微分
+                 */
+                "partial": string;
+                /**
+                 * 2 階の偏微分
+                 */
+                "partial2": string;
+                /**
+                 * 極限
+                 */
+                "limit": string;
+                /**
+                 * ナブラ
+                 */
+                "nabla": string;
+                /**
+                 * 2 × 2 の行列
+                 */
+                "matrix2": string;
+                /**
+                 * 3 × 3 の行列
+                 */
+                "matrix3": string;
+                /**
+                 * 列ベクトル
+                 */
+                "column": string;
+                /**
+                 * 場合分け
+                 */
+                "cases": string;
+                /**
+                 * = をそろえた 2 行の式
+                 */
+                "aligned": string;
+            };
+        };
+        "_doi": {
+            /**
+             * 10. で始まる DOI か、https://doi.org/ の URL を入れてください
+             */
+            "inputHint": string;
+            /**
+             * DOI として読めません（例: 10.1000/xyz123）
+             */
+            "invalid": string;
+            /**
+             * 書誌を調べる
+             */
+            "search": string;
+            /**
+             * 自分で書く
+             */
+            "byHand": string;
+            /**
+             * 論文の書誌を {hosts} に順に問い合わせ、見つかったところで終えます。このブラウザから直接、次の情報が送られます。
+             */
+            "consent": ParameterizedString<"hosts">;
+            /**
+             * IP アドレス
+             */
+            "sentIp": string;
+            /**
+             * ブラウザの種類
+             */
+            "sentBrowser": string;
+            /**
+             * このサーバーのドメイン（{host}）
+             */
+            "sentOrigin": ParameterizedString<"host">;
+            /**
+             * 見ているページのアドレスと Cookie は送りません。この確認は、この端末では 1 回だけです。
+             */
+            "notSent": string;
+            /**
+             * 問い合わせる
+             */
+            "ask": string;
+            /**
+             * ほか
+             */
+            "others": string;
+            /**
+             * この DOI の書誌は見つかりませんでした。
+             */
+            "notFound": string;
+            /**
+             * 問い合わせ先が混み合っています。しばらく待ってから、もう一度調べてください。
+             */
+            "wait": string;
+            /**
+             * 10 秒待っても返事がありませんでした。
+             */
+            "timeout": string;
+            /**
+             * 返事が大きすぎるため、読むのをやめました。
+             */
+            "tooLarge": string;
+            /**
+             * 問い合わせ先につながりませんでした。
+             */
+            "unreachable": string;
+            /**
+             * 返事を書誌として読めませんでした。
+             */
+            "unreadable": string;
+            /**
+             * ほかの DOI を調べています。終わってから、もう一度調べてください。
+             */
+            "busy": string;
+            /**
+             * 下の欄に自分で書くか、DOI のリンクだけを入れられます。
+             */
+            "fallback": string;
+            /**
+             * 著者
+             */
+            "authors": string;
+            /**
+             * 題名
+             */
+            "title": string;
+            /**
+             * 誌名・出版社
+             */
+            "journal": string;
+            /**
+             * 巻
+             */
+            "volume": string;
+            /**
+             * 号
+             */
+            "issue": string;
+            /**
+             * ページ
+             */
+            "pages": string;
+            /**
+             * 年
+             */
+            "year": string;
+            /**
+             * リンクだけ入れる
+             */
+            "insertLink": string;
+        };
+        "_figureAttach": {
+            /**
+             * 図を画像で添付
+             */
+            "title": string;
+            /**
+             * 図の画像を作り直す
+             */
+            "redoTitle": string;
+            /**
+             * 図を PNG（1 枚 {max} まで）にして添付します。MFM の図が出ないほかのサーバーの人にも、画像で見えます。画像はドライブの容量を使います
+             */
+            "note": ParameterizedString<"max">;
+            /**
+             * 本文に、画像にできる図がありません。先に歯車やはりなどの MFM を書いてください
+             */
+            "noFigures": string;
+            /**
+             * {max} 枚まで選べます（いま {n} 枚）
+             */
+            "selected": ParameterizedString<"max" | "n">;
+            /**
+             * {n} / {total} 枚目を処理しています
+             */
+            "progress": ParameterizedString<"n" | "total">;
+            /**
+             * 順番を待っています
+             */
+            "waiting": string;
+            /**
+             * 添付
+             */
+            "attach": string;
+            /**
+             * 添付済み
+             */
+            "attached": string;
+            /**
+             * 中止
+             */
+            "stop": string;
+            /**
+             * 作り直す
+             */
+            "redo": string;
+            /**
+             * 本文を直したため、図の画像 {n} 枚が古くなっています
+             */
+            "staleNote": ParameterizedString<"n">;
+            /**
+             * 図の画像 {n} 枚が、いまの本文と合っていません。作り直してから投稿しますか？ 本文から消した図の画像は、作り直すと添付から外れます
+             */
+            "staleConfirm": ParameterizedString<"n">;
+            /**
+             * 図の画像 {n} 枚
+             */
+            "band": ParameterizedString<"n">;
+        };
     };
 }

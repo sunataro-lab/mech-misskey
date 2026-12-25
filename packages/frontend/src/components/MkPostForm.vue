@@ -82,6 +82,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 	<input v-show="withHashtags" ref="hashtagsInputEl" v-model="hashtags" :class="$style.hashtags" :placeholder="i18n.ts.hashtags" list="hashtags">
 	<XPostFormAttaches v-model="files" @detach="detachFile" @changeSensitive="updateFileSensitive" @changeName="updateFileName"/>
+	<XMechFigureStale v-if="mechTools != null && mechTools.stale.value.length > 0" :files="mechTools.stale.value" @redo="mechTools.redo()"/>
 	<div v-if="uploader.items.value.length > 0" style="padding: 12px;">
 		<MkTip k="postFormUploader">
 			{{ i18n.ts._postForm.uploaderTip }}
@@ -101,6 +102,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button v-tooltip="i18n.ts.hashtags" class="_button" :class="[$style.footerButton, { [$style.footerButtonActive]: withHashtags }]" @click="withHashtags = !withHashtags"><i class="ti ti-hash"></i></button>
 			<button v-tooltip="i18n.ts.mention" class="_button" :class="$style.footerButton" @click="insertMention"><i class="ti ti-at"></i></button>
 			<button v-if="showAddMfmFunction" v-tooltip="i18n.ts.addMfmFunction" :class="['_button', $style.footerButton]" @click="insertMfmFunction"><i class="ti ti-palette"></i></button>
+			<button v-tooltip="i18n.ts._mech._postTools.title" class="_button" :class="$style.footerButton" :aria-label="i18n.ts._mech._postTools.title" @click="showMechTools"><i class="ti ti-tool"></i></button>
 			<button v-if="postFormActions.length > 0" v-tooltip="i18n.ts.plugins" class="_button" :class="$style.footerButton" @click="showActions"><i class="ti ti-plug"></i></button>
 		</div>
 		<div :class="$style.footerRight">
@@ -126,6 +128,7 @@ import type { PostFormProps } from '@/types/post-form.js';
 import type { MenuItem } from '@/types/menu.js';
 import type { PollEditorModelValue } from '@/components/MkPollEditor.vue';
 import type { UploaderItem } from '@/composables/use-uploader.js';
+import type { MechPostTools } from '@/utility/mech-post-tools.js';
 import MkNotePreview from '@/components/MkNotePreview.vue';
 import XPostFormAttaches from '@/components/MkPostFormAttaches.vue';
 import XTextCounter from '@/components/MkPostForm.TextCounter.vue';
@@ -160,6 +163,8 @@ import { checkDragDataType, getDragData } from '@/drag-and-drop.js';
 import { useUploader } from '@/composables/use-uploader.js';
 import { startTour } from '@/utility/tour.js';
 import { closeTip } from '@/tips.js';
+
+const XMechFigureStale = defineAsyncComponent(() => import('@/components/MkMechFigureStale.vue'));
 
 const $i = ensureSignin();
 
@@ -970,6 +975,7 @@ async function post(ev?: PointerEvent) {
 		}
 	}
 
+	if (mechTools.value != null && !(await mechTools.value.confirmPost())) return; // Mech-Misskey: 古くなった図の画像の確認
 	if (!props.mock && !(await confirmMechCaptions(files.value, uploader.items.value))) return; // Mech-Misskey: キャプションの確認（設定でオンのときだけ）
 
 	if (scheduledAt.value != null) {
@@ -1238,6 +1244,17 @@ async function insertMfmFunction(ev: PointerEvent) {
 			});
 		},
 	);
+}
+
+// Mech-Misskey: 工学の道具（数式・DOI・図の画像）。中身は、初めて押したときに読み込む
+const mechTools = shallowRef<MechPostTools | null>(null);
+
+async function showMechTools(ev: PointerEvent) {
+	if (props.mock) return;
+	const anchor = ev.currentTarget ?? ev.target;
+	const { createMechPostTools } = await import('@/utility/mech-post-tools.js');
+	mechTools.value ??= createMechPostTools({ textarea: textareaEl, text, cw, useCw, files, pending: () => uploader.items.value.length });
+	mechTools.value.showMenu(anchor);
 }
 
 function showActions(ev: PointerEvent) {

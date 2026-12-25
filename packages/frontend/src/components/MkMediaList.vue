@@ -16,6 +16,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<XDrawing v-else-if="isDxfFile(media) || isGerberFile(media)" :media="media"/>
 		<XBanner v-else :media="media"/>
 	</template>
+	<!-- Mech-Misskey: 本文の図と同じ中身の画像は、二重に出さず帯にたたむ -->
+	<XFigureBand v-if="medias.figures.length > 0" :files="medias.figures" :user="user" :raw="raw"/>
 	<div v-if="count > 0" :class="$style.container">
 		<div
 			ref="gallery"
@@ -82,6 +84,7 @@ import { isSphFile } from '@/utility/sph-file.js';
 import { isGcodeFile } from '@/utility/gcode-file.js';
 import { is3mfFile, isCsvFile, isGlbFile } from '@/utility/preview-kind.js';
 import { isDxfFile, isGerberFile } from '@/utility/drawing-file.js';
+import { foldedFigureIds } from '@/utility/mech-figure-alt.js';
 
 // 粒子法の条件の帯は、計算の部品を引くので添付があるときだけ読み込む
 const XSph = defineAsyncComponent(() => import('@/components/MkMediaSph.vue'));
@@ -91,19 +94,25 @@ const XGcode = defineAsyncComponent(() => import('@/components/MkMediaGcode.vue'
 const XCsv = defineAsyncComponent(() => import('@/components/MkMediaCsv.vue'));
 const X3dfile = defineAsyncComponent(() => import('@/components/MkMedia3dfile.vue'));
 const XDrawing = defineAsyncComponent(() => import('@/components/MkMediaDrawing.vue'));
+const XFigureBand = defineAsyncComponent(() => import('@/components/MkMechFigureBand.vue'));
 
 const props = defineProps<{
 	mediaList: Misskey.entities.DriveFile[];
 	user?: Misskey.entities.User | null; // DriveFileのuserはnullになることがある。その場合に使用する所有者情報
 	raw?: boolean;
+	note?: Pick<Misskey.entities.Note, 'text' | 'cw'>; // Mech-Misskey: 添付の付いたノート。渡すと、本文の図から作った画像を帯にたたむ
 }>();
 
 const gallery = useTemplateRef('gallery');
 const medias = computed(() => {
 	const previewable: Misskey.entities.DriveFile[] = [];
 	const nonPreviewable: Misskey.entities.DriveFile[] = [];
+	const figures: Misskey.entities.DriveFile[] = [];
+	const folded = foldedFigureIds(props.mediaList, props.note);
 	for (const file of props.mediaList) {
-		if (isPreviewable(file.type)) {
+		if (folded.has(file.id)) {
+			figures.push(file);
+		} else if (isPreviewable(file.type)) {
 			previewable.push(file);
 		} else {
 			nonPreviewable.push(file);
@@ -113,6 +122,7 @@ const medias = computed(() => {
 	return {
 		previewable,
 		nonPreviewable,
+		figures,
 	};
 });
 const mediaComponents = new Map<string, MediaComponentExposes | null>();
