@@ -6,11 +6,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div :class="$style.root">
 	<template v-for="media in medias.nonPreviewable" :key="media.id">
-		<!-- Mech-Misskey: STL と G コードは 3D で見られる帯、CAE のモデル（*.mechcae.json）は解ける帯、粒子法の条件（*.mechsph.json）は工房で開く帯にする -->
+		<!-- Mech-Misskey: STL と G コードは 3D で見られる帯、CAE のモデル（*.mechcae.json）は解ける帯、粒子法の条件（*.mechsph.json）は工房で開く帯、CSV・GLB・3MF・DXF・Gerber は中を見られる帯にする -->
 		<XModel v-if="isStlFile(media)" :media="media"/>
 		<XGcode v-else-if="isGcodeFile(media)" :media="media"/>
 		<XCae v-else-if="isCaeFile(media)" :media="media"/>
 		<XSph v-else-if="isSphFile(media)" :media="media"/>
+		<XCsv v-else-if="isCsvFile(media)" :media="media"/>
+		<X3dfile v-else-if="isGlbFile(media) || is3mfFile(media)" :media="media"/>
+		<XDrawing v-else-if="isDxfFile(media) || isGerberFile(media)" :media="media"/>
 		<XBanner v-else :media="media"/>
 	</template>
 	<div v-if="count > 0" :class="$style.container">
@@ -77,12 +80,17 @@ import { isStlFile } from '@/utility/stl.js';
 import { isCaeFile } from '@/utility/cae-model.js';
 import { isSphFile } from '@/utility/sph-file.js';
 import { isGcodeFile } from '@/utility/gcode-file.js';
+import { is3mfFile, isCsvFile, isGlbFile } from '@/utility/preview-kind.js';
+import { isDxfFile, isGerberFile } from '@/utility/drawing-file.js';
 
 // 粒子法の条件の帯は、計算の部品を引くので添付があるときだけ読み込む
 const XSph = defineAsyncComponent(() => import('@/components/MkMediaSph.vue'));
 const XCae = defineAsyncComponent(() => import('@/components/MkMediaCae.vue'));
 // G コードの帯（three.js は「3D で見る」を押したときに読む）
 const XGcode = defineAsyncComponent(() => import('@/components/MkMediaGcode.vue'));
+const XCsv = defineAsyncComponent(() => import('@/components/MkMediaCsv.vue'));
+const X3dfile = defineAsyncComponent(() => import('@/components/MkMedia3dfile.vue'));
+const XDrawing = defineAsyncComponent(() => import('@/components/MkMediaDrawing.vue'));
 
 const props = defineProps<{
 	mediaList: Misskey.entities.DriveFile[];

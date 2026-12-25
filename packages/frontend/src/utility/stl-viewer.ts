@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import type { MeshData } from '@/utility/mesh-file.js';
 import { StlFormatError, checkStl } from '@/utility/stl.js';
 
 export type StlViewer = {
@@ -20,6 +21,16 @@ export type StlViewer = {
 	reset(): void;
 	/** 描き直す（テーマの色を変えたときなど） */
 	setColor(color: string): void;
+	dispose(): void;
+};
+
+export type MeshViewer = {
+	/** 視点を最初の位置に戻す */
+	reset(): void;
+	/** 視点を回す [rad]。azimuth は Z まわり、polar は見下ろす角（正で上から） */
+	rotate(azimuth: number, polar: number): void;
+	/** 近づく（1 より小さい）・離れる（1 より大きい） */
+	zoom(factor: number): void;
 	dispose(): void;
 };
 
@@ -49,6 +60,62 @@ export function createStlViewer(canvas: HTMLCanvasElement, container: HTMLElemen
 		// 面の向きが揃っていない STL でも穴に見えないように、裏も描く
 		side: THREE.DoubleSide,
 	});
+	const stage = mountGeometry(canvas, container, geometry, material, radius);
+
+	return {
+		triangles: Math.floor(geometry.getAttribute('position').count / 3),
+		size: [sizeVec.x, sizeVec.y, sizeVec.z],
+		reset: stage.reset,
+		setColor(next: string) {
+			material.color = safeColor(next);
+			stage.render();
+		},
+		dispose: stage.dispose,
+	};
+}
+
+/** 添付の GLB・3MF の形を描く（mech.16）。色の指定が無ければ color で塗る */
+export function createMeshViewer(canvas: HTMLCanvasElement, container: HTMLElement, data: MeshData, color: string): MeshViewer {
+	const geometry = new THREE.BufferGeometry();
+	geometry.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
+	if (data.colors != null) geometry.setAttribute('color', new THREE.BufferAttribute(data.colors, 3, true));
+	const material = new THREE.MeshStandardMaterial({
+		color: data.colors != null ? 0xffffff : safeColor(color),
+		vertexColors: data.colors != null,
+		metalness: 0.1,
+		roughness: 0.65,
+		side: THREE.DoubleSide,
+		// 法線の配列を作らず、面ごとの向きで塗る（STL の見た目と同じ）
+		flatShading: true,
+	});
+	// 形は、真ん中が原点、角までが 1 にそろえてある
+	const { camera, controls, reset, render, dispose } = mountGeometry(canvas, container, geometry, material, 1);
+	const spherical = new THREE.Spherical();
+	const toYUp = new THREE.Quaternion().setFromUnitVectors(camera.up, new THREE.Vector3(0, 1, 0));
+	const toZUp = toYUp.clone().invert();
+	const move = (change: () => void) => {
+		const offset = camera.position.clone().sub(controls.target).applyQuaternion(toYUp);
+		spherical.setFromVector3(offset);
+		change();
+		spherical.makeSafe();
+		spherical.radius = Math.min(controls.maxDistance, Math.max(controls.minDistance, spherical.radius));
+		camera.position.copy(controls.target).add(offset.setFromSpherical(spherical).applyQuaternion(toZUp));
+		controls.update();
+		render();
+	};
+	return {
+		reset,
+		rotate: (azimuth, polar) => move(() => {
+			spherical.theta += azimuth;
+			spherical.phi -= polar;
+		}),
+		zoom: factor => move(() => { spherical.radius *= factor; }),
+		dispose,
+	};
+}
+
+/** 真ん中が原点にある形を置き、カメラ・光・操作を付けて描く */
+function mountGeometry(canvas: HTMLCanvasElement, container: HTMLElement, geometry: THREE.BufferGeometry, material: THREE.MeshStandardMaterial, radius: number) {
 	const mesh = new THREE.Mesh(geometry, material);
 
 	const scene = new THREE.Scene();
@@ -90,14 +157,11 @@ export function createStlViewer(canvas: HTMLCanvasElement, container: HTMLElemen
 	resize();
 
 	return {
-		triangles: Math.floor(geometry.getAttribute('position').count / 3),
-		size: [sizeVec.x, sizeVec.y, sizeVec.z],
+		camera,
+		controls,
+		render,
 		reset() {
 			controls.reset();
-			render();
-		},
-		setColor(next: string) {
-			material.color = safeColor(next);
 			render();
 		},
 		dispose() {

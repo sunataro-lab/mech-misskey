@@ -25716,5 +25716,407 @@ export interface Locale extends ILocale {
              */
             "reasonMath": string;
         };
+        "_file3d": {
+            /**
+             * 読み取り中 {p}%
+             */
+            "reading": ParameterizedString<"p">;
+            /**
+             * 寸法: {size} mm
+             */
+            "size": ParameterizedString<"size">;
+            /**
+             * {name} の 3D の図。{n} 面。矢印キーで回転、+ と - で拡大と縮小、Home で視点を戻します
+             */
+            "view": ParameterizedString<"name" | "n">;
+            /**
+             * 形と色だけを表示しています。テクスチャ、アニメーション、点、線などは表示しません
+             */
+            "skippedGlb": string;
+            /**
+             * 形だけを表示しています。色は表示しません
+             */
+            "skipped3mf": string;
+            /**
+             * このファイルは壊れているか、読めない形です。ダウンロードはできます
+             */
+            "broken": string;
+            /**
+             * 表示できる三角形がありません
+             */
+            "empty": string;
+            /**
+             * 外のファイルや URL を参照する GLB は表示しません。テクスチャなどを 1 つのファイルに埋め込んで書き出すと表示できます
+             */
+            "external": string;
+            /**
+             * このファイルが使っている圧縮や拡張には対応していないので、表示できません。ダウンロードはできます
+             */
+            "unsupported": string;
+            /**
+             * 部品が別のファイルに分かれている 3MF は表示できません。ダウンロードはできます
+             */
+            "split": string;
+            /**
+             * 暗号化されているので表示できません
+             */
+            "encrypted": string;
+            /**
+             * 座標が大きすぎるか、数でない座標があるので表示できません
+             */
+            "coord": string;
+            /**
+             * 読み取りに {s} 秒より長くかかるので止めました。ダウンロードはできます
+             */
+            "timeout": ParameterizedString<"s">;
+            /**
+             * このブラウザでは 3D を表示できません。ダウンロードはできます
+             */
+            "noWebgl": string;
+            /**
+             * 三角形が多すぎるので表示しません（上限 {max}）
+             */
+            "limitTriangles": ParameterizedString<"max">;
+            /**
+             * 部品の配置が多すぎるので表示しません（上限 {max}）
+             */
+            "limitPlacements": ParameterizedString<"max">;
+            /**
+             * メッシュの数が多すぎるので表示しません（上限 {max}）
+             */
+            "limitDraws": ParameterizedString<"max">;
+            /**
+             * ノードが多すぎるので表示しません（上限 {max}）
+             */
+            "limitNodes": ParameterizedString<"max">;
+            /**
+             * 部品の入れ子が深すぎるので表示しません（上限 {max}）
+             */
+            "limitDepth": ParameterizedString<"max">;
+            /**
+             * 中のファイルが多すぎるので表示しません（上限 {max}）
+             */
+            "limitEntries": ParameterizedString<"max">;
+            /**
+             * 形の説明（JSON）が大きすぎるので表示しません（上限 {max}）
+             */
+            "limitJson": ParameterizedString<"max">;
+            /**
+             * 展開すると大きすぎるので表示しません（上限 {max}）
+             */
+            "limitUnpacked": ParameterizedString<"max">;
+        };
+        "_csvFile": {
+            /**
+             * 表を読み取り中 {p}%
+             */
+            "reading": ParameterizedString<"p">;
+            /**
+             * 大きすぎるので表示しません（上限 {max}）
+             */
+            "tooLarge": ParameterizedString<"max">;
+            /**
+             * テキストファイルではないので、CSV として読めません。ダウンロードはできます
+             */
+            "binary": string;
+            /**
+             * 表がありません
+             */
+            "empty": string;
+            /**
+             * {r} 行、{c} 列
+             */
+            "size": ParameterizedString<"r" | "c">;
+            /**
+             * 1 行目は見出し
+             */
+            "header": string;
+            /**
+             * 横軸
+             */
+            "xAxis": string;
+            /**
+             * 縦軸（{max} 本まで）
+             */
+            "yAxis": ParameterizedString<"max">;
+            /**
+             * 縦軸
+             */
+            "yAxisShort": string;
+            /**
+             * 行の番号
+             */
+            "rowNumber": string;
+            /**
+             * 列 {n}
+             */
+            "column": ParameterizedString<"n">;
+            /**
+             * {x} を横軸にした {y} のグラフ
+             */
+            "plot": ParameterizedString<"x" | "y">;
+            /**
+             * {name} の表
+             */
+            "table": ParameterizedString<"name">;
+            /**
+             * {name} の目盛りは、{v} を引いた値です
+             */
+            "offset": ParameterizedString<"name" | "v">;
+            /**
+             * 選んだ列には、グラフにできる数の組がありません
+             */
+            "noPoints": string;
+            /**
+             * 数の列がないので、グラフはありません
+             */
+            "noNumbers": string;
+            /**
+             * 点が多いので、グラフは区間ごとの最小と最大を残して 1 本 {max} 点までに間引いています
+             */
+            "decimated": ParameterizedString<"max">;
+            /**
+             * 数でないセルがある {n} 点は、とばして前後をつないでいます
+             */
+            "missing": ParameterizedString<"n">;
+            /**
+             * 表は先頭の {max} 行です
+             */
+            "tableRows": ParameterizedString<"max">;
+            /**
+             * 行が多いので、先頭の {max} 行だけを読みました
+             */
+            "rowsCut": ParameterizedString<"max">;
+            /**
+             * 列が多いので、左の {max} 列だけを読みました
+             */
+            "columnsCut": ParameterizedString<"max">;
+            /**
+             * 長いセルは、先頭の {max} 文字だけを表示しています
+             */
+            "cellsCut": ParameterizedString<"max">;
+            /**
+             * 引用符が閉じていないので、後ろの行が 1 つのセルになっています
+             */
+            "unclosed": string;
+            /**
+             * 読み取りに時間がかかるので、{n} 行で止めました
+             */
+            "timedOut": ParameterizedString<"n">;
+            /**
+             * 文字コード: Shift_JIS
+             */
+            "sjis": string;
+        };
+        "_drawing": {
+            /**
+             * 図面を見る
+             */
+            "view": string;
+            /**
+             * 大きすぎるので図面として表示しません（上限 {max}）
+             */
+            "tooLarge": ParameterizedString<"max">;
+            /**
+             * 図面を読み取り中 {p}%
+             */
+            "reading": ParameterizedString<"p">;
+            /**
+             * テキストの図面ファイルではないので開けません（バイナリの DXF などには対応していません）。ダウンロードはできます
+             */
+            "binary": string;
+            /**
+             * 読み取りに {s} 秒以上かかるので止めました。ダウンロードはできます
+             */
+            "timedOut": ParameterizedString<"s">;
+            /**
+             * DXF の図面
+             */
+            "labelDxf": string;
+            /**
+             * Gerber の層
+             */
+            "labelGerber": string;
+            /**
+             * 外形 {w} × {h} {unit}
+             */
+            "size": ParameterizedString<"w" | "h" | "unit">;
+            /**
+             * 外形 {w} × {h}（単位の指定なし）
+             */
+            "sizeUnitless": ParameterizedString<"w" | "h">;
+            /**
+             * 拡大
+             */
+            "zoomIn": string;
+            /**
+             * 縮小
+             */
+            "zoomOut": string;
+            /**
+             * 全体を表示
+             */
+            "fit": string;
+            /**
+             * ドラッグで移動、2 本指で拡大・縮小できます。ホイールは、図をクリックしてから使えます。キーボードは矢印で移動、+ と - で拡大・縮小、0 で全体表示です
+             */
+            "howTo": string;
+            /**
+             * レイヤー（{total} のうち {n} を表示）
+             */
+            "layers": ParameterizedString<"total" | "n">;
+            /**
+             * 全て表示
+             */
+            "showAll": string;
+            /**
+             * 全て隠す
+             */
+            "hideAll": string;
+            /**
+             * ほか {n} レイヤー
+             */
+            "moreLayers": ParameterizedString<"n">;
+            /**
+             * {line} 行目が DXF の書き方と違うので読めません。ダウンロードはできます
+             */
+            "dxfSyntax": ParameterizedString<"line">;
+            /**
+             * {line} 行目の数値が読めないか大きすぎるので、開けません。ダウンロードはできます
+             */
+            "dxfCoord": ParameterizedString<"line">;
+            /**
+             * ブロックを配置した座標が大きすぎるので、開けません。ダウンロードはできます
+             */
+            "dxfCoordPlaced": string;
+            /**
+             * 要素が {max} 個を超えるので表示しません。ダウンロードはできます
+             */
+            "dxfEntities": ParameterizedString<"max">;
+            /**
+             * ブロックの配置が {max} 個を超えるので表示しません。ダウンロードはできます
+             */
+            "dxfInserts": ParameterizedString<"max">;
+            /**
+             * ブロックを展開した線と文字が {max} 個を超えるので表示しません。ダウンロードはできます
+             */
+            "dxfItems": ParameterizedString<"max">;
+            /**
+             * ブロックの入れ子が {max} 段を超えるか循環しているので表示しません。ダウンロードはできます
+             */
+            "dxfDepth": ParameterizedString<"max">;
+            /**
+             * {line} 行目のスプラインの次数が {max} を超えるので表示しません。ダウンロードはできます
+             */
+            "dxfDegree": ParameterizedString<"line" | "max">;
+            /**
+             * 描けるものがありません（モデル空間に線や文字が無いか、対応していない種類だけです）
+             */
+            "dxfEmpty": string;
+            /**
+             * ファイルが途中で終わっています。読めた所までを描いています
+             */
+            "dxfIncomplete": string;
+            /**
+             * データが足りないなどで読めない要素が {n} 個あります
+             */
+            "dxfBroken": ParameterizedString<"n">;
+            /**
+             * ブロックの中身が無い参照が {n} 個あります
+             */
+            "dxfMissingBlocks": ParameterizedString<"n">;
+            /**
+             * 寸法 {n} 個は、絵のデータが無いので描いていません
+             */
+            "dxfBareDimensions": ParameterizedString<"n">;
+            /**
+             * 描いていない種類: {list}
+             */
+            "dxfUndrawn": ParameterizedString<"list">;
+            /**
+             * {type} {n} 個
+             */
+            "dxfUndrawnItem": ParameterizedString<"type" | "n">;
+            /**
+             * モデル空間を真上から見た図です。線は全て同じ太さの実線で描き、文字の形は CAD と異なります
+             */
+            "dxfNote": string;
+            /**
+             * 図形 {n} 個、アパーチャ {a} 種類
+             */
+            "gerberCount": ParameterizedString<"n" | "a">;
+            /**
+             * {line} 行目で止めました: {reason}。そこまでを描いています
+             */
+            "gerberStopped": ParameterizedString<"line" | "reason">;
+            /**
+             * 終わりの命令（M02）がありません。ファイルが途中で切れているかもしれません
+             */
+            "gerberIncomplete": string;
+            /**
+             * 円以外のアパーチャで引いた線のうち {n} 本は、近い形で描いています
+             */
+            "gerberApproximated": ParameterizedString<"n">;
+            /**
+             * Gerber として描けるものがありません
+             */
+            "gerberNothing": string;
+            /**
+             * 描けるものがないまま {line} 行目で止めました: {reason}
+             */
+            "gerberNothingStopped": ParameterizedString<"line" | "reason">;
+            /**
+             * 1 つの層だけを 1 色で描いています。寸法は mm に換算しています
+             */
+            "gerberNote": string;
+            /**
+             * 対応していない命令 {code}
+             */
+            "reasonUnsupported": ParameterizedString<"code">;
+            /**
+             * 読めない書き方 {code}
+             */
+            "reasonSyntax": ParameterizedString<"code">;
+            /**
+             * 座標の形式（FS）か単位（MO）が書かれていません
+             */
+            "reasonFormat": string;
+            /**
+             * アパーチャが定義されていないか、寸法が正しくありません
+             */
+            "reasonAperture": string;
+            /**
+             * アパーチャマクロが読めません
+             */
+            "reasonMacro": string;
+            /**
+             * アパーチャマクロの式の括弧が {max} 段を超えます
+             */
+            "reasonMacroDepth": ParameterizedString<"max">;
+            /**
+             * アパーチャマクロの形が複雑すぎます
+             */
+            "reasonMacroHeavy": string;
+            /**
+             * 座標が大きすぎます
+             */
+            "reasonCoord": string;
+            /**
+             * 図形が {max} 個を超えます
+             */
+            "reasonItems": ParameterizedString<"max">;
+            /**
+             * 繰り返しが {max} 個を超えます
+             */
+            "reasonRepeats": ParameterizedString<"max">;
+            /**
+             * ブロックの入れ子が {max} 段を超えます
+             */
+            "reasonDepth": ParameterizedString<"max">;
+            /**
+             * 読み取りに {s} 秒以上かかります
+             */
+            "reasonTime": ParameterizedString<"s">;
+        };
     };
 }

@@ -1,0 +1,390 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+// 添付の .csv を読む（Mech-Misskey で追加。mech.16）。本文に書く $[csv] は fn-plot.ts。
+// 引用符は RFC 4180。区切りは , タブ ; を見分け、文字コードは UTF-8 と Shift_JIS
+
+import { niceTicks } from '@/utility/control-plot.js';
+import type { Tick } from '@/utility/control-plot.js';
+import { PreviewTimeoutError } from '@/utility/preview-slicer.js';
+import type { FileSlicer } from '@/utility/preview-slicer.js';
+
+export { isCsvFile } from '@/utility/preview-kind.js';
+
+/** 読む行の上限（見出しを含む） */
+export const CSV_FILE_MAX_ROWS = 50000;
+export const CSV_FILE_MAX_COLUMNS = 64;
+/** 1 セルの文字の上限。超えた分は切る */
+export const CSV_FILE_MAX_CELL = 1000;
+/** 表に出す行の数（見出しを除く） */
+export const CSV_FILE_TABLE_ROWS = 200;
+/** グラフの 1 本の点の上限。超えたら間引く */
+export const CSV_FILE_MAX_POINTS = 1000;
+export const CSV_FILE_MAX_SERIES = 4;
+/** 数として扱う大きさの上限（グラフの範囲の計算があふれないように） */
+const NUMBER_ABS_MAX = 1e100;
+
+export type CsvDelimiter = ',' | '\t' | ';';
+
+export class CsvBinaryError extends Error {
+	constructor() {
+		super('not a text file');
+	}
+}
+
+/** 文字に直す。BOM があるか UTF-8 として読めれば UTF-8、読めなければ Shift_JIS。どちらでもなければ、読めない字の少ない方 */
+export function decodeCsv(data: ArrayBuffer): { text: string; encoding: 'utf-8' | 'shift_jis' } {
+	// NUL はどちらの文字コードの表にも出ない（表計算のファイルや UTF-16 を見分ける）
+	if (new Uint8Array(data).includes(0)) throw new CsvBinaryError();
+	try {
+		return { text: new TextDecoder('utf-8', { fatal: true }).decode(data), encoding: 'utf-8' };
+	} catch { /* UTF-8 ではない */ }
+	try {
+		return { text: new TextDecoder('shift_jis', { fatal: true }).decode(data), encoding: 'shift_jis' };
+	} catch { /* Shift_JIS でもない */ }
+	const utf8 = new TextDecoder('utf-8').decode(data);
+	const sjis = new TextDecoder('shift_jis').decode(data);
+	const bad = (s: string) => s.split('\ufffd').length;
+	return bad(utf8) <= bad(sjis) ? { text: utf8, encoding: 'utf-8' } : { text: sjis, encoding: 'shift_jis' };
+}
+
+/**
+ * RFC 4180 の表を 1 行ずつ読む。行の終わりは CRLF・LF・CR。引用符の中では区切りと改行も文字で、"" は " になる。
+ * 仕様に無い書き方は、断らずに文字として残す（引用符で始まらないセルの中の "、閉じた後ろの文字）
+ */
+export class CsvReader {
+	private at = 0;
+	/** いま読んでいるセルが上限に達した（後ろは捨てる） */
+	private full = false;
+	/** 列の上限を超えて捨てたセルがある */
+	public columnsCut = false;
+	/** 長すぎて切ったセルがある */
+	public cellsCut = false;
+	/** 引用符が閉じないまま終わった */
+	public unclosed = false;
+
+	constructor(private readonly text: string, private readonly delimiter: CsvDelimiter) {}
+
+	/** 読んだ文字の割合（0〜1） */
+	get ratio(): number {
+		return this.text.length === 0 ? 1 : this.at / this.text.length;
+	}
+
+	/** 次の行。終わりなら null。何も書いていない行はとばす */
+	next(): string[] | null {
+		const { text, delimiter } = this;
+		const n = text.length;
+		while (this.at < n && (text[this.at] === '\n' || text[this.at] === '\r')) this.at++;
+		if (this.at >= n) return null;
+		const row: string[] = [];
+		for (;;) {
+			let cell = '';
+			this.full = false;
+			if (text[this.at] === '"') {
+				let from = ++this.at;
+				for (;;) {
+					const q = text.indexOf('"', from);
+					if (q < 0) {
+						cell = this.append(cell, this.at, n);
+						this.at = n;
+						this.unclosed = true;
+						break;
+					}
+					if (text[q + 1] === '"') {
+						// 2 つ続きの 1 つ目までを写し、2 つ目をとばす
+						cell = this.append(cell, this.at, q + 1);
+						this.at = from = q + 2;
+						continue;
+					}
+					cell = this.append(cell, this.at, q);
+					this.at = q + 1;
+					break;
+				}
+			}
+			// 引用符の外（閉じた後ろも）を、区切りか行の終わりまで
+			const start = this.at;
+			while (this.at < n) {
+				const c = text[this.at];
+				if (c === delimiter || c === '\n' || c === '\r') break;
+				this.at++;
+			}
+			cell = this.append(cell, start, this.at);
+			if (row.length < CSV_FILE_MAX_COLUMNS) row.push(cell);
+			else this.columnsCut = true;
+			if (text[this.at] === delimiter && this.at < n) {
+				this.at++;
+				continue;
+			}
+			if (text[this.at] === '\r' && text[this.at + 1] === '\n') this.at++;
+			this.at++;
+			return row;
+		}
+	}
+
+	private append(cell: string, from: number, to: number): string {
+		if (from >= to || this.full) return cell;
+		const room = CSV_FILE_MAX_CELL - cell.length;
+		if (to - from <= room) return cell + this.text.slice(from, to);
+		this.full = true;
+		this.cellsCut = true;
+		const out = cell + this.text.slice(from, from + room);
+		// サロゲートの組の間では切らない
+		const last = out.charCodeAt(out.length - 1);
+		return last >= 0xd800 && last <= 0xdbff ? out.slice(0, -1) : out;
+	}
+}
+
+/** 区切りを見分けるために読む行と文字の数 */
+const SNIFF_ROWS = 20;
+const SNIFF_CHARS = 64 * 1024;
+
+/** 先頭の何行かを 3 通りで読み、列の数がいちばんそろう区切りを選ぶ */
+export function sniffDelimiter(text: string): CsvDelimiter {
+	const head = text.slice(0, SNIFF_CHARS);
+	let best: CsvDelimiter = ',';
+	let bestScore = 0;
+	for (const delimiter of [',', '\t', ';'] as const) {
+		const reader = new CsvReader(head, delimiter);
+		const widths = new Map<number, number>();
+		let rows = 0;
+		for (; rows < SNIFF_ROWS; rows++) {
+			const row = reader.next();
+			if (row == null) break;
+			widths.set(row.length, (widths.get(row.length) ?? 0) + 1);
+		}
+		let score = 0;
+		for (const [width, count] of widths) {
+			// そろった行の割合が第一で、同じなら列の多い方
+			if (width > 1) score = Math.max(score, count / rows + width / 1e4);
+		}
+		if (score > bestScore) {
+			best = delimiter;
+			bestScore = score;
+		}
+	}
+	return best;
+}
+
+/** セルを数として読む。数でなければ NaN。; 区切りでは小数点のカンマ、ほかでは 3 桁ごとのカンマを読む */
+export function csvNumber(cell: string, delimiter: CsvDelimiter): number {
+	let s = cell.trim();
+	if (s === '' || s.length > 40) return Number.NaN;
+	if (s.includes(',')) {
+		if (delimiter === ';' && /^[+-]?\d*,\d+(?:e[+-]?\d+)?$/i.test(s)) s = s.replace(',', '.');
+		else if (/^[+-]?\d{1,3}(?:,\d{3})+(?:\.\d*)?$/.test(s)) s = s.replaceAll(',', '');
+		else return Number.NaN;
+	}
+	if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(s)) return Number.NaN;
+	const v = Number(s);
+	return Math.abs(v) <= NUMBER_ABS_MAX ? v : Number.NaN;
+}
+
+export type CsvTable = {
+	delimiter: CsvDelimiter;
+	/** 先頭の行の文字（見出しも含めて CSV_FILE_TABLE_ROWS + 1 行まで） */
+	head: string[][];
+	/** 読んだ行の数（見出しも含む） */
+	rows: number;
+	/** いちばん長い行の列の数 */
+	columns: number;
+	/** 列ごとの値（1 行目も含む。数でなければ NaN） */
+	values: Float64Array[];
+	/** 1 行目が見出しに見えるか */
+	header: boolean;
+	/** 行の上限で止めた */
+	rowsCut: boolean;
+	columnsCut: boolean;
+	cellsCut: boolean;
+	unclosed: boolean;
+	/** 時間の上限で止めた */
+	timedOut: boolean;
+};
+
+export async function readCsv(text: string, slicer: FileSlicer): Promise<CsvTable> {
+	const delimiter = sniffDelimiter(text);
+	const reader = new CsvReader(text, delimiter);
+	const head: string[][] = [];
+	const values: Float64Array[] = [];
+	let rows = 0;
+	let rowsCut = false;
+	let timedOut = false;
+	let capacity = 256;
+	for (;;) {
+		const row = reader.next();
+		if (row == null) break;
+		if (rows >= CSV_FILE_MAX_ROWS) {
+			rowsCut = true;
+			break;
+		}
+		if (rows >= capacity) {
+			capacity *= 2;
+			for (let j = 0; j < values.length; j++) {
+				const grown = new Float64Array(capacity).fill(Number.NaN);
+				grown.set(values[j]);
+				values[j] = grown;
+			}
+		}
+		while (values.length < row.length) values.push(new Float64Array(capacity).fill(Number.NaN));
+		for (let j = 0; j < row.length; j++) values[j][rows] = csvNumber(row[j], delimiter);
+		if (head.length <= CSV_FILE_TABLE_ROWS) head.push(row);
+		rows++;
+		if (rows % 64 === 0 && slicer.due()) {
+			try {
+				await slicer.pause(reader.ratio);
+			} catch (err) {
+				// 時間切れなら、そこまでを見せる
+				if (!(err instanceof PreviewTimeoutError)) throw err;
+				timedOut = true;
+				break;
+			}
+		}
+	}
+	const trimmed = values.map(v => v.subarray(0, rows));
+	return {
+		delimiter, head, rows,
+		columns: values.length,
+		values: trimmed,
+		header: looksLikeHeader(head, trimmed),
+		rowsCut, timedOut,
+		columnsCut: reader.columnsCut,
+		cellsCut: reader.cellsCut,
+		unclosed: reader.unclosed,
+	};
+}
+
+/** 1 行目が見出しか。下の行が数の列で 1 行目だけが文字なら見出し。数が 1 つも無い表でも、1 行目が埋まっていれば見出しとみる */
+function looksLikeHeader(head: string[][], values: Float64Array[]): boolean {
+	if (head.length < 2) return false;
+	const first = head[0];
+	let numeric = false;
+	for (let j = 0; j < values.length; j++) {
+		if (values[j].some(Number.isFinite)) numeric = true;
+		if ((first[j] ?? '').trim() === '' || Number.isFinite(values[j][0])) continue;
+		if (values[j].some(Number.isFinite)) return true;
+	}
+	return !numeric && first.length === values.length && first.every(c => c.trim() !== '');
+}
+
+/** グラフに使える列（見出しを除いて、数のセルが 1 つでもある列） */
+export function numericColumns(table: CsvTable, header: boolean): number[] {
+	const from = header ? 1 : 0;
+	const out: number[] = [];
+	for (let j = 0; j < table.columns; j++) {
+		if (table.values[j].subarray(from).some(Number.isFinite)) out.push(j);
+	}
+	return out;
+}
+
+/** はじめに描く列。1 つ目の数の列が増えていく値なら横軸にし、縦は次の列。横軸の null は行の番号 */
+export function suggestColumns(table: CsvTable, header: boolean): { x: number | null; y: number[] } {
+	const list = numericColumns(table, header);
+	if (list.length === 0) return { x: null, y: [] };
+	const first = table.values[list[0]].subarray(header ? 1 : 0).filter(Number.isFinite);
+	const rising = first.length > 1 && first[first.length - 1] > first[0] && first.every((v, i) => i === 0 || v >= first[i - 1]);
+	return list.length > 1 && rising ? { x: list[0], y: [list[1]] } : { x: null, y: [list[0]] };
+}
+
+/**
+ * 点を max 個までに間引く。両端を残し、間を等しい数の区間に分けて、区間ごとの最小と最大を元の順で残す（山と谷が消えない）
+ */
+export function decimate(points: [number, number][], max = CSV_FILE_MAX_POINTS): [number, number][] {
+	if (points.length <= max) return points;
+	const buckets = Math.floor((max - 2) / 2);
+	const inner = points.length - 2;
+	const out: [number, number][] = [points[0]];
+	for (let b = 0; b < buckets; b++) {
+		const from = 1 + Math.floor(b * inner / buckets);
+		const to = 1 + Math.floor((b + 1) * inner / buckets);
+		let lo = from;
+		let hi = from;
+		for (let i = from + 1; i < to; i++) {
+			if (points[i][1] < points[lo][1]) lo = i;
+			if (points[i][1] > points[hi][1]) hi = i;
+		}
+		out.push(points[Math.min(lo, hi)]);
+		if (lo !== hi) out.push(points[Math.max(lo, hi)]);
+	}
+	out.push(points[points.length - 1]);
+	return out;
+}
+
+export type CsvAxis = {
+	range: [number, number];
+	ticks: Tick[];
+	/** 目盛りの字を短くするために引いた値（引いていなければ 0） */
+	offset: number;
+};
+
+/**
+ * 値の範囲から軸を作る。時刻（秒の積算など）のように、値が大きくて幅の狭い列では、
+ * どの目盛りも同じ字になるので、きりのよい値を引いて表す
+ */
+export function csvAxis(lo: number, hi: number, pad: number, count: number): CsvAxis {
+	const big = Math.max(Math.abs(lo), Math.abs(hi));
+	let range: [number, number];
+	if (!(hi - lo > big * 1e-12)) {
+		const w = big > 0 ? big * 0.1 : 1;
+		range = [lo - w, hi + w];
+	} else {
+		range = [lo - (hi - lo) * pad, hi + (hi - lo) * pad];
+	}
+	const span = range[1] - range[0];
+	// tickLabel の字（指数で書くときは有効数字 3 桁）で目盛りを見分けられないか、字が長くなりすぎるときに引く
+	let offset = 0;
+	if (big > span * (big >= 1e5 || big < 1e-3 ? 5 : 100)) {
+		const unit = 10 ** Math.ceil(Math.log10(span));
+		offset = Math.floor(range[0] / unit) * unit;
+	}
+	const ticks = niceTicks(range[0] - offset, range[1] - offset, count).map(t => ({ v: t.v + offset, label: tickLabel(t.v, span) }));
+	return { range, ticks, offset };
+}
+
+/** 目盛りの字。大きい値と小さい値は、幅に合わせて桁を足した指数で書く */
+function tickLabel(v: number, span: number): string {
+	if (v === 0) return '0';
+	const abs = Math.abs(v);
+	if (abs >= 1e5 || abs < 1e-3) return Number(v.toPrecision(3)).toExponential();
+	const decimals = Math.min(6, Math.max(0, 2 - Math.floor(Math.log10(span))));
+	return Number(v.toFixed(decimals)).toString();
+}
+
+export type CsvPlotView = {
+	series: [number, number][][];
+	x: CsvAxis;
+	y: CsvAxis;
+	/** 間引いた */
+	decimated: boolean;
+	/** 数でないのでとばした点の数 */
+	missing: number;
+};
+
+/** 選んだ列をグラフの点にする。xColumn が null なら横は行の番号（1 から）。描ける点が無ければ null */
+export function csvPlot(table: CsvTable, header: boolean, xColumn: number | null, yColumns: number[]): CsvPlotView | null {
+	const from = header ? 1 : 0;
+	let x0 = Infinity; let x1 = -Infinity; let y0 = Infinity; let y1 = -Infinity;
+	let decimated = false;
+	let missing = 0;
+	const series = yColumns.slice(0, CSV_FILE_MAX_SERIES).map((j) => {
+		const points: [number, number][] = [];
+		for (let i = from; i < table.rows; i++) {
+			const x = xColumn == null ? i - from + 1 : table.values[xColumn][i];
+			const y = table.values[j][i];
+			if (!Number.isFinite(x) || !Number.isFinite(y)) {
+				missing++;
+				continue;
+			}
+			points.push([x, y]);
+			if (x < x0) x0 = x;
+			if (x > x1) x1 = x;
+			if (y < y0) y0 = y;
+			if (y > y1) y1 = y;
+		}
+		const out = decimate(points);
+		if (out !== points) decimated = true;
+		return out;
+	});
+	if (!(x1 >= x0)) return null;
+	return { series, x: csvAxis(x0, x1, 0.02, 5), y: csvAxis(y0, y1, 0.08, 6), decimated, missing };
+}
