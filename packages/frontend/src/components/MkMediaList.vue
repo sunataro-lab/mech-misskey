@@ -83,9 +83,7 @@ import { isStlFile } from '@/utility/stl.js';
 import { isCaeFile } from '@/utility/cae-model.js';
 import { isSphFile } from '@/utility/sph-file.js';
 import { isGcodeFile } from '@/utility/gcode-file.js';
-import { isNotebookFile } from '@/utility/notebook-file.js';
-import { is3mfFile, isCsvFile, isGlbFile } from '@/utility/preview-kind.js';
-import { isDxfFile, isGerberFile } from '@/utility/drawing-file.js';
+import { is3mfFile, isCsvFile, isDxfFile, isGerberFile, isGlbFile, isNotebookFile } from '@/utility/preview-kind.js';
 import { foldedFigureIds } from '@/utility/mech-figure-alt.js';
 
 // 粒子法の条件の帯は、計算の部品を引くので添付があるときだけ読み込む

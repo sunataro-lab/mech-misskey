@@ -4,11 +4,13 @@
  */
 
 // 工学ノートブック（*.mechnote.json）の形と読み取り（Mech-Misskey で追加。2026.12.0-mech.9）。
-// ノートの添付の一覧からも読むので、計算の部品（notebook-eval.ts）は持ち込まない
+// 添付の帯からも読むので、計算の部品（notebook-eval.ts）は持ち込まない
 
 import { countNotebookMath } from '@/utility/notebook-mfm.js';
+import { NOTEBOOK_FILE_SUFFIX } from '@/utility/preview-kind.js';
 
-export const NOTEBOOK_FILE_SUFFIX = '.mechnote.json';
+export { NOTEBOOK_FILE_SUFFIX, isNotebookFile } from '@/utility/preview-kind.js';
+
 /** sessionStorage で編集ページに渡すときの鍵（添付の帯から開くとき） */
 export const NOTEBOOK_HANDOFF_KEY = 'mechNotebookHandoff';
 /** この版が読める version の最大。これより大きければ、新しい版で作られたファイル */
@@ -87,13 +89,6 @@ export type NotebookReadResult =
 	/** newer は新しい版で作られたファイル、limit は上限を超えたもの、broken はそのほかの読めないもの */
 	| { ok: false; reason: 'broken' | 'newer' }
 	| { ok: false; reason: 'limit'; problem: NotebookProblem };
-
-/** 添付が工学ノートブックか（名前の末尾で決める。種類は JSON・テキスト・不明のどれか） */
-export function isNotebookFile(file: { type: string; name: string }): boolean {
-	const type = file.type.toLowerCase();
-	if (type !== 'application/json' && type !== 'text/plain' && type !== 'application/octet-stream' && type !== '') return false;
-	return file.name.toLowerCase().endsWith(NOTEBOOK_FILE_SUFFIX);
-}
 
 /** 空でない行の数 */
 export function countLines(text: string): number {
