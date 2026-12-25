@@ -20,6 +20,7 @@ import { uploadFile, UploadAbortedError } from '@/utility/drive.js';
 import * as os from '@/os.js';
 import { isPreviewable, getType } from '@/utility/lightbox.js';
 import { ensureSignin } from '@/i.js';
+import { UNCOMPRESSED_UPLOAD_ENABLED, effectiveCompressionLevel, fallbackImageMimeType, videoResizeOption } from '@/utility/mech-upload-limits.js';
 
 export type UploaderFeatures = {
 	imageEditing?: boolean;
@@ -84,6 +85,7 @@ export type UploaderItem = {
 	caption?: string | null;
 	abort?: (() => void) | null;
 	abortPreprocess?: (() => void) | null;
+	compressionAborted?: boolean;
 };
 
 export function getUploadName(item: UploaderItem): string {
@@ -153,7 +155,7 @@ export function useUploader(options: {
 			aborted: false,
 			uploaded: null,
 			uploadFailed: false,
-			compressionLevel: IMAGE_EDITING_SUPPORTED_TYPES.includes(file.type) ? prefer.s.defaultImageCompressionLevel : VIDEO_COMPRESSION_SUPPORTED_TYPES.includes(file.type) ? prefer.s.defaultVideoCompressionLevel : 0,
+			compressionLevel: IMAGE_EDITING_SUPPORTED_TYPES.includes(file.type) ? effectiveCompressionLevel(prefer.s.defaultImageCompressionLevel) : VIDEO_COMPRESSION_SUPPORTED_TYPES.includes(file.type) ? effectiveCompressionLevel(prefer.s.defaultVideoCompressionLevel) : 0,
 			watermarkPreset,
 			watermarkLayers: watermarkPreset?.layers ?? null,
 			imageFrameParams: null,
@@ -489,14 +491,14 @@ export function useUploader(options: {
 					return text;
 				}),
 				type: 'parent',
-				children: [{
-					type: 'radioOption',
+				children: [...(UNCOMPRESSED_UPLOAD_ENABLED ? [{
+					type: 'radioOption' as const,
 					text: i18n.ts.none,
 					active: computed(() => item.compressionLevel === 0 || item.compressionLevel == null),
 					action: () => changeCompressionLevel(0),
 				}, {
-					type: 'divider',
-				}, {
+					type: 'divider' as const,
+				}] : []), {
 					type: 'radioOption',
 					text: `${i18n.ts.low} (${i18n.ts._compression._quality.high}; ${i18n.ts._compression._size.large})`,
 					active: computed(() => item.compressionLevel === 1),
@@ -565,6 +567,16 @@ export function useUploader(options: {
 
 	async function uploadOne(item: UploaderItem): Promise<void> {
 		item.uploadFailed = false;
+
+		// 圧縮を途中で止めたものは、元のまま上げずに圧縮し直す
+		if (!UNCOMPRESSED_UPLOAD_ENABLED && item.compressionAborted) {
+			await preprocess(item);
+			if (item.compressionAborted) {
+				item.uploadFailed = true;
+				return;
+			}
+		}
+
 		item.uploading = true;
 
 		const { filePromise, abort } = uploadFile(item.preprocessedFile ?? item.file, {
@@ -732,7 +744,7 @@ export function useUploader(options: {
 
 		if (needsCompress) {
 			const config = {
-				mimeType: (isWebpSupported() ? 'image/webp' : 'image/jpeg') as 'image/webp' | 'image/jpeg',
+				mimeType: isWebpSupported() ? 'image/webp' as const : fallbackImageMimeType(preprocessedFile.type, imageBitmap),
 				maxWidth: compressionSettings.maxWidth,
 				maxHeight: compressionSettings.maxHeight,
 				quality: isWebpSupported() ? 0.85 : 0.8,
@@ -760,6 +772,7 @@ export function useUploader(options: {
 
 	async function preprocessForVideo(item: UploaderItem): Promise<void> {
 		let preprocessedFile: Blob | File = item.file;
+		item.compressionAborted = false;
 
 		const needsCompress = item.compressionLevel !== 0 && VIDEO_COMPRESSION_SUPPORTED_TYPES.includes(preprocessedFile.type);
 
@@ -778,11 +791,15 @@ export function useUploader(options: {
 				format: new mediabunny.Mp4OutputFormat(),
 			});
 
+			// 回転の情報を当てたあとの、画面に出る向きの大きさで決める
+			const videoTrack = await input.getPrimaryVideoTrack();
+			const resizeOption = videoTrack == null ? {} : videoResizeOption(await videoTrack.getDisplayWidth(), await videoTrack.getDisplayHeight());
+
 			const currentConversion = await mediabunny.Conversion.init({
 				input,
 				output,
 				video: {
-					//width: 320, // Height will be deduced automatically to retain aspect ratio
+					...resizeOption,
 					bitrate: item.compressionLevel === 1 ? mediabunny.QUALITY_VERY_HIGH : item.compressionLevel === 2 ? mediabunny.QUALITY_MEDIUM : mediabunny.QUALITY_VERY_LOW,
 				},
 				audio: {
@@ -792,10 +809,16 @@ export function useUploader(options: {
 				},
 			});
 
+			// このブラウザで読めない・書き出せない映像は、音だけの動画になってしまうので変換しない
+			if (videoTrack != null && currentConversion.discardedTracks.some(x => x.track.type === 'video' && x.track.id === videoTrack.id)) {
+				throw new Error('The video track cannot be converted in this browser');
+			}
+
 			currentConversion.onProgress = newProgress => item.preprocessProgress = newProgress;
 
 			item.abortPreprocess = () => {
 				item.abortPreprocess = null;
+				item.compressionAborted = true;
 				currentConversion.cancel();
 				item.preprocessing = false;
 				item.preprocessProgress = null;

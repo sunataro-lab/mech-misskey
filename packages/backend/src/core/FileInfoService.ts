@@ -44,6 +44,13 @@ const TYPE_OCTET_STREAM = {
 	ext: null,
 };
 
+// Mech-Misskey: 中身が文字の図面・加工のファイル（DXF・Gerber・G コード）
+const MECH_TEXT_EXTS = new Set([
+	'dxf',
+	'gbr', 'ger', 'gtl', 'gbl', 'gts', 'gbs', 'gto', 'gbo', 'gko', 'gm1',
+	'nc', 'gcode', 'ngc', 'tap',
+]);
+
 const TYPE_SVG = {
 	mime: 'image/svg+xml',
 	ext: 'svg',
@@ -100,6 +107,17 @@ export class FileInfoService {
 				type = {
 					mime: 'model/stl',
 					ext: 'stl',
+				};
+			} else if (ext?.toLowerCase() === 'csv') {
+				type = {
+					mime: 'text/csv',
+					ext: 'csv',
+				};
+			} else if (ext != null && MECH_TEXT_EXTS.has(ext.toLowerCase()) && await this.looksLikeText(path)) {
+				// ext を付けると、保存する名前が part.dxf.txt のように変わる
+				type = {
+					mime: 'text/plain',
+					ext: null,
 				};
 			}
 		}
@@ -191,6 +209,18 @@ export class FileInfoService {
 			porn,
 			warnings,
 		};
+	}
+
+	/** 先頭に NUL が無ければ文字のファイルとみなす。Shift_JIS のファイルもあるので、UTF-8 として読めるかは見ない */
+	@bindThis
+	private async looksLikeText(path: string): Promise<boolean> {
+		const file = await fs.promises.open(path, 'r');
+		try {
+			const { buffer, bytesRead } = await file.read(Buffer.alloc(8192), 0, 8192, 0);
+			return bytesRead > 0 && !buffer.subarray(0, bytesRead).includes(0);
+		} finally {
+			await file.close();
+		}
 	}
 
 	@bindThis

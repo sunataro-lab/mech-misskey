@@ -156,7 +156,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<MkPreferenceContainer k="defaultImageCompressionLevel">
 							<MkSelect
 								v-model="defaultImageCompressionLevel" :items="[
-									{ label: i18n.ts.none, value: 0 },
+									...(UNCOMPRESSED_UPLOAD_ENABLED ? [{ label: i18n.ts.none, value: 0 as const }] : []),
 									{ label: `${i18n.ts.low} (${i18n.ts._compression._quality.high}; ${i18n.ts._compression._size.large})`, value: 1 },
 									{ label: `${i18n.ts.medium} (${i18n.ts._compression._quality.medium}; ${i18n.ts._compression._size.medium})`, value: 2 },
 									{ label: `${i18n.ts.high} (${i18n.ts._compression._quality.low}; ${i18n.ts._compression._size.small})`, value: 3 },
@@ -180,7 +180,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<MkPreferenceContainer k="defaultVideoCompressionLevel">
 							<MkSelect
 								v-model="defaultVideoCompressionLevel" :items="[
-									{ label: i18n.ts.none, value: 0 },
+									...(UNCOMPRESSED_UPLOAD_ENABLED ? [{ label: i18n.ts.none, value: 0 as const }] : []),
 									{ label: `${i18n.ts.low} (${i18n.ts._compression._quality.high}; ${i18n.ts._compression._size.large})`, value: 1 },
 									{ label: `${i18n.ts.medium} (${i18n.ts._compression._quality.medium}; ${i18n.ts._compression._size.medium})`, value: 2 },
 									{ label: `${i18n.ts.high} (${i18n.ts._compression._quality.low}; ${i18n.ts._compression._size.small})`, value: 3 },
@@ -226,6 +226,8 @@ import { selectDriveFolder } from '@/utility/drive.js';
 import MkFolder from '@/components/MkFolder.vue';
 import MkButton from '@/components/MkButton.vue';
 import { genId } from '@/utility/id.js';
+import { UNCOMPRESSED_UPLOAD_ENABLED, effectiveCompressionLevel } from '@/utility/mech-upload-limits.js';
+import type { CompressionLevel } from '@/utility/mech-upload-limits.js';
 
 const $i = ensureSignin();
 
@@ -250,8 +252,18 @@ const meterStyle = computed(() => {
 
 const keepOriginalFilename = prefer.model('keepOriginalFilename');
 const defaultWatermarkPresetId = prefer.model('defaultWatermarkPresetId');
-const defaultImageCompressionLevel = prefer.model('defaultImageCompressionLevel');
-const defaultVideoCompressionLevel = prefer.model('defaultVideoCompressionLevel');
+
+// 前に「圧縮しない」を選んだ人には「中」と見せる。保存してある値は、選び直すまで変えない
+function useCompressionLevel(key: 'defaultImageCompressionLevel' | 'defaultVideoCompressionLevel') {
+	const saved = prefer.model(key);
+	return computed<CompressionLevel>({
+		get: () => effectiveCompressionLevel(saved.value),
+		set: (value) => { saved.value = value; },
+	});
+}
+
+const defaultImageCompressionLevel = useCompressionLevel('defaultImageCompressionLevel');
+const defaultVideoCompressionLevel = useCompressionLevel('defaultVideoCompressionLevel');
 
 const watermarkPresetsSyncEnabled = ref(prefer.isSyncEnabled('watermarkPresets'));
 

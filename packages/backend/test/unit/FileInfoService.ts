@@ -6,8 +6,10 @@
 process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import { Test } from '@nestjs/testing';
 import { afterAll, beforeAll, describe, test } from 'vitest';
 import { mockDeep } from 'vitest-mock-extended';
@@ -16,6 +18,7 @@ import { FileInfo, FileInfoService } from '@/core/FileInfoService.js';
 //import { DI } from '@/di-symbols.js';
 import { SensitiveMediaDetectionService } from '@/core/SensitiveMediaDetectionService.js';
 import { LoggerService } from '@/core/LoggerService.js';
+import { correctFilename } from '@/misc/correct-filename.js';
 import type { TestingModule } from '@nestjs/testing';
 
 const _filename = fileURLToPath(import.meta.url);
@@ -348,6 +351,48 @@ describe('FileInfoService', () => {
 				mime: 'application/octet-stream',
 				ext: null,
 			});
+		});
+	});
+
+	// Mech-Misskey: 中身が文字の図面・加工のファイル
+	describe('DXF・Gerber・G コード・CSV', () => {
+		let dir: string;
+		const typeOf = async (fileName: string, body: string | Buffer) => {
+			const path = join(dir, 'file');
+			await writeFile(path, body);
+			return (await fileInfoService.getFileInfo(path, { fileName, skipSensitiveDetection: true })).type;
+		};
+		const DXF = '  0\nSECTION\n  2\nENTITIES\n  0\nENDSEC\n  0\nEOF\n';
+
+		beforeAll(async () => { dir = await mkdtemp(join(tmpdir(), 'mech-file-')); });
+		afterAll(async () => { await rm(dir, { recursive: true }); });
+
+		test.each([
+			['part.dxf', DXF],
+			['PART.DXF', DXF],
+			['top.gtl', '%FSLAX46Y46*%\n%MOMM*%\nM02*\n'],
+			['board.GBR', '%FSLAX46Y46*%\nM02*\n'],
+			['o1000.nc', '%\nG21 G90\nG0 X0 Y0\nM30\n%\n'],
+			['print.gcode', 'G28\nG1 X10 F1200\n'],
+			['sjis.dxf', Buffer.concat([Buffer.from(DXF), Buffer.from([0x90, 0x7d, 0x96, 0xca])])],
+		])('%s は text/plain で、名前は変わらない', async (name, body) => {
+			const type = await typeOf(name, body);
+			assert.deepStrictEqual(type, { mime: 'text/plain', ext: null });
+			assert.strictEqual(correctFilename(name, type.ext), name);
+		});
+
+		test('拡張子が大文字の CSV', async () => {
+			const type = await typeOf('DATA.CSV', 'a,b\n1,2\n');
+			assert.deepStrictEqual(type, { mime: 'text/csv', ext: 'csv' });
+			assert.strictEqual(correctFilename('DATA.CSV', type.ext), 'DATA.CSV');
+		});
+
+		test.each([
+			['binary.nc', Buffer.from([0x47, 0x00, 0x01, 0x02])],
+			['binary.dxf', Buffer.from('AutoCAD Binary DXF\r\n\x1a\0', 'latin1')],
+			['memo.xyz', 'text'],
+		])('%s は今までどおり octet-stream', async (name, body) => {
+			assert.deepStrictEqual(await typeOf(name, body), { mime: 'application/octet-stream', ext: null });
 		});
 	});
 });
