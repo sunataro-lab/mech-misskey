@@ -648,6 +648,11 @@ export const ROUTE_DEF = [{
 	},
 	loginRequired: false,
 }, {
+	// Mech-Misskey: ゲームをまとめたページ（グライダー・軌道・着陸・ギア比のゲームと、パズルの入口）
+	path: '/mech-games',
+	component: page(() => import('@/pages/mech-games.vue')),
+	loginRequired: false,
+}, {
 	// Mech-Misskey: パズルをまとめたページ（歯車・軌道・積層・橋の一覧。2026-12-16）
 	path: '/mech-puzzle',
 	component: page(() => import('@/pages/mech-puzzle.vue')),

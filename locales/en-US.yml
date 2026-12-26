@@ -5280,6 +5280,8 @@ _mech:
     sandboxDesc: "Arrange gears, belts, racks and planetary sets and see speeds and torques"
     gliderDesc: "Choose an airfoil and angle of attack and throw a glider"
     orbitDesc: "Launch a rocket from a small planet and put it into orbit"
+    gameHubTitle: "MECH GAMES"
+    gameHubDesc: "Glider, orbit, lander and gear ratio games, plus MECH PUZZLE, in one place"
     puzzleHubTitle: "MECH PUZZLE"
     puzzleHubDesc: "Gear, orbit, laminate, bridge, lander and gear ratio puzzles in one place. Solve within par for ★"
     caeDesc: "Draw a plate, beam or bracket and solve stresses, vibration modes, buckling, heat conduction and topology optimization in your browser"

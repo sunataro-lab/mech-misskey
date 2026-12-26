@@ -5397,6 +5397,8 @@ _mech:
     sandboxDesc: "歯車・ベルト・ラック・遊星歯車を並べて、回転数とトルクを見ます"
     gliderDesc: "翼型と迎角を選んで、グライダーを投げます"
     orbitDesc: "小さい星からロケットを打ち上げて、軌道に乗せます"
+    gameHubTitle: "MECH GAMES"
+    gameHubDesc: "グライダー・軌道・着陸・ギア比のゲームと、MECH PUZZLE をまとめました"
     puzzleHubTitle: "MECH PUZZLE"
     puzzleHubDesc: "歯車・軌道・積層・橋・着陸・ギア比のパズルをまとめました。目安以内で解くと ★"
     caeDesc: "穴あき板・片持ちはり・L 字などの形を描いて、応力・固有振動・座屈・熱伝導・トポロジー最適化を画面の中で解きます"

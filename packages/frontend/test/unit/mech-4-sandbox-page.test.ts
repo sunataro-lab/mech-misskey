@@ -12,6 +12,7 @@ import { components } from '@/components/index.js';
 import XSandbox from '@/pages/mech-sandbox.vue';
 import XLab from '@/pages/mech-lab.vue';
 import XPuzzle from '@/pages/mech-puzzle.vue';
+import XGames from '@/pages/mech-games.vue';
 import 'intersection-observer';
 
 class FakeResizeObserver {
@@ -67,9 +68,9 @@ describe('工房のページ', () => {
 
 	test('MFM の見本の一覧と、工房・ゲーム・パズルの入口を出す', async () => {
 		const r = render(XLab, { global: { directives, components } });
-		// 2026.12.0-mech.2（2026-12-16）から、パズルの一覧は MECH PUZZLE（/mech-puzzle）に移し、ここは入口だけ
+		// 2026.12.0-mech.2（2026-12-16）から、パズルの一覧は MECH PUZZLE（/mech-puzzle）に移した。2026.12.0-mech.8 から、ゲームとパズルの入口は MECH GAMES（/mech-games）の 1 枚にまとめた
 		assert.equal(r.container.querySelectorAll('a[href^="/mech-sandbox?puzzle="]').length, 0);
-		assert.equal(r.container.querySelectorAll('a[href="/mech-puzzle"]').length, 1);
+		assert.equal(r.container.querySelectorAll('a[href="/mech-puzzle"]').length, 0);
 		// MFM の見本は mech.4 までの 14 個に、mech.5 の 8 個（beam・mohr・truss・buckling・fft・uncertainty・bridge・cae）と、
 		// 2026.12.0-mech.1 の 12 個（cycle・heat・fin・hx・flow・pipe・pump・vib・vib2・dpend・critspeed・balance）と、
 		// 2026.12.0-mech.1 の航空宇宙の 6 個（atm・orbit・rocket・nozzle・aircraft・wing）を足して 40 個、
@@ -88,15 +89,25 @@ describe('工房のページ', () => {
 		assert.equal(r.container.querySelectorAll('a[href="/mech-sph"]').length, 1);
 		// 2026.12.0-mech.6 で足した格子法の CFD の工房の入口
 		assert.equal(r.container.querySelectorAll('a[href="/mech-cfd"]').length, 1);
-		// 2026.12.0-mech.1 で足した軌道のゲームの入口
-		assert.equal(r.container.querySelectorAll('a[href="/mech-orbit"]').length, 1);
-		assert.equal(r.container.querySelectorAll('a[href="/mech-drag"]').length, 1);
+		// ゲームのカードは直接は並べない
+		assert.equal(r.container.querySelectorAll('a[href="/mech-games"]').length, 1);
+		for (const path of ['/mech-glider', '/mech-orbit', '/mech-lander', '/mech-drag']) {
+			assert.equal(r.container.querySelectorAll(`a[href="${path}"]`).length, 0, path);
+		}
 		// 一番下に数式の書き方（見本の原文 4 つ）。説明の文に「この画面の中で計算」は書かない
 		const pres = [...r.container.querySelectorAll('pre')].map(e => e.textContent ?? '');
 		assert.equal(pres.length, 4);
 		assert.isTrue(pres.some(t => t.includes('\\begin{align}')));
 		assert.include(r.container.textContent ?? '', 'Writing math');
 		assert.notInclude(r.container.textContent ?? '', 'computed on this screen');
+	});
+
+	test('MECH GAMES のページに、ゲーム 4 つと MECH PUZZLE の入口が 1 つずつ並ぶ', () => {
+		const r = render(XGames, { global: { directives, components } });
+		for (const path of ['/mech-glider', '/mech-orbit', '/mech-lander', '/mech-drag', '/mech-puzzle']) {
+			assert.equal(r.container.querySelectorAll(`a[href="${path}"]`).length, 1, path);
+		}
+		assert.include(r.container.textContent ?? '', 'MECH LANDER');
 	});
 
 	test('MECH PUZZLE のページに、歯車・軌道・積層・橋・着陸・ギア比のパズルが 10 問ずつ並ぶ', () => {

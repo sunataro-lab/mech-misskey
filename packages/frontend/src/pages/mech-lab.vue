@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: syuilo and misskey-project
 SPDX-License-Identifier: AGPL-3.0-only
 -->
 
-<!-- 工房（Mech-Misskey で追加）: 機械の遊び場（砂場・パズル・グライダー・軌道）と、ノートで使える製図・計算の MFM の入口（mech.7 で MFM を分野ごとにまとめ、絞り込み・写すボタン・組み立て器を足した） -->
+<!-- 工房（Mech-Misskey で追加）: 機械の遊び場（砂場・CAE・粒子法・CFD・ゲーム）と、ノートで使える製図・計算の MFM の入口（mech.7 で MFM を分野ごとにまとめ、絞り込み・写すボタン・組み立て器を足した） -->
 <template>
 <PageWithHeader>
 	<div class="_spacer" style="--MI_SPACER-w: 800px;">
@@ -52,33 +52,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<div :class="$style.cardDesc">{{ i18n.ts._mech._lab.cfdDesc }}</div>
 					</div>
 				</MkA>
-				<MkA to="/mech-glider" class="_panel" :class="$style.card">
-					<div :class="$style.cardIcon"><i class="ti ti-plane-tilt"></i></div>
+				<!-- ゲームとパズルは /mech-games にまとめた -->
+				<MkA to="/mech-games" class="_panel" :class="$style.card">
+					<div :class="$style.cardIcon"><i class="ti ti-device-gamepad"></i></div>
 					<div>
-						<div :class="$style.cardTitle">{{ i18n.ts._mech._glider.title }}</div>
-						<div :class="$style.cardDesc">{{ i18n.ts._mech._lab.gliderDesc }}</div>
-					</div>
-				</MkA>
-				<MkA to="/mech-orbit" class="_panel" :class="$style.card">
-					<div :class="$style.cardIcon"><i class="ti ti-rocket"></i></div>
-					<div>
-						<div :class="$style.cardTitle">{{ i18n.ts._mech._orbitGame.title }}</div>
-						<div :class="$style.cardDesc">{{ i18n.ts._mech._lab.orbitDesc }}</div>
-					</div>
-				</MkA>
-				<MkA to="/mech-drag" class="_panel" :class="$style.card">
-					<div :class="$style.cardIcon"><i class="ti ti-manual-gearbox"></i></div>
-					<div>
-						<div :class="$style.cardTitle">{{ i18n.ts._mech._drag._game.title }}</div>
-						<div :class="$style.cardDesc">{{ i18n.ts._mech._lab.dragDesc }}</div>
-					</div>
-				</MkA>
-				<!-- パズルは /mech-puzzle にまとめた（2026-12-16 のユーザーの決定） -->
-				<MkA to="/mech-puzzle" class="_panel" :class="$style.card">
-					<div :class="$style.cardIcon"><i class="ti ti-puzzle"></i></div>
-					<div>
-						<div :class="$style.cardTitle">{{ i18n.ts._mech._lab.puzzleHubTitle }}</div>
-						<div :class="$style.cardDesc">{{ i18n.ts._mech._lab.puzzleHubDesc }}</div>
+						<div :class="$style.cardTitle">{{ i18n.ts._mech._lab.gameHubTitle }}</div>
+						<div :class="$style.cardDesc">{{ i18n.ts._mech._lab.gameHubDesc }}</div>
 					</div>
 				</MkA>
 			</div>

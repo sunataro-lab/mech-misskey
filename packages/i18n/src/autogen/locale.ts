@@ -20283,6 +20283,14 @@ export interface Locale extends ILocale {
              */
             "orbitDesc": string;
             /**
+             * MECH GAMES
+             */
+            "gameHubTitle": string;
+            /**
+             * グライダー・軌道・着陸・ギア比のゲームと、MECH PUZZLE をまとめました
+             */
+            "gameHubDesc": string;
+            /**
              * MECH PUZZLE
              */
             "puzzleHubTitle": string;
