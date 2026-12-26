@@ -90,6 +90,37 @@ function runBoot(): void {
 	new Function('LANGS', 'CLIENT_ENTRY', src)(['ja-JP', 'en-US'], null);
 }
 
+describe('起動画面の選び方', () => {
+	const root = window.document.documentElement;
+
+	afterEach(() => {
+		for (const key of ['miux:mechSplash', 'colorScheme']) window.localStorage.removeItem(key);
+		delete root.dataset.mechSplash;
+		delete root.dataset.colorScheme;
+		root.style.removeProperty('color-scheme');
+		window.onerror = null;
+		window.onunhandledrejection = null;
+	});
+
+	test('選んでいなければ、何も付けない（設計図になる）', () => {
+		runBoot();
+		expect([root.hasAttribute('data-mech-splash'), root.hasAttribute('data-color-scheme')]).toEqual([false, false]);
+	});
+
+	test.each([['gears', 'gears'], ['draft', undefined], ['', undefined]])('保存した値が「%s」のとき、data-mech-splash は %s', (saved, expected) => {
+		window.localStorage.setItem('miux:mechSplash', saved);
+		runBoot();
+		expect(root.dataset.mechSplash).toBe(expected);
+	});
+
+	test.each(['dark', 'light'])('前に開いたときの明暗（%s）を、起動画面にも付ける', (scheme) => {
+		window.localStorage.setItem('colorScheme', scheme);
+		runBoot();
+		expect(root.dataset.colorScheme).toBe(scheme);
+		expect(root.style.getPropertyValue('color-scheme')).toBe(scheme);
+	});
+});
+
 describe('起動に失敗したとき', () => {
 	afterEach(() => {
 		window.localStorage.removeItem('forceError');

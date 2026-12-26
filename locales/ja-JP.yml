@@ -6808,3 +6808,8 @@ _mech:
   _entrance:
     play: "背景のアニメーションを再生"
     pause: "背景のアニメーションを停止"
+  _splash:
+    label: "起動画面"
+    blueprint: "設計図"
+    gears: "歯車"
+    caption: "次に開いたときから、この端末だけで変わります"

@@ -118,7 +118,11 @@
 	const colorScheme = localStorage.getItem('colorScheme');
 	if (colorScheme) {
 		document.documentElement.style.setProperty('color-scheme', colorScheme);
+		document.documentElement.dataset.colorScheme = colorScheme; // 起動画面の歯車の明暗（Mech-Misskey で追加）
 	}
+
+	// 起動画面（Mech-Misskey で追加）。何も付けなければ設計図、gears なら色付きの歯車。見た目は style.css
+	if (localStorage.getItem('miux:mechSplash') === 'gears') document.documentElement.dataset.mechSplash = 'gears';
 	//#endregion
 
 	const fontSize = localStorage.getItem('fontSize');

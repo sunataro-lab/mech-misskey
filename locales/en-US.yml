@@ -6691,3 +6691,8 @@ _mech:
   _entrance:
     play: "Play background animation"
     pause: "Pause background animation"
+  _splash:
+    label: "Startup screen"
+    blueprint: "Blueprint"
+    gears: "Gears"
+    caption: "Takes effect the next time you open the app, on this device only"

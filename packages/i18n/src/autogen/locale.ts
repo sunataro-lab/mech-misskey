@@ -25788,5 +25788,23 @@ export interface Locale extends ILocale {
              */
             "pause": string;
         };
+        "_splash": {
+            /**
+             * 起動画面
+             */
+            "label": string;
+            /**
+             * 設計図
+             */
+            "blueprint": string;
+            /**
+             * 歯車
+             */
+            "gears": string;
+            /**
+             * 次に開いたときから、この端末だけで変わります
+             */
+            "caption": string;
+        };
     };
 }
