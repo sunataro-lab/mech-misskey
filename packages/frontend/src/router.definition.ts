@@ -11,11 +11,23 @@ import MkLoading from '@/pages/_loading_.vue';
 import MkError from '@/pages/_error_.vue';
 import PageTimeline from '@/pages/timeline.vue';
 
-export const page = (loader: AsyncComponentLoader) => defineAsyncComponent({
-	loader: loader,
-	loadingComponent: MkLoading,
-	errorComponent: MkError,
-});
+const pageLoaders = new WeakMap<object, AsyncComponentLoader>();
+
+export const page = (loader: AsyncComponentLoader) => {
+	const component = defineAsyncComponent({
+		loader: loader,
+		loadingComponent: MkLoading,
+		errorComponent: MkError,
+	});
+	pageLoaders.set(component, loader);
+	return component;
+};
+
+/** ページの部品を先に読み始める。失敗しても、表示するときに読み直すので何もしない */
+export function preloadPage(route: RouteDef) {
+	if (!('component' in route)) return;
+	pageLoaders.get(route.component)?.().catch(() => { /* empty */ });
+}
 
 function chatPage(...args: Parameters<typeof page>) {
 	return $i?.policies.chatAvailability !== 'unavailable' ? page(...args) : page(() => import('@/pages/not-found.vue'));

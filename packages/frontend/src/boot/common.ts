@@ -26,7 +26,7 @@ import { getAccountFromId } from '@/utility/get-account-from-id.js';
 import { deckStore } from '@/ui/deck/deck-store.js';
 import { analytics, initAnalytics } from '@/analytics.js';
 import { miLocalStorage } from '@/local-storage.js';
-import { fetchCustomEmojis } from '@/custom-emojis.js';
+import { customEmojis, fetchCustomEmojis } from '@/custom-emojis.js';
 import { prefer } from '@/preferences.js';
 import { $i } from '@/i.js';
 import { launchPlugins } from '@/plugin.js';
@@ -246,9 +246,9 @@ export async function common(createVue: () => Promise<App<Element>>) {
 	}
 	//#endregion
 
-	try {
-		await fetchCustomEmojis();
-	} catch (err) { /* empty */ }
+	// 絵文字の一覧は、画面の部品の読み込みと並べて取りにいく。
+	// 待つのは、ログインしていて前に取った一覧も無いときだけ（あとから届いた分は findCustomEmoji で引き直される）
+	const customEmojisPromise = fetchCustomEmojis().catch(() => { /* empty */ });
 
 	// analytics
 	fetchInstanceMetaPromise.then(async () => {
@@ -264,6 +264,8 @@ export async function common(createVue: () => Promise<App<Element>>) {
 	});
 
 	const app = await createVue();
+
+	if ($i && customEmojis.value.length === 0) await customEmojisPromise;
 
 	if (_DEV_) {
 		app.config.performance = true;

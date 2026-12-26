@@ -37,7 +37,7 @@ import { getEmojiNameFromReaction, isLocalCustomEmojiReaction } from '@@/js/emoj
 import XReaction from '@/components/MkReactionsViewer.reaction.vue';
 import { $i } from '@/i.js';
 import { prefer } from '@/preferences.js';
-import { customEmojisMap } from '@/custom-emojis.js';
+import { findCustomEmoji } from '@/custom-emojis.js';
 import { DI } from '@/di.js';
 
 const props = withDefaults(defineProps<{
@@ -78,7 +78,7 @@ function canReact(reaction: string) {
 	if (!$i) return false;
 	// TODO: CheckPermissions
 	return isLocalCustomEmojiReaction(reaction)
-		? customEmojisMap.has(getEmojiNameFromReaction(reaction))
+		? findCustomEmoji(getEmojiNameFromReaction(reaction)) != null
 		: isSupportedEmoji(reaction);
 }
 

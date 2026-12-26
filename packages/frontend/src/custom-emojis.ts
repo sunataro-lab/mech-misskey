@@ -26,7 +26,17 @@ watch(customEmojis, emojis => {
 	for (const emoji of emojis) {
 		customEmojisMap.set(emoji.name, emoji);
 	}
-}, { immediate: true });
+}, { immediate: true, flush: 'sync' }); // 一覧が替わったのを見て描き直す側が、古い対応表を引かないように同期で写す
+
+/**
+ * 名前からカスタム絵文字を引く。見つからないときは一覧に依存しておくので、
+ * computed の中で使うと、あとから一覧が届いたときに引き直される
+ */
+export function findCustomEmoji(name: string): Misskey.entities.EmojiSimple | undefined {
+	const emoji = customEmojisMap.get(name);
+	if (emoji == null) void customEmojis.value;
+	return emoji;
+}
 
 export function addCustomEmoji(emoji: Misskey.entities.EmojiSimple) {
 	customEmojis.value = [emoji, ...customEmojis.value];
