@@ -13,6 +13,8 @@ import { LAMINA_PRESETS, LAYUP_MAX_LENGTH, abd, invert, laminaProblem, parseLayu
 import type { Abd, M3 } from '@/utility/composite.js';
 import type { Lamina, LaminaKey } from '@/utility/composite.js';
 
+export { CAE_FILE_SUFFIX, isCaeFile } from '@/utility/cae-file.js';
+
 export type Vec2 = [number, number];
 
 export type CaeTarget =
@@ -346,15 +348,6 @@ export const CAE_LIMITS = {
 	/** JSON のファイルの大きさ [byte] */
 	fileBytes: 64 * 1024,
 };
-
-export const CAE_FILE_SUFFIX = '.mechcae.json';
-
-/** 添付が CAE のモデルのファイルか（名前の末尾で決める。種類は JSON・テキスト・不明のどれか） */
-export function isCaeFile(file: { type: string; name: string }): boolean {
-	const type = file.type.toLowerCase();
-	if (type !== 'application/json' && type !== 'text/plain' && type !== 'application/octet-stream' && type !== '') return false;
-	return file.name.toLowerCase().endsWith(CAE_FILE_SUFFIX);
-}
 
 /** sessionStorage で編集ページにモデルを渡すときの鍵（添付の帯から開くとき） */
 export const CAE_HANDOFF_KEY = 'mechCaeHandoff';
