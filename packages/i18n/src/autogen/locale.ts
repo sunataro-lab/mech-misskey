@@ -20947,7 +20947,7 @@ export interface Locale extends ILocale {
              */
             "progress": ParameterizedString<"month">;
             /**
-             * ノートが多く、1 か月分を読み込めませんでした
+             * ノートが多すぎて、1 か月分も読み込めませんでした
              */
             "tooMany": string;
             /**

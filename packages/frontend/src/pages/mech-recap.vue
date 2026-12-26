@@ -13,23 +13,22 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div :class="$style.heroDesc">{{ i18n.ts._mech._recap.description }}</div>
 			</div>
 
-			<div v-if="result == null" class="_panel" :class="$style.panel">
-				<div v-if="running" :class="$style.center" aria-busy="true">
-					<MkLoading mini/>
-					<div v-if="readMonth != null">{{ i18n.tsx._mech._recap.progress({ month: monthText(readMonth) }) }}</div>
-					<MkButton rounded @click="stop">{{ i18n.ts.abort }}</MkButton>
-				</div>
-				<div v-else-if="tooMany" :class="$style.center" role="alert">{{ i18n.ts._mech._recap.tooMany }}</div>
+			<!-- 進み具合と完了を読み上げるための入れ物。中の文だけを替える -->
+			<div role="status" :class="$style.srOnly">{{ statusText }}</div>
+
+			<div v-if="result == null" ref="panel" class="_panel" :class="$style.panel">
+				<div v-if="tooMany" :class="$style.center" role="alert">{{ i18n.ts._mech._recap.tooMany }}</div>
 				<div v-else :class="$style.center">
+					<MkLoading v-if="running" mini/>
 					<div v-if="failed" role="alert" :class="$style.failed">{{ i18n.ts._mech._recap.failed }}</div>
-					<div v-if="readMonth != null">{{ i18n.tsx._mech._recap.progress({ month: monthText(readMonth) }) }}</div>
-					<MkButton primary rounded @click="start">{{ readMonth != null ? i18n.ts._mech._recap.resume : i18n.ts._mech._recap.start }}</MkButton>
+					<div v-if="progressText != null">{{ progressText }}</div>
+					<MkButton :primary="!running" rounded @click="running ? stop() : start()">{{ running ? i18n.ts.abort : progressText != null ? i18n.ts._mech._recap.resume : i18n.ts._mech._recap.start }}</MkButton>
 				</div>
 			</div>
 
 			<template v-else>
 				<div class="_panel" :class="$style.panel">
-					<div :class="$style.subtitle" role="heading" aria-level="2">{{ i18n.ts._mech._recap.notes }}</div>
+					<div ref="heading" :class="$style.subtitle" role="heading" aria-level="2" tabindex="-1">{{ i18n.ts._mech._recap.notes }}</div>
 					<div :class="$style.count">{{ i18n.tsx._mech._recap.count({ n: number(result.count) }) }}</div>
 					<div v-if="period != null" :class="$style.note">{{ period }}</div>
 				</div>
@@ -40,7 +39,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<ol :class="$style.list">
 							<li v-for="m in result.mfm.slice(0, RECAP_TOP_MFM)" :key="m.name">
 								<div :class="$style.row">
-									<span :class="$style.rowMain">{{ mfmName(m.name) }}</span>
+									<span :class="$style.rowName">{{ mfmName(m.name) }}</span>
 									<span :class="$style.rowSub">{{ i18n.tsx._mech._recap.count({ n: number(m.count) }) }}</span>
 								</div>
 							</li>
@@ -54,8 +53,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div :class="$style.subtitle" role="heading" aria-level="2">{{ i18n.ts._mech._recap.top }}</div>
 					<ol v-if="result.topNotes.length > 0" :class="$style.list">
 						<li v-for="n in result.topNotes" :key="n.id">
-							<MkA :to="`/notes/${n.id}`" :class="$style.row">
-								<span :class="$style.rowMain">{{ summaryOf(n) }}</span>
+							<MkA :to="`/notes/${n.id}`" :class="[$style.row, $style.link]" :title="summaryOf(n)">
+								<span :class="$style.rowMain"><Mfm :text="summaryOf(n)" :plain="true" :nowrap="true" :author="n.user"/></span>
 								<span :class="$style.rowSub">{{ i18n.tsx._mech._recap.reactions({ n: number(n.reactionCount) }) }}</span>
 							</MkA>
 						</li>
@@ -64,7 +63,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 
 				<div v-if="result.count > 0" :class="$style.center">
-					<MkButton primary rounded @click="share"><i class="ti ti-pencil"></i> {{ i18n.ts._mech._lab.builderNote }}</MkButton>
+					<MkButton primary rounded :wait="sharing" @click="share"><i class="ti ti-pencil"></i> {{ i18n.ts._mech._lab.builderNote }}</MkButton>
 				</div>
 			</template>
 
@@ -75,11 +74,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, onDeactivated, onUnmounted, ref, shallowRef, watch } from 'vue';
+import { computed, nextTick, onDeactivated, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import { url } from '@@/js/config.js';
 import { dateTimeFormat } from '@@/js/intl-const.js';
-import type { RecapResult } from '@/utility/mech-recap.js';
+import type { RecapLink, RecapResult } from '@/utility/mech-recap.js';
 import { RECAP_SHARE_MFM, RECAP_TOP_MFM, RecapCollector, pickLink, recapRange, recapYear } from '@/utility/mech-recap.js';
 import MkButton from '@/components/MkButton.vue';
 import number from '@/filters/number.js';
@@ -107,6 +106,11 @@ const tooMany = ref(false);
 const result = shallowRef<RecapResult | null>(null);
 /** 「12 月 30 日時点」や「3 月 1 日以降」。1 年分を全部数えたときは null */
 const period = ref<string | null>(null);
+/** 投稿の文を作っているところ */
+const sharing = ref(false);
+
+const panel = useTemplateRef('panel');
+const heading = useTemplateRef('heading');
 
 let collector: RecapCollector | null = null;
 let startedAt = 0;
@@ -116,12 +120,19 @@ let abort: AbortController | null = null;
 const dateLocale = dateTimeFormat.resolvedOptions().locale;
 
 function dateText(time: number): string {
-	return new Date(time).toLocaleDateString(dateLocale, { month: 'long', day: 'numeric' });
+	return new Date(time).toLocaleDateString(dateLocale, { calendar: 'gregory', month: 'long', day: 'numeric' });
 }
 
 function monthText(time: number): string {
-	return new Date(time).toLocaleDateString(dateLocale, { month: 'long' });
+	return new Date(time).toLocaleDateString(dateLocale, { calendar: 'gregory', month: 'long' });
 }
+
+const progressText = computed(() => readMonth.value == null ? null : i18n.tsx._mech._recap.progress({ month: monthText(readMonth.value) }));
+
+const statusText = computed(() => {
+	if (result.value != null) return i18n.tsx._mech._recap.shareNotes({ n: number(result.value.count) });
+	return running.value ? progressText.value ?? i18n.ts.loading : '';
+});
 
 function periodText(since: number | null): string | null {
 	const parts: string[] = [];
@@ -132,7 +143,8 @@ function periodText(since: number | null): string | null {
 
 async function start(): Promise<void> {
 	if (running.value) return;
-	if (collector == null) {
+	// まだ何も読めていなければ、「いつ時点」の日付ごと始め直す
+	if (collector == null || readMonth.value == null) {
 		startedAt = Date.now();
 		collector = new RecapCollector(year.value);
 	}
@@ -164,7 +176,10 @@ async function start(): Promise<void> {
 		}
 		const r = current.result();
 		period.value = periodText(r.since);
+		// 押したボタンが消えるので、そこにあったフォーカスは結果の見出しに移す
+		const hadFocus = panel.value?.contains(window.document.activeElement) ?? false;
 		result.value = r;
+		if (hadFocus) nextTick(() => heading.value?.focus());
 	} catch {
 		// 中止と、別の年に移ったあとの失敗は知らせない
 		if (abort === controller && !controller.signal.aborted) failed.value = true;
@@ -191,10 +206,16 @@ watch(year, () => {
 	tooMany.value = false;
 	result.value = null;
 	period.value = null;
+	sharing.value = false;
 });
 
-onDeactivated(stop);
-onUnmounted(stop);
+function leave(): void {
+	stop();
+	sharing.value = false;
+}
+
+onDeactivated(leave);
+onUnmounted(leave);
 
 function mfmName(name: string): string {
 	return (i18n.ts._mech._lab.mfm as Record<string, string | undefined>)[name] ?? name;
@@ -205,9 +226,19 @@ function summaryOf(note: Misskey.entities.Note): string {
 }
 
 /** 投稿フォームを開くところまで。MFM は図にならないよう名前で書き、ノートの本文は写さない */
-function share(): void {
+async function share(): Promise<void> {
 	const r = result.value;
-	if (r == null) return;
+	if (r == null || sharing.value) return;
+	let link: RecapLink | null = null;
+	if (r.links.length > 0) {
+		// 過去のノートを隠す設定は、手元の $i が古いことがあるので取り直す。確かめられないときはリンクしない
+		sharing.value = true;
+		const me = await misskeyApi('i').catch(() => null);
+		// 待つあいだにページを離れたか、年を変えた
+		if (!sharing.value || result.value !== r) return;
+		sharing.value = false;
+		if (me != null) link = pickLink(r.links, me, Date.now());
+	}
 	const title = i18n.tsx._mech._recap.title({ year: year.value.toString() });
 	const lines = [
 		period.value != null ? i18n.tsx._mech._recap.shareTitle({ title, period: period.value }) : title,
@@ -218,7 +249,6 @@ function share(): void {
 			list: r.mfm.slice(0, RECAP_SHARE_MFM).map(m => i18n.tsx._mech._recap.shareMfmItem({ name: mfmName(m.name), n: number(m.count) })).join(i18n.ts._mech._recap.separator),
 		}));
 	}
-	const link = pickLink(r.links, $i, Date.now());
 	if (link != null) lines.push(i18n.tsx._mech._recap.shareTop({ link: `${url}/notes/${link.id}` }));
 	os.post({ initialText: `${lines.join('\n')}\n#MechRecap`, instant: true });
 }
@@ -247,6 +277,15 @@ definePage(() => ({
 
 .panel {
 	padding: 16px;
+}
+
+.srOnly {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
 }
 
 .center {
@@ -288,6 +327,17 @@ definePage(() => ({
 	gap: 12px;
 	align-items: baseline;
 	padding: 6px 0;
+}
+
+.link:hover {
+	text-decoration: none;
+	color: var(--MI_THEME-accent);
+}
+
+.rowName {
+	flex: 1;
+	min-width: 0;
+	overflow-wrap: anywhere;
 }
 
 .rowMain {

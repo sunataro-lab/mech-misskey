@@ -19,13 +19,15 @@ import type { RecapPageParams, RecapResult } from '@/utility/mech-recap.js';
 import { MFM_CATALOG } from '@/utility/mech-mfm-catalog.js';
 import { i18n } from '@/i18n.js';
 
-const { apiMock, postMock, account } = vi.hoisted(() => ({
+const { apiMock, meMock, postMock, account } = vi.hoisted(() => ({
 	apiMock: vi.fn(),
+	meMock: vi.fn(),
 	postMock: vi.fn(),
-	account: { id: 'me', username: 'me', token: 't', policies: {}, makeNotesHiddenBefore: null as number | null, makeNotesFollowersOnlyBefore: null as number | null },
+	account: { id: 'me', username: 'me', token: 't', policies: {} },
 }));
 vi.mock('@/utility/misskey-api.js', async importOriginal => ({ ...await importOriginal<object>(), misskeyApi: (endpoint: string, ...rest: unknown[]) => {
 	// ほかの部品が起動のときに呼ぶものは、空で返す
+	if (endpoint === 'i') return meMock();
 	return endpoint === 'users/notes' ? apiMock(endpoint, ...rest) : Promise.resolve([]);
 } }));
 vi.mock('@/os.js', async importOriginal => ({ ...await importOriginal<object>(), post: postMock }));
@@ -298,6 +300,7 @@ describe('ページ', () => {
 
 	beforeEach(() => {
 		vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+		meMock.mockResolvedValue({});
 		vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
 		vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} });
 	});
@@ -307,9 +310,8 @@ describe('ページ', () => {
 		vi.useRealTimers();
 		vi.unstubAllGlobals();
 		apiMock.mockReset();
+		meMock.mockReset();
 		postMock.mockReset();
-		account.makeNotesHiddenBefore = null;
-		account.makeNotesFollowersOnlyBefore = null;
 	});
 
 	async function open(props: { year?: string } = {}) {
@@ -348,7 +350,7 @@ describe('ページ', () => {
 		await vi.waitFor(() => button(r, i18n.ts._mech._lab.builderNote));
 		expect(r.container.textContent).not.toContain('himitsu');
 		await fireEvent.click(button(r, i18n.ts._mech._lab.builderNote));
-		expect(postMock).toHaveBeenCalledTimes(1);
+		await vi.waitFor(() => expect(postMock).toHaveBeenCalledTimes(1));
 		const text = postMock.mock.calls[0][0].initialText as string;
 		expect(text.split('\n')).toEqual([
 			expect.stringMatching(/^2026 in Review \(as of .+\)$/),
@@ -367,14 +369,52 @@ describe('ページ', () => {
 		await fireEvent.click(button(r, t.start));
 		await vi.waitFor(() => button(r, i18n.ts._mech._lab.builderNote));
 		const shared = async () => {
+			postMock.mockReset();
 			await fireEvent.click(button(r, i18n.ts._mech._lab.builderNote));
-			return postMock.mock.lastCall![0].initialText as string;
+			await vi.waitFor(() => expect(postMock).toHaveBeenCalledTimes(1));
+			return postMock.mock.calls[0][0].initialText as string;
 		};
 		expect(await shared()).toContain('/notes/n000001');
-		account.makeNotesHiddenBefore = new Date(2026, 9, 1).getTime() / 1000;
+		// 手元の $i ではなく、取り直した設定で決める
+		meMock.mockResolvedValue({ makeNotesHiddenBefore: new Date(2026, 9, 1).getTime() / 1000 });
 		expect(await shared()).toContain('/notes/n000002');
-		account.makeNotesHiddenBefore = NOW / 1000;
+		meMock.mockResolvedValue({ makeNotesFollowersOnlyBefore: NOW / 1000 });
 		expect(await shared()).not.toContain('/notes/');
+		// 確かめられないときはリンクしない
+		meMock.mockRejectedValue(new Error('offline'));
+		expect(await shared()).not.toContain('/notes/');
+	});
+
+	test('設定を確かめるあいだにページを離れたら、投稿フォームを開かない', async () => {
+		serve([note(1, { reactionCount: 9 })]);
+		let resolve = (_: object) => {};
+		meMock.mockReturnValue(new Promise(r => { resolve = r; }));
+		const r = await open();
+		await fireEvent.click(button(r, t.start));
+		await vi.waitFor(() => button(r, i18n.ts._mech._lab.builderNote));
+		await fireEvent.click(button(r, i18n.ts._mech._lab.builderNote));
+		r.unmount();
+		resolve({});
+		await new Promise(done => window.setTimeout(done, 0));
+		expect(postMock).not.toHaveBeenCalled();
+	});
+
+	test('進み具合と完了を読み上げの入れ物に出し、完了したらフォーカスを結果に移す', async () => {
+		let release = (_: Note[]) => {};
+		apiMock.mockResolvedValueOnce([note(1)]).mockReturnValueOnce(new Promise(r => { release = r; }));
+		const r = await open();
+		const status = r.container.querySelector('[role="status"]')!;
+		expect(status.textContent).toBe('');
+		const b = button(r, t.start);
+		b.focus();
+		await fireEvent.click(b);
+		await vi.waitFor(() => expect(status.textContent).toBe('Loaded back to June'));
+		// ボタンは作り直さず、文だけ替える
+		expect(button(r, i18n.ts.abort)).toBe(b);
+		expect(window.document.activeElement).toBe(b);
+		release([]);
+		await vi.waitFor(() => expect(status.textContent).toBe('Notes posted: 1'));
+		expect(window.document.activeElement?.textContent).toBe(t.notes);
 	});
 
 	test('途中で止めたときの進み具合は月で出し、読み込んだ件数は出さない', async () => {
