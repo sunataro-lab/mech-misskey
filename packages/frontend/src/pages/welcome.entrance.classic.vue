@@ -44,6 +44,7 @@ import { instance as meta } from '@/instance.js';
 const sceneFailed = ref(false);
 const MkMechEntrance = defineAsyncComponent({
 	loader: () => import('@/components/MkMechEntrance.vue'),
+	suspensible: false, // 届くのを待たずに、登録のカードを出す
 	onError: (_err, _retry, fail) => {
 		sceneFailed.value = true;
 		fail();
@@ -75,6 +76,7 @@ misskeyApiGet('federation/instances', {
 	height: 100cqh;
 	overflow: auto;
 	overscroll-behavior: contain;
+	background: #142a62; // 空が出るまでの間も、白いロゴを読めるようにする
 }
 
 .bg {

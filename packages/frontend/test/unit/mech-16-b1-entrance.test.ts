@@ -142,6 +142,22 @@ describe('入口の場面', () => {
 		expect(isMoving(mount().container)).toBe(false);
 	});
 
+	test('端末の設定が変わって動き出したときも、ロケットはその場から飛び立つ', async () => {
+		reduced = true;
+		let change = () => {};
+		vi.stubGlobal('matchMedia', (q: string) => ({
+			get matches() { return /reduced-motion/.test(q) && reduced; },
+			addEventListener: (_: string, cb: () => void) => { if (/reduced-motion/.test(q)) change = cb; }, removeEventListener: () => {},
+		}));
+		const { container } = mount();
+		expect(container.querySelector('[class*=takeoff]')).toBeNull();
+		reduced = false;
+		change();
+		await nextTick();
+		expect(isMoving(container)).toBe(true);
+		expect(container.querySelector('[class*=takeoff]')).not.toBeNull();
+	});
+
 	test('画面が隠れたとき、帯が画面の外に出たときは止める', async () => {
 		narrow = true;
 		const { container, queryByRole } = mount();

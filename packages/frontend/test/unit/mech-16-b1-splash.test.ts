@@ -8,7 +8,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { cssDataUri, splashImages } from '@/utility/mech-entrance-art.js';
 
 const css = readFileSync(resolve(import.meta.dirname, '../../public/loader/style.css'), 'utf-8');
@@ -50,5 +50,37 @@ describe('起動画面を消す処理', () => {
 		expect(body).toMatch(/setTimeout\(\(\) => \{\s*splash\.remove\(\);\s*\}, 1000\)/);
 		expect(body).toMatch(/if \(prefer\.s\.animation && !window\.matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches\) splash\.classList\.add\('launch'\)/);
 		expect(added).toContain('#splash.launch::after');
+	});
+});
+
+describe('起動に失敗したとき', () => {
+	const boot = readFileSync(resolve(import.meta.dirname, '../../public/loader/boot.js'), 'utf-8');
+
+	afterEach(() => {
+		window.localStorage.removeItem('forceError');
+		window.onerror = null;
+		window.onunhandledrejection = null;
+		window.document.body.innerHTML = '';
+		vi.restoreAllMocks();
+	});
+
+	test.each([
+		['forceError', 'FORCED_ERROR'],
+		['読み込んでいる途中の例外', 'SOMETHING_HAPPENED'],
+	])('%s: エラーの画面に替わり、歯車の起動画面は残らない', async (kind, code) => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		window.document.body.innerHTML = '<div id="splash"></div><div id="misskey_app"></div>';
+		if (kind === 'forceError') window.localStorage.setItem('forceError', '1');
+		// 本体の読み込みは、終わらない形に置き換える
+		const src = boot.replace(/await import\([\s\S]*?\n\t\t\t\.catch/, 'await new Promise(() => {}).catch');
+		expect(src).not.toBe(boot);
+		new Function('LANGS', 'CLIENT_ENTRY', src)(['ja-JP', 'en-US'], null);
+		if (kind !== 'forceError') {
+			expect(window.document.getElementById('splash')).not.toBeNull();
+			window.onerror!('boom');
+		}
+		await vi.waitFor(() => expect(window.document.getElementById('errorInfo')?.textContent).toContain(code));
+		expect(window.document.getElementById('splash')).toBeNull();
+		expect(window.document.querySelector('h1')).not.toBeNull();
 	});
 });

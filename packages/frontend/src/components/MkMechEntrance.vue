@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<svg v-if="sky.starOpacity > 0" :class="$style.stars" :style="{ opacity: sky.starOpacity }" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
 			<circle v-for="(s, i) in STARS" :key="i" :cx="s.x * 1600" :cy="s.y * 1000" :r="s.r" :opacity="s.o" fill="#fff"/>
 		</svg>
-		<div v-if="sky.sunOpacity > 0" :class="$style.sun" :style="{ left: `${sky.sunX}%`, top: `${sky.sunY}%`, opacity: sky.sunOpacity, '--sun': sky.sun }"></div>
+		<div v-if="sky.sunOpacity > 0" :class="$style.sun" :style="{ left: `${sky.sunX}%`, top: `max(${sky.sunY}%, 190px)`, opacity: sky.sunOpacity, '--sun': sky.sun }"></div>
 	</div>
 
 	<div :class="[$style.stage, narrow ? $style.strip : $style.wide]" aria-hidden="true">
@@ -45,8 +45,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</div>
 
-	<!-- 帯が画面の外にある間は、止めるものが無く、カードにかぶるだけなので隠す -->
-	<button v-show="inView" v-tooltip="label" class="_button" :class="$style.button" type="button" :aria-label="label" @click="toggle" @keydown.enter.stop>
+	<!-- 帯が画面の外にある間は、止めるものが無く、カードにかぶるだけなので消す -->
+	<button v-if="inView" v-tooltip="label" class="_button" :class="$style.button" type="button" :aria-label="label" @click="toggle" @keydown.enter.stop>
 		<i :class="moving ? 'ti ti-player-pause' : 'ti ti-player-play'"></i>
 	</button>
 </div>
@@ -92,10 +92,11 @@ const label = computed(() => moving.value ? i18n.ts._mech._entrance.pause : i18n
 
 function toggle(): void {
 	const next = !moving.value;
-	fromRest.value = next;
 	choice.value = next;
 	miLocalStorage.setItem(CHOICE_KEY, next ? 'on' : 'off');
 }
+
+watch(moving, (v) => { fromRest.value = v; });
 
 function onReduceChange(): void {
 	reduce.value = reduceQuery.matches;
@@ -381,14 +382,14 @@ onUnmounted(() => {
 
 .button {
 	position: fixed;
-	right: 16px;
-	bottom: 16px;
-	z-index: 1; // カードとサーバーの一覧より手前
+	right: max(16px, env(safe-area-inset-right, 0px));
+	bottom: max(16px, env(safe-area-inset-bottom, 0px));
+	z-index: 2; // カードの中身（1）とサーバーの一覧より手前
 	width: 36px;
 	height: 36px;
 	border-radius: 100%;
 	color: var(--MI_THEME-fg);
-	background: color(from var(--MI_THEME-panel) srgb r g b / 0.6);
+	background: color(from var(--MI_THEME-panel) srgb r g b / 0.85);
 	-webkit-backdrop-filter: var(--MI-blur, blur(15px));
 	backdrop-filter: var(--MI-blur, blur(15px));
 
@@ -397,7 +398,7 @@ onUnmounted(() => {
 	}
 
 	&:focus-visible {
-		outline: solid 2px var(--MI_THEME-focus);
+		outline: solid 2px var(--MI_THEME-accent);
 		outline-offset: 2px;
 	}
 }

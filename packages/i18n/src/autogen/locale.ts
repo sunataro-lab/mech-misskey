@@ -25780,11 +25780,11 @@ export interface Locale extends ILocale {
         };
         "_entrance": {
             /**
-             * 背景のアニメーションを動かす
+             * 背景のアニメーションを再生
              */
             "play": string;
             /**
-             * 背景のアニメーションを止める
+             * 背景のアニメーションを停止
              */
             "pause": string;
         };
