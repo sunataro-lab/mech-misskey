@@ -20493,7 +20493,7 @@ export interface Locale extends ILocale {
              */
             "description": string;
             /**
-             * パブリックとホームのノートを集計します。フォロワーと指名のノート、リノートは数えません。ミュートやブロックの関係がある相手への返信と引用は、数に入らないことがあります
+             * パブリックとホームのノートを集計します。フォロワーと指名のノート、リノートは数えません。ミュートしたチャンネルに投稿したノートと、ミュートやブロックの関係がある相手への返信と引用は、数に入らないことがあります。数える MFM は製図・計算のものだけで、Misskey に元からあるものは数えません。ノートが多いときは、最後まで読み込めた月だけを集計します
              */
             "scope": string;
             /**
@@ -20505,9 +20505,13 @@ export interface Locale extends ILocale {
              */
             "resume": string;
             /**
-             * {n} 件のノートを読み込みました
+             * {month}まで読み込みました
              */
-            "progress": ParameterizedString<"n">;
+            "progress": ParameterizedString<"month">;
+            /**
+             * ノートが多く、1 か月分を読み込めませんでした
+             */
+            "tooMany": string;
             /**
              * ノートの読み込みに失敗しました
              */

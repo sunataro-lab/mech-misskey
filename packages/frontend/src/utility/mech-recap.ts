@@ -67,21 +67,37 @@ export function isHiddenByTime(hiddenBefore: number | null | undefined, createdA
 		: createdAt / 1000 <= hiddenBefore;
 }
 
-/** 投稿の文にリンクを入れてよいノートか */
-export function isLinkable(note: Misskey.entities.Note, hiddenBefore: number | null | undefined, now: number): boolean {
+/** 投稿の文にリンクを入れてよい公開範囲か。日時で隠す設定は、投稿の文を作るときに pickLink で見る */
+export function isLinkable(note: Misskey.entities.Note): boolean {
 	if (note.visibility !== 'public' || note.localOnly) return false;
-	if (note.channelId != null && note.channel?.isSensitive !== false) return false;
-	return !isHiddenByTime(hiddenBefore, Date.parse(note.createdAt), now);
+	return note.channelId == null || note.channel?.isSensitive === false;
 }
 
+type Ranked = Pick<Misskey.entities.Note, 'id' | 'reactionCount' | 'renoteCount'>;
+
 /** 反応の多い順。同じならリノートの多いほう、それも同じなら新しいほう */
-function byReactions(a: Misskey.entities.Note, b: Misskey.entities.Note): number {
+function byReactions(a: Ranked, b: Ranked): number {
 	return b.reactionCount - a.reactionCount
 		|| b.renoteCount - a.renoteCount
 		|| (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
 }
 
-export type RecapStatus = 'done' | 'capped' | 'aborted';
+/** リンクの候補。公開範囲の設定はあとから変わるので、1 つに決めずに残しておく */
+export type RecapLink = Ranked & { createdAt: number };
+
+/** 投稿の文でリンクするノート。過去のノートを隠す設定は、呼んだときの値で見る */
+export function pickLink(links: readonly RecapLink[], settings: {
+	makeNotesHiddenBefore?: number | null;
+	makeNotesFollowersOnlyBefore?: number | null;
+}, now: number): RecapLink | null {
+	return links
+		.filter(l => !isHiddenByTime(settings.makeNotesHiddenBefore, l.createdAt, now) && !isHiddenByTime(settings.makeNotesFollowersOnlyBefore, l.createdAt, now))
+		.sort(byReactions)
+		.at(0) ?? null;
+}
+
+/** capped は上限で止めて、丸ごと読めた月だけを数えたとき。tooMany は丸ごと読めた月が無いとき */
+export type RecapStatus = 'done' | 'capped' | 'tooMany' | 'aborted';
 
 export type RecapPageParams = {
 	limit: number;
@@ -96,30 +112,71 @@ export type RecapResult = {
 	/** 多い順の MFM */
 	mfm: { name: string; count: number }[];
 	topNotes: Misskey.entities.Note[];
-	/** 投稿の文でリンクするノート */
-	linkNote: Misskey.entities.Note | null;
-	/** 読み込んだうちでいちばん古い日時。上限で止めたときに「いつからの分か」を出すために使う */
-	oldest: number | null;
+	links: RecapLink[];
+	/** 上限で止めたとき、数えた月の始まり。1 年分を読めたときは null */
+	since: number | null;
 };
 
-/** 1 年分の集計。途中で止まっても、run をもう一度呼べば続きから読む */
+/** その日時が入る月の始まり（端末の時刻の帯で） */
+function monthStart(time: number): number {
+	const d = new Date(time);
+	return new Date(d.getFullYear(), d.getMonth(), 1).getTime();
+}
+
+function nextMonth(start: number): number {
+	const d = new Date(start);
+	return new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime();
+}
+
+/** 数えるノートの集計 */
+class Tally {
+	public count = 0;
+	public mfm = new Map<string, number>();
+	public topNotes: Misskey.entities.Note[] = [];
+	public links: RecapLink[] = [];
+
+	public add(note: Misskey.entities.Note): void {
+		this.count++;
+		for (const name of mechMfmNames(note)) this.addMfm(name, 1);
+		if (note.reactionCount === 0) return;
+		this.addTop([note]);
+		if (isLinkable(note)) this.links.push({ id: note.id, reactionCount: note.reactionCount, renoteCount: note.renoteCount, createdAt: Date.parse(note.createdAt) });
+	}
+
+	public merge(other: Tally): void {
+		this.count += other.count;
+		for (const [name, n] of other.mfm) this.addMfm(name, n);
+		this.addTop(other.topNotes);
+		this.links = this.links.concat(other.links);
+	}
+
+	private addMfm(name: string, n: number): void {
+		this.mfm.set(name, (this.mfm.get(name) ?? 0) + n);
+	}
+
+	private addTop(notes: Misskey.entities.Note[]): void {
+		this.topNotes = [...this.topNotes, ...notes].sort(byReactions).slice(0, RECAP_TOP_NOTES);
+	}
+}
+
+/**
+ * 1 年分の集計。途中で止まっても、run をもう一度呼べば続きから読む。
+ * 数は月ごとにまとめ、読み終えた月だけを結果に足す。上限の件数と投稿数の差から、数えないノートの件数が分からないようにするため
+ */
 export class RecapCollector {
-	/** 読み込んだ件数（数えないノートも含む。進み具合の表示だけに使う） */
+	/** 読み込んだ件数。数えないノートも含むので、画面には出さない */
 	public loaded = 0;
-	private count = 0;
-	private mfm = new Map<string, number>();
-	private topNotes: Misskey.entities.Note[] = [];
-	private linkNote: Misskey.entities.Note | null = null;
-	private oldest: number | null = null;
+	/** いま読んでいる月の始まり */
+	public month: number | null = null;
+	/** 読み終えた月の合計と、いま読んでいる月の分 */
+	private total = new Tally();
+	private pending = new Tally();
+	private hasFullMonth = false;
+	private since: number | null = null;
 	private untilId: string | null = null;
 	private readonly range: { since: number; until: number };
 
-	constructor(
-		year: number,
-		private readonly hiddenBefore: number | null | undefined,
-		private readonly now: number,
-		private readonly max = RECAP_MAX_NOTES,
-	) {
+	constructor(year: number, private readonly max = RECAP_MAX_NOTES) {
 		this.range = recapRange(year);
 	}
 
@@ -127,16 +184,32 @@ export class RecapCollector {
 		const createdAt = Date.parse(note.createdAt);
 		// id で切った範囲は端の 1 ミリ秒があいまいなので、日時で見直す
 		if (!(createdAt >= this.range.since && createdAt < this.range.until)) return;
-		this.oldest = createdAt;
+		const month = monthStart(createdAt);
+		if (this.month != null && month < this.month) this.closeMonth();
+		this.month = month;
 		if (note.visibility !== 'public' && note.visibility !== 'home') return;
 		if (Misskey.note.isPureRenote(note)) return;
+		this.pending.add(note);
+	}
 
-		this.count++;
-		for (const name of mechMfmNames(note)) this.mfm.set(name, (this.mfm.get(name) ?? 0) + 1);
-		if (note.reactionCount > 0) {
-			this.topNotes = [...this.topNotes, note].sort(byReactions).slice(0, RECAP_TOP_NOTES);
-			if (isLinkable(note, this.hiddenBefore, this.now) && (this.linkNote == null || byReactions(note, this.linkNote) < 0)) this.linkNote = note;
+	/** いまの月を読み終えたので、結果に足す */
+	private closeMonth(): void {
+		this.hasFullMonth = true;
+		this.total.merge(this.pending);
+		this.pending = new Tally();
+	}
+
+	/** 上限で止める。next は、まだ読んでいないいちばん新しいノート */
+	private cap(next: Misskey.entities.Note): RecapStatus {
+		if (this.month == null) return 'tooMany';
+		if (Date.parse(next.createdAt) < this.month) {
+			this.closeMonth();
+			this.since = this.month;
+		} else {
+			this.pending = new Tally();
+			this.since = nextMonth(this.month);
 		}
+		return this.hasFullMonth ? 'capped' : 'tooMany';
 	}
 
 	/** 新しいほうから 1 ページずつ、1 つ終わってから次を読む。失敗したら例外のまま返す（読めた分は残る） */
@@ -156,8 +229,11 @@ export class RecapCollector {
 				...(this.untilId == null ? { untilDate: this.range.until } : { untilId: this.untilId }),
 			});
 			if (opts.signal.aborted) break;
-			if (page.length === 0) return 'done';
-			if (rest <= 0) return 'capped';
+			if (page.length === 0) {
+				this.closeMonth();
+				return 'done';
+			}
+			if (rest <= 0) return this.cap(page[0]);
 
 			const last = page[page.length - 1].id;
 			if (last === this.untilId) throw new Error('users/notes returned the same page');
@@ -173,12 +249,12 @@ export class RecapCollector {
 	public result(): RecapResult {
 		const order = new Map(MFM_CATALOG.map((e, i) => [e.name, i]));
 		return {
-			count: this.count,
-			mfm: [...this.mfm].map(([name, count]) => ({ name, count }))
+			count: this.total.count,
+			mfm: [...this.total.mfm].map(([name, count]) => ({ name, count }))
 				.sort((a, b) => b.count - a.count || (order.get(a.name) ?? 0) - (order.get(b.name) ?? 0)),
-			topNotes: this.topNotes,
-			linkNote: this.linkNote,
-			oldest: this.oldest,
+			topNotes: this.total.topNotes,
+			links: this.total.links,
+			since: this.since,
 		};
 	}
 }

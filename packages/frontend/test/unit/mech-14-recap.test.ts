@@ -13,16 +13,16 @@ import locales from 'i18n';
 import { components } from '@/components/index.js';
 import { directives } from '@/directives/index.js';
 import {
-	RECAP_MAX_NOTES, RecapCollector, isHiddenByTime, isLinkable, isRecapSeason, mechMfmNames, recapRange, recapYear,
+	RECAP_MAX_NOTES, RecapCollector, isHiddenByTime, isLinkable, isRecapSeason, mechMfmNames, pickLink, recapRange, recapYear,
 } from '@/utility/mech-recap.js';
-import type { RecapPageParams } from '@/utility/mech-recap.js';
+import type { RecapPageParams, RecapResult } from '@/utility/mech-recap.js';
 import { MFM_CATALOG } from '@/utility/mech-mfm-catalog.js';
 import { i18n } from '@/i18n.js';
 
 const { apiMock, postMock, account } = vi.hoisted(() => ({
 	apiMock: vi.fn(),
 	postMock: vi.fn(),
-	account: { id: 'me', username: 'me', token: 't', policies: {}, makeNotesHiddenBefore: null as number | null },
+	account: { id: 'me', username: 'me', token: 't', policies: {}, makeNotesHiddenBefore: null as number | null, makeNotesFollowersOnlyBefore: null as number | null },
 }));
 vi.mock('@/utility/misskey-api.js', async importOriginal => ({ ...await importOriginal<object>(), misskeyApi: (endpoint: string, ...rest: unknown[]) => {
 	// ほかの部品が起動のときに呼ぶものは、空で返す
@@ -67,12 +67,14 @@ function server(notes: Note[]) {
 	};
 }
 
-async function collect(notes: Note[], opts: { hiddenBefore?: number | null; max?: number } = {}) {
+async function collect(notes: Note[], max?: number) {
 	const s = server(notes);
-	const c = new RecapCollector(2026, opts.hiddenBefore, NOW, opts.max);
+	const c = new RecapCollector(2026, max);
 	const status = await c.run({ fetchPage: s.fetchPage, signal: new AbortController().signal });
 	return { status, calls: s.calls, loaded: c.loaded, result: c.result() };
 }
+
+const linkId = (r: RecapResult) => pickLink(r.links, {}, NOW)?.id;
 
 describe('年の範囲', () => {
 	test('1 月は前の年、ほかの月は今年', () => {
@@ -114,7 +116,7 @@ describe('数えるノート', () => {
 		expect(result.count).toBe(2);
 		expect(result.mfm).toEqual([]);
 		expect(result.topNotes.map(n => n.id)).toEqual(['n000003']);
-		expect(result.linkNote?.id).toBe('n000003');
+		expect(linkId(result)).toBe('n000003');
 	});
 
 	test('単なるリノートは数えず、引用は数える', async () => {
@@ -143,9 +145,9 @@ describe('数えるノート', () => {
 			note(4, { reactionCount: 6, channelId: 'c', channel: channel(false) }),
 		]);
 		expect(result.topNotes[0].id).toBe('n000001');
-		expect(result.linkNote?.id).toBe('n000004');
+		expect(linkId(result)).toBe('n000004');
 		// チャンネルの中身が分からないときはリンクしない
-		expect(isLinkable(note(1, { channelId: 'c' }), null, NOW)).toBe(false);
+		expect(isLinkable(note(1, { channelId: 'c' }))).toBe(false);
 	});
 
 	test('「過去のノートを非公開にする」設定の対象にはリンクしない', async () => {
@@ -155,9 +157,23 @@ describe('数えるノート', () => {
 		expect(isHiddenByTime(created / 1000 - 1, created, NOW)).toBe(false);
 		expect(isHiddenByTime(-(NOW - created) / 1000, created, NOW)).toBe(true);
 		expect(isHiddenByTime(-(NOW - created) / 1000 - 1, created, NOW)).toBe(false);
-		const { result } = await collect([note(1, { reactionCount: 3 })], { hiddenBefore: NOW / 1000 });
-		expect(result.count).toBe(1);
-		expect(result.linkNote).toBeNull();
+	});
+
+	test('リンクは、選ぶときの設定で隠れないノートのうち、いちばん反応の多いもの', async () => {
+		const old = note(1, { reactionCount: 9 });
+		const recent = note(2, { reactionCount: 3, createdAt: new Date(2026, 10, 1).toISOString() });
+		const { result } = await collect([old, recent]);
+		expect(result.count).toBe(2);
+		const between = Date.parse(old.createdAt) / 1000 + 1;
+		expect(pickLink(result.links, { makeNotesHiddenBefore: null }, NOW)?.id).toBe('n000001');
+		for (const key of ['makeNotesHiddenBefore', 'makeNotesFollowersOnlyBefore'] as const) {
+			expect(pickLink(result.links, { [key]: between }, NOW)?.id, key).toBe('n000002');
+			// 経過の秒数で決める設定は、時刻が進むと隠れるノートが増える
+			const relative = { [key]: -(NOW - Date.parse(old.createdAt)) / 1000 - 1 };
+			expect(pickLink(result.links, relative, NOW)?.id, key).toBe('n000001');
+			expect(pickLink(result.links, relative, NOW + 2000)?.id, key).toBe('n000002');
+			expect(pickLink(result.links, { [key]: NOW / 1000 }, NOW), key).toBeNull();
+		}
 	});
 });
 
@@ -187,7 +203,7 @@ describe('読み込み', () => {
 	const many = (n: number) => Array.from({ length: n }, (_, i) => note(i + 1));
 
 	test('0 件と 100 件ちょうど。空のページが返るまで 1 つずつ読む', async () => {
-		expect(await collect([])).toMatchObject({ status: 'done', loaded: 0, result: { count: 0, oldest: null } });
+		expect(await collect([])).toMatchObject({ status: 'done', loaded: 0, result: { count: 0, since: null } });
 		const { status, result, calls } = await collect(many(100));
 		expect(status).toBe('done');
 		expect(result.count).toBe(100);
@@ -195,18 +211,55 @@ describe('読み込み', () => {
 		expect(calls[1]).toEqual({ limit: 100, sinceDate: recapRange(2026).since - 1, untilId: 'n000001' });
 	});
 
-	test('上限ちょうどなら done、1 件でも多ければ capped。新しいほうを数える', async () => {
-		expect(await collect(many(250), { max: 250 })).toMatchObject({ status: 'done', loaded: 250 });
-		const over = await collect(many(251), { max: 250 });
-		expect(over).toMatchObject({ status: 'capped', loaded: 250, result: { count: 250 } });
-		expect(over.result.oldest).toBe(Date.parse(note(2).createdAt));
+	/** 月ごとの件数から、新しいほど番号の大きいノートを作る。kind で公開範囲を決める */
+	const byMonth = (counts: [month: number, n: number][], kind: (i: number) => Note['visibility'] = () => 'public') => {
+		let id = 0;
+		return counts.flatMap(([month, n]) => Array.from({ length: n }, (_, i) => note(++id, {
+			createdAt: new Date(2026, month, 1, 0, 0, i).toISOString(), visibility: kind(id), reactionCount: 1, text: '$[gear m=2 z=20]',
+		})));
+	};
+
+	test('上限ちょうどなら done。1 件でも多ければ capped で、丸ごと読めた月だけを数える', async () => {
+		const notes = byMonth([[8, 51], [9, 100], [10, 100]]);
+		expect(await collect(notes, 251)).toMatchObject({ status: 'done', loaded: 251, result: { count: 251, since: null } });
+		const over = await collect(notes, 250);
+		// 9 月は 50 件まで読んだが 1 件残っているので、10 月と 11 月だけ
+		expect(over).toMatchObject({ status: 'capped', loaded: 250, result: { count: 200, since: new Date(2026, 9, 1).getTime() } });
+		expect(over.result.mfm).toEqual([{ name: 'gear', count: 200 }]);
+		expect(Math.min(...over.result.links.map(l => l.createdAt))).toBe(new Date(2026, 9, 1).getTime());
+		expect(over.result.links.length).toBe(200);
 		expect(over.calls.map(c => c.limit)).toEqual([100, 100, 50, 1]);
 		expect(RECAP_MAX_NOTES).toBe(5000);
 	});
 
+	test('上限で止めても、公開していないノートの件数は引き算で分からない', async () => {
+		// 3 件に 1 件がフォロワーのノート。10 月の途中で上限に達する
+		const kind = (i: number) => i % 3 === 0 ? 'followers' : 'public';
+		const { status, loaded, result } = await collect(byMonth([[8, 90], [9, 90], [10, 90]], kind), 150);
+		expect(status).toBe('capped');
+		expect(loaded).toBe(150);
+		// 11 月の 90 件のうち 60 件だけ。読んだ件数は、結果のどこにも出ない
+		expect(result).toMatchObject({ count: 60, since: new Date(2026, 10, 1).getTime() });
+		expect(Object.keys(result).sort()).toEqual(['count', 'links', 'mfm', 'since', 'topNotes']);
+		expect(result.topNotes.every(n => n.visibility === 'public')).toBe(true);
+		// フォロワーのノートが増えて途中の月で読めた件数が変わっても、出る数は同じ
+		const more = await collect(byMonth([[8, 90], [9, 90], [10, 90]], kind), 120);
+		expect([more.result.count, more.result.since]).toEqual([result.count, result.since]);
+	});
+
+	test('月の終わりでちょうど上限に達したら、その月も数える', async () => {
+		const { status, result } = await collect(byMonth([[8, 10], [9, 100], [10, 100]]), 200);
+		expect(status).toBe('capped');
+		expect(result).toMatchObject({ count: 200, since: new Date(2026, 9, 1).getTime() });
+	});
+
+	test('丸ごと読めた月が無ければ tooMany で、何も数えない', async () => {
+		expect(await collect(byMonth([[10, 101]]), 100)).toMatchObject({ status: 'tooMany', result: { count: 0, mfm: [], topNotes: [], links: [] } });
+	});
+
 	test('途中で失敗しても、続きから読んで二重に数えない', async () => {
 		const s = server(many(250));
-		const c = new RecapCollector(2026, null, NOW);
+		const c = new RecapCollector(2026);
 		let calls = 0;
 		const signal = new AbortController().signal;
 		await expect(c.run({ signal, fetchPage: async p => {
@@ -220,7 +273,7 @@ describe('読み込み', () => {
 
 	test('中止したら、待っていたページは数えない', async () => {
 		const s = server(many(250));
-		const c = new RecapCollector(2026, null, NOW);
+		const c = new RecapCollector(2026);
 		const controller = new AbortController();
 		const status = await c.run({ signal: controller.signal, fetchPage: async p => {
 			const page = await s.fetchPage(p);
@@ -234,9 +287,9 @@ describe('読み込み', () => {
 	});
 
 	test('同じページが返り続けても終わる', async () => {
-		const c = new RecapCollector(2026, null, NOW);
+		const c = new RecapCollector(2026);
 		await expect(c.run({ signal: new AbortController().signal, fetchPage: async () => [note(1)] })).rejects.toThrow();
-		expect(c.result().count).toBe(1);
+		expect(c.loaded).toBe(1);
 	});
 });
 
@@ -255,6 +308,8 @@ describe('ページ', () => {
 		vi.unstubAllGlobals();
 		apiMock.mockReset();
 		postMock.mockReset();
+		account.makeNotesHiddenBefore = null;
+		account.makeNotesFollowersOnlyBefore = null;
 	});
 
 	async function open(props: { year?: string } = {}) {
@@ -304,6 +359,54 @@ describe('ページ', () => {
 		]);
 		expect(text).not.toContain('honbun');
 		expect([...mechMfmNames({ text, cw: null })]).toEqual([]);
+	});
+
+	test('集計したあとに過去のノートを隠す設定を変えたら、投稿の文のリンクも変わる', async () => {
+		serve([note(1, { reactionCount: 9 }), note(2, { reactionCount: 3, createdAt: new Date(2026, 10, 1).toISOString() })]);
+		const r = await open();
+		await fireEvent.click(button(r, t.start));
+		await vi.waitFor(() => button(r, i18n.ts._mech._lab.builderNote));
+		const shared = async () => {
+			await fireEvent.click(button(r, i18n.ts._mech._lab.builderNote));
+			return postMock.mock.lastCall![0].initialText as string;
+		};
+		expect(await shared()).toContain('/notes/n000001');
+		account.makeNotesHiddenBefore = new Date(2026, 9, 1).getTime() / 1000;
+		expect(await shared()).toContain('/notes/n000002');
+		account.makeNotesHiddenBefore = NOW / 1000;
+		expect(await shared()).not.toContain('/notes/');
+	});
+
+	test('途中で止めたときの進み具合は月で出し、読み込んだ件数は出さない', async () => {
+		const s = server([note(1), ...Array.from({ length: 110 }, (_, i) => note(i + 2, { visibility: 'followers', createdAt: new Date(2026, 8, 1, 0, 0, i).toISOString() }))]);
+		apiMock.mockImplementationOnce((_e: string, p: RecapPageParams) => s.fetchPage(p)).mockRejectedValueOnce(new Error('offline'));
+		const r = await open();
+		await fireEvent.click(button(r, t.start));
+		await vi.waitFor(() => button(r, t.resume));
+		expect(r.container.textContent).toContain('Loaded back to September');
+		expect(r.container.textContent).not.toMatch(/\b1\d\d\b/);
+	});
+
+	test('上限で止めたら「いつからの分か」を出す。丸ごと読めた月が無ければ、そう知らせる', async () => {
+		// 1 ページに 100 件ずつ、50 ページで上限の 5,000 件になる
+		const notes = (month: (i: number) => number) => Array.from({ length: 5010 }, (_, i) => note(i + 1, { createdAt: new Date(2026, month(i), 1, 0, 0, i).toISOString() }));
+		vi.spyOn(window, 'setTimeout').mockImplementation(((fn: () => void) => { queueMicrotask(fn); return 0; }) as unknown as typeof window.setTimeout);
+		try {
+			serve(notes(i => i < 4000 ? 9 : 10));
+			const r = await open();
+			await fireEvent.click(button(r, t.start));
+			await vi.waitFor(() => expect(r.container.textContent).toContain('since November 1'));
+			expect(r.container.textContent).toContain('1,010');
+			cleanup();
+
+			serve(notes(() => 10));
+			const r2 = await open();
+			await fireEvent.click(button(r2, t.start));
+			await vi.waitFor(() => expect(r2.container.querySelector('[role="alert"]')?.textContent).toBe(t.tooMany));
+			expect(r2.container.textContent).not.toContain(t.notes);
+		} finally {
+			vi.restoreAllMocks();
+		}
 	});
 
 	test('失敗したら知らせ、続きから集計できる', async () => {

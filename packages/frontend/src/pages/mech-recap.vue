@@ -16,13 +16,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div v-if="result == null" class="_panel" :class="$style.panel">
 				<div v-if="running" :class="$style.center" aria-busy="true">
 					<MkLoading mini/>
-					<div>{{ i18n.tsx._mech._recap.progress({ n: number(loaded) }) }}</div>
+					<div v-if="readMonth != null">{{ i18n.tsx._mech._recap.progress({ month: monthText(readMonth) }) }}</div>
 					<MkButton rounded @click="stop">{{ i18n.ts.abort }}</MkButton>
 				</div>
+				<div v-else-if="tooMany" :class="$style.center" role="alert">{{ i18n.ts._mech._recap.tooMany }}</div>
 				<div v-else :class="$style.center">
 					<div v-if="failed" role="alert" :class="$style.failed">{{ i18n.ts._mech._recap.failed }}</div>
-					<div v-if="loaded > 0">{{ i18n.tsx._mech._recap.progress({ n: number(loaded) }) }}</div>
-					<MkButton primary rounded @click="start">{{ loaded > 0 ? i18n.ts._mech._recap.resume : i18n.ts._mech._recap.start }}</MkButton>
+					<div v-if="readMonth != null">{{ i18n.tsx._mech._recap.progress({ month: monthText(readMonth) }) }}</div>
+					<MkButton primary rounded @click="start">{{ readMonth != null ? i18n.ts._mech._recap.resume : i18n.ts._mech._recap.start }}</MkButton>
 				</div>
 			</div>
 
@@ -77,9 +78,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, onDeactivated, onUnmounted, ref, shallowRef, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import { url } from '@@/js/config.js';
-import { versatileLang } from '@@/js/intl-const.js';
+import { dateTimeFormat } from '@@/js/intl-const.js';
 import type { RecapResult } from '@/utility/mech-recap.js';
-import { RECAP_SHARE_MFM, RECAP_TOP_MFM, RecapCollector, recapRange, recapYear } from '@/utility/mech-recap.js';
+import { RECAP_SHARE_MFM, RECAP_TOP_MFM, RecapCollector, pickLink, recapRange, recapYear } from '@/utility/mech-recap.js';
 import MkButton from '@/components/MkButton.vue';
 import number from '@/filters/number.js';
 import { getNoteSummary } from '@/utility/get-note-summary.js';
@@ -99,7 +100,10 @@ const year = computed(() => recapYear(props.year, new Date()));
 
 const running = ref(false);
 const failed = ref(false);
-const loaded = ref(0);
+/** 読み込んだところの月。件数は、公開していないノートの分も入るので出さない */
+const readMonth = ref<number | null>(null);
+/** ノートが多く、丸ごと読めた月が無かった */
+const tooMany = ref(false);
 const result = shallowRef<RecapResult | null>(null);
 /** 「12 月 30 日時点」や「3 月 1 日以降」。1 年分を全部数えたときは null */
 const period = ref<string | null>(null);
@@ -108,13 +112,20 @@ let collector: RecapCollector | null = null;
 let startedAt = 0;
 let abort: AbortController | null = null;
 
+// 表示言語のコードには Intl が受け付けないものがある（kab-KAB など）ので、使えると分かっている dateTimeFormat の言語にそろえる
+const dateLocale = dateTimeFormat.resolvedOptions().locale;
+
 function dateText(time: number): string {
-	return new Date(time).toLocaleDateString(versatileLang, { month: 'long', day: 'numeric' });
+	return new Date(time).toLocaleDateString(dateLocale, { month: 'long', day: 'numeric' });
 }
 
-function periodText(capped: boolean, oldest: number | null): string | null {
+function monthText(time: number): string {
+	return new Date(time).toLocaleDateString(dateLocale, { month: 'long' });
+}
+
+function periodText(since: number | null): string | null {
 	const parts: string[] = [];
-	if (capped && oldest != null) parts.push(i18n.tsx._mech._recap.since({ date: dateText(oldest) }));
+	if (since != null) parts.push(i18n.tsx._mech._recap.since({ date: dateText(since) }));
 	if (startedAt < recapRange(year.value).until) parts.push(i18n.tsx._mech._recap.asOf({ date: dateText(startedAt) }));
 	return parts.length > 0 ? parts.join(i18n.ts._mech._recap.separator) : null;
 }
@@ -123,7 +134,7 @@ async function start(): Promise<void> {
 	if (running.value) return;
 	if (collector == null) {
 		startedAt = Date.now();
-		collector = new RecapCollector(year.value, $i.makeNotesHiddenBefore, startedAt);
+		collector = new RecapCollector(year.value);
 	}
 	const current = collector;
 	const controller = new AbortController();
@@ -142,13 +153,17 @@ async function start(): Promise<void> {
 				...params,
 			}, undefined, controller.signal),
 			onProgress: () => {
-				if (abort === controller) loaded.value = current.loaded;
+				if (abort === controller) readMonth.value = current.month;
 			},
 			pause: () => new Promise(resolve => window.setTimeout(resolve, 50)),
 		});
 		if (abort !== controller || status === 'aborted') return;
+		if (status === 'tooMany') {
+			tooMany.value = true;
+			return;
+		}
 		const r = current.result();
-		period.value = periodText(status === 'capped', r.oldest);
+		period.value = periodText(r.since);
 		result.value = r;
 	} catch {
 		// 中止と、別の年に移ったあとの失敗は知らせない
@@ -172,7 +187,8 @@ watch(year, () => {
 	stop();
 	collector = null;
 	failed.value = false;
-	loaded.value = 0;
+	readMonth.value = null;
+	tooMany.value = false;
 	result.value = null;
 	period.value = null;
 });
@@ -202,7 +218,8 @@ function share(): void {
 			list: r.mfm.slice(0, RECAP_SHARE_MFM).map(m => i18n.tsx._mech._recap.shareMfmItem({ name: mfmName(m.name), n: number(m.count) })).join(i18n.ts._mech._recap.separator),
 		}));
 	}
-	if (r.linkNote != null) lines.push(i18n.tsx._mech._recap.shareTop({ link: `${url}/notes/${r.linkNote.id}` }));
+	const link = pickLink(r.links, $i, Date.now());
+	if (link != null) lines.push(i18n.tsx._mech._recap.shareTop({ link: `${url}/notes/${link.id}` }));
 	os.post({ initialText: `${lines.join('\n')}\n#MechRecap`, instant: true });
 }
 

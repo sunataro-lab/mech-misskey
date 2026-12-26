@@ -5333,10 +5333,11 @@ _mech:
   _recap:
     title: "{year} in Review"
     description: "Look back on a year of your notes: how many you posted, the MFM functions you used most, and the notes with the most reactions"
-    scope: "Public and home notes are counted. Followers-only notes, direct notes and renotes are not. Replies to and quotes of users you have a mute or block relationship with may be missing"
+    scope: "Public and home notes are counted. Followers-only notes, direct notes and renotes are not. Your notes in muted channels, and replies to and quotes of users you have a mute or block relationship with, may be missing. Only drawing and calculation MFM are counted, not the MFM built into Misskey. If you have a lot of notes, only the months that loaded completely are counted"
     start: "Start"
     resume: "Continue"
-    progress: "Notes loaded: {n}"
+    progress: "Loaded back to {month}"
+    tooMany: "You have too many notes to load even one full month"
     failed: "Couldn't load your notes"
     notes: "Notes posted"
     count: "{n}"
