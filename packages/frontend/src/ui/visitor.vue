@@ -34,7 +34,7 @@ import { instanceName } from '@@/js/config.js';
 import XCommon from './_common_/common.vue';
 import type { PageMetadata } from '@/page.js';
 import { instance } from '@/instance.js';
-import { getInstanceIconUrl } from '@/utility/instance-icon.js';
+import { getInstanceIconUrl } from '@/utility/small-icon.js';
 import { provideMetadataReceiver, provideReactiveMetadata } from '@/page.js';
 import { i18n } from '@/i18n.js';
 import { mainRouter } from '@/router.js';

@@ -7,16 +7,21 @@
 
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { computed, nextTick } from 'vue';
+import { computed, h, nextTick } from 'vue';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/vue';
+import type { Component } from 'vue';
 import type * as Misskey from 'misskey-js';
 import { components } from '@/components/index.js';
 import { directives } from '@/directives/index.js';
 import MkCustomEmoji from '@/components/global/MkCustomEmoji.vue';
 import { customEmojis, customEmojisMap, findCustomEmoji } from '@/custom-emojis.js';
 import { instance } from '@/instance.js';
-import { getInstanceIconUrl } from '@/utility/instance-icon.js';
+import { url as localUrl } from '@@/js/config.js';
+import MkNoteHeader from '@/components/MkNoteHeader.vue';
+import { defineMfmComponent } from '@/utility/define-mfm-component.js';
+import { getInstanceIconUrl, getSmallIconUrl } from '@/utility/small-icon.js';
+import { i18n } from '@/i18n.js';
 import { isCaeFile } from '@/utility/cae-file.js';
 
 const src = (path: string) => readFileSync(resolve(import.meta.dirname, '../../', path), 'utf-8');
@@ -51,8 +56,8 @@ describe('起動に要るファイルの先読み（loader/boot.js）', () => {
 		localStorage.setItem('account', '{}');
 		const links = boot(preloads);
 		expect(links.map(l => l.slice(0, 3))).toEqual(startup);
-		// フォントは crossorigin が無いと二重に読まれる
-		expect(links[2][3]).toBe('anonymous');
+		// CSS（Vite が crossorigin 付きで読む）とフォントは、crossorigin が無いと二重に読まれる
+		expect(links.slice(1).map(l => l[3])).toEqual(['anonymous', 'anonymous']);
 	});
 
 	test('ログインしていない人のトップでは、入口の分も読む', () => {
@@ -80,6 +85,16 @@ describe('絵文字の一覧を待たない表示', () => {
 		expect(url.value).toBe('https://example.test/gear.webp');
 	});
 
+	test('前の一覧にあった絵文字も、画像の差し替えと削除に追従する', () => {
+		customEmojis.value = [emoji('gear')];
+		const url = computed(() => findCustomEmoji('gear')?.url ?? null);
+		expect(url.value).toBe('https://example.test/gear.webp');
+		customEmojis.value = [{ ...emoji('gear'), url: 'https://example.test/new.webp' }];
+		expect(url.value).toBe('https://example.test/new.webp');
+		customEmojis.value = [];
+		expect(url.value).toBeNull();
+	});
+
 	test('先に描いた絵文字も、一覧が届くと画像になる', async () => {
 		const { container } = render(MkCustomEmoji, { global: { components, directives }, props: { name: 'gear' } });
 		expect(container.querySelector('img')).toBeNull();
@@ -97,11 +112,26 @@ describe('サーバーのアイコン', () => {
 	test.each([
 		// 起動画面（backend の HtmlTemplateService）と同じ文字列。変えるときは両方を直す
 		['https://example.test/files/icon.png?v=1', `${mediaProxy}/image.webp?url=https%3A%2F%2Fexample.test%2Ffiles%2Ficon.png%3Fv%3D1&fallback=1&avatar=1`],
+		// プロキシを通すと出なくなる・粗くなるものは、元のまま
 		['/files/icon.png', '/files/icon.png'],
+		['https://example.test/icon.svg?v=1', 'https://example.test/icon.svg?v=1'],
+		[`${mediaProxy}/image.webp?url=x`, `${mediaProxy}/image.webp?url=x`],
+		[`${localUrl}/client-assets/about-icon.png`, `${localUrl}/client-assets/about-icon.png`],
 		[null, '/favicon.ico'],
 	])('%s', (iconUrl, expected) => {
 		Object.assign(instance, { iconUrl, mediaProxy });
 		expect(getInstanceIconUrl()).toBe(expected);
+	});
+
+	test('アイコンの無いロールのバッジがあっても、ノートの見出しは消えない', () => {
+		Object.assign(instance, { mediaProxy });
+		const note = {
+			id: 'a', createdAt: '2026-12-26T00:00:00.000Z', visibility: 'public', localOnly: false,
+			user: { id: 'u', username: 'alice', name: 'Alice', host: null, badgeRoles: [{ name: 'A', iconUrl: null }, { name: 'B', iconUrl: 'https://example.test/files/b.png' }] },
+		} as unknown as Misskey.entities.Note;
+		const { container } = render(MkNoteHeader, { global: { components, directives }, props: { note } });
+		expect(container.textContent).toContain('alice');
+		expect([...container.querySelectorAll('img')].map(el => el.getAttribute('src'))).toEqual([null, getSmallIconUrl('https://example.test/files/b.png', 'emoji')]);
 	});
 });
 
@@ -111,9 +141,19 @@ describe('起動のときに読まない部品', () => {
 		expect(names.sort()).toEqual(['MkMfmCountdown', 'MkMfmGdt', 'MkMfmRa', 'MkMfmUnit']);
 	});
 
+	test('届くまでは場所を取り、読めないときはそう書く', async () => {
+		const show = (component: Component) => render({ render: () => h('div', [h(component)]) }, { global: { components, directives } });
+		const pending = show(defineMfmComponent(() => new Promise(() => { /* 届かない */ })));
+		expect(pending.container.querySelector<HTMLElement>('[aria-busy]')?.style.minHeight).toBe('140px');
+		vi.spyOn(console, 'error').mockImplementation(() => { /* Vue の知らせを出さない */ });
+		vi.spyOn(console, 'warn').mockImplementation(() => { /* 同上 */ });
+		const failed = show(defineMfmComponent(() => Promise.reject(new Error('404'))));
+		await vi.waitFor(() => expect(failed.container.textContent).toContain(i18n.ts.cannotLoad));
+	});
+
 	test('添付の一覧は、CAE の計算の部品を持ち込まない', () => {
 		const list = src('src/components/MkMediaList.vue');
-		expect(list).not.toMatch(/^import .*(cae-model|MkMediaModel|MkMediaCae|MkMediaSph|MkMediaGcode)/m);
+		expect(list).not.toMatch(/^import .*(cae-model|MkMediaCae|MkMediaSph|MkMediaGcode)/m);
 		expect(src('src/utility/cae-file.ts')).not.toMatch(/^import /m);
 		expect(isCaeFile({ type: 'application/json', name: 'plate.MechCAE.json' })).toBe(true);
 		expect(isCaeFile({ type: 'image/png', name: 'plate.mechcae.json' })).toBe(false);

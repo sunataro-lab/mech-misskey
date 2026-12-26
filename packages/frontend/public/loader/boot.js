@@ -47,7 +47,7 @@
 	//#endregion
 
 	//#region Preload
-	// 起動に要るファイルを先にまとめて読み始める（import の入れ子を順にたどるのを待たない）。失敗しても、あとの import で読み直される
+	// 起動に要るファイルを先にまとめて読み始める（import の入れ子を順にたどるのを待たない）。先読みに失敗したときの扱いは、あとの import に任せる
 	if (typeof PRELOADS !== 'undefined' && PRELOADS != null) {
 		const isEntrance = location.pathname === '/' && localStorage.getItem('account') == null;
 		for (const file of isEntrance ? [...PRELOADS.startup, ...PRELOADS.entrance] : PRELOADS.startup) {
@@ -57,7 +57,7 @@
 			} else {
 				link.rel = 'preload';
 				link.as = file.endsWith('.css') ? 'style' : 'font';
-				if (link.as === 'font') link.crossOrigin = 'anonymous';
+				link.crossOrigin = 'anonymous'; // Vite が CSS を読むときの形と、フォントの決まりに合わせる。合わないと二重に読まれる
 			}
 			link.href = `/vite/${file.replace('scripts', lang)}`;
 			document.head.appendChild(link);

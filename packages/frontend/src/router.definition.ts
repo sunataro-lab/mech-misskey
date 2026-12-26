@@ -23,7 +23,7 @@ export const page = (loader: AsyncComponentLoader) => {
 	return component;
 };
 
-/** ページの部品を先に読み始める。失敗しても、表示するときに読み直すので何もしない */
+/** ページの部品を先に読み始める。失敗したときの扱いは、表示するときに任せる */
 export function preloadPage(route: RouteDef) {
 	if (!('component' in route)) return;
 	pageLoaders.get(route.component)?.().catch(() => { /* empty */ });

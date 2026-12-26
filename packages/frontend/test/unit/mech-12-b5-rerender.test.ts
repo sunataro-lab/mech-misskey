@@ -5,7 +5,7 @@
 
 // 投稿フォームのプレビューのように、描いたあとで原文が変わったとき、図と値が新しい原文のものになること
 
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/vue';
 import { components } from '@/components/index.js';
 import { directives } from '@/directives/index.js';
@@ -15,6 +15,11 @@ import 'intersection-observer';
 const global = { directives, components };
 // 見えてから計算する部品なので、IntersectionObserver の代わりの部品が知らせるまで待つ
 const settle = () => new Promise(resolve => window.setTimeout(resolve, 400));
+// 部品は使うときに読むので、初めて出すときは届くまで待つ
+const loaded = async (container: Element) => {
+	await vi.waitFor(() => expect(container.querySelector('[aria-busy]')).toBeNull(), { timeout: 10000 });
+	await settle();
+};
 
 afterEach(() => {
 	cleanup();
@@ -29,7 +34,7 @@ describe('原文が変わったときの描き直し', () => {
 		['$[linkage 100,40,120,90]', '$[linkage 100,30,120,90]'],
 	])('%s → %s', async (before, after) => {
 		const shown = render(MkMfm, { global, props: { text: `a ${before} b` } });
-		await settle();
+		await loaded(shown.container);
 		const old = shown.container.textContent;
 		await shown.rerender({ text: `a ${after} b` });
 		await settle();
@@ -41,7 +46,7 @@ describe('原文が変わったときの描き直し', () => {
 
 	test('前に文字を足しただけなら、部品は作り直さない', async () => {
 		const shown = render(MkMfm, { global, props: { text: '$[spring d=4 D=32 Na=8 G=78.5 F=100]' } });
-		await settle();
+		await loaded(shown.container);
 		const svg = shown.container.querySelector('svg');
 		expect(svg).not.toBeNull();
 		await shown.rerender({ text: 'x $[spring d=4 D=32 Na=8 G=78.5 F=100]' });
@@ -51,7 +56,7 @@ describe('原文が変わったときの描き直し', () => {
 
 	test('同じ原文を並べても、数だけ描く', async () => {
 		const shown = render(MkMfm, { global, props: { text: '$[calc 1+1] $[calc 1+1] $[calc 1+1]' } });
-		await settle();
+		await loaded(shown.container);
 		expect(shown.container.textContent?.match(/1\+1/g)?.length).toBe(3);
 	});
 });

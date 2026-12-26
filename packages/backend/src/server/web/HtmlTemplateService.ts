@@ -20,7 +20,7 @@ import type { CommonData, FrontendPreloads, ViteFiles } from './views/_.js';
 
 /** 起動の JS が動的に読むが、どの画面でも最初に要るもの */
 const STARTUP_DYNAMIC_IMPORTS = ['../icons-subsetter/built/tabler-icons-frontend.css'];
-/** ログインしていない人がトップを開いたときに要るもの */
+/** ログインしていない人がトップを開いたときに要るもの。一覧に無い名前は無視する（MkMechEntrance は入口の場面で、外すときはここからも消す） */
 const ENTRANCE_DYNAMIC_IMPORTS = ['src/ui/visitor.vue', 'src/pages/welcome.vue', 'src/components/MkMechEntrance.vue'];
 /** アイコンのフォント。アイコンの CSS が届くまで見つからないので、先に読ませる */
 const STARTUP_FONTS = ['../icons-subsetter/built/tabler-icons-frontend.woff2'];
@@ -197,12 +197,15 @@ export class HtmlTemplateService {
 
 	/**
 	 * 起動画面に出すアイコン。元の画像は大きいことが多いので、メディアプロキシで縮めたものを使う。
-	 * frontend の getInstanceIconUrl と同じ URL にして、読み込みを 1 回で済ませる
+	 * 判定と URL は frontend の small-icon.ts と同じにして、読み込みを 1 回で済ませる
 	 */
 	@bindThis
 	private getSplashIconUrl(): string | null {
 		const iconUrl = this.meta.iconUrl;
 		if (!iconUrl || !/^https?:\/\//.test(iconUrl)) return iconUrl;
+		if (/\.svg(?:[?#]|$)/i.test(iconUrl)) return iconUrl;
+		if (iconUrl.startsWith(`${this.config.mediaProxy}/`)) return iconUrl;
+		if (iconUrl.startsWith(`${this.config.url}/`) && !iconUrl.startsWith(`${this.config.url}/files/`)) return iconUrl;
 		return `${this.config.mediaProxy}/image.webp?${query({ url: iconUrl, fallback: '1', avatar: '1' })}`;
 	}
 

@@ -111,7 +111,7 @@ import { navbarItemDef } from '@/navbar.js';
 import { store } from '@/store.js';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
-import { getInstanceIconUrl } from '@/utility/instance-icon.js';
+import { getInstanceIconUrl } from '@/utility/small-icon.js';
 import { getHTMLElementOrNull } from '@/utility/get-dom-node-or-null.js';
 import { useRouter } from '@/router.js';
 import { prefer } from '@/preferences.js';

@@ -46,7 +46,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkStreamingNotesTimeline src="local"/>
 		</div>
 	</div>
-	<div v-if="instance.clientOptions.showActivitiesForVisitor !== false" :class="$style.panel">
+	<div v-if="instance.clientOptions.showActivitiesForVisitor !== false" :class="[$style.panel, $style.chart]">
 		<MkLazy><XActiveUsersChart/></MkLazy>
 	</div>
 </div>
@@ -64,7 +64,7 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
 import MkNumber from '@/components/MkNumber.vue';
-import { getInstanceIconUrl } from '@/utility/instance-icon.js';
+import { getInstanceIconUrl } from '@/utility/small-icon.js';
 import { openInstanceMenu } from '@/ui/_common_/common.js';
 
 const XActiveUsersChart = defineAsyncComponent(() => import('@/components/MkVisitorDashboard.ActiveUsersChart.vue'));
@@ -194,6 +194,10 @@ function showMenu(ev: PointerEvent) {
 
 .tl {
 	overflow: clip;
+}
+
+.chart {
+	min-height: 200px; // 見えてから読むので、届くまでの場所を取る
 }
 
 .tlHeader {

@@ -37,7 +37,7 @@ import { getEmojiNameFromReaction, isLocalCustomEmojiReaction } from '@@/js/emoj
 import XReaction from '@/components/MkReactionsViewer.reaction.vue';
 import { $i } from '@/i.js';
 import { prefer } from '@/preferences.js';
-import { findCustomEmoji } from '@/custom-emojis.js';
+import { customEmojis, findCustomEmoji } from '@/custom-emojis.js';
 import { DI } from '@/di.js';
 
 const props = withDefaults(defineProps<{
@@ -82,7 +82,8 @@ function canReact(reaction: string) {
 		: isSupportedEmoji(reaction);
 }
 
-watch([() => props.reactions, () => props.maxNumber], ([newSource, maxNumber]) => {
+// 使えるリアクションを先に並べるときは、絵文字の一覧が届いたら並べ直す
+watch([() => props.reactions, () => props.maxNumber, () => prefer.s.showAvailableReactionsFirstInNote ? customEmojis.value.length : 0], ([newSource, maxNumber]) => {
 	let newReactions: [string, number][] = [];
 	hasMoreReactions.value = Object.keys(newSource).length > maxNumber;
 

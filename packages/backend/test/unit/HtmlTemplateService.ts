@@ -4,8 +4,12 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { collectPreloads } from '@/server/web/HtmlTemplateService.js';
+import { mockDeep } from 'vitest-mock-extended';
+import { HtmlTemplateService, collectPreloads } from '@/server/web/HtmlTemplateService.js';
 import type { Manifest } from 'vite';
+import type { Config } from '@/config.js';
+import type { MiMeta } from '@/models/_.js';
+import type { MetaEntityService } from '@/core/entities/MetaEntityService.js';
 
 describe('collectPreloads', () => {
 	const manifest: Manifest = {
@@ -28,5 +32,24 @@ describe('collectPreloads', () => {
 		const startup = collectPreloads(manifest, ['src/_boot_.ts']);
 		expect(collectPreloads(manifest, ['src/page.vue', 'src/missing.vue', 'toString'], new Set(startup)))
 			.toEqual(['scripts/page.js', 'assets/page.css', 'scripts/c.js']);
+	});
+});
+
+describe('splash icon', () => {
+	const config = { url: 'https://example.test', mediaProxy: 'https://example.test/proxy', rootDir: '/nonexistent' } as Config;
+
+	// frontend の test/unit/mech-startup.test.ts と同じ組。変えるときは両方を直す
+	it.each([
+		['https://example.test/files/icon.png?v=1', 'https://example.test/proxy/image.webp?url=https%3A%2F%2Fexample.test%2Ffiles%2Ficon.png%3Fv%3D1&fallback=1&avatar=1'],
+		['/files/icon.png', '/files/icon.png'],
+		['https://example.test/icon.svg?v=1', 'https://example.test/icon.svg?v=1'],
+		['https://example.test/proxy/image.webp?url=x', 'https://example.test/proxy/image.webp?url=x'],
+		['https://example.test/client-assets/about-icon.png', 'https://example.test/client-assets/about-icon.png'],
+		[null, null],
+	])('%s', async (iconUrl, expected) => {
+		const metaEntityService = mockDeep<MetaEntityService>();
+		metaEntityService.packDetailed.mockResolvedValue({} as never);
+		const service = new HtmlTemplateService(config, { iconUrl } as MiMeta, metaEntityService);
+		expect((await service.getCommonData()).splashIcon).toBe(expected);
 	});
 });

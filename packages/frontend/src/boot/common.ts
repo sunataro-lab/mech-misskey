@@ -295,6 +295,9 @@ export async function common(createVue: () => Promise<App<Element>>) {
 
 	await initTelemetry(instance, app);
 
+	// プラグインは起動のときの一覧を値として受け取るので、使っている人だけ届くのを待つ
+	if (prefer.s.plugins.some(plugin => plugin.active)) await customEmojisPromise;
+
 	try {
 		await launchPlugins();
 	} catch (error) {

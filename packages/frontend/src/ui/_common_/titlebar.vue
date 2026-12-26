@@ -23,7 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { host } from '@@/js/config.js';
 import { ref } from 'vue';
 import { instance } from '@/instance.js';
-import { getInstanceIconUrl } from '@/utility/instance-icon.js';
+import { getInstanceIconUrl } from '@/utility/small-icon.js';
 import { prefer } from '@/preferences.js';
 
 const canBack = ref(true);

@@ -25,13 +25,13 @@ import { emojiPicker } from '@/utility/emoji-picker.js';
 import { mainRouter } from '@/router.js';
 import { preloadPage } from '@/router.definition.js';
 import { makeHotkey } from '@/utility/hotkey.js';
-import { addCustomEmoji, removeCustomEmojis, updateCustomEmojis } from '@/custom-emojis.js';
+import { addCustomEmoji, applyAfterEmojisFetched, removeCustomEmojis, updateCustomEmojis } from '@/custom-emojis.js';
 import { prefer } from '@/preferences.js';
 import { updateCurrentAccount } from '@/accounts.js';
 import { unisonReload } from '@/utility/unison-reload.js';
 import { isBirthday } from '@/utility/is-birthday.js';
 
-function loadRootComponent(): Promise<Component> {
+async function loadRootComponent(): Promise<Component> {
 	let uiStyle = ui;
 	const searchParams = new URLSearchParams(window.location.search);
 
@@ -46,6 +46,13 @@ function loadRootComponent(): Promise<Component> {
 		case 'zen':
 			return import('@/ui/zen.vue').then(x => x.default);
 		case 'deck':
+			// デッキは読んだ時点の列の並びを写すので、同期している人は、ほかの端末で変えた並びが届くのを待つ
+			if (prefer.isSyncEnabled('deck.profiles')) {
+				await Promise.race([
+					prefer.cloudReady.catch(() => { /* empty */ }),
+					new Promise(resolve => window.setTimeout(resolve, 5000)),
+				]);
+			}
 			return import('@/ui/deck.vue').then(x => x.default);
 		case 'visitor':
 			return import('@/ui/visitor.vue').then(x => x.default);
@@ -315,15 +322,15 @@ export async function mainBoot() {
 			});
 
 			stream.on('emojiAdded', emojiData => {
-				addCustomEmoji(emojiData.emoji);
+				applyAfterEmojisFetched(() => addCustomEmoji(emojiData.emoji));
 			});
 
 			stream.on('emojiUpdated', emojiData => {
-				updateCustomEmojis(emojiData.emojis);
+				applyAfterEmojisFetched(() => updateCustomEmojis(emojiData.emojis));
 			});
 
 			stream.on('emojiDeleted', emojiData => {
-				removeCustomEmojis(emojiData.emojis);
+				applyAfterEmojisFetched(() => removeCustomEmojis(emojiData.emojis));
 			});
 
 			stream.on('announcementCreated', onAnnouncementCreated);
