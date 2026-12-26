@@ -15,7 +15,7 @@ import type * as Misskey from 'misskey-js';
 import { components } from '@/components/index.js';
 import { directives } from '@/directives/index.js';
 import MkCustomEmoji from '@/components/global/MkCustomEmoji.vue';
-import { customEmojis, customEmojisMap, findCustomEmoji } from '@/custom-emojis.js';
+import { addCustomEmoji, customEmojis, customEmojisMap, findCustomEmoji } from '@/custom-emojis.js';
 import { instance } from '@/instance.js';
 import { url as localUrl } from '@@/js/config.js';
 import MkNoteHeader from '@/components/MkNoteHeader.vue';
@@ -95,6 +95,12 @@ describe('絵文字の一覧を待たない表示', () => {
 		expect(url.value).toBeNull();
 	});
 
+	test('取得中に届いた追加が一覧にも入っていても、2 つにならない', () => {
+		customEmojis.value = [emoji('gear'), emoji('nut')];
+		addCustomEmoji(emoji('gear'));
+		expect(customEmojis.value.map(x => x.name)).toEqual(['gear', 'nut']);
+	});
+
 	test('先に描いた絵文字も、一覧が届くと画像になる', async () => {
 		const { container } = render(MkCustomEmoji, { global: { components, directives }, props: { name: 'gear' } });
 		expect(container.querySelector('img')).toBeNull();
@@ -142,13 +148,15 @@ describe('起動のときに読まない部品', () => {
 	});
 
 	test('届くまでは場所を取り、読めないときはそう書く', async () => {
-		const show = (component: Component) => render({ render: () => h('div', [h(component)]) }, { global: { components, directives } });
+		const show = (component: Component) => render({ render: () => h('div', [h(component, { source: 'd=4 D=32', params: { a: 1 } })]) }, { global: { components, directives } });
 		const pending = show(defineMfmComponent(() => new Promise(() => { /* 届かない */ })));
 		expect(pending.container.querySelector<HTMLElement>('[aria-busy]')?.style.minHeight).toBe('140px');
 		vi.spyOn(console, 'error').mockImplementation(() => { /* Vue の知らせを出さない */ });
 		vi.spyOn(console, 'warn').mockImplementation(() => { /* 同上 */ });
 		const failed = show(defineMfmComponent(() => Promise.reject(new Error('404'))));
 		await vi.waitFor(() => expect(failed.container.textContent).toContain(i18n.ts.cannotLoad));
+		expect(failed.container.querySelector('code')?.textContent).toBe('d=4 D=32');
+		expect(failed.container.querySelector('[source], [params]')).toBeNull();
 	});
 
 	test('添付の一覧は、CAE の計算の部品を持ち込まない', () => {

@@ -21,8 +21,14 @@ const cardStyle = {
 };
 
 const Loading: FunctionalComponent = () => h('span', { style: { ...cardStyle, minHeight: '140px' }, 'aria-busy': 'true' });
-const LoadError: FunctionalComponent = () => h('span', { style: cardStyle }, [h('i', { class: 'ti ti-alert-triangle' }), ` ${i18n.ts.cannotLoad}`]);
+// error のほかに、MFM の部品に渡した値がそのまま届く。原文（source か code）だけを出し、残りは属性にしない
+const LoadError: FunctionalComponent<Record<string, unknown>> = (_props, { attrs }) => h('span', { style: cardStyle }, [
+	h('i', { class: 'ti ti-alert-triangle' }),
+	` ${i18n.ts.cannotLoad} `,
+	h('code', [attrs.source, attrs.code].find(x => typeof x === 'string') ?? ''),
+]);
 LoadError.props = ['error'];
+LoadError.inheritAttrs = false;
 
 /** 機械の MFM の部品を、使うノートが出たときに読む形にする（Mech-Misskey で追加） */
 export function defineMfmComponent(loader: AsyncComponentLoader) {

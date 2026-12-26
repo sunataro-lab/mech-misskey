@@ -38,7 +38,7 @@ export function findCustomEmoji(name: string): Misskey.entities.EmojiSimple | un
 }
 
 export function addCustomEmoji(emoji: Misskey.entities.EmojiSimple) {
-	customEmojis.value = [emoji, ...customEmojis.value];
+	customEmojis.value = [emoji, ...customEmojis.value.filter(item => item.name !== emoji.name)];
 	set('emojis', customEmojis.value);
 }
 
