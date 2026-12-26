@@ -398,8 +398,9 @@ onUnmounted(() => {
 	}
 
 	&:focus-visible {
-		outline: solid 2px var(--MI_THEME-accent);
-		outline-offset: 2px;
+		// 外側は時刻で色が変わる空なので、ボタンの内側に描く
+		outline: solid 2px var(--MI_THEME-fg);
+		outline-offset: -4px;
 	}
 }
 </style>

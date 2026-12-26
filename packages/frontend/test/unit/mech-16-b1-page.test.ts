@@ -11,7 +11,7 @@ import { components } from '@/components/index.js';
 import { directives } from '@/directives/index.js';
 
 vi.mock('@/instance.js', () => ({ instance: { backgroundImageUrl: 'https://example.com/bg.png', clientOptions: {}, policies: {} } }));
-vi.mock('@/components/MkVisitorDashboard.vue', () => ({ default: { render: () => null } }));
+vi.mock('@/components/MkVisitorDashboard.vue', () => ({ default: { render: () => 'dashboard' } }));
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: async () => ({}), misskeyApiGet: async () => [] }));
 
 // 本物の画面と同じく、Suspense の中に置く
@@ -45,6 +45,7 @@ describe('入口の画面', () => {
 		vi.doMock('@/components/MkMechEntrance.vue', () => new Promise(() => {}));
 		const container = await mountPage();
 		expect(container.textContent).toContain('Powered by');
+		expect(container.textContent).toContain('dashboard');
 		expect(hasPhoto(container)).toBe(false);
 	});
 
