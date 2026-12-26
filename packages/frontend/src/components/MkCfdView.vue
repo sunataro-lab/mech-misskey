@@ -46,9 +46,9 @@ const props = withDefaults(defineProps<{
 	show: 'vort' | 'speed';
 	/** 流線を重ねる */
 	streamlines?: boolean;
-	/** 入口（キャビティはふたの下）から粒子を流して重ねる。流している間だけ動かす。動きを減らす設定のときは動かさず点だけ描く（親が渡す running で判断） */
+	/** 入口（キャビティはふたの下）から粒子を流して重ねる。動かせるとき（計算中で、動きを減らす設定でない）だけ描く。止まった点は流れていないように見えるので、流す前・終わったあと・動きを減らす設定では描かない */
 	particles?: boolean;
-	/** 計算中か（粒子を動かすかどうか） */
+	/** 計算中か（粒子を描いて動かすかどうか） */
 	running?: boolean;
 	/** 描く高さの上限 [px]（既定 240） */
 	maxHeight?: number;
@@ -251,12 +251,12 @@ function frame(now: number): void {
 
 	const snap = props.snapshot;
 	const anim = animating();
-	if (props.particles && snap != null) {
+	if (anim && snap != null) {
 		if (parts == null || partsInfo !== props.info) {
 			parts = createParticles(props.info);
 			partsInfo = props.info;
 		}
-		if (anim && lastTime != null) {
+		if (lastTime != null) {
 			// 1 フレームの進み: 代表の速さで、長い辺を 4 秒で渡る程度。間が空いたときは 50 ms で打ち切る
 			const sec = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
 			const dt = sec * Math.max(props.info.nx, props.info.ny) / 4;
