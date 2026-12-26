@@ -412,6 +412,10 @@ describe('ページ', () => {
 		// ボタンは作り直さず、文だけ替える
 		expect(button(r, i18n.ts.abort)).toBe(b);
 		expect(window.document.activeElement).toBe(b);
+		// Enter の押し続けは受けない（受けると、開始と中止が入れ替わり続ける）
+		const enter = (repeat: boolean) => b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat, cancelable: true }));
+		expect(enter(false)).toBe(true);
+		expect(enter(true)).toBe(false);
 		release([]);
 		await vi.waitFor(() => expect(status.textContent).toBe('Notes posted: 1'));
 		expect(window.document.activeElement?.textContent).toBe(t.notes);
@@ -441,8 +445,11 @@ describe('ページ', () => {
 
 			serve(notes(() => 10));
 			const r2 = await open();
-			await fireEvent.click(button(r2, t.start));
+			const b = button(r2, t.start);
+			b.focus();
+			await fireEvent.click(b);
 			await vi.waitFor(() => expect(r2.container.querySelector('[role="alert"]')?.textContent).toBe(t.tooMany));
+			await vi.waitFor(() => expect(window.document.activeElement?.textContent).toBe(t.tooMany));
 			expect(r2.container.textContent).not.toContain(t.notes);
 		} finally {
 			vi.restoreAllMocks();

@@ -17,12 +17,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div role="status" :class="$style.srOnly">{{ statusText }}</div>
 
 			<div v-if="result == null" ref="panel" class="_panel" :class="$style.panel">
-				<div v-if="tooMany" :class="$style.center" role="alert">{{ i18n.ts._mech._recap.tooMany }}</div>
+				<div v-if="tooMany" ref="notice" :class="$style.center" role="alert" tabindex="-1">{{ i18n.ts._mech._recap.tooMany }}</div>
 				<div v-else :class="$style.center">
 					<MkLoading v-if="running" mini/>
 					<div v-if="failed" role="alert" :class="$style.failed">{{ i18n.ts._mech._recap.failed }}</div>
-					<div v-if="progressText != null">{{ progressText }}</div>
-					<MkButton :primary="!running" rounded @click="running ? stop() : start()">{{ running ? i18n.ts.abort : progressText != null ? i18n.ts._mech._recap.resume : i18n.ts._mech._recap.start }}</MkButton>
+					<div v-if="progressText != null" :aria-hidden="running">{{ progressText }}</div>
+					<!-- 押し続けて開始と中止が入れ替わらないよう、キーの繰り返しは受けない -->
+					<MkButton :primary="!running" rounded @keydown.enter="ignoreRepeat" @click="running ? stop() : start()">{{ running ? i18n.ts.abort : progressText != null ? i18n.ts._mech._recap.resume : i18n.ts._mech._recap.start }}</MkButton>
 				</div>
 			</div>
 
@@ -111,6 +112,7 @@ const sharing = ref(false);
 
 const panel = useTemplateRef('panel');
 const heading = useTemplateRef('heading');
+const notice = useTemplateRef('notice');
 
 let collector: RecapCollector | null = null;
 let startedAt = 0;
@@ -170,16 +172,16 @@ async function start(): Promise<void> {
 			pause: () => new Promise(resolve => window.setTimeout(resolve, 50)),
 		});
 		if (abort !== controller || status === 'aborted') return;
+		// 押したボタンが消えるので、そこにあったフォーカスは結果か知らせに移す
+		const hadFocus = panel.value?.contains(window.document.activeElement) ?? false;
 		if (status === 'tooMany') {
 			tooMany.value = true;
-			return;
+		} else {
+			const r = current.result();
+			period.value = periodText(r.since);
+			result.value = r;
 		}
-		const r = current.result();
-		period.value = periodText(r.since);
-		// 押したボタンが消えるので、そこにあったフォーカスは結果の見出しに移す
-		const hadFocus = panel.value?.contains(window.document.activeElement) ?? false;
-		result.value = r;
-		if (hadFocus) nextTick(() => heading.value?.focus());
+		if (hadFocus) nextTick(() => (heading.value ?? notice.value)?.focus());
 	} catch {
 		// 中止と、別の年に移ったあとの失敗は知らせない
 		if (abort === controller && !controller.signal.aborted) failed.value = true;
@@ -189,6 +191,10 @@ async function start(): Promise<void> {
 			running.value = false;
 		}
 	}
+}
+
+function ignoreRepeat(ev: KeyboardEvent): void {
+	if (ev.repeat) ev.preventDefault();
 }
 
 /** 止める。読めた分は残し、「続きから集計」で再開できる */
