@@ -57,9 +57,9 @@ describe('HTML descriptions as plain text', () => {
 		htmlTemplateService.getCommonData.mockResolvedValue({
 			config: { url: 'https://example.test' } as Config,
 			version: 'test', langs: [], instanceName: 'Test', instanceUrl: 'https://example.test',
-			icon: null, appleTouchIcon: null, themeColor: null,
+			icon: null, splashIcon: null, appleTouchIcon: null, themeColor: null,
 			serverErrorImageUrl: '', infoImageUrl: '', notFoundImageUrl: '',
-			now: 0, federationEnabled: true, frontendViteFiles: null,
+			now: 0, federationEnabled: true, frontendViteFiles: null, frontendPreloads: null,
 			frontendBootloaderJs: null, frontendBootloaderCss: null,
 			frontendEmbedViteFiles: null, frontendEmbedBootloaderJs: null, frontendEmbedBootloaderCss: null,
 		});

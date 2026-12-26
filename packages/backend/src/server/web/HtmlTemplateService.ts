@@ -10,12 +10,42 @@ import { Injectable, Inject } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
 import { bindThis } from '@/decorators.js';
 import { htmlSafeJsonStringify } from '@/misc/json-stringify-html-safe.js';
+import { query } from '@/misc/prelude/url.js';
 import { MetaEntityService } from '@/core/entities/MetaEntityService.js';
 import type { FastifyReply } from 'fastify';
 import type { Manifest } from 'vite';
 import type { Config } from '@/config.js';
 import type { MiMeta } from '@/models/Meta.js';
-import type { CommonData, ViteFiles } from './views/_.js';
+import type { CommonData, FrontendPreloads, ViteFiles } from './views/_.js';
+
+/** 起動の JS が動的に読むが、どの画面でも最初に要るもの */
+const STARTUP_DYNAMIC_IMPORTS = ['../icons-subsetter/built/tabler-icons-frontend.css'];
+/** ログインしていない人がトップを開いたときに要るもの */
+const ENTRANCE_DYNAMIC_IMPORTS = ['src/ui/visitor.vue', 'src/pages/welcome.vue', 'src/components/MkMechEntrance.vue'];
+/** アイコンのフォント。アイコンの CSS が届くまで見つからないので、先に読ませる */
+const STARTUP_FONTS = ['../icons-subsetter/built/tabler-icons-frontend.woff2'];
+
+/** 先に読むファイル（JS・CSS）を、静的な import をたどって集める。entryIds のチャンク自身も含む */
+export function collectPreloads(manifest: Manifest, entryIds: string[], exclude: ReadonlySet<string> = new Set()): string[] {
+	const seen = new Set<string>();
+	const files = new Set<string>();
+
+	function visit(id: string) {
+		if (seen.has(id)) return;
+		seen.add(id);
+		if (!Object.hasOwn(manifest, id)) return;
+		const chunk = manifest[id];
+		// 文言はビルドのときに各ファイルへ埋め込まれるので、文言だけのチャンクは実際には読まれない（packages/frontend-builder の locale-inliner）
+		if (chunk.name === 'i18n') return;
+		files.add(chunk.file);
+		for (const css of chunk.css ?? []) files.add(css);
+		for (const imported of chunk.imports ?? []) visit(imported);
+	}
+
+	for (const id of entryIds) visit(id);
+
+	return Array.from(files).filter(file => !exclude.has(file));
+}
 
 @Injectable()
 export class HtmlTemplateService {
@@ -23,6 +53,7 @@ export class HtmlTemplateService {
 	private readonly frontendViteBuilt: string;
 	private readonly frontendEmbedViteBuilt: string;
 	public frontendViteFiles: ViteFiles | null = null;
+	public frontendPreloads: FrontendPreloads | null = null;
 	public frontendBootloaderJs: string | null = null;
 	public frontendBootloaderCss: string | null = null;
 	public frontendEmbedViteFiles: ViteFiles | null = null;
@@ -94,6 +125,23 @@ export class HtmlTemplateService {
 		};
 	}
 
+	// import の入れ子を順にたどると往復が重なるので、起動に要るファイルをブートローダーにまとめて知らせる
+	@bindThis
+	private collectFrontendPreloads(manifest: Manifest): FrontendPreloads {
+		const entryId = Object.keys(manifest).find(id => manifest[id].isEntry);
+		if (entryId == null) return { startup: [], entrance: [] };
+
+		// CSS のうち link で HTML に書くものは、そちらで読まれる
+		const linkedCss = new Set(this.frontendViteFiles?.css ?? []);
+		const startup = collectPreloads(manifest, [entryId, ...STARTUP_DYNAMIC_IMPORTS], linkedCss);
+		const entrance = collectPreloads(manifest, ENTRANCE_DYNAMIC_IMPORTS, new Set([...linkedCss, ...startup]));
+
+		return {
+			startup: [...startup, ...STARTUP_FONTS.filter(id => Object.hasOwn(manifest, id)).map(id => manifest[id].file)],
+			entrance,
+		};
+	}
+
 	@bindThis
 	private async prepareFrontendAssets() {
 		const [
@@ -123,6 +171,7 @@ export class HtmlTemplateService {
 
 		if (feViteManifest != null) {
 			this.frontendViteFiles = this.collectViteAssetFiles(feViteManifest);
+			this.frontendPreloads = this.collectFrontendPreloads(feViteManifest);
 		}
 
 		if (bootJs != null) {
@@ -146,6 +195,17 @@ export class HtmlTemplateService {
 		}
 	}
 
+	/**
+	 * 起動画面に出すアイコン。元の画像は大きいことが多いので、メディアプロキシで縮めたものを使う。
+	 * frontend の getInstanceIconUrl と同じ URL にして、読み込みを 1 回で済ませる
+	 */
+	@bindThis
+	private getSplashIconUrl(): string | null {
+		const iconUrl = this.meta.iconUrl;
+		if (!iconUrl || !/^https?:\/\//.test(iconUrl)) return iconUrl;
+		return `${this.config.mediaProxy}/image.webp?${query({ url: iconUrl, fallback: '1', avatar: '1' })}`;
+	}
+
 	@bindThis
 	public async getCommonData(): Promise<CommonData> {
 		await (this.frontendAssetsReady ??= this.prepareFrontendAssets().catch(error => {
@@ -159,6 +219,7 @@ export class HtmlTemplateService {
 			langs: [...languages],
 			instanceName: this.meta.name ?? 'Misskey',
 			icon: this.meta.iconUrl,
+			splashIcon: this.getSplashIconUrl(),
 			appleTouchIcon: this.meta.app512IconUrl,
 			themeColor: this.meta.themeColor,
 			serverErrorImageUrl: this.meta.serverErrorImageUrl ?? 'https://xn--931a.moe/assets/error.jpg',
@@ -169,6 +230,7 @@ export class HtmlTemplateService {
 			now: Date.now(),
 			federationEnabled: this.meta.federation !== 'none',
 			frontendViteFiles: this.frontendViteFiles,
+			frontendPreloads: this.frontendPreloads,
 			frontendBootloaderJs: this.frontendBootloaderJs,
 			frontendBootloaderCss: this.frontendBootloaderCss,
 			frontendEmbedViteFiles: this.frontendEmbedViteFiles,
