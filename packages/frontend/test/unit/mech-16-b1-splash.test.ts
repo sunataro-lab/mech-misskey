@@ -20,26 +20,55 @@ describe('起動画面の CSS', () => {
 		expect(css.match(/["'<&]/g)).toBeNull();
 	});
 
-	test('足した分は圧縮して 2 KB 以内', () => {
-		expect(gzipSync(added).length).toBeLessThanOrEqual(2048);
+	test('足した分は圧縮して 5 KB 以内', () => {
+		expect(gzipSync(added).length).toBeLessThanOrEqual(5120);
 	});
 
 	test('絵は splashImages() の結果と同じ', () => {
 		const uris = [...added.matchAll(/url\(([^)]*)\)/g)].map(m => m[1]);
-		const { gear, rocket } = splashImages();
-		expect(uris).toEqual([cssDataUri(gear), cssDataUri(rocket)]);
+		const images = Object.values(splashImages());
+		expect(images).toHaveLength(15);
+		expect(uris).toEqual(images.map(cssDataUri));
 		// 符号を戻すと元の SVG になる
-		expect(uris.map(u => decodeURIComponent(u.slice('data:image/svg+xml,'.length)))).toEqual([gear, rocket]);
-		for (const svg of [gear, rocket]) expect(new DOMParser().parseFromString(svg, 'image/svg+xml').querySelectorAll('path').length).toBeGreaterThan(0);
+		expect(uris.map(u => decodeURIComponent(u.slice('data:image/svg+xml,'.length)))).toEqual(images);
+		for (const source of images) {
+			const parsed = new DOMParser().parseFromString(source, 'image/svg+xml');
+			expect(parsed.querySelector('parsererror')).toBeNull();
+			expect(parsed.querySelectorAll('path, circle').length).toBeGreaterThan(0);
+		}
 	});
 
-	test('#splash の中だけに当て、!important を使わず、動きを減らす設定で止める', () => {
-		const rules = added.replace(/\/\*[\s\S]*?\*\//g, '').replace(/url\([^)]*\)/g, 'url()').replace(/@keyframes [^{]+\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
-		const selectors = [...rules.matchAll(/([^{};]+)\{/g)].map(m => m[1].trim()).filter(s => !s.startsWith('@media')).flatMap(s => s.split(',')).map(s => s.trim());
-		expect(selectors.length).toBeGreaterThan(5);
-		for (const s of selectors) expect(s).toMatch(/^#splash(?:[ :.]|$)/);
+	/** コメント・url の中身・@keyframes を除いた規則。reduced は、動きを減らす設定のときだけの規則 */
+	const rules: { selector: string; body: string; reduced: boolean; order: number }[] = [];
+	const plain = added.replace(/\/\*[\s\S]*?\*\//g, '').replace(/url\([^)]*\)/g, 'url()').replace(/@keyframes [^{]+\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
+	const collect = (source: string, reduced: boolean, offset: number): void => {
+		for (const m of source.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+			for (const selector of m[1].split(',')) rules.push({ selector: selector.trim(), body: m[2], reduced, order: offset + m.index });
+		}
+	};
+	const media = /@media \(prefers-reduced-motion: reduce\) \{((?:[^{}]*\{[^{}]*\})*)[^{}]*\}/g;
+	collect(plain.replace(media, m => ' '.repeat(m.length)), false, 0);
+	for (const m of plain.matchAll(media)) collect(m[1], true, m.index);
+
+	test('#splash の中だけに当て、!important を使わない', () => {
+		expect(rules.length).toBeGreaterThan(30);
+		for (const { selector } of rules) expect(selector).toMatch(/^(?:html\[data-color-scheme=dark\] |html:not\(\[data-mech-splash=gears\]\) )?#splash(?:Spinner|Icon)?(?:[ :.]|$)/);
 		expect(added).not.toContain('!important');
-		expect(added).toMatch(/@media \(prefers-reduced-motion: reduce\) \{[^@]*animation: none;/);
+	});
+
+	test('動きを減らす設定では、動くものを 1 つ残らず止める', () => {
+		const animated = rules.filter(r => !r.reduced && /(?:^|[\s;])animation: (?!none)/.test(r.body));
+		expect(animated.length).toBeGreaterThan(5);
+		for (const { selector, order } of animated) {
+			// 同じセレクタで、あとから止める（弱いセレクタで止めても、animation の一括指定に負ける）
+			const stop = rules.filter(r => r.reduced && r.selector === selector && r.order > order && /animation: none|animation-play-state: paused/.test(r.body));
+			expect(stop, selector).toHaveLength(1);
+		}
+	});
+
+	test('設計図は、テーマの色が決まる前でも見える', () => {
+		const uses = added.match(/var\(--MI_THEME-accent[^)]*\)/g);
+		expect(uses).toEqual(['var(--MI_THEME-accent, #4f97d6)']);
 	});
 });
 
@@ -53,9 +82,15 @@ describe('起動画面を消す処理', () => {
 	});
 });
 
-describe('起動に失敗したとき', () => {
+/** boot.js を動かす。本体の読み込みは、終わらない形に置き換える */
+function runBoot(): void {
 	const boot = readFileSync(resolve(import.meta.dirname, '../../public/loader/boot.js'), 'utf-8');
+	const src = boot.replace(/await import\([\s\S]*?\n\t\t\t\.catch/, 'await new Promise(() => {}).catch');
+	expect(src).not.toBe(boot);
+	new Function('LANGS', 'CLIENT_ENTRY', src)(['ja-JP', 'en-US'], null);
+}
 
+describe('起動に失敗したとき', () => {
 	afterEach(() => {
 		window.localStorage.removeItem('forceError');
 		window.onerror = null;
@@ -71,10 +106,7 @@ describe('起動に失敗したとき', () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		window.document.body.innerHTML = '<div id="splash"></div><div id="misskey_app"></div>';
 		if (kind === 'forceError') window.localStorage.setItem('forceError', '1');
-		// 本体の読み込みは、終わらない形に置き換える
-		const src = boot.replace(/await import\([\s\S]*?\n\t\t\t\.catch/, 'await new Promise(() => {}).catch');
-		expect(src).not.toBe(boot);
-		new Function('LANGS', 'CLIENT_ENTRY', src)(['ja-JP', 'en-US'], null);
+		runBoot();
 		if (kind !== 'forceError') {
 			expect(window.document.getElementById('splash')).not.toBeNull();
 			window.onerror!('boom');
