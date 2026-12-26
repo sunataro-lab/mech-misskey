@@ -188,7 +188,7 @@ export function orbitAt({ radius: r, tilt, heading }: Orbit, a: number): { p: Ve
 }
 
 /**
- * 重なりの順（z-index）。奥の物 101〜 < 真ん中の歯車 1000 < 手前の線 1001 < 手前の物 1101〜。
- * 奥へ回っても、端から 25° までは手前に置く。そこでは歯車にも手前の線にも重ならないので、入れ替わりが見えない
+ * 重なりの順（z-index）。うしろの歯車 1 < 奥の線 100 < 奥の物 101〜 < 真ん中の歯車 1000 < 手前の線 1001 < 手前の物 1101〜。
+ * 奥へ回っても、端から 25° までは手前に置く。そこでは 1000 の歯車にも手前の線にも重ならないので、入れ替わりが見えない
  */
 export const orbitLayer = (a: number, z: number): number => (Math.sin(a) > -Math.sin(25 * Math.PI / 180) ? 1600 : 600) + Math.round(z);

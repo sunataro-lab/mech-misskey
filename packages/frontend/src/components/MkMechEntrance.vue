@@ -148,8 +148,8 @@ const gears = computed(() => {
 				width: u(size),
 				height: u(size),
 				rotate: `${g.rotation}deg`,
-				// 広い画面の右上の歯車だけ、軌道の線と奥の物のうしろに置く
-				zIndex: i === 1 && !narrow.value ? 1 : 1000,
+				// 奥と手前が入れ替わる所に掛かる歯車（広い画面の右上、帯の左）は、軌道の線と奥の物のうしろに置く
+				zIndex: i === (narrow.value ? 2 : 1) ? 1 : 1000,
 			} satisfies CSSProperties,
 			spin: {
 				backgroundImage: image(flatGear(g.z, colors[i], [8, 6, 5][i])),
@@ -167,7 +167,7 @@ let clock = 17.5;
 let lastFrame: number | null = null;
 let raf: number | null = null;
 
-function place(el: HTMLElement, a: number, [x, y, z]: [number, number, number], scale = 1): void {
+function moveTo(el: HTMLElement, a: number, [x, y, z]: [number, number, number], scale = 1): void {
 	el.style.transform = `translate(${u(x)}, ${u(y)}) scale(${scale.toFixed(3)})`;
 	el.style.zIndex = String(orbitLayer(a, z));
 }
@@ -177,7 +177,7 @@ function draw(): void {
 	if (starEl.value != null) {
 		const a = -2 * Math.PI * (clock / STAR_PERIOD + 0.385);
 		const { p } = orbitAt(orbits.star, a);
-		place(starEl.value, a, p, 1 + 0.2 * p[2] / orbits.star.radius);
+		moveTo(starEl.value, a, p, 1 + 0.2 * p[2] / orbits.star.radius);
 	}
 	const canvas = rocketEl.value;
 	const ctx = canvas?.getContext('2d');
@@ -190,7 +190,7 @@ function draw(): void {
 	ctx.clearRect(-180, -180, 360, 360);
 	ctx.translate(-22 * size * heading[0], -22 * size * heading[1]); // 機体の真ん中を軌道の線に合わせる
 	drawRocket(ctx, heading, clock * 0.55, size, 1 + 0.07 * Math.sin(clock * 23) + 0.05 * Math.sin(clock * 37));
-	place(canvas, a, p);
+	moveTo(canvas, a, p);
 }
 
 function onFrame(time: number): void {

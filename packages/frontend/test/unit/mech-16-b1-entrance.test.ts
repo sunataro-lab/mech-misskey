@@ -352,6 +352,34 @@ describe('入口の場面', () => {
 		expect(Math.hypot(after[0] - before[0], after[1] - before[1])).toBeLessThan(2 * Math.PI * 405 / 24 * 0.12);
 	});
 
+	test.each([false, true])('奥と手前が入れ替わるとき、星とロケットは、手前に置いた歯車に掛かっていない（狭い画面: %s）', (isNarrow) => {
+		narrow = isNarrow;
+		const { container } = mount();
+		const number = (text: string) => Number(/\* (-?[\d.]+)\)/.exec(text)![1]);
+		const gears = [...container.querySelectorAll<HTMLElement>('[class*=gear]')].map(({ style }) => {
+			const size = number(style.width);
+			return { x: number(style.left) + size / 2, y: number(style.top) + size / 2, r: size / 2, z: Number(style.zIndex) };
+		});
+		expect(gears.map(g => g.z).sort((a, b) => a - b)).toEqual([1, 1000, 1000]);
+		const orbits = entranceOrbits(isNarrow);
+		const scale = isNarrow ? 1.25 : 1;
+		const slack = isNarrow ? -8 : 0; // 帯では 8 が 1 px ほど。太さは円で多めに見ているので、そこまでは許す
+		for (const degree of [205, 335]) {
+			const a = degree * Math.PI / 180;
+			expect(orbitLayer(a - 0.01, 0) > 1000).not.toBe(orbitLayer(a + 0.01, 0) > 1000);
+			const star = orbitAt(orbits.star, a).p;
+			const { p, u } = orbitAt(orbits.rocket, a);
+			const size = 0.92 * (1 + 0.26 * p[2] / orbits.rocket.radius) * scale;
+			for (const g of gears.filter(v => v.z === 1000)) {
+				expect(Math.hypot(star[0] - g.x, star[1] - g.y)).toBeGreaterThan(g.r + 15 * scale);
+				// 軸の上の位置と、そこでの太さ: 先端、胴体、翼、しっぽ、炎の先
+				for (const [s, width] of [[108, 0], [60, 22], [14, 27], [-60, 57], [-70, 40], [-136, 2]]) {
+					expect(Math.hypot(p[0] + (s - 22) * size * u[0] - g.x, p[1] + (s - 22) * size * u[1] - g.y) - width * size - g.r, `${degree}° ${s}`).toBeGreaterThan(slack);
+				}
+			}
+		}
+	});
+
 	test('canvas が使えなくても落ちず、星と歯車は出す', () => {
 		vi.mocked(HTMLCanvasElement.prototype.getContext).mockImplementation(() => null);
 		const { container } = mount();

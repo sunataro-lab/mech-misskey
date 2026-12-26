@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { cssDataUri, splashImages } from '@/utility/mech-entrance-art.js';
+import { cssDataUri, gearSize, gearTrain, splashImages } from '@/utility/mech-entrance-art.js';
 
 const css = readFileSync(resolve(import.meta.dirname, '../../public/loader/style.css'), 'utf-8');
 const added = css.slice(css.indexOf('/* Mech-Misskey:'));
@@ -66,9 +66,38 @@ describe('起動画面の CSS', () => {
 		}
 	});
 
-	test('設計図は、テーマの色が決まる前でも見える', () => {
+	test('歯車の置き方と速さは、かみ合いの計算と同じ', () => {
+		const module = 7.6; // 1 モジュールの長さ [px]
+		// 歯車（色付き）と設計図は、大きい歯車の歯数だけが違う
+		for (const [z, prefix] of [[42, ''], [28, 'html:not([data-mech-splash=gears]) ']] as const) {
+			const get = (selector: string, name: string): number[] => {
+				// あとの規則が前の規則に勝つ。設計図に無い項目は、共通の規則を使う
+				const found = rules.filter(r => !r.reduced && [selector, prefix + selector].includes(r.selector) && (prefix !== '' || !r.selector.startsWith('html')))
+					.flatMap(r => [...r.body.matchAll(new RegExp(`(?:^|\\s)${name}: ([^;]*);`, 'g'))].map(m => m[1]));
+				return [...found[found.length - 1].matchAll(/-?\d+(?:\.\d+)?(?=px|deg|s\b)/g)].map(m => Number(m[0]));
+			};
+			const spinner = '#splash #splashSpinner > .spinner';
+			const [main, small, bg, fg] = gearTrain({ z: 22, period: 9 }, [{ z: 14, direction: 62 }, { z, direction: 143 }, { z, direction: -42 }]);
+			for (const [gear, selector] of [[main, '#splashSpinner::after'], [small, '#splashSpinner::before'], [bg, `${spinner}.bg`], [fg, `${spinner}.fg`]] as const) {
+				const [x, y] = get(selector, 'translate');
+				expect(x).toBeCloseTo(gear.x * module, 0);
+				expect(y).toBeCloseTo(gear.y * module, 0);
+				expect(Math.abs(get(selector, 'rotate')[0] - gear.rotation)).toBeLessThan(0.02);
+				const width = get(prefix !== '' && selector.startsWith(spinner) ? spinner : selector, 'width')[0];
+				expect(Math.abs(width - gearSize(gear.z) * module)).toBeLessThan(0.2);
+				const duration = prefix !== '' && selector.startsWith(spinner) ? get(selector, 'animation-duration') : get(selector, 'animation');
+				expect(duration[0]).toBeCloseTo(Math.abs(gear.period), 1);
+				// 回る向き。設計図は周期だけを上書きし、向きは共通の規則のまま
+				const turn = rules.find(r => r.selector === selector && /animation: splash/.test(r.body))!.body;
+				expect(turn).toMatch(gear.period > 0 ? /animation: splashTurn / : /animation: splashBack /);
+			}
+		}
+	});
+
+	test('設計図は、テーマの色が決まる前でも、色を置き換える設定でも見える', () => {
 		const uses = added.match(/var\(--MI_THEME-accent[^)]*\)/g);
 		expect(uses).toEqual(['var(--MI_THEME-accent, #4f97d6)']);
+		expect(rules.filter(r => r.body.includes('--MI_THEME-accent')).every(r => r.body.includes('forced-color-adjust: none;'))).toBe(true);
 	});
 });
 
