@@ -14,7 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div v-if="note.user.isBot" :class="$style.isBot">bot</div>
 	<div :class="$style.username"><MkAcct :user="note.user"/></div>
 	<div v-if="note.user.badgeRoles" :class="$style.badgeRoles">
-		<img v-for="(role, i) in note.user.badgeRoles" :key="i" v-tooltip="role.name" :class="$style.badgeRole" :src="role.iconUrl!"/>
+		<img v-for="(role, i) in note.user.badgeRoles" :key="i" v-tooltip="role.name" :class="$style.badgeRole" :src="getProxiedImageUrl(role.iconUrl!, 'emoji')"/>
 	</div>
 	<div :class="$style.info">
 		<div v-if="mock">
@@ -41,6 +41,7 @@ import { i18n } from '@/i18n.js';
 import { notePage } from '@@/js/note.js';
 import { userPage } from '@@/js/user.js';
 import { DI } from '@/di.js';
+import { getProxiedImageUrl } from '@/utility/media-proxy.js';
 
 defineProps<{
 	note: Misskey.entities.Note;
