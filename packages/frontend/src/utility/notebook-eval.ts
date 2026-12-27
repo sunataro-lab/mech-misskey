@@ -10,7 +10,7 @@
 // - 変数の名前には、単位と同じ名前（L・A・m など）も使える。そのかわり、数の後ろの単位の中に変数と同じ名前があれば止める
 //   （`100 N*L` は、そのままだと「N・リットル」と読めてしまうため）。`→` の後ろの単位は紛れないので使える
 // - 同じ名前を 2 回決めたら誤りにし、その名前はそこから下では使えない（どちらの値か分からなくなるため）
-// - 図に入れる値は、数字・小数点・負の符号だけにする（値で MFM の書き方が変わらないように）
+// - 図に入れる値は、数字・小数点・負の符号だけにする（値で MFM の書き方が変わらないように）。式の中の負の値は、かっこで包む
 
 import * as mfm from 'mfm-js';
 import { CALC_LINE_MAX_LENGTH, CALC_NUMBER_RE, CalcError, calcDimsOver, calcFunctionOf, calcValueIn, compileCalc, evalCalc, isCalcKeyword, pickCalcUnit, readCalcUnit, showCalcValue, splitCalcLine } from '@/utility/mech-calc.js';
@@ -40,8 +40,8 @@ export type NotebookErrorCode =
 	| 'figureNested' // 中に別の MFM がある
 	| 'figureUnknown' // 目録に無い名前（detail に名前）
 	| 'figureHole' // {名前:単位} が読めない（detail に書いた所）
-	| 'figureJoined' // {名前:単位} の隣に数字がある（detail に書いた所）
-	| 'figureSign' // 負の値の {名前:単位} の前に符号がある（detail に書いた所）
+	| 'figureJoined' // {名前:単位} が、隣の数字や名前とつながる（detail に書いた所）
+	| 'figureSign' // 負の値の {名前:単位} が、隣の符号や式とつながって、別の値になる（detail に書いた所）
 	| 'figureRange'; // 図に入れられない大きさ（detail に名前）
 
 export type NotebookError = { code: NotebookErrorCode; detail: string };
@@ -515,25 +515,113 @@ export function figureNumber(v: number): string | null {
 	return String(r);
 }
 
+/** 中身に式を書く MFM の、式の読み方。expr は mech-expr.ts、tf は伝達関数、calc は単位つきの式。ほかは、数を並べて書く */
+const FIGURE_SYNTAX: ReadonlyMap<string, 'expr' | 'tf' | 'calc'> = new Map([
+	['plot', 'expr'], ['fft', 'expr'], ['uncertainty', 'expr'], ['ode', 'expr'], ['matrix', 'expr'],
+	['step', 'tf'], ['bode', 'tf'], ['nyquist', 'tf'], ['pzmap', 'tf'], ['pid', 'tf'], ['c2d', 'tf'],
+	['calc', 'calc'],
+]);
+
+/** 穴を隠す字（図の文には出てこない字で、長さをそろえて置き換える） */
+const HOLE_MARK = '\ue000';
+
+/** 穴の前と後ろの文字。syntax が null なら、数を書く所（L=… など） */
+type HolePlace = { syntax: 'expr' | 'tf' | 'calc' | null; before: string; after: string };
+
+/** masked は、穴を隠した図の文。穴が式の中なら、その式の前と後ろを、間の空白を除いて返す */
+function holePlace(masked: string, at: number, end: number): HolePlace {
+	const head = /^\$\[([a-z0-9]+)[^\s]*\s/.exec(masked);
+	const start = head != null && head[0].length <= at ? head[0].length : at;
+	const plain: HolePlace = { syntax: null, before: masked.slice(start, at), after: masked.slice(end).replace(/\]$/, '') };
+	const name = head?.[1] ?? '';
+	// 空白を除いてつなげて読むもの
+	if (name === 'rbd') return { ...plain, before: plain.before.trimEnd(), after: plain.after.trimStart() };
+	if (name === 'gcode') return { ...plain, before: plain.before.replace(/[^\S\n]+$/, ''), after: plain.after.replace(/^[^\S\n]+/, '') };
+	const syntax = FIGURE_SYNTAX.get(name);
+	if (syntax == null) return plain;
+	if (syntax !== 'calc') {
+		const word = { before: /\S*$/.exec(plain.before)![0], after: /^\S*/.exec(plain.after)![0] };
+		const key = /^([A-Za-z_][A-Za-z0-9_]*)=/.exec(word.before)?.[1];
+		// $[uncertainty] は、どの語も 名前=… で、± の無いものが式。$[matrix] の b= は、成分と同じ式
+		if (name === 'uncertainty') return key == null || key === 'k' || /±|\+\/?-/.test(word.before + word.after) ? plain : { syntax, ...word };
+		if (name === 'matrix' && key === 'b') return { syntax, ...word };
+		if (key != null) return plain;
+	}
+	// 式の中の空白は無いのと同じ。間に挟まった 名前=値 は、式の外に出る
+	const skip = (s: string) => syntax === 'calc' ? s : s.replace(/(^|\s)[A-Za-z_][A-Za-z0-9_]*=\S*/g, '$1');
+	const byLine = syntax === 'calc' || name === 'ode' || name === 'matrix';
+	return {
+		syntax,
+		before: skip(plain.before).replace(byLine ? /[^\S\n]+$/ : /\s+$/, ''),
+		after: skip(plain.after).replace(byLine ? /^[^\S\n]+/ : /^\s+/, ''),
+	};
+}
+
+const NAME_CHAR = /[A-Za-z0-9_.)µμ°℃℉²³¹⁰-⁹α-ωΑ-Ω]/;
+
+/** 差し込む数 s を、まわりの文字とつながって別の値にならない形にする。できなければ投げる */
+function fitHole(s: string, hole: string, { syntax, before, after }: HolePlace): string {
+	const joined = () => new NotebookEvalError('figureJoined', hole);
+	const sign = () => new NotebookEvalError('figureSign', hole);
+	const prev = before.at(-1) ?? '';
+	const next = after[0] ?? '';
+	if (/[0-9.\ue000]/.test(prev) || /[0-9.\ue000]/.test(next)) throw joined();
+	const negative = s.startsWith('-');
+	if (syntax == null) {
+		if (negative && /[+\-−±]/.test(prev)) throw sign();
+		return s;
+	}
+	// x{a} は x2 という名前に、{a}e3 は指数になる。x(-2) は関数か掛け算になる
+	if (NAME_CHAR.test(prev) || /^[eE][+-]?[0-9]/.test(after)) throw joined();
+	if (syntax === 'calc' && prev === '^') {
+		// 3 m^{a} の ^ は、1〜6 の整数（負も）なら単位のべき、ほか（かっこで包んだ数も）は 3 m のべきになる
+		if (/[0-9.\ue000]\s?[A-Za-zµμ°℃℉]\S*\^$/.test(before) && !/^-?[1-6]$/.test(s)) throw joined();
+		if (negative && /^(?:\^|\*\*)/.test(after)) throw sign();
+		return s;
+	}
+	if (!negative) return s;
+	const named = /^[A-Za-z_µμ°℃℉α-ωΑ-Ω]/.test(next);
+	if (syntax === 'calc' && named) {
+		// 後ろは単位なので、数だけを包むと単位が外れる。符号が最後に掛かる式だけ、そのまま入れる（-2 m^x は -(2 m)^x になる）
+		const line = after.split(/[;\n]/, 1)[0].replace(/\s+to=.*$|\s*→.*$/, '');
+		// ほかの穴は、べきの所なら名前、ほかは数とみて読む
+		const tail = line.replace(/((?:\^|\*\*)[\s(+\-−]*)\ue000+/g, '$1_').replace(/\ue000+/g, '1');
+		let p: CalcProgram;
+		try {
+			p = compileCalc(`-1 ${tail}`.slice(0, CALC_LINE_MAX_LENGTH));
+		} catch {
+			// 図の側でも読めない（ほかの穴があれば、値しだいなので断る）
+			if (tail !== line) throw sign();
+			return s;
+		}
+		if (p.ops[0]?.k !== 'num' || p.ops[1]?.k !== 'neg') throw sign();
+		return s;
+	}
+	if (syntax === 'expr' && (named || next === '(')) {
+		// 掛け算の記号を省けるのは、符号の無い数の後ろだけ
+		if (/(?:[/÷^]|\*\*)[\s+\-−]*$/.test(before)) throw sign();
+		return `(${s})*`;
+	}
+	return `(${s})`;
+}
+
 /** `{名前:単位}` に値を入れ、独自の MFM 1 つだけの文になっていることを確かめて返す。tempOffset は °C・°F で入れた値があるか */
 function fillFigure(text: string, scope: Scope): { source: string; tempOffset: boolean } {
 	if (text.length > NOTEBOOK_LIMITS.figureLength) throw new CalcError('tooLong');
 	let tempOffset = false;
-	const filled = text.trim().replace(/\{([^{}]*)\}/g, (hole: string, inner: string, at: number, whole: string) => {
+	const src = text.trim();
+	const masked = src.replace(/\{[^{}]*\}/g, hole => HOLE_MARK.repeat(hole.length));
+	const filled = src.replace(/\{([^{}]*)\}/g, (hole: string, inner: string, at: number) => {
 		const m = /^\s*([^\s:]+)\s*(?::\s*(\S*)\s*)?$/.exec(inner);
 		if (m == null || !NAME_ONLY.test(m[1])) throw new NotebookEvalError('figureHole', hole);
-		// 隣に数字があると、つながって別の数になる
-		if (/[0-9.}]/.test(whole[at - 1] ?? '') || /[0-9.{]/.test(whole[at + hole.length] ?? '')) throw new NotebookEvalError('figureJoined', hole);
 		const q = scope.get(m[1]);
 		if (q == null) throw new CalcError('unknownName', m[1]);
 		const unit = m[2] ?? '';
 		const info = unit === '' ? { unit: { scale: 1, dim: NO_DIM, offset: null, hasForce: false }, angle: false, hz: false, tempOffset: false } : readCalcUnit(unit);
 		const s = figureNumber(calcValueIn(q, info));
 		if (s == null) throw new NotebookEvalError('figureRange', m[1]);
-		// 引数の値（L=-{x} など）は、符号が 2 つ続くと数として読めない。式の中（s-{a}、-{a}*x）は読める
-		if (s.startsWith('-') && /[\s=,;][+\-−]$/.test(whole.slice(0, at)) && !/^(?:\s*[*/^+]|[-−(])/.test(whole.slice(at + hole.length))) throw new NotebookEvalError('figureSign', hole);
 		if (info.tempOffset) tempOffset = true;
-		return s;
+		return fitHole(s, hole, holePlace(masked, at, at + hole.length));
 	});
 	const nodes = mfm.parse(filled);
 	const fn = nodes.length === 1 ? nodes[0] : null;

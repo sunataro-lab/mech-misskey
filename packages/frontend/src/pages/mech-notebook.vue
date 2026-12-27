@@ -93,7 +93,7 @@ import { NOTEBOOK_CELL_KINDS, NOTEBOOK_FILE_SUFFIX, NOTEBOOK_HANDOFF_KEY, NOTEBO
 import type { Notebook, NotebookCell, NotebookCellKind } from '@/utility/notebook-file.js';
 import { notebookProblemText, notebookReadErrorText } from '@/utility/notebook-message.js';
 import { NOTEBOOK_SAMPLES, buildNotebookSample } from '@/utility/notebook-samples.js';
-import { NOTEBOOK_KEPT_KEY, NOTEBOOK_STORAGE_KEY, dropKept, keepNotebook, loadNotebook, readKept, saveNotebook } from '@/utility/notebook-store.js';
+import { NOTEBOOK_KEPT_KEY, NOTEBOOK_STORAGE_KEY, dropKept, loadNotebook, readKept, saveNotebook } from '@/utility/notebook-store.js';
 import type { KeptNotebook } from '@/utility/notebook-store.js';
 import { useNotebookResults } from '@/utility/notebook-view.js';
 import type { NotebookItem } from '@/utility/notebook-view.js';
@@ -126,26 +126,35 @@ const SAVE_DELAY_MS = 500;
 //#region 状態
 
 /** 書き換えずに作り直す（元に戻すときは、前のものをそのまま使う） */
-type State = { title: string; items: readonly NotebookItem[] };
+type State = {
+	title: string;
+	items: readonly NotebookItem[];
+	/** どのノートブックの編集か。別の内容（ほかのタブの保存や、取り分けたもの）を開いたら、別の編集として付け直す */
+	edit: string;
+};
 
 let lastId = 0;
 
-function toState(book: Notebook): State {
-	return { title: book.title, items: book.cells.map(cell => ({ id: ++lastId, cell })) };
+function toState(book: Notebook, edit = genId()): State {
+	return { title: book.title, items: book.cells.map(cell => ({ id: ++lastId, cell })), edit };
 }
 
 function toBook(s: State): Notebook {
 	return { type: 'mech-notebook', version: 1, title: s.title, cells: s.items.map(i => i.cell) };
 }
 
-/** 最後に読んだか書いた、端末の保存（ほかのタブが書き換えたかの見分けに使う） */
+/**
+ * 最後に読んだか書いた、端末の保存（ほかのタブが書き換えたかの見分けに使う）。
+ * null にすると、いまの保存を別の編集の内容として、取り分けてから書く
+ */
 let saved: string | null = null;
-/** この編集の印。ほかのタブの内容を受け取ったら、別の編集として付け直す */
-let editId = genId();
+/** それを保存した編集の印（同じ内容でも、別のタブで開いて保存していれば、そちらのもの） */
+let savedBy: string | null = null;
 
 function loadSaved(): Notebook {
-	const { json: text, read } = loadNotebook();
+	const { json: text, writer, read } = loadNotebook();
 	saved = text;
+	savedBy = writer;
 	return read?.ok ? read.book : emptyNotebook();
 }
 
@@ -155,6 +164,8 @@ const results = useNotebookResults(items);
 const editing = ref(new Set<number>());
 
 const json = computed(() => serializeNotebook(toBook(state.value)));
+/** 最後に読んだか書いたときの、この画面の内容 */
+let settled = json.value;
 const size = computed(() => utf8Bytes(json.value));
 const problem = computed(() => notebookProblem(toBook(state.value), size.value));
 const problemText = computed(() => {
@@ -182,8 +193,7 @@ function undo(): void {
 	if (prev == null) return;
 	undoStack.value = undoStack.value.slice(0, -1);
 	redoStack.value = [...redoStack.value, state.value];
-	lastChange = { key: '', at: 0 };
-	state.value = prev;
+	step(prev);
 }
 
 function redo(): void {
@@ -191,8 +201,14 @@ function redo(): void {
 	if (next == null) return;
 	redoStack.value = redoStack.value.slice(0, -1);
 	undoStack.value = [...undoStack.value, state.value];
+	step(next);
+}
+
+/** 元に戻すか、やり直す。別の編集に移るなら、いまの内容は取り分けてから書く */
+function step(to: State): void {
 	lastChange = { key: '', at: 0 };
-	state.value = next;
+	if (to.edit !== state.value.edit) leaveEdit();
+	state.value = to;
 }
 
 //#endregion
@@ -202,53 +218,85 @@ function redo(): void {
 let saveTimer: number | null = null;
 let notSavedShown = false;
 
-function flushSave(): void {
-	if (saveTimer == null) return;
-	window.clearTimeout(saveTimer);
+/** 端末に保存していない内容があるか */
+function isDirty(): boolean {
+	return json.value !== settled;
+}
+
+/** 保存していない内容があれば（always なら無くても）、保存する。できなければ false */
+function flushSave(always = false): boolean {
+	if (saveTimer != null) window.clearTimeout(saveTimer);
 	saveTimer = null;
+	if (!(always || isDirty())) return true;
 	// 上限を超えている間は、読み直せないので保存しない（前の保存が残る）
-	if (problem.value != null || json.value === saved) return;
+	if (problem.value != null) return false;
 	try {
-		saveNotebook(json.value, saved, editId);
-		saved = json.value;
+		saveNotebook(json.value, saved, state.value.edit, savedBy);
+		savedBy = state.value.edit;
+		saved = settled = json.value;
 		notSavedShown = false;
 		updateKept();
+		return true;
 	} catch {
 		if (!notSavedShown) os.toast(i18n.ts._mech._notebook.notSaved);
 		notSavedShown = true;
+		return false;
 	}
 }
 
 watch(state, () => {
-	saveTimer ??= window.setTimeout(flushSave, SAVE_DELAY_MS);
+	saveTimer ??= window.setTimeout(() => flushSave(), SAVE_DELAY_MS);
 });
+
+/** 別の編集に移る前に呼ぶ。いまの内容を保存し、次の保存で取り分けられるようにする（空かサンプルのままなら上書きしてよい）。保存できなければ false */
+function leaveEdit(): boolean {
+	if (isUntouched()) return true;
+	// 別のタブがこの内容の続きを保存していれば、ここの内容は端末に無いので、書き戻してから離れる
+	const ok = flushSave(miLocalStorage.getItem(NOTEBOOK_STORAGE_KEY) !== json.value);
+	saved = null;
+	return ok;
+}
 
 /** 別のタブが保存して、この編集とぶつかった内容 */
 const kept = shallowRef<readonly KeptNotebook[]>([]);
 
 function updateKept(): void {
-	kept.value = readKept().filter(k => k.id !== editId).reverse();
+	kept.value = readKept().filter(k => k.id !== state.value.edit).reverse();
 }
 
 updateKept();
 
+/** 置き換えてよいかを聞いている数。答えるまでに画面の内容が変わると、見ていない内容を置き換えることになる */
+let asking = 0;
+
+/** 別のタブの保存に合わせる。保存していない内容があるときと、読めないときは、変えない */
+function followSaved(apply: (next: State) => void): void {
+	const now = miLocalStorage.getItem(NOTEBOOK_STORAGE_KEY);
+	if (now == null || now === saved || asking > 0 || isDirty() || !parseNotebook(now).ok) return;
+	apply(toState(loadSaved()));
+	settled = json.value;
+}
+
+/** 何も変えていなければ、別のタブの保存に合わせる。変えていれば、次に保存するときに見比べる */
+function followUntouched(): void {
+	if (undoStack.value.length > 0 || redoStack.value.length > 0 || editing.value.size > 0) return;
+	followSaved((next) => { state.value = next; });
+}
+
 /** 裏に回っているあいだに、別に開いた同じページが保存していれば、それに合わせる */
 function syncSaved(): void {
-	const now = miLocalStorage.getItem(NOTEBOOK_STORAGE_KEY);
-	if (saveTimer == null && now != null && now !== saved) {
-		change(toState(loadSaved()));
-		editId = genId();
+	followSaved((next) => {
+		change(next);
 		editing.value = new Set();
-	}
+	});
+	// 裏に回る前に保存できていなければ、もう一度
+	if (isDirty()) saveTimer ??= window.setTimeout(() => flushSave(), SAVE_DELAY_MS);
 	updateKept();
 }
 
-/** ほかのタブが保存した。ここで何も変えていなければ合わせる。変えていれば、次に保存するときに見比べる */
 function onStorage(ev: StorageEvent): void {
 	if (ev.key === NOTEBOOK_KEPT_KEY) updateKept();
-	if (ev.key !== NOTEBOOK_STORAGE_KEY || ev.newValue == null || ev.newValue === saved) return;
-	if (undoStack.value.length > 0 || redoStack.value.length > 0 || editing.value.size > 0 || !parseNotebook(ev.newValue).ok) return;
-	state.value = toState(loadSaved());
+	if (ev.key === NOTEBOOK_STORAGE_KEY) followUntouched();
 }
 
 function keptTitle(k: KeptNotebook): string {
@@ -263,18 +311,16 @@ function openKept(k: KeptNotebook): void {
 		os.alert({ type: 'error', text: notebookReadErrorText(r) });
 		return;
 	}
-	flushSave();
-	try {
-		if (!isUntouched()) keepNotebook(editId, json.value);
-	} catch {
-		os.toast(i18n.ts._mech._notebook.notSaved);
+	const before = saved;
+	notSavedShown = false;
+	if (!leaveEdit()) {
+		// いまの内容を保存できないので、入れ替えない
+		saved = before;
 		return;
 	}
-	editId = genId();
 	editing.value = new Set();
 	change(toState(r.book));
-	// 保存すると、開いた方は取り分けから外れる
-	saveTimer ??= window.setTimeout(flushSave, SAVE_DELAY_MS);
+	// 保存すると、開いた方は取り分けから外れ、いままでの内容が代わりに入る
 	flushSave();
 	updateKept();
 }
@@ -388,11 +434,16 @@ function isUntouched(): boolean {
 /** 置き換える。書きかけがあれば、先に聞く */
 async function replaceWith(book: Notebook): Promise<void> {
 	if (!isUntouched() && serializeNotebook(book) !== json.value) {
+		asking++;
 		const { canceled } = await os.confirm({ type: 'warning', title: i18n.ts._mech._notebook.replaceConfirm, text: i18n.ts._mech._notebook.replaceNote });
-		if (canceled) return;
+		asking--;
+		if (canceled) {
+			followUntouched();
+			return;
+		}
 	}
 	editing.value = new Set();
-	change(toState(book));
+	change(toState(book, state.value.edit));
 }
 
 function loadText(text: string): void {
@@ -499,8 +550,12 @@ async function share(): Promise<void> {
 
 //#endregion
 
+function onPageHide(): void {
+	flushSave();
+}
+
 onMounted(() => {
-	window.addEventListener('pagehide', flushSave);
+	window.addEventListener('pagehide', onPageHide);
 	window.addEventListener('storage', onStorage);
 	takeHandoff();
 });
@@ -515,7 +570,7 @@ onDeactivated(() => {
 onBeforeUnmount(() => {
 	flushSave();
 	imageAbort?.abort();
-	window.removeEventListener('pagehide', flushSave);
+	window.removeEventListener('pagehide', onPageHide);
 	window.removeEventListener('storage', onStorage);
 });
 

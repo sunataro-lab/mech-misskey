@@ -384,14 +384,14 @@ describe('温度の注記と、図の符号', () => {
 		expect(kindOf('figure', calc('T = 423 K'), figure('$[hx Th={T:°C}]'))).toMatchObject({ source: '$[hx Th=423]', tempOffset: true });
 		expect(kindOf('figure', calc('T = 423 K'), figure('$[hx Th={T:K}]'))).toMatchObject({ source: '$[hx Th=423]', tempOffset: false });
 	});
-	test('負の値の前に符号があれば知らせる。式の中ではそのまま入れる', () => {
+	test('負の値の前に符号があれば知らせる。式の中ではかっこで包む', () => {
 		const fig = (n: number, s: string) => kindOf('figure', calc(`a = ${n}`), figure(s));
 		for (const s of ['$[mohr sx=-{a} sy=0 txy=1]', '$[plot x^2 x=-{a},9]', '$[mohr sx=+{a} sy=0 txy=1]', '$[xbar 1 -{a} 2]']) expect(fig(-3, s).error, s).toEqual({ code: 'figureSign', detail: '{a}' });
 		expect(fig(3, '$[mohr sx=-{a} sy=0 txy=1]').source).toBe('$[mohr sx=-3 sy=0 txy=1]');
-		expect(fig(-3, '$[bode 1/(s-{a})]').source).toBe('$[bode 1/(s--3)]');
-		expect(fig(-3, '$[plot -{a}*x]').source).toBe('$[plot --3*x]');
-		// どちらも符号 2 つを読める（s − (−3) = s + 3、−(−3)·2 = 6）
-		expect(parseTransferFunction('1/(s--3)').den).toEqual([3, 1]);
-		expect(compileExpr(parseExpr('--3*x', ['x']))({ x: 2 })).toBe(6);
+		expect(fig(-3, '$[bode 1/(s-{a})]').source).toBe('$[bode 1/(s-(-3))]');
+		expect(fig(-3, '$[plot -{a}*x]').source).toBe('$[plot -(-3)*x]');
+		// 図の側で読める（s − (−3) = s + 3、−(−3)·2 = 6）
+		expect(parseTransferFunction('1/(s-(-3))').den).toEqual([3, 1]);
+		expect(compileExpr(parseExpr('-(-3)*x', ['x']))({ x: 2 })).toBe(6);
 	});
 });

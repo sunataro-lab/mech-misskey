@@ -7001,10 +7001,10 @@ _mech:
       figureNested: "A figure can't contain other MFM, mentions, or links"
       figureUnknown: "There is no figure named {name}"
       figureHole: "Can't read {hole}. Write name:unit inside the braces"
-      figureJoined: "A digit right next to {hole} would join it and change the number"
+      figureJoined: "{hole} would join the digit or name next to it and mean something else. In a formula, write * between them"
       figureRange: "The value of {name} is outside the range a figure accepts (0, or 1e-6 to 1e9). Use another unit"
       unitLong: "The unit after the number is too long (up to {max} characters). Split it with parentheses, as in (2 kg)*(3 m^2)"
-      figureSign: "The value of {hole} is negative, so it can't follow another sign. Make a value with the opposite sign in a calculation cell and use that"
+      figureSign: "The value of {hole} is negative, so it can't be read correctly here. In a formula, add parentheses or a *. Elsewhere, make a value with the opposite sign in a calculation cell and use that"
     _sample:
       beam:
         title: "Deflection of a cantilever beam"
@@ -7061,6 +7061,6 @@ _mech:
         drag: "Induced drag coefficient"
         curve: "Lift"
     tempOffset: "°C and °F are converted as temperature differences (300 K becomes 300 °C)"
-    otherTab: "There is work saved in another tab. Opening it swaps it with what you are editing now"
+    otherTab: "There is work saved in another tab. Opening it swaps it with what you are editing now. Up to 5 are kept; beyond that, the oldest is removed"
   _upload:
     compressOnUpload: "Will be compressed when you upload it"

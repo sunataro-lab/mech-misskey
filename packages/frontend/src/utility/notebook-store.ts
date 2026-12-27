@@ -17,7 +17,7 @@ const WRITER_KEY = 'miux:mechNotebookWriter';
 export const NOTEBOOK_KEPT_KEY = 'miux:mechNotebookKept';
 /** 読めなかった保存の退避先（空のノートブックで上書きして消さないため） */
 const UNREADABLE_KEY = 'miux:mechNotebookUnreadable';
-/** 取り分ける数の上限（1 つ 64 KB まで） */
+/** 取り分ける数の上限（1 つ 64 KB まで）。超えると古いものから消えることは、画面の文（_mech._notebook.otherTab）に数を書いて知らせている */
 export const NOTEBOOK_KEPT_MAX = 5;
 
 /** 取り分けた内容。id は編集の印、at は取り分けた時刻 */
@@ -43,40 +43,65 @@ function withKept(list: readonly KeptNotebook[], id: string, json: string): Kept
 	return [...list.filter(k => k.id !== id && k.json !== json), { id, at: Date.now(), json }];
 }
 
-/** 取り分ける。端末に書けなければ投げる */
-export function keepNotebook(id: string, json: string): void {
-	writeKept(withKept(readKept(), id, json));
-}
-
 export function dropKept(json: string): void {
 	writeKept(readKept().filter(k => k.json !== json));
 }
 
-/** 保存してある文字列を読む。読めないものは別の鍵に移して残す */
-export function loadNotebook(): { json: string | null; read: ReturnType<typeof parseNotebook> | null } {
+/**
+ * 保存してある文字列を読む。読めないものは別の鍵に移して残す。
+ * 端末に書けなくて移せなければ、json は null にする（保存するときに、知らない内容として、もう一度移してから書く）。
+ * writer は、それを保存した編集の印
+ */
+export function loadNotebook(): { json: string | null; writer: string | null; read: ReturnType<typeof parseNotebook> | null } {
 	const json = miLocalStorage.getItem(NOTEBOOK_STORAGE_KEY);
-	if (json == null) return { json, read: null };
+	const writer = miLocalStorage.getItem(WRITER_KEY);
+	if (json == null) return { json, writer, read: null };
 	const read = parseNotebook(json);
-	if (!read.ok) miLocalStorage.setItem(UNREADABLE_KEY, json);
-	return { json, read };
+	if (!read.ok) {
+		try {
+			miLocalStorage.setItem(UNREADABLE_KEY, json);
+		} catch {
+			return { json: null, writer, read };
+		}
+	}
+	return { json, writer, read };
 }
 
 /**
- * 保存する。seen は、この編集が最後に読んだか書いた文字列。それと違うものがあれば、別のタブが保存した内容なので、先に取り分ける。
- * 端末に書けなければ投げる（取り分けられなかったときは、上書きもしない）
+ * 保存する。seen は、この編集が最後に読んだか書いた文字列で、seenWriter はそれを保存した編集の印。
+ * どちらかが違うものがあれば、別の編集の内容なので、先に取り分ける（seenWriter を省けば、文字列だけを見る）。
+ * 端末に書けなければ、取り分けた分も元に戻して投げる
  */
-export function saveNotebook(json: string, seen: string | null, id: string): void {
+export function saveNotebook(json: string, seen: string | null, id: string, seenWriter?: string | null): void {
 	const now = miLocalStorage.getItem(NOTEBOOK_STORAGE_KEY);
+	const writer = miLocalStorage.getItem(WRITER_KEY);
+	const keptJson = miLocalStorage.getItem(NOTEBOOK_KEPT_KEY);
 	const kept = readKept();
 	// この編集の内容はこれから保存するので、取り分けてあれば外す
 	let next = kept.filter(k => k.id !== id && k.json !== json);
-	if (now != null && now !== seen && now !== json) {
+	const known = now === seen && (seenWriter === undefined || writer === seenWriter);
+	if (now != null && !known && now !== json) {
 		const read = parseNotebook(now);
-		const writer = miLocalStorage.getItem(WRITER_KEY);
 		if (!read.ok) miLocalStorage.setItem(UNREADABLE_KEY, now);
 		else if (!isBlankNotebook(read.book)) next = withKept(next, writer != null && writer !== id ? writer : genId(), now);
 	}
-	if (next.length !== kept.length || next.some((k, i) => k !== kept[i])) writeKept(next);
-	miLocalStorage.setItem(NOTEBOOK_STORAGE_KEY, json);
-	miLocalStorage.setItem(WRITER_KEY, id);
+	try {
+		if (next.length !== kept.length || next.some((k, i) => k !== kept[i])) writeKept(next);
+		miLocalStorage.setItem(WRITER_KEY, id);
+		miLocalStorage.setItem(NOTEBOOK_STORAGE_KEY, json);
+	} catch (err) {
+		// 外した分が消えたままにならないように戻す。前に入っていた大きさなので、書ける
+		restore(NOTEBOOK_KEPT_KEY, keptJson);
+		restore(WRITER_KEY, writer);
+		throw err;
+	}
+}
+
+function restore(key: typeof NOTEBOOK_KEPT_KEY | typeof WRITER_KEY, value: string | null): void {
+	try {
+		if (value == null) miLocalStorage.removeItem(key);
+		else if (miLocalStorage.getItem(key) !== value) miLocalStorage.setItem(key, value);
+	} catch {
+		// 端末にまったく書けない
+	}
 }

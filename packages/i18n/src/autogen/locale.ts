@@ -26230,7 +26230,7 @@ export interface Locale extends ILocale {
              */
             "reasonMacro": string;
             /**
-             * アパーチャマクロの式の括弧が {max} 段を超えます
+             * アパーチャマクロの式のかっこが {max} 段を超えます
              */
             "reasonMacroDepth": ParameterizedString<"max">;
             /**
@@ -26993,7 +26993,7 @@ export interface Locale extends ILocale {
                  */
                 "figureHole": ParameterizedString<"hole">;
                 /**
-                 * {hole} のすぐ隣に数字を書くと、つながって別の数になります
+                 * {hole} は、隣の数字や名前とつながって別の意味になります。式の中なら、間に * を書いてください
                  */
                 "figureJoined": ParameterizedString<"hole">;
                 /**
@@ -27005,7 +27005,7 @@ export interface Locale extends ILocale {
                  */
                 "unitLong": ParameterizedString<"max">;
                 /**
-                 * {hole} の値が負なので、前の符号と続いて数として読めません。符号を変えた値を計算のセルで作り、それを使ってください
+                 * {hole} の値が負なので、この書き方では正しく読めません。式の中なら、かっこで囲むか * を書いてください。ほかの所では、符号を変えた値を計算のセルで作り、それを使ってください
                  */
                 "figureSign": ParameterizedString<"hole">;
             };
@@ -27224,7 +27224,7 @@ export interface Locale extends ILocale {
              */
             "tempOffset": string;
             /**
-             * 別のタブで保存した内容があります。開くと、いま編集している内容と入れ替わります
+             * 別のタブで保存した内容があります。開くと、いま編集している内容と入れ替わります。残るのは 5 件までで、超えると古いものから消えます
              */
             "otherTab": string;
         };
