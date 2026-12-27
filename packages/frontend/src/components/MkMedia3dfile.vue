@@ -13,19 +13,22 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</button>
 	<template v-else>
 		<div :class="$style.bar">
-			<span :class="$style.icon"><i class="ti ti-cube-3d-sphere"></i></span>
-			<b :class="$style.name" :title="media.name">{{ media.name }}</b>
-			<span :class="$style.size">{{ bytes(media.size, 1) }}</span>
-			<span :class="$style.spacer"></span>
-			<button v-if="(state === 'idle' || state === 'error') && !tooLarge" class="_button" :class="$style.action" type="button" @keydown.enter.stop @click.stop="open">
-				<i class="ti ti-eye"></i> {{ i18n.ts._mech._model.view3d }}
-			</button>
-			<button v-else-if="state === 'ready' || state === 'loading'" class="_button" :class="$style.action" type="button" @keydown.enter.stop @click.stop="close">
-				<i class="ti ti-x"></i> {{ i18n.ts._mech._model.close }}
-			</button>
-			<a :class="$style.action" :href="media.url" :title="media.name" :download="media.name" @keydown.enter.stop @click.stop>
-				<i class="ti ti-download"></i>
-			</a>
+			<div :class="$style.file">
+				<span :class="$style.icon"><i class="ti ti-cube-3d-sphere"></i></span>
+				<b :class="$style.name" :title="media.name">{{ media.name }}</b>
+				<span :class="$style.size">{{ bytes(media.size, 1) }}</span>
+			</div>
+			<div :class="$style.actions">
+				<button v-if="(state === 'idle' || state === 'error') && !tooLarge" ref="toggleEl" class="_button" :class="$style.action" type="button" @keydown.enter.stop @click.stop="open">
+					<i class="ti ti-eye"></i> {{ i18n.ts._mech._model.view3d }}
+				</button>
+				<button v-else-if="state === 'ready' || state === 'loading'" ref="toggleEl" class="_button" :class="$style.action" type="button" @keydown.enter.stop @click.stop="close">
+					<i class="ti ti-x"></i> {{ i18n.ts._mech._model.close }}
+				</button>
+				<a :class="$style.action" :href="media.url" :title="media.name" :download="media.name" @keydown.enter.stop @click.stop>
+					<i class="ti ti-download"></i>
+				</a>
+			</div>
 		</div>
 		<div v-if="tooLarge && state === 'idle'" :class="$style.note">
 			{{ i18n.tsx._mech._model.tooLarge({ max: bytes(maxBytes) }) }}
@@ -96,12 +99,20 @@ const viewer = shallowRef<MeshViewer | null>(null);
 
 const stageEl = useTemplateRef('stageEl');
 const canvasEl = useTemplateRef('canvasEl');
+const toggleEl = useTemplateRef('toggleEl');
 
 const ariaLabel = computed(() => info.value == null
 	? i18n.ts._mech._model.loading
 	: i18n.tsx._mech._file3d.view({ name: props.media.name, n: number(info.value.triangles) }));
 
 let abort: AbortController | null = null;
+
+/** 状態を変える。「見る」と「閉じる」のボタンが入れ替わるときは、フォーカスを代わりのボタンへ移す */
+function setState(next: typeof state.value) {
+	const focused = toggleEl.value != null && window.document.activeElement === toggleEl.value;
+	state.value = next;
+	if (focused) nextTick(() => toggleEl.value?.focus({ preventScroll: true }));
+}
 
 async function reveal() {
 	if (!(await canRevealFile(props.media))) return;
@@ -112,7 +123,7 @@ class NoWebglError extends Error {}
 
 async function open() {
 	if (tooLarge.value) return;
-	state.value = 'loading';
+	setState('loading');
 	progress.value = null;
 	abort = new AbortController();
 	const signal = abort.signal;
@@ -135,13 +146,13 @@ async function open() {
 			throw new NoWebglError('cannot create a viewer', { cause: err });
 		}
 		info.value = { triangles: mesh.triangles, dimensions: formatDimensions(mesh.size), skipped: mesh.skipped };
-		state.value = 'ready';
+		setState('ready');
 	} catch (err) {
 		if (signal.aborted) return;
 		console.warn('[MkMedia3dfile]', err);
 		errorText.value = errorTextOf(err);
 		disposeViewer();
-		state.value = 'error';
+		setState('error');
 	} finally {
 		// 閉じてすぐ開き直したときは、新しい読み取りの AbortController を消さない
 		if (abort?.signal === signal) abort = null;
@@ -204,7 +215,7 @@ function close() {
 	abort?.abort();
 	abort = null;
 	disposeViewer();
-	state.value = 'idle';
+	setState('idle');
 }
 
 onDeactivated(() => {
@@ -237,16 +248,36 @@ onUnmounted(() => {
 	cursor: pointer;
 }
 
+/* 狭いときは、ボタンを次の行に送る（名前が消えたり、ボタンが欠けたりしないように） */
 .bar {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
-	gap: 8px;
+	gap: 4px 8px;
 	font-size: 12px;
 	padding: 8px 12px;
 	white-space: nowrap;
 }
 
+.file {
+	display: flex;
+	flex: 1 1 130px;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	align-items: center;
+	gap: 4px 8px;
+	margin-left: auto;
+}
+
 .icon {
+	flex-shrink: 0;
 	font-size: 1.6em;
 }
 
@@ -257,11 +288,8 @@ onUnmounted(() => {
 }
 
 .size {
+	flex-shrink: 0;
 	opacity: 0.7;
-}
-
-.spacer {
-	flex: 1;
 }
 
 .action {

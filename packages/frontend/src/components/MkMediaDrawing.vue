@@ -13,19 +13,22 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</button>
 	<template v-else>
 		<div :class="$style.bar">
-			<span :class="$style.icon"><i :class="isDxf ? 'ti ti-ruler-2' : 'ti ti-cpu'"></i></span>
-			<b :class="$style.name" :title="media.name">{{ media.name }}</b>
-			<span :class="$style.size">{{ bytes(media.size, 1) }}</span>
-			<span :class="$style.spacer"></span>
-			<button v-if="(state === 'idle' || state === 'error') && !tooLarge" class="_button" :class="$style.action" type="button" @keydown.enter.stop @click.stop="open">
-				<i class="ti ti-eye"></i> {{ i18n.ts._mech._drawing.view }}
-			</button>
-			<button v-else-if="state === 'ready' || state === 'loading'" class="_button" :class="$style.action" type="button" @keydown.enter.stop @click.stop="close">
-				<i class="ti ti-x"></i> {{ i18n.ts._mech._model.close }}
-			</button>
-			<a :class="$style.action" :href="media.url" :title="media.name" :aria-label="i18n.ts.download" :download="media.name" @keydown.enter.stop @click.stop>
-				<i class="ti ti-download"></i>
-			</a>
+			<div :class="$style.file">
+				<span :class="$style.icon"><i :class="isDxf ? 'ti ti-ruler-2' : 'ti ti-cpu'"></i></span>
+				<b :class="$style.name" :title="media.name">{{ media.name }}</b>
+				<span :class="$style.size">{{ bytes(media.size, 1) }}</span>
+			</div>
+			<div :class="$style.actions">
+				<button v-if="(state === 'idle' || state === 'error') && !tooLarge" ref="toggleEl" class="_button" :class="$style.action" type="button" @keydown.enter.stop @click.stop="open">
+					<i class="ti ti-eye"></i> {{ i18n.ts._mech._drawing.view }}
+				</button>
+				<button v-else-if="state === 'ready' || state === 'loading'" ref="toggleEl" class="_button" :class="$style.action" type="button" @keydown.enter.stop @click.stop="close">
+					<i class="ti ti-x"></i> {{ i18n.ts._mech._model.close }}
+				</button>
+				<a :class="$style.action" :href="media.url" :title="media.name" :aria-label="i18n.ts.download" :download="media.name" @keydown.enter.stop @click.stop>
+					<i class="ti ti-download"></i>
+				</a>
+			</div>
 		</div>
 		<div v-if="tooLarge && state === 'idle'" :class="$style.note">
 			{{ i18n.tsx._mech._drawing.tooLarge({ max: bytes(maxBytes) }) }}
@@ -141,6 +144,7 @@ const shownCount = computed(() => layers.value.filter(l => visible.value[l.index
 
 const stageEl = useTemplateRef('stageEl');
 const canvasEl = useTemplateRef('canvasEl');
+const toggleEl = useTemplateRef('toggleEl');
 
 /** 開いてから閉じるまでの処理を止めるもの */
 let abort: AbortController | null = null;
@@ -150,6 +154,13 @@ let onLayers: (() => void) | null = null;
 let onTheme: (() => void) | null = null;
 
 class NothingToDraw extends Error {}
+
+/** 状態を変える。「見る」と「閉じる」のボタンが入れ替わるときは、フォーカスを代わりのボタンへ移す */
+function setState(next: typeof state.value) {
+	const focused = toggleEl.value != null && window.document.activeElement === toggleEl.value;
+	state.value = next;
+	if (focused) nextTick(() => toggleEl.value?.focus({ preventScroll: true }));
+}
 
 async function reveal() {
 	if (!(await canRevealFile(props.media))) return;
@@ -276,7 +287,7 @@ async function openGerber(text: string, signal: AbortSignal): Promise<void> {
 
 async function open() {
 	if (tooLarge.value) return;
-	state.value = 'loading';
+	setState('loading');
 	progress.value = null;
 	abort = new AbortController();
 	const signal = abort.signal;
@@ -292,7 +303,7 @@ async function open() {
 			await openGerber(new TextDecoder('utf-8').decode(data), signal);
 		}
 		if (signal.aborted || view.value == null) return;
-		state.value = 'ready';
+		setState('ready');
 	} catch (err) {
 		await fail(err, signal);
 	}
@@ -309,7 +320,7 @@ async function fail(err: unknown, signal: AbortSignal) {
 		: err instanceof NothingToDraw
 			? err.message || i18n.ts._mech._drawing.dxfEmpty
 			: drawingErrorText(err) ?? i18n.ts._mech._model.loadFailed;
-	state.value = 'error';
+	setState('error');
 }
 
 function disposeView() {
@@ -333,7 +344,7 @@ function close() {
 	abort?.abort();
 	abort = null;
 	disposeView();
-	state.value = 'idle';
+	setState('idle');
 }
 
 function toggleLayer(index: number) {
@@ -399,16 +410,36 @@ const ariaLabel = computed(() => {
 	cursor: pointer;
 }
 
+/* 狭いときは、ボタンを次の行に送る（名前が消えたり、ボタンが欠けたりしないように） */
 .bar {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
-	gap: 8px;
+	gap: 4px 8px;
 	font-size: 12px;
 	padding: 8px 12px;
 	white-space: nowrap;
 }
 
+.file {
+	display: flex;
+	flex: 1 1 130px;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	align-items: center;
+	gap: 4px 8px;
+	margin-left: auto;
+}
+
 .icon {
+	flex-shrink: 0;
 	font-size: 1.6em;
 }
 
@@ -419,11 +450,8 @@ const ariaLabel = computed(() => {
 }
 
 .size {
+	flex-shrink: 0;
 	opacity: 0.7;
-}
-
-.spacer {
-	flex: 1;
 }
 
 .action {

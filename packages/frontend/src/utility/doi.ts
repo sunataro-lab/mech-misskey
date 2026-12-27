@@ -52,6 +52,8 @@ export function parseDoi(input: string): string | null {
 		s = s.replace(/^doi\s*[:：]\s*/i, '');
 	}
 	// 文の終わりの句読点が付いたまま貼られることがある
+	// 長すぎるものは先に断る。この正規表現は、記号の並びの長さの 2 乗だけ時間が掛かる
+	if (s.length > DOI_MAX_LENGTH * 2) return null;
 	s = s.replace(/[.,、。]+$/, '');
 	if (s.length > DOI_MAX_LENGTH || !/^10\.\d{4,9}(?:\.\d+)*\/\S+$/.test(s)) return null;
 	// 目に見えない文字の入ったものは断る

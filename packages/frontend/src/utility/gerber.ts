@@ -11,7 +11,7 @@ import type { Contour, Macro, MacroMeter } from '@/utility/gerber-shape.js';
 import type { PaintResult } from '@/utility/drawing-paint.js';
 import type { DrawingTransform } from '@/utility/drawing-view.js';
 import { IDENTITY, NumberList, emptyBounds, extendBounds, multiply } from '@/utility/drawing-file.js';
-import { PATH_MAX_EDGES, PATH_MAX_ITEMS, PaintMeter, SHAPE_MAX_EDGES, SHAPE_MAX_WORK } from '@/utility/drawing-paint.js';
+import { FillLoad, PATH_MAX_EDGES, PATH_MAX_ITEMS, PaintMeter, SHAPE_MAX_EDGES, SHAPE_MAX_WORK, STROKE_MAX_EDGES } from '@/utility/drawing-paint.js';
 import { ApertureError, addMacroStatement, arcPoints, convexHull, flattenContour, macroShape, orientContour, polygonContour, standardShape, transformContour } from '@/utility/gerber-shape.js';
 
 /** 描く数（繰り返しとマクロを広げたあと）の上限 */
@@ -32,6 +32,9 @@ const MAX_SHAPE_POINTS = 1000000;
 const READ_CHUNK = 65536;
 /** 凸多角形の計算で、点をいくつ処理するごとに、時計を見に戻るか */
 const HULL_CHUNK = 5000;
+/** 描くものを配列にするとき、点をいくつ写すごとに、時計を見に戻るか。描くもの 1 つは EMIT_ITEM 個の点と数える */
+const EMIT_CHUNK = 5000;
+const EMIT_ITEM = 40;
 
 export type GerberStopReason =
 	| 'unsupported' | 'syntax' | 'format' | 'aperture' | 'macro' | 'macroDepth' | 'macroHeavy'
@@ -655,6 +658,8 @@ class Emitter {
 	private boxes = new NumberList();
 	private runs: GerberRun[] = [];
 	private steps = 0;
+	/** 前に時計を見てから写した点の数 */
+	private work = 0;
 	public stopped = false;
 
 	/** late は、読み取りで時間を使い切ったあと。読めた分は描けるように、時間の知らせを見ない */
@@ -674,13 +679,20 @@ class Emitter {
 		this.runs.push({ dark, strokeFrom: s, strokeTo: s, contourFrom: c, contourTo: c });
 	}
 
+	/** 点を n 個写す。たまったら時計を見る。止めるなら true */
+	private* rest(n: number): Generator<number, boolean, boolean> {
+		this.work += n;
+		if (this.work < EMIT_CHUNK) return false;
+		this.work = 0;
+		if ((yield 0.7 + 0.25 * Math.min(1, this.steps / 50000)) && !this.late) this.stopped = true;
+		return this.stopped;
+	}
+
 	public* walk(block: Block, m: Affine, toggle: boolean): Generator<number, void, boolean> {
 		for (const e of block.items) {
 			if (this.stopped) return;
-			if (++this.steps % 128 === 0 && (yield 0.7 + 0.25 * Math.min(1, this.steps / 50000)) && !this.late) {
-				this.stopped = true;
-				return;
-			}
+			this.steps++;
+			if (yield* this.rest(EMIT_ITEM)) return;
 			if (e.kind === 'block') {
 				if (e.block.count === 0) continue;
 				// 仕様の順（Y の向きが先、次に X）
@@ -709,6 +721,7 @@ class Emitter {
 			const at = multiply(m, e.m);
 			let head = 1;
 			for (const c of e.contours) {
+				if (yield* this.rest(c.length / 5)) return;
 				const p = transformContour(c, at);
 				this.heads.push(head);
 				head = 0;
@@ -911,43 +924,50 @@ export function* paintGerber(ctx: CanvasRenderingContext2D, t: DrawingTransform,
 		const b = c * 4;
 		return ox + d.boxes[b + 2] * scale < 0 || ox + d.boxes[b] * scale > width || oy - d.boxes[b + 1] * scale < 0 || oy - d.boxes[b + 3] * scale > height;
 	};
-	/**
-	 * 図形 1 つ（輪郭 from〜to）を塗る手間。edges は分けたあとの辺の数、work はそれに、横に切ったときに横切る辺の数の平均を掛けたもの。
-	 * 塗る時間は、辺どうしの交わりの数で決まり、その上限がおよそ work の半分になる
-	 */
-	const weigh = (from: number, to: number, coarse: boolean): { edges: number; work: number } => {
-		let edges = 0;
-		let active = 0;
-		let rows = 0;
-		let top = height;
-		let bottom = 0;
+	/** 図形 1 つ（輪郭 from〜to）の、円弧を分けたあとの辺の数 */
+	const countEdges = (from: number, to: number, coarse: boolean): number => {
+		let n = 0;
 		for (let c = from; c < to; c++) {
 			if (isOutside(c)) continue;
-			top = Math.min(top, oy - d.boxes[c * 4 + 3] * scale);
-			bottom = Math.max(bottom, oy - d.boxes[c * 4 + 1] * scale);
 			for (let i = d.starts[c] * 5 + 5; i < d.starts[c + 1] * 5; i += 5) {
-				const s = p[i + 4];
-				const x0 = ox + p[i - 5] * scale;
-				const y0 = oy - p[i - 4] * scale;
+				n += p[i + 4] === 0 ? 1 : arcSteps(Math.hypot(p[i - 5] - p[i + 2], p[i - 4] - p[i + 3]) * scale, p[i + 4], coarse);
+			}
+		}
+		return n;
+	};
+	let load: FillLoad | null = null;
+	/** 手間を数えるために見た辺の数 */
+	let counted = 0;
+	/** 図形 1 つを塗るのに時間が掛かりすぎる。edges は countEdges の値 */
+	const isHeavy = (from: number, to: number, coarse: boolean, edges: number): boolean => {
+		if (edges > SHAPE_MAX_EDGES) return true;
+		if (FillLoad.most(edges, height) <= SHAPE_MAX_WORK) return false;
+		counted += edges;
+		if (load == null) load = new FillLoad(width, height);
+		else load.clear();
+		const l = load;
+		for (let c = from; c < to; c++) {
+			if (isOutside(c)) continue;
+			let x0 = ox + p[d.starts[c] * 5] * scale;
+			let y0 = oy - p[d.starts[c] * 5 + 1] * scale;
+			const add = (x: number, y: number) => {
+				l.add(x0, y0, x, y);
+				x0 = x;
+				y0 = y;
+			};
+			for (let i = d.starts[c] * 5 + 5; i < d.starts[c + 1] * 5; i += 5) {
 				const x1 = ox + p[i] * scale;
 				const y1 = oy - p[i + 1] * scale;
-				if (s === 0) {
-					edges++;
-					if (Math.max(x0, x1) < 0 || Math.min(x0, x1) > width) continue;
-					const h = Math.min(height, Math.max(y0, y1)) - Math.max(0, Math.min(y0, y1));
-					if (h < 0) continue;
-					active++;
-					rows += h;
+				if (p[i + 4] === 0) {
+					add(x1, y1);
 				} else {
-					const r = Math.hypot(p[i - 5] - p[i + 2], p[i - 4] - p[i + 3]) * scale;
-					const n = arcSteps(r, s, coarse);
-					edges += n;
-					active += n;
-					rows += Math.min(height, 2 * r) * Math.ceil(Math.abs(s) / Math.PI);
+					const cx = ox + p[i + 2] * scale;
+					const cy = oy - p[i + 3] * scale;
+					arcPoints(x0, y0, x1, y1, cx, cy, -p[i + 4], arcSteps(Math.hypot(x0 - cx, y0 - cy), p[i + 4], coarse), add);
 				}
 			}
 		}
-		return { edges, work: active * rows / Math.max(1, Math.min(height, bottom) - Math.max(0, top)) };
+		return l.work() > SHAPE_MAX_WORK;
 	};
 
 	for (const r of d.runs) {
@@ -959,7 +979,7 @@ export function* paintGerber(ctx: CanvasRenderingContext2D, t: DrawingTransform,
 			ctx.beginPath();
 			const from = i;
 			let edges = 0;
-			for (const end = Math.min(r.strokeTo, i + PATH_MAX_ITEMS); i < end && s[i * 8] === w && edges < PATH_MAX_EDGES; i++) {
+			for (const end = Math.min(r.strokeTo, i + PATH_MAX_ITEMS); i < end && s[i * 8] === w && edges < STROKE_MAX_EDGES; i++) {
 				const k = i * 8;
 				const x0 = ox + s[k + 1] * scale;
 				const y0 = oy - s[k + 2] * scale;
@@ -987,19 +1007,25 @@ export function* paintGerber(ctx: CanvasRenderingContext2D, t: DrawingTransform,
 			let next = c + 1;
 			while (next < r.contourTo && d.heads[next] === 0) next++;
 			let coarse = emitted > ARC_BUDGET;
-			let w = weigh(c, next, coarse);
-			if (!coarse && (w.edges > SHAPE_MAX_EDGES || w.work > SHAPE_MAX_WORK)) {
-				coarse = true;
-				w = weigh(c, next, coarse);
+			let n = countEdges(c, next, coarse);
+			let heavy = isHeavy(c, next, coarse, n);
+			if (heavy && !coarse) {
+				// 円弧があれば、粗く分けて数え直す
+				const fewer = countEdges(c, next, true);
+				if (fewer < n) {
+					coarse = true;
+					n = fewer;
+					heavy = isHeavy(c, next, coarse, n);
+				}
 			}
-			if (contours > 0 && (contours >= PATH_MAX_ITEMS || edges + w.edges > PATH_MAX_EDGES)) {
+			if (contours > 0 && (contours >= PATH_MAX_ITEMS || edges + n > PATH_MAX_EDGES)) {
 				ctx.fill('nonzero');
 				ctx.beginPath();
 				if (meter.isFull(edges, 1) && (yield seen / total)) return { complete: false, skipped };
 				contours = 0;
 				edges = 0;
 			}
-			if (w.edges > SHAPE_MAX_EDGES || w.work > SHAPE_MAX_WORK) {
+			if (heavy) {
 				skipped++;
 			} else {
 				for (let k = c; k < next; k++) {
@@ -1023,7 +1049,9 @@ export function* paintGerber(ctx: CanvasRenderingContext2D, t: DrawingTransform,
 			seen += next - c;
 			c = next;
 			// 画面の外か、塗らない形が続くときも、時計を見る
-			if (meter.isFull(0, 0, Math.ceil(w.edges / 16) + 1) && (yield seen / total)) {
+			const looked = counted + Math.ceil(n / 16) + 1;
+			counted = 0;
+			if (meter.isFull(0, 0, looked) && (yield seen / total)) {
 				if (contours > 0) ctx.fill('nonzero');
 				return { complete: false, skipped };
 			}

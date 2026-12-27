@@ -254,8 +254,14 @@ function applyVec(m: Affine, x: number, y: number): [number, number] {
 	return [m[0] * x + m[2] * y, m[1] * x + m[3] * y];
 }
 
-function pushArc(out: number[], m: Affine, cx: number, cy: number, u: [number, number], v: [number, number], t0: number, t1: number): void {
-	out.push(...apply(m, cx, cy), ...applyVec(m, u[0], u[1]), ...applyVec(m, v[0], v[1]), t0, t1);
+/** 頂点の多い折れ線で何度も通るので、途中の配列を作らない */
+function pushArc(out: number[], m: Affine, cx: number, cy: number, ux: number, uy: number, vx: number, vy: number, t0: number, t1: number): void {
+	out.push(
+		m[0] * cx + m[2] * cy + m[4], m[1] * cx + m[3] * cy + m[5],
+		m[0] * ux + m[2] * uy, m[1] * ux + m[3] * uy,
+		m[0] * vx + m[2] * vy, m[1] * vx + m[3] * vy,
+		t0, t1,
+	);
 }
 
 /**
@@ -265,7 +271,7 @@ export function pushBulge(shape: Pick<DxfShape, 'lines' | 'arcs'>, m: Affine, x0
 	const dx = x1 - x0;
 	const dy = y1 - y0;
 	if (Math.abs(b) < 1e-9 || (dx === 0 && dy === 0)) {
-		shape.lines.push(...apply(m, x0, y0), ...apply(m, x1, y1));
+		shape.lines.push(m[0] * x0 + m[2] * y0 + m[4], m[1] * x0 + m[3] * y0 + m[5], m[0] * x1 + m[2] * y1 + m[4], m[1] * x1 + m[3] * y1 + m[5]);
 		return;
 	}
 	const k = (1 - b * b) / (4 * b);
@@ -274,21 +280,30 @@ export function pushBulge(shape: Pick<DxfShape, 'lines' | 'arcs'>, m: Affine, x0
 	const ux = x0 - cx;
 	const uy = y0 - cy;
 	const s = Math.sign(b);
-	pushArc(shape.arcs, m, cx, cy, [ux, uy], [-uy * s, ux * s], 0, 4 * Math.atan(Math.abs(b)));
+	pushArc(shape.arcs, m, cx, cy, ux, uy, -uy * s, ux * s, 0, 4 * Math.atan(Math.abs(b)));
 }
 
-/** 円弧の角の差 [rad] を 0 より大きく 2π 以下にする。1 周をわずかに超える差も 1 周とみなす */
+/**
+ * 円弧の角の差（終わり − 始まり）[rad] を 0 より大きく 2π 以下にする。1 周をわずかに超える差も 1 周とみなす。
+ * 負の差（359.995° → 0° など）は、わずかでもそのままの短い弧
+ */
 export function arcSpan(diff: number): number {
 	const full = Math.PI * 2;
 	const span = ((diff % full) + full) % full;
-	return span <= 1e-12 || (span < FULL_TURN_TOLERANCE && Math.abs(diff) > Math.PI) ? full : span;
+	return span <= 1e-12 || (span < FULL_TURN_TOLERANCE && diff > Math.PI) ? full : span;
 }
 
 type Vertex = { x: number; y: number; b: number };
 
-function pushPolyline(shape: DxfShape, m: Affine, vs: Vertex[], closed: boolean): void {
+/** 頂点をいくつ処理するごとに、時計を見に戻るか */
+const VERTEX_CHUNK = 10000;
+
+function* pushPolyline(shape: DxfShape, m: Affine, vs: Vertex[], closed: boolean): Generator<void, void> {
 	if (vs.length > DXF_MAX_ITEMS + 1) throw new DxfError('items');
-	for (let i = 0; i + 1 < vs.length; i++) pushBulge(shape, m, vs[i].x, vs[i].y, vs[i + 1].x, vs[i + 1].y, vs[i].b);
+	for (let i = 0; i + 1 < vs.length; i++) {
+		if (i % VERTEX_CHUNK === VERTEX_CHUNK - 1) yield;
+		pushBulge(shape, m, vs[i].x, vs[i].y, vs[i + 1].x, vs[i + 1].y, vs[i].b);
+	}
 	const last = vs[vs.length - 1];
 	if (closed && vs.length > 1) pushBulge(shape, m, last.x, last.y, vs[0].x, vs[0].y, last.b);
 }
@@ -353,7 +368,7 @@ class Builder {
 	}
 
 	/** 要素 1 つを読んで space に足す。space が null なら捨てる（紙の空間） */
-	public add(g: Groups, space: DxfContainer | null): void {
+	public* add(g: Groups, space: DxfContainer | null): Generator<void, void> {
 		if (g.type === 'VERTEX') {
 			if (this.poly?.drawable) {
 				// 16 はスプラインの枠の点
@@ -361,7 +376,7 @@ class Builder {
 			}
 			return;
 		}
-		this.flush();
+		yield* this.flush();
 		if (space == null || g.int(67, 0) === 1 || g.int(60, 0) === 1) {
 			if (g.type === 'POLYLINE') this.poly = { g, vs: [], drawable: false, space: null };
 			return;
@@ -373,12 +388,12 @@ class Builder {
 			if (mesh) this.count(space, 'POLYLINE');
 			return;
 		}
-		const e = this.build(g, space);
+		const e = yield* this.build(g, space);
 		if (e != null) this.push(space, e);
 	}
 
 	/** 開いている POLYLINE を閉じる */
-	public flush(): void {
+	public* flush(): Generator<void, void> {
 		const p = this.poly;
 		this.poly = null;
 		if (p == null || p.space == null || !p.drawable) return;
@@ -390,7 +405,7 @@ class Builder {
 		// 8 は 3 次元の折れ線で、頂点は図面の座標（WCS）
 		const flags = p.g.int(70, 0);
 		const m = (flags & 8) !== 0 ? IDENTITY : ocsToPlane(normalOf(p.g), p.g.num(30, 0));
-		pushPolyline(shape, m, p.vs, (flags & 1) !== 0);
+		yield* pushPolyline(shape, m, p.vs, (flags & 1) !== 0);
 		this.push(p.space, shape);
 	}
 
@@ -412,7 +427,7 @@ class Builder {
 		return { kind: 'shape', ...this.style(g), lines: [], arcs: [], fills: [], texts: [] };
 	}
 
-	private build(g: Groups, space: DxfContainer): DxfEntity | null {
+	private* build(g: Groups, space: DxfContainer): Generator<void, DxfEntity | null> {
 		const s = this.shape(g);
 		switch (g.type) {
 			case 'LINE': {
@@ -423,12 +438,13 @@ class Builder {
 			case 'LWPOLYLINE': {
 				const vs: Vertex[] = [];
 				for (let i = 0; i < g.codes.length; i++) {
+					if (i % VERTEX_CHUNK === VERTEX_CHUNK - 1) yield;
 					if (g.codes[i] === 10) vs.push({ x: g.numAt(i), y: 0, b: 0 });
 					else if (vs.length > 0 && g.codes[i] === 20) vs[vs.length - 1].y = g.numAt(i);
 					else if (vs.length > 0 && g.codes[i] === 42) vs[vs.length - 1].b = g.numAt(i);
 				}
 				if (vs.length < 2) break;
-				pushPolyline(s, ocsToPlane(normalOf(g), g.num(38, 0)), vs, (g.int(70, 0) & 1) !== 0);
+				yield* pushPolyline(s, ocsToPlane(normalOf(g), g.num(38, 0)), vs, (g.int(70, 0) & 1) !== 0);
 				return s;
 			}
 			case 'CIRCLE':
@@ -442,7 +458,7 @@ class Builder {
 					t0 = (a % 360) * Math.PI / 180;
 					t1 = t0 + arcSpan((g.num(51, 360) - a) * Math.PI / 180);
 				}
-				pushArc(s.arcs, ocsToPlane(normalOf(g), g.num(30, 0)), g.num(10, 0), g.num(20, 0), [r, 0], [0, r], t0, t1);
+				pushArc(s.arcs, ocsToPlane(normalOf(g), g.num(30, 0)), g.num(10, 0), g.num(20, 0), r, 0, 0, r, t0, t1);
 				return s;
 			}
 			case 'ELLIPSE': {
@@ -625,7 +641,14 @@ export function* parseDxf(text: string): Stepper<DxfModel> {
 	let count = 0;
 	let rested = 0;
 
-	const finish = () => {
+	/** 頂点の多い折れ線の途中でも、時計を見る */
+	const rest = function* (work: Generator<void, void>): Generator<number, void, boolean> {
+		while (!work.next().done) {
+			if (yield p.ratio * 0.8) throw new DrawingTimeoutError();
+		}
+	};
+
+	const finish = function* (): Generator<void, void> {
 		const e = g;
 		g = null;
 		if (e == null) return;
@@ -642,19 +665,19 @@ export function* parseDxf(text: string): Stepper<DxfModel> {
 			});
 		} else if (section === 'BLOCKS') {
 			if (e.type === 'BLOCK') {
-				builder.flush();
+				yield* builder.flush();
 				block = newContainer();
 				const name = nameOf(e.str(2) ?? e.str(3) ?? '');
 				block.base = [e.num(10, 0), e.num(20, 0)];
 				if (!out.blocks.has(layerKey(name))) out.blocks.set(layerKey(name), block);
 			} else if (e.type === 'ENDBLK') {
-				builder.flush();
+				yield* builder.flush();
 				block = null;
 			} else if (block != null) {
-				builder.add(e, block);
+				yield* builder.add(e, block);
 			}
 		} else if (section === 'ENTITIES') {
-			builder.add(e, out.model);
+			yield* builder.add(e, out.model);
 		}
 	};
 
@@ -667,13 +690,13 @@ export function* parseDxf(text: string): Stepper<DxfModel> {
 			const type = p.value.trim().toUpperCase();
 			if (!started && type !== 'SECTION') throw new DxfError('syntax', p.line);
 			started = true;
-			finish();
+			yield* rest(finish());
 			if (type === 'SECTION') {
 				section = '';
 				variable = '';
 				if (p.next() && (p.code as number) === 2) section = p.value.trim().toUpperCase();
 			} else if (type === 'ENDSEC') {
-				builder.flush();
+				yield* rest(builder.flush());
 				block = null;
 				section = '';
 			} else if (type === 'EOF') {
@@ -697,8 +720,8 @@ export function* parseDxf(text: string): Stepper<DxfModel> {
 			g.add(p);
 		}
 	}
-	finish();
-	builder.flush();
+	yield* rest(finish());
+	yield* rest(builder.flush());
 	if (!started) throw new DxfError('syntax', 1);
 	return out;
 }

@@ -571,7 +571,8 @@ export function useUploader(options: {
 		// 圧縮を途中で止めたものは、元のまま上げずに圧縮し直す
 		if (!UNCOMPRESSED_UPLOAD_ENABLED && item.compressionAborted) {
 			await preprocess(item);
-			if (item.compressionAborted) {
+			// aborted は、変換を始める前の、まだ止めるものが無いあいだに中止されたとき
+			if (item.compressionAborted || item.aborted) {
 				item.uploadFailed = true;
 				return;
 			}

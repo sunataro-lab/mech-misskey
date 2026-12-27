@@ -15,7 +15,7 @@ import type { Affine } from '@/utility/drawing-file.js';
  */
 export type Contour = number[];
 
-/** マクロの式の、括弧の入れ子の深さの上限 */
+/** マクロの式の、かっこの入れ子の深さの上限 */
 export const MACRO_MAX_DEPTH = 20;
 /** 穴のあるマクロで、和と差を計算する辺の数の上限 */
 export const MACRO_MAX_EDGES = 3000;
@@ -254,7 +254,7 @@ export function parseMacro(blocks: string[]): Macro {
 	return macro;
 }
 
-/** マクロの式。+ − x / と括弧、$n（決まっていなければ 0） */
+/** マクロの式。+ − x / とかっこ、$n（決まっていなければ 0） */
 export function evalMacroExpr(src: string, vars: ReadonlyMap<number, number>): number {
 	let i = 0;
 	const fail = (): never => {

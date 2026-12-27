@@ -144,6 +144,8 @@ describe('DXF の 1 周と上限', () => {
 		expect(arcSpan(6.2831)).toBeCloseTo(6.2831, 12);
 		expect(arcSpan(6.29)).toBeCloseTo(6.29 - full, 12);
 		expect(arcSpan(-Math.PI / 2)).toBeCloseTo(Math.PI * 1.5, 12);
+		// 359.995° から 0° は、0.005° の弧
+		expect(arcSpan(-359.995 * Math.PI / 180)).toBeCloseTo(0.005 * Math.PI / 180, 12);
 	});
 
 	test('楕円と円弧の外形が、1 周の分になる', () => {
@@ -153,6 +155,8 @@ describe('DXF の 1 周と上限', () => {
 		};
 		expect(size([0, 'ELLIPSE'], [8, '0'], [10, 0], [20, 0], [11, 4], [21, 0], [40, 0.5], [41, '0.0'], [42, '6.2832'])).toEqual([expect.closeTo(8, 6), expect.closeTo(4, 6)]);
 		expect(size([0, 'ARC'], [8, '0'], [10, 0], [20, 0], [40, 5], [50, 90], [51, '450.0000001'])).toEqual([expect.closeTo(10, 6), expect.closeTo(10, 6)]);
+		// 半径 1000 で 0.005° なら、弦は 0.0873
+		expect(size([0, 'ARC'], [8, '0'], [10, 0], [20, 0], [40, 1000], [50, '359.995'], [51, 0])).toEqual([expect.closeTo(0, 5), expect.closeTo(0.0872665, 6)]);
 	});
 
 	test('レイヤーは 5,000 まで。使っていない定義も数える', () => {

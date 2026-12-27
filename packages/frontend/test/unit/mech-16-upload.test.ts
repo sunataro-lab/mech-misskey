@@ -249,6 +249,22 @@ describe('アップローダー', () => {
 		expect(uploadFile.mock.calls[0][0].size).toBe(10);
 	});
 
+	test('圧縮し直しの準備のあいだに中止しても、上げずに失敗にする', async () => {
+		video.hang = true;
+		const u = useUploader();
+		u.addFiles([movie()]);
+		await settle();
+		u.items.value[0].abortPreprocess!();
+		await settle();
+		video.hang = false;
+		const done = u.upload();
+		expect(u.items.value[0].abortPreprocess ?? null).toBeNull();
+		u.abortAll();
+		await done;
+		expect(uploadFile).not.toHaveBeenCalled();
+		expect(u.items.value[0].uploadFailed).toBe(true);
+	});
+
 	test('もう一度止めたら、上げずに失敗にする', async () => {
 		video.hang = true;
 		const u = useUploader();

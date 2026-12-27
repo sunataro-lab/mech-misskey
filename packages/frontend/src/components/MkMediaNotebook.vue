@@ -19,14 +19,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span :class="$style.size">{{ bytes(media.size, 1) }}</span>
 			</div>
 			<div :class="$style.actions">
-				<button v-if="state !== 'ready' && !tooLarge" class="_button" :class="$style.action" type="button" :disabled="state === 'loading'" @keydown.enter.stop @click.stop="open">
+				<button v-if="state !== 'ready' && !tooLarge" ref="viewEl" class="_button" :class="$style.action" type="button" :disabled="state === 'loading'" @keydown.enter.stop @click.stop="open">
 					<i class="ti ti-eye"></i> {{ i18n.ts._mech._notebook._file.view }}
 				</button>
 				<template v-else-if="state === 'ready'">
 					<button class="_button" :class="$style.action" type="button" @keydown.enter.stop @click.stop="openEditor">
 						<i class="ti ti-copy"></i> {{ i18n.ts._mech._notebook._file.edit }}
 					</button>
-					<button class="_button" :class="$style.action" type="button" @keydown.enter.stop @click.stop="close">
+					<button ref="closeEl" class="_button" :class="$style.action" type="button" @keydown.enter.stop @click.stop="close">
 						<i class="ti ti-x"></i> {{ i18n.ts._mech._caeFile.close }}
 					</button>
 				</template>
@@ -47,7 +47,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, onUnmounted, ref, shallowRef, useTemplateRef } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onUnmounted, ref, shallowRef, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
 import { NOTEBOOK_HANDOFF_KEY, NOTEBOOK_LIMITS, parseNotebook, serializeNotebook } from '@/utility/notebook-file.js';
 import type { Notebook } from '@/utility/notebook-file.js';
@@ -73,6 +73,8 @@ const state = ref<'idle' | 'loading' | 'ready' | 'error'>('idle');
 const reason = ref('');
 const book = shallowRef<Notebook | null>(null);
 const viewer = useTemplateRef('viewer');
+const viewEl = useTemplateRef('viewEl');
+const closeEl = useTemplateRef('closeEl');
 let abort: AbortController | null = null;
 
 async function reveal() {
@@ -80,8 +82,17 @@ async function reveal() {
 	hide.value = false;
 }
 
+/** 押したボタンが消えたあと、代わりのボタンへフォーカスを移す。その間にほかの所へ移っていれば、そのままにする */
+async function moveFocus() {
+	await nextTick();
+	const active = window.document.activeElement;
+	if (active == null || active === window.document.body || active === viewEl.value) (closeEl.value ?? viewEl.value)?.focus({ preventScroll: true });
+}
+
 async function open() {
 	if (tooLarge.value) return;
+	// 読んでいる間はボタンが無効になり、フォーカスが外れるので、先に見ておく
+	const focused = viewEl.value != null && window.document.activeElement === viewEl.value;
 	state.value = 'loading';
 	abort = new AbortController();
 	const signal = abort.signal;
@@ -103,14 +114,17 @@ async function open() {
 		state.value = 'error';
 	} finally {
 		abort = null;
+		if (focused && !signal.aborted) moveFocus();
 	}
 }
 
 function close() {
 	abort?.abort();
 	abort = null;
+	const focused = closeEl.value != null && window.document.activeElement === closeEl.value;
 	book.value = null;
 	state.value = 'idle';
+	if (focused) moveFocus();
 }
 
 function openEditor() {

@@ -29,6 +29,14 @@ describe('DOI の読み取り', () => {
 		}
 	});
 
+	test('記号の長い並びを貼っても、すぐ断る', () => {
+		const t0 = performance.now();
+		for (const s of [`1${'.'.repeat(100000)}x`, `10.1000/a${'。'.repeat(100000)}b`, `https://doi.org/${','.repeat(100000)}x`]) expect(parseDoi(s)).toBeNull();
+		expect(performance.now() - t0).toBeLessThan(500);
+		// 長さの上限（256 字）は、終わりの句読点を除いて数える
+		expect(parseDoi(`10.1000/${'a'.repeat(248)}。`)).toHaveLength(256);
+	});
+
 	test('リンクは MFM の URL として最後まで読まれ、開くと元の DOI になる', () => {
 		for (const doi of ['10.1000/xyz123', OLD_DOI, '10.1016/0022-5096(63)90036-X', '10.1000/a_b*c~d!e\'f', '10.1000/a#b?c%d', '10.1000/(((', '10.1000/日本']) {
 			const url = doiUrl(doi);

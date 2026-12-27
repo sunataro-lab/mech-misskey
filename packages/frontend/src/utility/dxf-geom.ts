@@ -20,7 +20,7 @@ export const DXF_MAX_INSERTS = 10000;
 export const DXF_MAX_DEPTH = 8;
 /** 一緒に描く組（レイヤーと色が同じもの）の数の上限 */
 export const DXF_MAX_GROUPS = 10000;
-/** 外形の計算で、弧などをいくつ見るごとに、時計を見に戻るか */
+/** 点や弧をいくつ写すごとに、また外形の計算でいくつ見るごとに、時計を見に戻るか */
 const MEASURE_CHUNK = 4096;
 /** 広げたあとの座標の大きさの上限 */
 const MAX_PLACED_COORD = 1e13;
@@ -183,6 +183,8 @@ export function* placeDxf(model: DxfModel): Stepper<DxfDrawing> {
 	let broken = 0;
 	let missingBlocks = 0;
 	let steps = 0;
+	/** 写した点と弧の数 */
+	let copied = 0;
 
 	const layerOf = (name: string): number => {
 		const key = layerKey(name);
@@ -242,13 +244,17 @@ export function* placeDxf(model: DxfModel): Stepper<DxfDrawing> {
 			const py = (x: number, y: number) => m[1] * x + m[3] * y + m[5];
 			const vx = (x: number, y: number) => m[0] * x + m[2] * y;
 			const vy = (x: number, y: number) => m[1] * x + m[3] * y;
-			const place = (to: NumberList, a: number[]) => {
-				for (let i = 0; i < a.length; i += 2) to.push(px(a[i], a[i + 1]), py(a[i], a[i + 1]));
+			const place = function* (to: NumberList, a: number[]): Generator<number, void, boolean> {
+				for (let i = 0; i < a.length; i += 2) {
+					to.push(px(a[i], a[i + 1]), py(a[i], a[i + 1]));
+					if (++copied % MEASURE_CHUNK === 0 && (yield 0.8)) throw new DrawingTimeoutError();
+				}
 			};
-			if (e.lines.length > 0) place(d.lines ??= new NumberList(), e.lines);
-			if (e.fills.length > 0) place(d.fills ??= new NumberList(), e.fills);
+			if (e.lines.length > 0) yield* place(d.lines ??= new NumberList(), e.lines);
+			if (e.fills.length > 0) yield* place(d.fills ??= new NumberList(), e.fills);
 			if (e.arcs.length > 0) d.arcs ??= new NumberList();
 			for (let i = 0; i < e.arcs.length; i += 8) {
+				if (++copied % MEASURE_CHUNK === 0 && (yield 0.8)) throw new DrawingTimeoutError();
 				const a = e.arcs;
 				d.arcs?.push(
 					px(a[i], a[i + 1]), py(a[i], a[i + 1]),
