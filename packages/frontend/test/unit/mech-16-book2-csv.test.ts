@@ -45,7 +45,13 @@ describe('ピリオドの桁区切りだけの列', () => {
 		expect(await column('v,p,x\n1.234,"0,07",0.5\n2.345,"0,19",1.5\n', 0)).toEqual([[1.234, 2.345], null]);
 	});
 
-	test('部品番号のような 1.234.567 は、ほかの列の決め手にしない', async () => {
+	test.each([';', '\t'])('「%s」区切りの表の 3.677 だけの列は、ほかの列に 1.234.567 があれば桁の区切り', async (d) => {
+		const table = (text: string) => column(text.replaceAll(';', d), 2);
+		expect(await table('Land;Einwohner;Flaeche\nBayern;13.369.393;70.542\nBerlin;3.755.251;891\n')).toEqual([[70542, 891], 'decimal']);
+		expect(await table('Jahr;Umsatz;Stueck\n2023;1.234.567;3.677\n2024;1.345.678;4.120\n')).toEqual([[3677, 4120], 'decimal']);
+	});
+
+	test('部品番号のような 1.234.567 は、1,234 の列の決め手にしない', async () => {
 		expect(await column('no\tv\n100.200.300\t1,234\n100.200.301\t2,345\n', 1)).toEqual([[1234, 2345], 'group']);
 	});
 

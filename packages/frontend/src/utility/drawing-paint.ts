@@ -28,8 +28,8 @@ const ROW_COST = 6;
 /** 交わりうる辺の組を数えるときに、画面を分ける数（縦と横） */
 const LOAD_BANDS = 64;
 const LOAD_COLUMNS = 512;
-/** 1 つの帯を通る辺の数の上限。同じ行を横切る辺が多いと、交わらなくても、並びをたどる手間が増える */
-const BAND_MAX_EDGES = 40000;
+/** 1 行が横切る辺の数（帯の中の平均）の上限。交わらなくても、多いと並びをたどる手間が増える */
+const ROW_MAX_EDGES = 40000;
 /** 描く命令を、およそ何個ためるごとに描き終えさせて時計を見るか */
 const PAINT_STEP = 5000;
 /** パス 1 つを塗る・引く手間を、線分いくつ分と数えるか */
@@ -52,6 +52,8 @@ export class FillLoad {
 	private starts = new Int32Array(LOAD_BANDS * LOAD_COLUMNS);
 	/** 範囲がその升目で終わる辺の数 */
 	private ends = new Int32Array(LOAD_BANDS * LOAD_COLUMNS);
+	/** 帯ごとの、辺の高さの合計 [px] */
+	private heights = new Float64Array(LOAD_BANDS);
 	private rows = 0;
 
 	constructor(private width: number, private height: number) {}
@@ -59,6 +61,7 @@ export class FillLoad {
 	public clear(): void {
 		this.starts.fill(0);
 		this.ends.fill(0);
+		this.heights.fill(0);
 		this.rows = 0;
 	}
 
@@ -90,6 +93,7 @@ export class FillLoad {
 			if (right < 0 || left > this.width) continue;
 			this.starts[r * LOAD_COLUMNS + this.column(left)]++;
 			this.ends[r * LOAD_COLUMNS + this.column(right)]++;
+			this.heights[r] += Math.min(bottom, (r + 1) * band) - Math.max(top, r * band);
 		}
 	}
 
@@ -97,25 +101,23 @@ export class FillLoad {
 		return Math.max(0, Math.min(LOAD_COLUMNS - 1, Math.floor(x / this.width * LOAD_COLUMNS)));
 	}
 
-	/** 交わりうる辺の組の数。同じ組が 2 つの帯で重なれば 2 つと数える。1 つの帯に辺が集まりすぎていれば Infinity */
+	/** 交わりうる辺の組の数。同じ組が 2 つの帯で重なれば 2 つと数える */
 	public pairs(): number {
 		let n = 0;
 		for (let r = 0; r < LOAD_BANDS; r++) {
 			let open = 0;
-			let edges = 0;
 			for (let k = r * LOAD_COLUMNS; k < (r + 1) * LOAD_COLUMNS; k++) {
 				const s = this.starts[k];
 				n += s * open + s * (s - 1) / 2;
 				open += s - this.ends[k];
-				edges += s;
 			}
-			if (edges > BAND_MAX_EDGES) return Infinity;
 		}
 		return n;
 	}
 
 	public work(): number {
-		return this.isTall ? Infinity : this.pairs() + this.rows * ROW_COST;
+		if (this.isTall || Math.max(...this.heights) > ROW_MAX_EDGES * this.height / LOAD_BANDS) return Infinity;
+		return this.pairs() + this.rows * ROW_COST;
 	}
 
 	/** 辺の数だけから分かる、手間の上限。これが小さければ、数えなくてよい */

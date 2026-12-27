@@ -89,14 +89,19 @@ function loadOf(p: Point[]): FillLoad {
 	return load;
 }
 
-test('交わらなくても、1 つの帯を通る辺が 4 万を超える形は塗らない', () => {
+test('交わらなくても、1 行が横切る辺が平均で 4 万を超える形は塗らない', () => {
 	const load = new FillLoad(W, H);
-	// 幅 0.01 px の細い線を、同じ高さに並べる
-	const add = (n: number) => { for (let i = 0; i < n; i++) load.add(i / n * W, 200, i / n * W + 0.01, 204); };
-	add(40_000);
+	const band = H / 64;
+	// 帯 1 つの高さいっぱいの細い線を、横に並べる
+	const add = (n: number, height: number) => { for (let i = 0; i < n; i++) load.add(i / n * W, 27 * band, i / n * W + 0.01, 27 * band + height); };
+	add(39_000, band);
 	expect(load.work()).toBeLessThan(SHAPE_MAX_WORK);
-	add(1);
+	add(2_000, band);
 	expect(load.work()).toBe(Infinity);
+	// 細長い基板のように、短い辺が多いだけなら塗る
+	load.clear();
+	add(100_000, 0.05);
+	expect(load.work()).toBeLessThan(SHAPE_MAX_WORK);
 });
 
 describe('塗る手間の見積もり', () => {

@@ -224,7 +224,7 @@ type StyleHints = {
 	group: number;
 	/** 数として読めて、, のあるセルがある（1,234 のように、どちらでも読めるものも） */
 	comma: boolean;
-	/** そのうち、1.234.567 のように , の無いものの数。部品番号や版の番号のこともあるので、ほかの列の決め手にはしない */
+	/** そのうち、1.234.567 のように , の無いものの数。部品番号や版の番号のこともあるので、, のある列の決め手にはしない */
 	dots: number;
 	/** 1.234,50 や 0,07 のように、それだけで , が小数点と分かるセルの数 */
 	sure: number;
@@ -278,11 +278,14 @@ function looksGrouped(group: Float64Array, decimal: Float64Array): boolean {
  */
 function decideStyles(hints: StyleHints[], delimiter: CsvDelimiter, groups: Float64Array[], decimals: (Float64Array | null)[]): CsvNumberStyle[] {
 	const decimal = hints.reduce((n, h) => n + (delimiter === ',' ? h.strong : h.decimal - h.dots), 0);
+	const dots = hints.reduce((n, h) => n + h.dots, 0);
 	const sure = hints.reduce((n, h) => n + h.sure, 0);
 	const group = hints.reduce((n, h) => n + h.group, 0);
 	return hints.map((h, j) => {
 		if (h.decimal > 0 || h.group > 0) return h.decimal > h.group ? 'decimal' : 'group';
 		if (delimiter === ',' && !h.comma) return sure > group ? 'decimal' : 'group';
+		// , の無い列どうしなら、1.234.567 も決め手にする
+		if (!h.comma) return decimal + dots > group ? 'decimal' : 'group';
 		if (decimal !== group) return decimal > group ? 'decimal' : 'group';
 		if (!h.comma || delimiter !== ';') return 'group';
 		const other = decimals[j];
