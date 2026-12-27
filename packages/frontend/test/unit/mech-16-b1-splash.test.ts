@@ -20,8 +20,10 @@ describe('起動画面の CSS', () => {
 		expect(css.match(/["'<&]/g)).toBeNull();
 	});
 
-	test('足した分は圧縮して 5 KB 以内', () => {
-		expect(gzipSync(added).length).toBeLessThanOrEqual(5120);
+	test('足した分は圧縮して、絵が 5 KB 以内、トップの説明文が 0.4 KB 以内', () => {
+		const art = gzipSync(added.slice(0, added.indexOf('/* トップの説明文'))).length;
+		expect(art).toBeLessThanOrEqual(5120);
+		expect(gzipSync(added).length - art).toBeLessThanOrEqual(400);
 	});
 
 	test('絵は splashImages() の結果と同じ', () => {
@@ -52,7 +54,7 @@ describe('起動画面の CSS', () => {
 
 	test('#splash の中だけに当て、!important を使わない', () => {
 		expect(rules.length).toBeGreaterThan(30);
-		for (const { selector } of rules) expect(selector).toMatch(/^(?:html\[data-color-scheme=dark\] |html:not\(\[data-mech-splash=gears\]\) )?#splash(?:Spinner|Icon)?(?:[ :.]|$)/);
+		for (const { selector } of rules) expect(selector).toMatch(/^(?:html\[data-color-scheme=dark\] |html:not\(\[data-mech-splash=gears\]\) |html\[data-mech-visitor\](?::not\(\[data-mech-splash=gears\]\))? )?#splash(?:Spinner|Icon|About)?(?:[ :.]|$)/);
 		expect(added).not.toContain('!important');
 	});
 
@@ -98,6 +100,52 @@ describe('起動画面の CSS', () => {
 		const uses = added.match(/var\(--MI_THEME-accent[^)]*\)/g);
 		expect(uses).toEqual(['var(--MI_THEME-accent, #4f97d6)']);
 		expect(rules.filter(r => r.body.includes('--MI_THEME-accent')).every(r => r.body.includes('forced-color-adjust: none;'))).toBe(true);
+	});
+});
+
+describe('トップの説明文', () => {
+	const about = added.slice(added.indexOf('#splashAbout {'));
+	const root = window.document.documentElement;
+	const style = window.document.createElement('style');
+
+	afterEach(() => {
+		style.remove();
+		window.document.body.innerHTML = '';
+		delete root.dataset.mechVisitor;
+		delete root.dataset.mechSplash;
+	});
+
+	test.each([
+		[false, undefined, 'none'], [true, undefined, 'block'], [true, 'gears', 'none'], [false, 'gears', 'none'],
+	])('ログインしていない: %s、起動画面: %s のとき、display は %s', (visitor, splash, expected) => {
+		// 画面の高さで変える規則は、ここでは見ない
+		style.textContent = about.slice(0, about.indexOf('@media'));
+		window.document.head.appendChild(style);
+		window.document.body.innerHTML = '<div id="splash"><div id="splashAbout"><b>a</b><p>b</p></div></div>';
+		if (visitor) root.dataset.mechVisitor = '';
+		if (splash != null) root.dataset.mechSplash = splash;
+		expect(window.getComputedStyle(window.document.getElementById('splashAbout')!).display).toBe(expected);
+	});
+
+	test('幅は入口のカードの説明文と同じで、字はそれより大きい', () => {
+		const src = (path: string) => readFileSync(resolve(import.meta.dirname, '../../src', path), 'utf-8');
+		const [, column, gap] = src('pages/welcome.entrance.classic.vue').match(/\.contents \{[^}]*?width: min\((\d+)px, calc\(100% - (\d+)px\)\)/)!;
+		const [, padding] = src('components/MkVisitorDashboard.vue').match(/\.mainAbout \{\s*padding: 0 (\d+)px;\s*\}/)!;
+		expect(about).toContain(`width: min(${Number(column) - 2 * Number(padding)}px, calc(100% - ${Number(gap) + 2 * Number(padding)}px));`);
+		expect(about).toMatch(/#splashAbout > p \{[^}]*font-size: 1\.1em;/);
+	});
+
+	test('どの高さの画面でも、字の大きさを最大にしても、下にはみ出さない', () => {
+		const top = Number(about.match(/top: calc\(50% \+ (\d+)px\)/)![1]);
+		const lines = Number(about.match(/-webkit-line-clamp: (\d+)/)![1]);
+		const limits = [...about.matchAll(/@media \(max-height: (\d+)px\) \{\s*#splashAbout > p \{\s*-webkit-line-clamp: (\d+);/g)].map(m => [Number(m[1]), Number(m[2])]);
+		const hidden = Number(about.match(/@media \(max-height: (\d+)px\) \{\s*html\[data-mech-visitor\] #splash > #splashAbout \{\s*display: none;/)![1]);
+		expect(limits).toHaveLength(2);
+		for (let height = hidden + 1; height <= 1200; height++) {
+			const clamp = limits.filter(([max]) => height <= max).at(-1)?.[1] ?? lines;
+			const em = 17; // style.scss の f-3
+			expect(height / 2 + top + 1.3 * em * 1.35 + 8 + clamp * 1.1 * em * 1.6, String(height)).toBeLessThanOrEqual(height);
+		}
 	});
 });
 

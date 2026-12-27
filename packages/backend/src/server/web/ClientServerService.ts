@@ -948,6 +948,10 @@ export class ClientServerService {
 			reply.header('Cache-Control', 'private, max-age=0');
 		});
 
+		fastify.get('/', async (request, reply) => {
+			return await renderBase(reply, { isTop: true });
+		});
+
 		// Render base html for all requests
 		fastify.get('*', async (request, reply) => {
 			return await renderBase(reply);

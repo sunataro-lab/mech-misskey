@@ -15,6 +15,32 @@ import type { Config } from '@/config.js';
 import type { MiMeta } from '@/models/_.js';
 import type { ClientLoggerService } from '@/server/web/ClientLoggerService.js';
 
+function createService(html: string | null) {
+	const meta = { description: html, name: 'Test', bannerUrl: null } as MiMeta;
+	const htmlTemplateService = mockDeep<HtmlTemplateService>();
+	const clientLoggerService = mockDeep<ClientLoggerService>();
+	htmlTemplateService.getCommonData.mockResolvedValue({
+		config: { url: 'https://example.test' } as Config,
+		version: 'test', langs: [], instanceName: 'Test', instanceUrl: 'https://example.test',
+		icon: null, splashIcon: null, appleTouchIcon: null, themeColor: null,
+		serverErrorImageUrl: '', infoImageUrl: '', notFoundImageUrl: '',
+		now: 0, federationEnabled: true, frontendViteFiles: null, frontendPreloads: null, frontendPreloaderJs: null,
+		frontendBootloaderJs: null, frontendBootloaderCss: null,
+		frontendEmbedViteFiles: null, frontendEmbedBootloaderJs: null, frontendEmbedBootloaderCss: null,
+	});
+	const service = new ClientServerService(
+		{ url: 'https://example.test', rootDir: process.cwd() } as Config,
+		meta,
+		mockDeep(), mockDeep(), mockDeep(), mockDeep(), mockDeep(),
+		mockDeep(), mockDeep(), mockDeep(), mockDeep(), mockDeep(),
+		mockDeep(), mockDeep(), mockDeep(), mockDeep(), mockDeep(),
+		mockDeep(), mockDeep(), mockDeep(), mockDeep(), mockDeep(), mockDeep(),
+		htmlTemplateService,
+		clientLoggerService,
+	);
+	return { service, clientLoggerService };
+}
+
 describe('HTML descriptions as plain text', () => {
 	it.each([
 		['Misskey server', 'Misskey server'],
@@ -51,28 +77,7 @@ describe('HTML descriptions as plain text', () => {
 		['<div><br></div>', defaultDescription],
 		[null, undefined],
 	])('renders instance metadata through ClientServerService for %s', async (html, expected) => {
-		const meta = { description: html, name: 'Test', bannerUrl: null } as MiMeta;
-		const htmlTemplateService = mockDeep<HtmlTemplateService>();
-		const clientLoggerService = mockDeep<ClientLoggerService>();
-		htmlTemplateService.getCommonData.mockResolvedValue({
-			config: { url: 'https://example.test' } as Config,
-			version: 'test', langs: [], instanceName: 'Test', instanceUrl: 'https://example.test',
-			icon: null, splashIcon: null, appleTouchIcon: null, themeColor: null,
-			serverErrorImageUrl: '', infoImageUrl: '', notFoundImageUrl: '',
-			now: 0, federationEnabled: true, frontendViteFiles: null, frontendPreloads: null, frontendPreloaderJs: null,
-			frontendBootloaderJs: null, frontendBootloaderCss: null,
-			frontendEmbedViteFiles: null, frontendEmbedBootloaderJs: null, frontendEmbedBootloaderCss: null,
-		});
-		const service = new ClientServerService(
-			{ url: 'https://example.test', rootDir: process.cwd() } as Config,
-			meta,
-			mockDeep(), mockDeep(), mockDeep(), mockDeep(), mockDeep(),
-			mockDeep(), mockDeep(), mockDeep(), mockDeep(), mockDeep(),
-			mockDeep(), mockDeep(), mockDeep(), mockDeep(), mockDeep(),
-			mockDeep(), mockDeep(), mockDeep(), mockDeep(), mockDeep(), mockDeep(),
-			htmlTemplateService,
-			clientLoggerService,
-		);
+		const { service, clientLoggerService } = createService(html);
 		const server = Fastify();
 		try {
 			server.register(service.createServer);
@@ -83,6 +88,27 @@ describe('HTML descriptions as plain text', () => {
 			expect(document.querySelector('meta[property="og:description"]')?.getAttribute('content')).toBe(expected ?? defaultDescription);
 			expect(response.body).not.toContain('&lt;span');
 			expect(response.body).not.toContain('&lt;br');
+		} finally {
+			await server.close();
+		}
+	});
+
+	it.each([
+		['/', '紹介<br><b>説明</b> &lt;img src=x onerror=alert(1)&gt; &amp;', '紹介 説明 <img src=x onerror=alert(1)> &'],
+		['/?utm=1', '紹介', '紹介'],
+		['/about', '紹介', null],
+		['/', '<div><br></div>', null],
+		['/', null, null],
+	])('shows the description on the splash screen only at the top page: %s %s', async (url, html, expected) => {
+		const server = Fastify();
+		try {
+			server.register(createService(html).service.createServer);
+			const response = await server.inject({ method: 'GET', url });
+			expect(response.statusCode).toBe(200);
+			const about = parse(response.body).querySelector('#splash > #splashAbout');
+			expect(about?.querySelector('p')?.textContent ?? null).toBe(expected);
+			if (expected != null) expect(about?.querySelector('b')?.textContent).toBe('Test');
+			expect(about?.querySelector('img') ?? null).toBeNull();
 		} finally {
 			await server.close();
 		}

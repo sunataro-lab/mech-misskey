@@ -18,6 +18,8 @@ export function Layout(props: PropsWithChildren<CommonProps<{
 	notFoundImageUrl?: string;
 	metaJson?: string;
 	clientCtxJson?: string;
+	/** トップのページか。JS を待たずに、起動画面へサーバー名と説明文を出す（Mech-Misskey で追加） */
+	isTop?: boolean;
 
 	titleSlot?: Children;
 	descSlot?: Children;
@@ -102,7 +104,7 @@ export function Layout(props: PropsWithChildren<CommonProps<{
 							Please turn on your JavaScript
 						</p>
 					</noscript>
-					<Splash icon={props.splashIcon} />
+					<Splash icon={props.splashIcon} about={props.isTop && props.desc ? { name: props.instanceName, description: props.desc } : null} />
 					{props.children}
 				</body>
 			</html>

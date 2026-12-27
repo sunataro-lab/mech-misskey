@@ -110,8 +110,22 @@ describe('起動に要るファイルの先読み（loader/preload.js）', () =>
 		expect(window.document.head.querySelector('link')?.getAttribute('href')).toBe(`/vite/${expected}/a.js`);
 	});
 
-	test('一覧が無いとき（開発サーバー）は何もしない', () => {
+	test('一覧が無いとき（開発サーバー）は、先読みしない', () => {
 		expect(boot(null)).toEqual([]);
+	});
+
+	test('トップの起動画面の説明文は、ログインしていない人にだけ出す', () => {
+		const root = window.document.documentElement;
+		for (const list of [preloads, null]) {
+			delete root.dataset.mechVisitor;
+			localStorage.setItem('account', '{}');
+			boot(list);
+			expect(root.hasAttribute('data-mech-visitor')).toBe(false);
+			localStorage.removeItem('account');
+			boot(list);
+			expect(root.hasAttribute('data-mech-visitor')).toBe(true);
+		}
+		delete root.dataset.mechVisitor;
 	});
 });
 

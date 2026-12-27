@@ -5,6 +5,12 @@
 
 export function Splash(props: {
 	icon?: string | null;
+	/**
+	 * トップで JS を待たずに出す、サーバー名と説明文（Mech-Misskey で追加）。初めは隠れていて、ログインしていない人にだけ loader/preload.js が出す。
+	 * 見た目は loader/style.css。入口のカードの説明文（MkVisitorDashboard.vue）と同じ幅で、少し大きい字にする。小さいと、あとから出るカードのほうが LCP（主な表示）として測られる。
+	 * 色付きの歯車は字に重なるので、そのときは出さない
+	 */
+	about?: { name: string; description: string } | null;
 }) {
 	return (
 		<div id="splash">
@@ -21,6 +27,12 @@ export function Splash(props: {
 					</g>
 				</svg>
 			</div>
+			{props.about != null ? (
+				<div id="splashAbout">
+					<b safe>{props.about.name}</b>
+					<p safe>{props.about.description}</p>
+				</div>
+			) : null}
 		</div>
 	);
 }

@@ -9,9 +9,13 @@
 // HTML の中の script は、それより前にある stylesheet が届くまで動かないので、boot.js とは分けて stylesheet より前に置く。
 // 先読みに失敗したときの扱いは、boot.js の import に任せる
 (() => {
-	if (PRELOADS == null) return;
-
 	try {
+		const signedIn = localStorage.getItem('account') != null;
+		// トップの起動画面の説明文は、ログインしていない人にだけ出す。見た目は style.css の splashAbout
+		if (!signedIn) document.documentElement.dataset.mechVisitor = '';
+
+		if (PRELOADS == null) return;
+
 		// 言語の決め方は boot.js と同じ。保存しておくので、boot.js もこれを使う
 		let lang = localStorage.getItem('lang');
 		if (!LANGS.includes(lang)) {
@@ -19,7 +23,7 @@
 			localStorage.setItem('lang', lang);
 		}
 
-		const extra = localStorage.getItem('account') != null ? PRELOADS.signedIn : location.pathname === '/' ? PRELOADS.entrance : [];
+		const extra = signedIn ? PRELOADS.signedIn : location.pathname === '/' ? PRELOADS.entrance : [];
 		// フォントは大きいので、JS と CSS のあとにする
 		const files = [...PRELOADS.startup, ...extra].sort((a, b) => a.endsWith('.woff2') - b.endsWith('.woff2'));
 		for (const file of files) {

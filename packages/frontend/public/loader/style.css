@@ -322,3 +322,56 @@ html:not([data-mech-splash=gears]) #splashSpinner::after {
 		animation: none;
 	}
 }
+
+/* トップの説明文。決まりは _splash.tsx */
+#splashAbout {
+	display: none;
+	position: absolute;
+	top: calc(50% + 120px);
+	left: 50%;
+	width: min(366px, calc(100% - 96px));
+	transform: translateX(-50%);
+	text-align: center;
+	overflow-wrap: anywhere;
+}
+
+html[data-mech-visitor]:not([data-mech-splash=gears]) #splashAbout {
+	display: block;
+}
+
+#splashAbout > b {
+	display: block;
+	overflow: hidden;
+	margin-bottom: 8px;
+	font-size: 1.3em;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+#splashAbout > p {
+	display: -webkit-box;
+	overflow: hidden;
+	margin: 0;
+	font-size: 1.1em;
+	line-height: 1.6;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 6;
+}
+
+@media (max-height: 720px) {
+	#splashAbout > p {
+		-webkit-line-clamp: 4;
+	}
+}
+
+@media (max-height: 600px) {
+	#splashAbout > p {
+		-webkit-line-clamp: 2;
+	}
+}
+
+@media (max-height: 480px) {
+	html[data-mech-visitor] #splash > #splashAbout {
+		display: none;
+	}
+}
