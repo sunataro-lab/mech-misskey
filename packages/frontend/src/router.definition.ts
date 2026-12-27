@@ -9,7 +9,6 @@ import type { RouteDef } from '@/lib/nirax.js';
 import { $i, iAmModerator } from '@/i.js';
 import MkLoading from '@/pages/_loading_.vue';
 import MkError from '@/pages/_error_.vue';
-import PageTimeline from '@/pages/timeline.vue';
 
 const pageLoaders = new WeakMap<object, AsyncComponentLoader>();
 
@@ -28,6 +27,8 @@ export function preloadPage(route: RouteDef) {
 	if (!('component' in route)) return;
 	pageLoaders.get(route.component)?.().catch(() => { /* empty */ });
 }
+
+const PageTimeline = page(() => import('@/pages/timeline.vue'));
 
 function chatPage(...args: Parameters<typeof page>) {
 	return $i?.policies.chatAvailability !== 'unavailable' ? page(...args) : page(() => import('@/pages/not-found.vue'));

@@ -5,8 +5,8 @@
 
 import * as Misskey from 'misskey-js';
 import { shallowRef, ref, watch } from 'vue';
-import MkEmojiPickerDialog from '@/components/MkEmojiPickerDialog.vue';
-import { popup } from '@/os.js';
+import { popupPreloaded } from '@/os.js';
+import { emojiPickerDialog } from '@/utility/preloaded-component.js';
 import { prefer } from '@/preferences.js';
 
 class ReactionPicker {
@@ -50,7 +50,7 @@ class ReactionPicker {
 
 	private registerPopup() {
 		// defineAsyncComponentはiOS等でユーザーアクティベーションが失われてfocusが効かなくなるため使用不可
-		popup(MkEmojiPickerDialog, {
+		popupPreloaded(emojiPickerDialog, {
 			anchorElement: this.anchorElement,
 			pinnedEmojis: this.reactionsRef,
 			asReactionPicker: true,
@@ -71,6 +71,14 @@ class ReactionPicker {
 				this.anchorElement.value = null;
 				callback?.();
 			},
+		}, () => {
+			// 読めなかったときは閉じた扱いにして、次に開くときに読み直す
+			this.registered = false;
+			this.showing.value = false;
+			this.onChosen = undefined;
+			const callback = this.onClosed;
+			this.onClosed = undefined;
+			callback?.();
 		});
 	}
 }

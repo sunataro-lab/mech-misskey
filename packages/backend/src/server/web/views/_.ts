@@ -34,6 +34,7 @@ export type ViteFiles = {
 export type FrontendPreloads = {
 	startup: string[];
 	entrance: string[];
+	signedIn: string[];
 };
 
 export type CommonData = MinimumCommonData & {

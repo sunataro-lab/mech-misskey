@@ -43,7 +43,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div v-if="instance.policies.ltlAvailable && instance.clientOptions.showTimelineForVisitor !== false" :class="[$style.tl, $style.panel]">
 		<div :class="$style.tlHeader">{{ i18n.ts.letsLookAtTimeline }}</div>
 		<div :class="$style.tlBody">
-			<MkStreamingNotesTimeline src="local"/>
+			<MkLazy><MkStreamingNotesTimeline src="local"/></MkLazy>
 		</div>
 	</div>
 	<div v-if="instance.clientOptions.showActivitiesForVisitor !== false" :class="[$style.panel, $style.chart]">
@@ -57,7 +57,6 @@ import { defineAsyncComponent, ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import { instanceName } from '@@/js/config.js';
 import MkButton from '@/components/MkButton.vue';
-import MkStreamingNotesTimeline from '@/components/MkStreamingNotesTimeline.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -67,6 +66,8 @@ import MkNumber from '@/components/MkNumber.vue';
 import { getInstanceIconUrl } from '@/utility/small-icon.js';
 import { openInstanceMenu } from '@/ui/_common_/common.js';
 
+// 入口の下の方にあるので、見える所に来てから読む
+const MkStreamingNotesTimeline = defineAsyncComponent(() => import('@/components/MkStreamingNotesTimeline.vue'));
 const XActiveUsersChart = defineAsyncComponent(() => import('@/components/MkVisitorDashboard.ActiveUsersChart.vue'));
 
 const stats = ref<Misskey.entities.StatsResponse | null>(null);

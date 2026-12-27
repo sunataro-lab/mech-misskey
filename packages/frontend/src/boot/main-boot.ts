@@ -30,6 +30,7 @@ import { prefer } from '@/preferences.js';
 import { updateCurrentAccount } from '@/accounts.js';
 import { unisonReload } from '@/utility/unison-reload.js';
 import { isBirthday } from '@/utility/is-birthday.js';
+import { preloadSignedInComponents } from '@/utility/preloaded-component.js';
 
 async function loadRootComponent(): Promise<Component> {
 	let uiStyle = ui;
@@ -66,8 +67,12 @@ export async function mainBoot() {
 	const rootComponentPromise = loadRootComponent();
 	rootComponentPromise.catch(() => { /* 失敗は下で await したときに扱う */ });
 	preloadPage(mainRouter.current.route);
+	const signedInComponentsPromise = $i ? preloadSignedInComponents() : null;
 
-	const { isClientUpdated, lastVersion } = await common(async () => createApp(await rootComponentPromise));
+	const { isClientUpdated, lastVersion } = await common(async () => {
+		await signedInComponentsPromise;
+		return createApp(await rootComponentPromise);
+	});
 
 	reactionPicker.init();
 	emojiPicker.init();

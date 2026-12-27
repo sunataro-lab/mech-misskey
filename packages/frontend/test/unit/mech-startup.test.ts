@@ -5,8 +5,8 @@
 
 // 起動を速くするための作り（先読み・文言や絵文字を待たない表示・使うときに読む部品）が崩れていないこと
 
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, relative, resolve } from 'node:path';
 import { computed, h, nextTick } from 'vue';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/vue';
@@ -36,7 +36,7 @@ afterEach(() => {
 });
 
 describe('起動に要るファイルの先読み（loader/boot.js）', () => {
-	function boot(preloads: { startup: string[]; entrance: string[] } | null) {
+	function boot(preloads: { startup: string[]; entrance: string[]; signedIn: string[] } | null) {
 		// 本体の import まで進めない
 		vi.spyOn(window.document, 'readyState', 'get').mockReturnValue('loading');
 		localStorage.setItem('lang', 'ja-JP');
@@ -45,7 +45,7 @@ describe('起動に要るファイルの先読み（loader/boot.js）', () => {
 		return [...window.document.head.querySelectorAll('link')].map(el => [el.getAttribute('rel'), el.getAttribute('as'), el.getAttribute('href'), el.crossOrigin]);
 	}
 
-	const preloads = { startup: ['scripts/a.js', 'assets/b.css', 'assets/c.woff2'], entrance: ['scripts/d.js'] };
+	const preloads = { startup: ['scripts/a.js', 'assets/b.css', 'assets/c.woff2'], entrance: ['scripts/d.js'], signedIn: ['scripts/e.js'] };
 	const startup = [
 		['modulepreload', null, '/vite/ja-JP/a.js'],
 		['preload', 'style', '/vite/assets/b.css'],
@@ -53,11 +53,22 @@ describe('起動に要るファイルの先読み（loader/boot.js）', () => {
 	];
 
 	test('選ばれた言語のファイルを、種類に合わせて先読みする', () => {
-		localStorage.setItem('account', '{}');
+		window.history.replaceState(null, '', '/about');
 		const links = boot(preloads);
 		expect(links.map(l => l.slice(0, 3))).toEqual(startup);
 		// CSS（Vite が crossorigin 付きで読む）とフォントは、crossorigin が無いと二重に読まれる
 		expect(links.slice(1).map(l => l[3])).toEqual(['anonymous', 'anonymous']);
+		window.history.replaceState(null, '', '/');
+	});
+
+	test('ログインしている人は、どのページでも、ログインしている人の分を読む', () => {
+		localStorage.setItem('account', '{}');
+		for (const path of ['/about', '/']) {
+			window.history.replaceState(null, '', path);
+			window.document.head.querySelectorAll('link').forEach(el => el.remove());
+			expect(boot({ ...preloads, startup: [] }).map(l => l[2])).toEqual(['/vite/ja-JP/e.js']);
+			localStorage.setItem('account', '{}');
+		}
 	});
 
 	test('ログインしていない人のトップでは、入口の分も読む', () => {
@@ -69,6 +80,12 @@ describe('起動に要るファイルの先読み（loader/boot.js）', () => {
 		window.history.replaceState(null, '', '/about');
 		expect(boot(preloads)).toHaveLength(3);
 		window.history.replaceState(null, '', '/');
+	});
+
+	test('backend が先読みに挙げている部品が、全部ある', () => {
+		const names = [...src('../backend/src/server/web/HtmlTemplateService.ts').matchAll(/'(src\/[^']+\.vue)'/g)].map(m => m[1]);
+		expect(names.length).toBeGreaterThan(5);
+		expect(names.filter(x => !existsSync(resolve(import.meta.dirname, '../../', x)))).toEqual([]);
 	});
 
 	test('一覧が無いとき（開発サーバー）は何もしない', () => {
@@ -142,6 +159,41 @@ describe('サーバーのアイコン', () => {
 });
 
 describe('起動のときに読まない部品', () => {
+	// 起動の JS（_boot_.ts）から、静的な import だけでたどれるファイル
+	const startup = (() => {
+		const root = resolve(import.meta.dirname, '../..');
+		const seen = new Set([resolve(root, 'src/_boot_.ts')]);
+		for (const file of seen) {
+			for (const m of readFileSync(file, 'utf-8').matchAll(/^(?:import|export)\s+(?!type\b)(?:[^'";]*?\sfrom\s+)?'([^']+)'/gm)) {
+				const target = m[1].replace(/^@\//, `${root}/src/`).replace(/^@@\//, `${root}/../frontend-shared/`);
+				if (!/^[./]/.test(target)) continue;
+				const path = resolve(dirname(file), target);
+				const found = [path, path.replace(/\.js$/, '.ts'), `${path}.ts`].find(x => /\.(ts|vue)$/.test(x) && existsSync(x));
+				if (found != null) seen.add(found);
+			}
+		}
+		return new Set([...seen].map(x => relative(resolve(root, 'src'), x).replace('../../frontend-shared/js/', 'shared/')));
+	})();
+
+	test('たどり方が正しい', () => {
+		// 少なすぎたら、上の正規表現が import の書き方に合っていない（2026 年 12 月に、ビルドの結果と同じ 184 個だった）
+		expect(startup.size).toBeGreaterThan(150);
+		for (const x of ['os.ts', 'boot/main-boot.ts', 'components/MkDialog.vue', 'components/global/MkMfm.ts', 'shared/theme.ts']) expect(startup).toContain(x);
+	});
+
+	test.each([
+		'pages/timeline.vue', 'components/MkStreamingNotesTimeline.vue', 'components/MkNote.vue', 'components/MkMediaList.vue',
+		'components/MkPostFormDialog.vue', 'components/MkPostForm.vue', 'composables/use-uploader.ts', 'components/MkEmojiPickerDialog.vue', 'shared/emojilist.ts',
+		'components/MkPageWindow.vue', 'components/MkCustomEmojiDetailedDialog.vue', 'components/MkNotification.vue',
+	])('%s は入っていない', path => {
+		expect(existsSync(resolve(import.meta.dirname, '../../src', path.replace('shared/', '../../frontend-shared/js/')))).toBe(true);
+		expect(startup).not.toContain(path);
+	});
+
+	test('投稿欄の道具・ノートブック・ファイルのプレビュー・図の説明は入っていない', () => {
+		expect([...startup].filter(x => /notebook|preview-|mech-figure|mech-caption|mech-upload|mech-community|mech-formula|mech-doi|gcode|gerber|dxf|MkMedia(?!Range)|MkMechFigure/i.test(x))).toEqual([]);
+	});
+
 	test('機械の MFM は、文の中に並ぶ小さなものだけを最初に読む', () => {
 		const names = [...src('src/components/global/MkMfm.ts').matchAll(/^import (MkMfm\w+) from/gm)].map(m => m[1]);
 		expect(names.sort()).toEqual(['MkMfmCountdown', 'MkMfmGdt', 'MkMfmRa', 'MkMfmUnit']);

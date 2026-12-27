@@ -17,14 +17,13 @@ import type { MkSelectItem } from '@/components/MkSelect.vue';
 import type { OptionValue } from '@/types/option-value.js';
 import type { MkDialogReturnType } from '@/components/MkDialog.vue';
 import type { OverloadToUnion } from '@/types/overload-to-union.js';
+import type { PreloadedComponent } from '@/utility/preloaded-component.js';
 import type MkRoleSelectDialog_TypeReferenceOnly from '@/components/MkRoleSelectDialog.vue';
 import type MkEmojiPickerDialog_TypeReferenceOnly from '@/components/MkEmojiPickerDialog.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { prefer } from '@/preferences.js';
 import { i18n } from '@/i18n.js';
-import MkPostFormDialog from '@/components/MkPostFormDialog.vue';
 import MkWaitingDialog from '@/components/MkWaitingDialog.vue';
-import MkPageWindow from '@/components/MkPageWindow.vue';
 import MkToast from '@/components/MkToast.vue';
 import MkDialog from '@/components/MkDialog.vue';
 import MkPopupMenu from '@/components/MkPopupMenu.vue';
@@ -34,6 +33,7 @@ import { pleaseLogin } from '@/utility/please-login.js';
 import { showMovedDialog } from '@/utility/show-moved-dialog.js';
 import { getHTMLElementOrNull } from '@/utility/get-dom-node-or-null.js';
 import { focusParent } from '@/utility/focus.js';
+import { postFormDialog } from '@/utility/preloaded-component.js';
 
 export const openingWindowsCount = ref(0);
 
@@ -243,8 +243,29 @@ export async function popupAsyncWithDialog<T extends Component>(
 	return popup(component, props, events);
 }
 
-export function pageWindow(path: string) {
-	const { dispose } = popup(MkPageWindow, {
+/** 起動のときに読んである部品を開く（Mech-Misskey で追加）。届いていなければ読み直してから開き、だめならエラーを出して onFailed を呼ぶ */
+export function popupPreloaded<T extends Component>(
+	target: PreloadedComponent<T>,
+	props: ComponentProps<T>,
+	events: Partial<ComponentEmitsObject<T>>,
+	onFailed: () => void,
+): { dispose: () => void } {
+	if (target.component != null) return popup(target.component, props, events);
+
+	let dispose = () => { };
+	if (target.opening) {
+		onFailed();
+	} else {
+		target.opening = true;
+		popupAsyncWithDialog(target.load(), props, events)
+			.then(x => dispose = x.dispose, onFailed)
+			.finally(() => target.opening = false);
+	}
+	return { dispose: () => dispose() };
+}
+
+export async function pageWindow(path: string) {
+	const { dispose } = await popupAsyncWithDialog(import('@/components/MkPageWindow.vue').then(x => x.default), {
 		initialPath: path,
 	}, {
 		closed: () => dispose(),
@@ -693,17 +714,17 @@ export async function post(props: PostFormProps = {}): Promise<void> {
 
 	showMovedDialog();
 	return new Promise(resolve => {
-		// NOTE: MkPostFormDialogをdynamic importするとiOSでテキストエリアに自動フォーカスできない
+		// NOTE: MkPostFormDialogをdynamic importするとiOSでテキストエリアに自動フォーカスできない（なので起動のときに読んでおく）
 		// NOTE: ただ、dynamic importしない場合、MkPostFormDialogインスタンスが使いまわされ、
 		//       Vueが渡されたコンポーネントに内部的に__propsというプロパティを生やす影響で、
 		//       複数のpost formを開いたときに場合によってはエラーになる
 		//       もちろん複数のpost formを開けること自体Misskeyサイドのバグなのだが
-		const { dispose } = popup(MkPostFormDialog, props, {
+		const { dispose } = popupPreloaded(postFormDialog, props, {
 			closed: () => {
 				resolve();
 				dispose();
 			},
-		});
+		}, resolve);
 	});
 }
 

@@ -49,8 +49,8 @@
 	//#region Preload
 	// 起動に要るファイルを先にまとめて読み始める（import の入れ子を順にたどるのを待たない）。先読みに失敗したときの扱いは、あとの import に任せる
 	if (typeof PRELOADS !== 'undefined' && PRELOADS != null) {
-		const isEntrance = location.pathname === '/' && localStorage.getItem('account') == null;
-		for (const file of isEntrance ? [...PRELOADS.startup, ...PRELOADS.entrance] : PRELOADS.startup) {
+		const extra = localStorage.getItem('account') != null ? PRELOADS.signedIn : location.pathname === '/' ? PRELOADS.entrance : [];
+		for (const file of [...PRELOADS.startup, ...extra]) {
 			const link = document.createElement('link');
 			if (file.endsWith('.js')) {
 				link.rel = 'modulepreload';

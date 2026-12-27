@@ -4,8 +4,8 @@
  */
 
 import { shallowRef, ref, watch } from 'vue';
-import MkEmojiPickerDialog from '@/components/MkEmojiPickerDialog.vue';
-import { popup } from '@/os.js';
+import { popupPreloaded } from '@/os.js';
+import { emojiPickerDialog } from '@/utility/preloaded-component.js';
 import { prefer } from '@/preferences.js';
 
 /**
@@ -37,7 +37,7 @@ class EmojiPicker {
 		const anchorRef = shallowRef(anchorElement);
 
 		// defineAsyncComponentはiOS等でユーザーアクティベーションが失われてfocusが効かなくなるため使用不可
-		const { dispose } = popup(MkEmojiPickerDialog, {
+		const { dispose } = popupPreloaded(emojiPickerDialog, {
 			anchorElement: anchorRef,
 			pinnedEmojis: this.emojisRef,
 			asReactionPicker: false,
@@ -50,7 +50,7 @@ class EmojiPicker {
 				if (onClosed) onClosed();
 				dispose();
 			},
-		});
+		}, () => onClosed?.());
 	}
 }
 

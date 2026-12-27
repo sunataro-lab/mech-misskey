@@ -22,6 +22,8 @@ import type { CommonData, FrontendPreloads, ViteFiles } from './views/_.js';
 const STARTUP_DYNAMIC_IMPORTS = ['../icons-subsetter/built/tabler-icons-frontend.css'];
 /** ログインしていない人がトップを開いたときに要るもの。一覧に無い名前は無視する（MkMechEntrance は入口の場面で、外すときはここからも消す） */
 const ENTRANCE_DYNAMIC_IMPORTS = ['src/ui/visitor.vue', 'src/pages/welcome.vue', 'src/components/MkMechEntrance.vue'];
+/** ログインしている人に要るもの。ホームのタイムラインと、main-boot.ts がマウントの前に読む部品 */
+const SIGNED_IN_DYNAMIC_IMPORTS = ['src/ui/universal.vue', 'src/pages/timeline.vue', 'src/components/MkPostFormDialog.vue', 'src/components/MkEmojiPickerDialog.vue'];
 /** アイコンのフォント。アイコンの CSS が届くまで見つからないので、先に読ませる */
 const STARTUP_FONTS = ['../icons-subsetter/built/tabler-icons-frontend.woff2'];
 
@@ -129,16 +131,17 @@ export class HtmlTemplateService {
 	@bindThis
 	private collectFrontendPreloads(manifest: Manifest): FrontendPreloads {
 		const entryId = Object.keys(manifest).find(id => manifest[id].isEntry);
-		if (entryId == null) return { startup: [], entrance: [] };
+		if (entryId == null) return { startup: [], entrance: [], signedIn: [] };
 
 		// CSS のうち link で HTML に書くものは、そちらで読まれる
 		const linkedCss = new Set(this.frontendViteFiles?.css ?? []);
 		const startup = collectPreloads(manifest, [entryId, ...STARTUP_DYNAMIC_IMPORTS], linkedCss);
-		const entrance = collectPreloads(manifest, ENTRANCE_DYNAMIC_IMPORTS, new Set([...linkedCss, ...startup]));
+		const loaded = new Set([...linkedCss, ...startup]);
 
 		return {
 			startup: [...startup, ...STARTUP_FONTS.filter(id => Object.hasOwn(manifest, id)).map(id => manifest[id].file)],
-			entrance,
+			entrance: collectPreloads(manifest, ENTRANCE_DYNAMIC_IMPORTS, loaded),
+			signedIn: collectPreloads(manifest, SIGNED_IN_DYNAMIC_IMPORTS, loaded),
 		};
 	}
 
