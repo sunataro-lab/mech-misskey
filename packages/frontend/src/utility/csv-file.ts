@@ -274,7 +274,7 @@ function looksGrouped(group: Float64Array, decimal: Float64Array): boolean {
  * 列ごとに読み方を決める。その列の中に決め手が無ければ（1,234 だけの列など）、表の全体の決め手に合わせ、
  * それも無ければ区切りで決める（; の表では , を小数点とみる）。
  * , 区切りの表では、数の組（"1,2"）の列があることも多いので、ほかの列の決め手は、組に見えないものだけを使う。
- * 1.234 だけの列（, が無い）を桁の区切りと読むのは、ほかの列に 1.234,50 や 0,07 があるときだけ
+ * 1.234 だけの列（, が無い）を桁の区切りと読むのは、ほかの列に 1.234,50 や 0,07 があるとき（; とタブの区切りでは、1,5 や 1.234.567 でもよい）
  */
 function decideStyles(hints: StyleHints[], delimiter: CsvDelimiter, groups: Float64Array[], decimals: (Float64Array | null)[]): CsvNumberStyle[] {
 	const decimal = hints.reduce((n, h) => n + (delimiter === ',' ? h.strong : h.decimal - h.dots), 0);
@@ -287,7 +287,7 @@ function decideStyles(hints: StyleHints[], delimiter: CsvDelimiter, groups: Floa
 		// , の無い列どうしなら、1.234.567 も決め手にする
 		if (!h.comma) return decimal + dots > group ? 'decimal' : 'group';
 		if (decimal !== group) return decimal > group ? 'decimal' : 'group';
-		if (!h.comma || delimiter !== ';') return 'group';
+		if (delimiter !== ';') return 'group';
 		const other = decimals[j];
 		return other != null && looksGrouped(groups[j], other) ? 'group' : 'decimal';
 	});
