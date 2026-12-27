@@ -12,14 +12,12 @@ import { bindThis } from '@/decorators.js';
 import { htmlSafeJsonStringify } from '@/misc/json-stringify-html-safe.js';
 import { query } from '@/misc/prelude/url.js';
 import { MetaEntityService } from '@/core/entities/MetaEntityService.js';
-import type { FastifyReply } from 'fastify';
-import type { Manifest } from 'vite';
 import type { Config } from '@/config.js';
 import type { MiMeta } from '@/models/Meta.js';
+import type { FastifyReply } from 'fastify';
+import type { Manifest, ManifestChunk } from 'vite';
 import type { CommonData, FrontendPreloads, ViteFiles } from './views/_.js';
 
-/** 起動の JS が動的に読むが、どの画面でも最初に要るもの */
-const STARTUP_DYNAMIC_IMPORTS = ['../icons-subsetter/built/tabler-icons-frontend.css'];
 /** ログインしていない人がトップを開いたときに要るもの。一覧に無い名前は無視する（MkMechEntrance は入口の場面で、外すときはここからも消す） */
 const ENTRANCE_DYNAMIC_IMPORTS = ['src/ui/visitor.vue', 'src/pages/welcome.vue', 'src/components/MkMechEntrance.vue'];
 /** アイコンのフォント。アイコンの CSS が届くまで見つからないので、先に読ませる */
@@ -77,46 +75,30 @@ export class HtmlTemplateService {
 	// See https://ja.vite.dev/guide/backend-integration
 	@bindThis
 	private collectViteAssetFiles(manifest: Manifest): ViteFiles {
-		const entryFile = Object.values(manifest).find((chunk) => chunk.isEntry);
+		const entryFile = Object.values(manifest).find(chunk => chunk.isEntry && chunk.name === 'entry');
 		if (!entryFile) return {
 			entryJs: null,
 			css: [],
 			modulePreloads: [],
 		};
 
-		const seenChunkIds = new Set<string>();
-		const cssFiles = new Set<string>();
+		const cssFiles = new Set(entryFile.css);
 		const modulePreloads = new Set<string>();
 
-		if (entryFile.css) {
-			entryFile.css.forEach((css) => cssFiles.add(css));
-		}
+		function collectImports(chunk: ManifestChunk) {
+			for (const importId of chunk.imports ?? []) {
+				const imported = manifest[importId];
+				if (!imported || imported === entryFile || modulePreloads.has(imported.file)) continue;
+				// Vite の manifest 生成後に LocaleInliner が翻訳を埋め込むため、辞書全体は先読みしない
+				if (imported.name === 'i18n') continue;
 
-		if (entryFile.imports != null && Array.isArray(entryFile.imports)) {
-			function collectImports(imports: string[], recursive = false) {
-				for (const importId of imports) {
-					if (seenChunkIds.has(importId)) continue;
-					seenChunkIds.add(importId);
-
-					const importedChunk = manifest[importId];
-					if (!importedChunk) return;
-
-					if (importedChunk.css) {
-						importedChunk.css.forEach((css) => cssFiles.add(css));
-					}
-
-					if (importedChunk.imports != null && Array.isArray(importedChunk.imports)) {
-						collectImports(importedChunk.imports, true);
-					}
-
-					if (!recursive) {
-						modulePreloads.add(importedChunk.file);
-					}
-				}
+				modulePreloads.add(imported.file);
+				for (const css of imported.css ?? []) cssFiles.add(css);
+				collectImports(imported);
 			}
-
-			collectImports(entryFile.imports);
 		}
+
+		collectImports(entryFile);
 
 		return {
 			entryJs: entryFile.file,
@@ -127,13 +109,13 @@ export class HtmlTemplateService {
 
 	// import の入れ子を順にたどると往復が重なるので、起動に要るファイルをブートローダーにまとめて知らせる
 	@bindThis
-	private collectFrontendPreloads(manifest: Manifest): FrontendPreloads {
-		const entryId = Object.keys(manifest).find(id => manifest[id].isEntry);
-		if (entryId == null) return { startup: [], entrance: [] };
+	private collectFrontendPreloads(manifest: Manifest): FrontendPreloads | null {
+		const entryId = Object.keys(manifest).find(id => manifest[id].isEntry && manifest[id].name === 'entry');
+		if (entryId == null) return null; // 入口が無ければ、先読みの一覧は作らない
 
 		// CSS のうち link で HTML に書くものは、そちらで読まれる
 		const linkedCss = new Set(this.frontendViteFiles?.css ?? []);
-		const startup = collectPreloads(manifest, [entryId, ...STARTUP_DYNAMIC_IMPORTS], linkedCss);
+		const startup = collectPreloads(manifest, [entryId], linkedCss);
 		const entrance = collectPreloads(manifest, ENTRANCE_DYNAMIC_IMPORTS, new Set([...linkedCss, ...startup]));
 
 		return {

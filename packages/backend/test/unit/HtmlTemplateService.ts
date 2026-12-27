@@ -53,3 +53,23 @@ describe('splash icon', () => {
 		expect((await service.getCommonData()).splashIcon).toBe(expected);
 	});
 });
+
+describe('frontend preloads', () => {
+	const config = { url: 'https://example.test', mediaProxy: 'https://example.test/proxy', rootDir: '/nonexistent' } as Config;
+	const collect = (manifest: Manifest) => {
+		const service = new HtmlTemplateService(config, {} as MiMeta, mockDeep<MetaEntityService>());
+		return service['collectFrontendPreloads'](manifest);
+	};
+
+	it('picks the app entry even when i18n is also an entry', () => {
+		expect(collect({
+			'src/i18n.ts': { file: 'scripts/i18n.js', name: 'i18n', isEntry: true },
+			'src/_boot_.ts': { file: 'scripts/entry.js', name: 'entry', isEntry: true, imports: ['_startup.js', 'src/i18n.ts'] },
+			'_startup.js': { file: 'scripts/startup.js', name: 'startup', css: ['assets/startup.css'] },
+		})).toEqual({ startup: ['scripts/entry.js', 'scripts/startup.js', 'assets/startup.css'], entrance: [] });
+	});
+
+	it('returns null without the app entry', () => {
+		expect(collect({ 'src/i18n.ts': { file: 'scripts/i18n.js', name: 'i18n', isEntry: true } })).toBeNull();
+	});
+});

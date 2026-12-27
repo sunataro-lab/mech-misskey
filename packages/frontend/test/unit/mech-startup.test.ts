@@ -36,12 +36,12 @@ afterEach(() => {
 });
 
 describe('起動に要るファイルの先読み（loader/boot.js）', () => {
-	function boot(preloads: { startup: string[]; entrance: string[] } | null) {
+	function boot(preloads: { startup: string[]; entrance: string[] } | null, clientEntry: string | null = 'scripts/entry.js') {
 		// 本体の import まで進めない
 		vi.spyOn(window.document, 'readyState', 'get').mockReturnValue('loading');
 		localStorage.setItem('lang', 'ja-JP');
 		// eslint-disable-next-line @typescript-eslint/no-implied-eval
-		new Function('VERSION', 'CLIENT_ENTRY', 'LANGS', 'PRELOADS', src('public/loader/boot.js'))('test', 'scripts/entry.js', ['ja-JP', 'en-US'], preloads);
+		new Function('VERSION', 'CLIENT_ENTRY', 'CLIENT_MODULE_PRELOADS', 'LANGS', 'PRELOADS', src('public/loader/boot.js'))('test', clientEntry, ['scripts/m.js'], ['ja-JP', 'en-US'], preloads);
 		return [...window.document.head.querySelectorAll('link')].map(el => [el.getAttribute('rel'), el.getAttribute('as'), el.getAttribute('href'), el.crossOrigin]);
 	}
 
@@ -71,8 +71,15 @@ describe('起動に要るファイルの先読み（loader/boot.js）', () => {
 		window.history.replaceState(null, '', '/');
 	});
 
-	test('一覧が無いとき（開発サーバー）は何もしない', () => {
-		expect(boot(null)).toEqual([]);
+	test('一覧が無いときは、本家の一覧（CLIENT_MODULE_PRELOADS）で先読みする', () => {
+		expect(boot(null).map(l => l.slice(0, 3))).toEqual([
+			['modulepreload', null, '/vite/ja-JP/entry.js'],
+			['modulepreload', null, '/vite/ja-JP/m.js'],
+		]);
+	});
+
+	test('開発サーバーでは何もしない', () => {
+		expect(boot(null, null)).toEqual([]);
 	});
 });
 
