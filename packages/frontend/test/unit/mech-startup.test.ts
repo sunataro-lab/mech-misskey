@@ -38,13 +38,11 @@ afterEach(() => {
 	localStorage.clear();
 });
 
-describe('起動に要るファイルの先読み（loader/boot.js）', () => {
+describe('起動に要るファイルの先読み（loader/preload.js）', () => {
 	function boot(preloads: { startup: string[]; entrance: string[]; signedIn: string[] } | null) {
-		// 本体の import まで進めない
-		vi.spyOn(window.document, 'readyState', 'get').mockReturnValue('loading');
 		localStorage.setItem('lang', 'ja-JP');
 		// eslint-disable-next-line @typescript-eslint/no-implied-eval
-		new Function('VERSION', 'CLIENT_ENTRY', 'LANGS', 'PRELOADS', src('public/loader/boot.js'))('test', 'scripts/entry.js', ['ja-JP', 'en-US'], preloads);
+		new Function('LANGS', 'PRELOADS', src('public/loader/preload.js'))(['ja-JP', 'en-US'], preloads);
 		return [...window.document.head.querySelectorAll('link')].map(el => [el.getAttribute('rel'), el.getAttribute('as'), el.getAttribute('href'), el.crossOrigin]);
 	}
 
@@ -70,13 +68,13 @@ describe('起動に要るファイルの先読み（loader/boot.js）', () => {
 			window.history.replaceState(null, '', path);
 			window.document.head.querySelectorAll('link').forEach(el => el.remove());
 			expect(boot({ ...preloads, startup: [] }).map(l => l[2])).toEqual(['/vite/ja-JP/e.js']);
-			localStorage.setItem('account', '{}');
 		}
 	});
 
 	test('ログインしていない人のトップでは、入口の分も読む', () => {
 		window.history.replaceState(null, '', '/');
-		expect(boot(preloads).map(l => l.slice(0, 3))).toEqual([...startup, ['modulepreload', null, '/vite/ja-JP/d.js']]);
+		// フォントは最後
+		expect(boot(preloads).map(l => l.slice(0, 3))).toEqual([startup[0], startup[1], ['modulepreload', null, '/vite/ja-JP/d.js'], startup[2]]);
 	});
 
 	test('ログインしていない人でも、トップ以外では入口の分を読まない', () => {
@@ -91,6 +89,25 @@ describe('起動に要るファイルの先読み（loader/boot.js）', () => {
 		expect(names.filter(x => !existsSync(resolve(import.meta.dirname, '../../', x)))).toEqual([]);
 		// ビルドでまとめるときの組とそろえる。片方だけ変えると、先読みから漏れる
 		for (const x of GROUPS.flatMap(g => g.name === 'signedIn' ? g.entries : [])) expect(names).toContain(x);
+	});
+
+	// 言語が食い違うと、先読みがむだになる
+	test.each([
+		['ja-JP', 'en-US', 'ja-JP'], [null, 'ja-JP', 'ja-JP'], [null, 'ja', 'ja-JP'], ['xx-XX', 'en', 'en-US'], [null, 'xx', 'en-US'],
+	])('保存した言語が %s、ブラウザの言語が %s のとき、boot.js と同じ %s を選ぶ', (saved, browser, expected) => {
+		vi.spyOn(window.navigator, 'language', 'get').mockReturnValue(browser);
+		// 本体の import まで進めない
+		vi.spyOn(window.document, 'readyState', 'get').mockReturnValue('loading');
+		const run = (file: string) => {
+			localStorage.clear();
+			if (saved != null) localStorage.setItem('lang', saved);
+			// eslint-disable-next-line @typescript-eslint/no-implied-eval
+			new Function('VERSION', 'CLIENT_ENTRY', 'LANGS', 'PRELOADS', src(file))('test', 'scripts/entry.js', ['ja-JP', 'en-US'], preloads);
+			return localStorage.getItem('lang');
+		};
+		expect(run('public/loader/boot.js')).toBe(expected);
+		expect(run('public/loader/preload.js')).toBe(expected);
+		expect(window.document.head.querySelector('link')?.getAttribute('href')).toBe(`/vite/${expected}/a.js`);
 	});
 
 	test('一覧が無いとき（開発サーバー）は何もしない', () => {

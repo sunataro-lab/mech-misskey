@@ -55,6 +55,13 @@ export function Layout(props: PropsWithChildren<CommonProps<{
 
 					{props.frontendViteFiles == null ? <script type="module" src="/vite/@vite/client"></script> : null}
 
+					{/* 先読み（Mech-Misskey で追加）。stylesheet より前に置く。理由は preload.js */}
+					<script>
+						const LANGS = {JSON.stringify(props.langs)};
+						const PRELOADS = {JSON.stringify(props.frontendPreloads ?? null)};
+						{props.frontendPreloaderJs ?? ''}
+					</script>
+
 					{(props.frontendViteFiles?.css ?? []).map((href) => (
 						<link rel="stylesheet" href={`/vite/${href}`} />
 					))}
@@ -81,8 +88,6 @@ export function Layout(props: PropsWithChildren<CommonProps<{
 					<script>
 						const VERSION = '{props.version}';
 						const CLIENT_ENTRY = {JSON.stringify(props.frontendViteFiles?.entryJs ?? null)};
-						const LANGS = {JSON.stringify(props.langs)};
-						const PRELOADS = {JSON.stringify(props.frontendPreloads ?? null)};
 					</script>
 
 					{safeMetaJson != null ? <script type="application/json" id="misskey_meta" data-generated-at={now}>{safeMetaJson}</script> : null}

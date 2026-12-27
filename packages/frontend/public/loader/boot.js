@@ -46,25 +46,6 @@
 	localStorage.setItem('lang', lang);
 	//#endregion
 
-	//#region Preload
-	// 起動に要るファイルを先にまとめて読み始める（import の入れ子を順にたどるのを待たない）。先読みに失敗したときの扱いは、あとの import に任せる
-	if (typeof PRELOADS !== 'undefined' && PRELOADS != null) {
-		const extra = localStorage.getItem('account') != null ? PRELOADS.signedIn : location.pathname === '/' ? PRELOADS.entrance : [];
-		for (const file of [...PRELOADS.startup, ...extra]) {
-			const link = document.createElement('link');
-			if (file.endsWith('.js')) {
-				link.rel = 'modulepreload';
-			} else {
-				link.rel = 'preload';
-				link.as = file.endsWith('.css') ? 'style' : 'font';
-				link.crossOrigin = 'anonymous'; // Vite が CSS を読むときの形と、フォントの決まりに合わせる。合わないと二重に読まれる
-			}
-			link.href = `/vite/${file.replace('scripts', lang)}`;
-			document.head.appendChild(link);
-		}
-	}
-	//#endregion
-
 	//#region Script
 	async function importAppScript() {
 		await import(CLIENT_ENTRY ? `/vite/${CLIENT_ENTRY.replace('scripts', lang)}` : '/vite/src/_boot_.ts')

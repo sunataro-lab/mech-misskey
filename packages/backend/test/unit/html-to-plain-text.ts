@@ -59,7 +59,7 @@ describe('HTML descriptions as plain text', () => {
 			version: 'test', langs: [], instanceName: 'Test', instanceUrl: 'https://example.test',
 			icon: null, splashIcon: null, appleTouchIcon: null, themeColor: null,
 			serverErrorImageUrl: '', infoImageUrl: '', notFoundImageUrl: '',
-			now: 0, federationEnabled: true, frontendViteFiles: null, frontendPreloads: null,
+			now: 0, federationEnabled: true, frontendViteFiles: null, frontendPreloads: null, frontendPreloaderJs: null,
 			frontendBootloaderJs: null, frontendBootloaderCss: null,
 			frontendEmbedViteFiles: null, frontendEmbedBootloaderJs: null, frontendEmbedBootloaderCss: null,
 		});

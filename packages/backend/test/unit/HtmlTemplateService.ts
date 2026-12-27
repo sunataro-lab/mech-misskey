@@ -3,9 +3,13 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { mockDeep } from 'vitest-mock-extended';
 import { HtmlTemplateService, collectPreloads } from '@/server/web/HtmlTemplateService.js';
+import { BasePage } from '@/server/web/views/base.js';
 import type { Manifest } from 'vite';
 import type { Config } from '@/config.js';
 import type { MiMeta } from '@/models/_.js';
@@ -32,6 +36,33 @@ describe('collectPreloads', () => {
 		const startup = collectPreloads(manifest, ['src/_boot_.ts']);
 		expect(collectPreloads(manifest, ['src/page.vue', 'src/missing.vue', 'toString'], new Set(startup)))
 			.toEqual(['scripts/page.js', 'assets/page.css', 'scripts/c.js']);
+	});
+});
+
+describe('page HTML', () => {
+	it('puts the preloader before the stylesheets, and lists what signed-in users need', async () => {
+		const rootDir = fs.mkdtempSync(join(os.tmpdir(), 'html-'));
+		try {
+			const built = join(rootDir, 'built/_frontend_vite_');
+			fs.mkdirSync(join(built, 'loader'), { recursive: true });
+			fs.writeFileSync(join(built, 'manifest.json'), JSON.stringify({
+				'src/_boot_.ts': { file: 'scripts/entry.js', isEntry: true, imports: ['_a.js'] },
+				'_a.js': { file: 'scripts/a.js', css: ['assets/a.css'] },
+				'src/pages/timeline.vue': { file: 'scripts/timeline.js', imports: ['_a.js'], css: ['assets/timeline.css'] },
+			} satisfies Manifest));
+			for (const name of ['preload', 'boot']) fs.writeFileSync(join(built, `loader/${name}.js`), `/* ${name}.js */`);
+			const metaEntityService = mockDeep<MetaEntityService>();
+			metaEntityService.packDetailed.mockResolvedValue({} as never);
+			const service = new HtmlTemplateService({ url: 'https://example.test', rootDir, version: '1', frontendManifestExists: true } as Config, {} as MiMeta, metaEntityService);
+			const data = await service.getCommonData();
+			expect(data.frontendPreloads).toEqual({ startup: ['scripts/entry.js', 'scripts/a.js'], entrance: [], signedIn: ['scripts/timeline.js', 'assets/timeline.css'] });
+			const html = String(await BasePage(data));
+			const at = ['const PRELOADS = {', '/* preload.js */', '<link rel="stylesheet" href="/vite/assets/a.css"', '/* boot.js */'].map(x => html.indexOf(x));
+			expect(at.every(x => x >= 0)).toBe(true);
+			expect(at).toEqual(at.toSorted((x, y) => x - y));
+		} finally {
+			fs.rmSync(rootDir, { recursive: true, force: true });
+		}
 	});
 });
 

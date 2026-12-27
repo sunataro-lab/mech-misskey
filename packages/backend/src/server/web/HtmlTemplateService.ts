@@ -56,6 +56,7 @@ export class HtmlTemplateService {
 	private readonly frontendEmbedViteBuilt: string;
 	public frontendViteFiles: ViteFiles | null = null;
 	public frontendPreloads: FrontendPreloads | null = null;
+	public frontendPreloaderJs: string | null = null;
 	public frontendBootloaderJs: string | null = null;
 	public frontendBootloaderCss: string | null = null;
 	public frontendEmbedViteFiles: ViteFiles | null = null;
@@ -127,7 +128,7 @@ export class HtmlTemplateService {
 		};
 	}
 
-	// import の入れ子を順にたどると往復が重なるので、起動に要るファイルをブートローダーにまとめて知らせる
+	// import の入れ子を順にたどると往復が重なるので、起動に要るファイルを loader/preload.js にまとめて知らせる
 	@bindThis
 	private collectFrontendPreloads(manifest: Manifest): FrontendPreloads {
 		const entryId = Object.keys(manifest).find(id => manifest[id].isEntry);
@@ -175,6 +176,7 @@ export class HtmlTemplateService {
 		if (feViteManifest != null) {
 			this.frontendViteFiles = this.collectViteAssetFiles(feViteManifest);
 			this.frontendPreloads = this.collectFrontendPreloads(feViteManifest);
+			this.frontendPreloaderJs = await fsp.readFile(resolve(this.frontendViteBuilt, 'loader/preload.js'), 'utf-8').catch(() => null);
 		}
 
 		if (bootJs != null) {
@@ -237,6 +239,7 @@ export class HtmlTemplateService {
 			federationEnabled: this.meta.federation !== 'none',
 			frontendViteFiles: this.frontendViteFiles,
 			frontendPreloads: this.frontendPreloads,
+			frontendPreloaderJs: this.frontendPreloaderJs,
 			frontendBootloaderJs: this.frontendBootloaderJs,
 			frontendBootloaderCss: this.frontendBootloaderCss,
 			frontendEmbedViteFiles: this.frontendEmbedViteFiles,

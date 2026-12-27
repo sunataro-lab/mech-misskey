@@ -30,7 +30,7 @@ export type ViteFiles = {
 	modulePreloads: string[];
 };
 
-/** ブートローダーが先に読み始めるファイル（/vite/ からのパス） */
+/** loader/preload.js が先に読み始めるファイル（/vite/ からのパス） */
 export type FrontendPreloads = {
 	startup: string[];
 	entrance: string[];
@@ -52,6 +52,7 @@ export type CommonData = MinimumCommonData & {
 	federationEnabled: boolean;
 	frontendViteFiles: ViteFiles | null;
 	frontendPreloads: FrontendPreloads | null;
+	frontendPreloaderJs: string | null;
 	frontendBootloaderJs: string | null;
 	frontendBootloaderCss: string | null;
 	frontendEmbedViteFiles: ViteFiles | null;

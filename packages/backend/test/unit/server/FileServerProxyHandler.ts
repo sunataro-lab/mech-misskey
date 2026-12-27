@@ -7,6 +7,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
+import type { Sharp } from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FileServerProxyHandler } from '@/server/file/FileServerProxyHandler.js';
 import { ImageProcessingService } from '@/core/ImageProcessingService.js';
@@ -35,7 +36,7 @@ describe('FileServerProxyHandler avatar sizes', () => {
 		const handler = new FileServerProxyHandler({ url: 'https://example.test', mediaProxy: 'https://example.test/proxy' } as Config, resolver, '', new ImageProcessingService());
 		const reply = { code: () => reply, header: () => reply } as unknown as FastifyReply;
 		const data = await handler.handle({ params: { url: 'x' }, query: { url: 'https://remote.test/a.png', ...query }, headers: { 'user-agent': 'Mozilla/5.0' } } as unknown as FastifyRequest<{ Params: { url: string }; Querystring: { url: string } }>, reply);
-		const { height, pageHeight, pages } = await sharp(await (data as sharp.Sharp).toBuffer(), { animated: true }).metadata();
+		const { height, pageHeight, pages } = await sharp(await (data as Sharp).toBuffer(), { animated: true }).metadata();
 		return { height: pageHeight ?? height, pages: pages ?? 1 };
 	}
 
