@@ -35,6 +35,20 @@ describe('ピリオドの桁区切りだけの列', () => {
 		expect(await column('tel,v\n123.456.789,1.234\n234.567.890,2.345\n', 1)).toEqual([[1.234, 2.345], null]);
 	});
 
+	test(', 区切りの表でも、ほかの列で , が小数点と分かれば、ピリオドは桁の区切り', async () => {
+		for (const [a, b] of [['1.234,50', '2.345,10'], ['0,07', '0,19']]) {
+			const text = `M,U,Q\nJan,3.677,"${a}"\nFeb,4.120,"${b}"\n`;
+			expect(await column(text, 1)).toEqual([[3677, 4120], 'decimal']);
+		}
+		// 数の組の列や、ピリオドの小数の列があれば、小数のまま
+		expect(await column('v,p\n1.234,"0,1"\n2.345,"1,2"\n', 0)).toEqual([[1.234, 2.345], null]);
+		expect(await column('v,p,x\n1.234,"0,07",0.5\n2.345,"0,19",1.5\n', 0)).toEqual([[1.234, 2.345], null]);
+	});
+
+	test('部品番号のような 1.234.567 は、ほかの列の決め手にしない', async () => {
+		expect(await column('no\tv\n100.200.300\t1,234\n100.200.301\t2,345\n', 1)).toEqual([[1234, 2345], 'group']);
+	});
+
 	test('IP アドレスは数にしない', async () => {
 		expect(await column('ip;ms\n192.168.100.200;0,5\n10.0.0.1;1,5\n', 0)).toEqual([[N, N], null]);
 		expect(csvNumber('192.168.100.200', 'decimal')).toBeNaN();

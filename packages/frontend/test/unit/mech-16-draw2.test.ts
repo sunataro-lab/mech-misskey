@@ -89,6 +89,16 @@ function loadOf(p: Point[]): FillLoad {
 	return load;
 }
 
+test('交わらなくても、1 つの帯を通る辺が 4 万を超える形は塗らない', () => {
+	const load = new FillLoad(W, H);
+	// 幅 0.01 px の細い線を、同じ高さに並べる
+	const add = (n: number) => { for (let i = 0; i < n; i++) load.add(i / n * W, 200, i / n * W + 0.01, 204); };
+	add(40_000);
+	expect(load.work()).toBeLessThan(SHAPE_MAX_WORK);
+	add(1);
+	expect(load.work()).toBe(Infinity);
+});
+
 describe('塗る手間の見積もり', () => {
 	test('どの形でも、実際に交わる数より少なくならない', () => {
 		for (const [name, shape] of Object.entries(shapes)) {

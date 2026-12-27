@@ -26993,7 +26993,7 @@ export interface Locale extends ILocale {
                  */
                 "figureHole": ParameterizedString<"hole">;
                 /**
-                 * {hole} は、隣の数字や名前とつながって別の意味になります。式の中なら、間に * を書いてください
+                 * {hole} は、隣の数字や名前とつながって別の意味になります。式の中なら、間に * を書くか、かっこで囲んでください
                  */
                 "figureJoined": ParameterizedString<"hole">;
                 /**
@@ -27224,7 +27224,7 @@ export interface Locale extends ILocale {
              */
             "tempOffset": string;
             /**
-             * 別のタブで保存した内容があります。開くと、いま編集している内容と入れ替わります。残るのは 5 件までで、超えると古いものから消えます
+             * 別のタブで保存した内容があります。開くと入れ替わり、いま編集している内容は代わりにここに残ります。残るのは 5 件までで、超えると古いものから消えます
              */
             "otherTab": string;
         };

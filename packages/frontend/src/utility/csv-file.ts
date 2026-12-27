@@ -224,8 +224,10 @@ type StyleHints = {
 	group: number;
 	/** 数として読めて、, のあるセルがある（1,234 のように、どちらでも読めるものも） */
 	comma: boolean;
-	/** 1.234.567 のように、, が無くても decimal と決まるセルがある */
-	dots: boolean;
+	/** そのうち、1.234.567 のように , の無いものの数。部品番号や版の番号のこともあるので、ほかの列の決め手にはしない */
+	dots: number;
+	/** 1.234,50 や 0,07 のように、それだけで , が小数点と分かるセルの数 */
+	sure: number;
 };
 
 /** セルを 2 通りに読んだ値を返し、読み方の手がかりを数える */
@@ -239,8 +241,13 @@ function readCell(cell: string, hints: StyleHints): { group: number; decimal: nu
 		if (!Number.isFinite(decimal) || decimal === group) hints.group++;
 	} else if (Number.isFinite(decimal)) {
 		hints.decimal++;
-		if (!comma) hints.dots = true;
-		else if (/^\s*[+\-\uff0b\uff0d\u2212]?[0\uff10][,\uff0c]|[.\uff0e]|[,\uff0c][0-9\uff10-\uff19]{4}/.test(cell)) hints.strong++;
+		if (!comma) hints.dots++;
+		else if (/[.\uff0e]|^\s*[+\-\uff0b\uff0d\u2212]?[0\uff10][,\uff0c][0-9\uff10-\uff19]{2}/.test(cell)) {
+			hints.strong++;
+			hints.sure++;
+		} else if (/^\s*[+\-\uff0b\uff0d\u2212]?[0\uff10][,\uff0c]|[,\uff0c][0-9\uff10-\uff19]{4}/.test(cell)) {
+			hints.strong++;
+		}
 	}
 	return { group, decimal };
 }
@@ -266,14 +273,16 @@ function looksGrouped(group: Float64Array, decimal: Float64Array): boolean {
 /**
  * 列ごとに読み方を決める。その列の中に決め手が無ければ（1,234 だけの列など）、表の全体の決め手に合わせ、
  * それも無ければ区切りで決める（; の表では , を小数点とみる）。
- * , 区切りの表では、数の組（"1,2"）の列があることも多いので、ほかの列の決め手は、組に見えないものだけを、, のある列に使う
+ * , 区切りの表では、数の組（"1,2"）の列があることも多いので、ほかの列の決め手は、組に見えないものだけを使う。
+ * 1.234 だけの列（, が無い）を桁の区切りと読むのは、ほかの列に 1.234,50 や 0,07 があるときだけ
  */
 function decideStyles(hints: StyleHints[], delimiter: CsvDelimiter, groups: Float64Array[], decimals: (Float64Array | null)[]): CsvNumberStyle[] {
-	const decimal = hints.reduce((n, h) => n + (delimiter === ',' ? h.strong : h.decimal), 0);
+	const decimal = hints.reduce((n, h) => n + (delimiter === ',' ? h.strong : h.decimal - h.dots), 0);
+	const sure = hints.reduce((n, h) => n + h.sure, 0);
 	const group = hints.reduce((n, h) => n + h.group, 0);
 	return hints.map((h, j) => {
 		if (h.decimal > 0 || h.group > 0) return h.decimal > h.group ? 'decimal' : 'group';
-		if (delimiter === ',' && !h.comma) return 'group';
+		if (delimiter === ',' && !h.comma) return sure > group ? 'decimal' : 'group';
 		if (decimal !== group) return decimal > group ? 'decimal' : 'group';
 		if (!h.comma || delimiter !== ';') return 'group';
 		const other = decimals[j];
@@ -291,7 +300,7 @@ export type CsvTable = {
 	columns: number;
 	/** 列ごとの値（1 行目も含む。数でなければ NaN） */
 	values: Float64Array[];
-	/** 数の中に , のある列と、1.234.567 のような数のある列を、どう読んだか（ほかの列は null） */
+	/** 数の中に , のある列と、. を桁の区切りとして読んだ列を、どう読んだか（ほかの列は null） */
 	commas: (CsvNumberStyle | null)[];
 	/** 1 行目が見出しに見えるか */
 	header: boolean;
@@ -339,7 +348,7 @@ export async function readCsv(text: string, slicer: FileSlicer): Promise<CsvTabl
 		while (values.length < row.length) {
 			values.push(new Float64Array(capacity).fill(Number.NaN));
 			decimals.push(null);
-			hints.push({ decimal: 0, strong: 0, group: 0, comma: false, dots: false });
+			hints.push({ decimal: 0, strong: 0, group: 0, comma: false, dots: 0, sure: 0 });
 		}
 		for (let j = 0; j < row.length; j++) {
 			const { group, decimal } = readCell(row[j], hints[j]);
@@ -367,7 +376,7 @@ export async function readCsv(text: string, slicer: FileSlicer): Promise<CsvTabl
 		delimiter, head, rows,
 		columns: values.length,
 		values: trimmed,
-		commas: hints.map((h, j) => h.comma || (h.dots && styles[j] === 'decimal') ? styles[j] : null),
+		commas: hints.map((h, j) => h.comma || (styles[j] === 'decimal' && decimals[j] != null) ? styles[j] : null),
 		header: looksLikeHeader(head, trimmed),
 		rowsCut, timedOut,
 		columnsCut: reader.columnsCut,
