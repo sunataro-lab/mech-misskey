@@ -10,6 +10,7 @@ import { dirname, relative, resolve } from 'node:path';
 import { computed, h, nextTick } from 'vue';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/vue';
+import { GROUPS } from '../../lib/startup-chunks.js';
 import type { Component } from 'vue';
 import type * as Misskey from 'misskey-js';
 import { components } from '@/components/index.js';
@@ -86,6 +87,8 @@ describe('起動に要るファイルの先読み（loader/boot.js）', () => {
 		const names = [...src('../backend/src/server/web/HtmlTemplateService.ts').matchAll(/'(src\/[^']+\.vue)'/g)].map(m => m[1]);
 		expect(names.length).toBeGreaterThan(5);
 		expect(names.filter(x => !existsSync(resolve(import.meta.dirname, '../../', x)))).toEqual([]);
+		// ビルドでまとめるときの組とそろえる。片方だけ変えると、先読みから漏れる
+		for (const x of GROUPS.flatMap(g => g.name === 'signedIn' ? g.entries : [])) expect(names).toContain(x);
 	});
 
 	test('一覧が無いとき（開発サーバー）は何もしない', () => {
