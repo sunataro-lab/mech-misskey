@@ -7,8 +7,10 @@
 
 import type { DxfContainer, DxfEntity, DxfInsert, DxfLayer, DxfModel, DxfText } from '@/utility/dxf.js';
 import type { Affine, Bounds, Stepper } from '@/utility/drawing-file.js';
+import type { PaintResult } from '@/utility/drawing-paint.js';
 import type { DrawingTransform } from '@/utility/drawing-view.js';
-import { DXF_MAX_ITEMS, DxfError, layerKey } from '@/utility/dxf.js';
+import { PATH_MAX_ITEMS, PaintMeter } from '@/utility/drawing-paint.js';
+import { DXF_MAX_ITEMS, DXF_MAX_LAYERS, DxfError, layerKey } from '@/utility/dxf.js';
 import { textWidth } from '@/utility/dxf-text.js';
 import { DrawingTimeoutError, IDENTITY, NumberList, emptyBounds, extendBounds, multiply, unionBounds } from '@/utility/drawing-file.js';
 
@@ -16,6 +18,10 @@ import { DrawingTimeoutError, IDENTITY, NumberList, emptyBounds, extendBounds, m
 export const DXF_MAX_INSERTS = 10000;
 /** ブロックの入れ子の深さの上限 */
 export const DXF_MAX_DEPTH = 8;
+/** 一緒に描く組（レイヤーと色が同じもの）の数の上限 */
+export const DXF_MAX_GROUPS = 10000;
+/** 外形の計算で、弧などをいくつ見るごとに、時計を見に戻るか */
+const MEASURE_CHUNK = 4096;
 /** 広げたあとの座標の大きさの上限 */
 const MAX_PLACED_COORD = 1e13;
 
@@ -131,7 +137,8 @@ export type DxfDrawing = {
 	incomplete: boolean;
 };
 
-type Draft = { layer: number; gate: number; color: number; lines: NumberList; arcs: NumberList; fills: NumberList; texts: DxfText[] };
+/** 作りかけの組。使わない配列は作らない */
+type Draft = { layer: number; gate: number; color: number; lines?: NumberList; arcs?: NumberList; fills?: NumberList; texts: DxfText[] };
 
 /** 楕円弧 c + u cos t + v sin t の、t0〜t1 の範囲の外形を b に足す */
 function arcBounds(b: Bounds, a: ArrayLike<number>, i: number): void {
@@ -181,6 +188,7 @@ export function* placeDxf(model: DxfModel): Stepper<DxfDrawing> {
 		const key = layerKey(name);
 		const known = layerIndex.get(key);
 		if (known != null) return known;
+		if (layers.length >= DXF_MAX_LAYERS) throw new DxfError('layers');
 		const def: DxfLayer | undefined = model.layers.get(key);
 		layers.push({
 			name: (def?.name ?? name).slice(0, 255),
@@ -197,7 +205,8 @@ export function* placeDxf(model: DxfModel): Stepper<DxfDrawing> {
 		const key = `${layer}|${gate}|${color}`;
 		let d = drafts.get(key);
 		if (d == null) {
-			d = { layer, gate, color, lines: new NumberList(), arcs: new NumberList(), fills: new NumberList(), texts: [] };
+			if (drafts.size >= DXF_MAX_GROUPS) throw new DxfError('groups');
+			d = { layer, gate, color, texts: [] };
 			drafts.set(key, d);
 		}
 		return d;
@@ -233,11 +242,15 @@ export function* placeDxf(model: DxfModel): Stepper<DxfDrawing> {
 			const py = (x: number, y: number) => m[1] * x + m[3] * y + m[5];
 			const vx = (x: number, y: number) => m[0] * x + m[2] * y;
 			const vy = (x: number, y: number) => m[1] * x + m[3] * y;
-			for (let i = 0; i < e.lines.length; i += 2) d.lines.push(px(e.lines[i], e.lines[i + 1]), py(e.lines[i], e.lines[i + 1]));
-			for (let i = 0; i < e.fills.length; i += 2) d.fills.push(px(e.fills[i], e.fills[i + 1]), py(e.fills[i], e.fills[i + 1]));
+			const place = (to: NumberList, a: number[]) => {
+				for (let i = 0; i < a.length; i += 2) to.push(px(a[i], a[i + 1]), py(a[i], a[i + 1]));
+			};
+			if (e.lines.length > 0) place(d.lines ??= new NumberList(), e.lines);
+			if (e.fills.length > 0) place(d.fills ??= new NumberList(), e.fills);
+			if (e.arcs.length > 0) d.arcs ??= new NumberList();
 			for (let i = 0; i < e.arcs.length; i += 8) {
 				const a = e.arcs;
-				d.arcs.push(
+				d.arcs?.push(
 					px(a[i], a[i + 1]), py(a[i], a[i + 1]),
 					vx(a[i + 2], a[i + 3]), vy(a[i + 2], a[i + 3]),
 					vx(a[i + 4], a[i + 5]), vy(a[i + 4], a[i + 5]),
@@ -267,41 +280,67 @@ export function* placeDxf(model: DxfModel): Stepper<DxfDrawing> {
 
 	yield* walk(model.model, IDENTITY, null);
 
-	const built = [...drafts.values()].map(d => ({ ...d, lines: d.lines.toArray(), arcs: d.arcs.toArray(), fills: d.fills.toArray() }));
-	drafts.clear();
-	const boundsOf = (d: typeof built[number], texts: boolean): Bounds => {
+	const none = new Float64Array(0);
+	const groups: DxfGroup[] = [];
+	for (const [key, d] of drafts) {
+		drafts.delete(key);
+		groups.push({
+			layer: d.layer, gate: d.gate, color: d.color,
+			lines: d.lines?.toArray() ?? none, arcs: d.arcs?.toArray() ?? none, fills: d.fills?.toArray() ?? none, texts: d.texts,
+			bounds: emptyBounds(), shapeBounds: emptyBounds(),
+		});
+	}
+	let work = 0;
+
+	function* rest(): Generator<number, void, boolean> {
+		work = 0;
+		if (yield 0.99) throw new DrawingTimeoutError();
+	}
+
+	/** 組の外形を計算し直す */
+	function* measure(g: DxfGroup): Generator<number, void, boolean> {
 		const b = emptyBounds();
-		for (let i = 0; i < d.lines.length; i += 2) extendBounds(b, d.lines[i], d.lines[i + 1]);
-		for (let i = 0; i < d.fills.length; i += 2) extendBounds(b, d.fills[i], d.fills[i + 1]);
-		for (let i = 0; i < d.arcs.length; i += 8) arcBounds(b, d.arcs, i);
-		if (texts) for (const t of d.texts) textBounds(b, t);
-		return b;
-	};
-	const all = unionBounds(built.map(d => boundsOf(d, true)));
+		for (let i = 0; i < g.lines.length; i += 2) extendBounds(b, g.lines[i], g.lines[i + 1]);
+		for (let i = 0; i < g.fills.length; i += 2) extendBounds(b, g.fills[i], g.fills[i + 1]);
+		for (let i = 0; i < g.arcs.length; i += 8) {
+			arcBounds(b, g.arcs, i);
+			if (++work > MEASURE_CHUNK) yield* rest();
+		}
+		g.shapeBounds = { ...b };
+		for (const t of g.texts) {
+			textBounds(b, t);
+			work += 1 + t.text.length / 8;
+			if (work > MEASURE_CHUNK) yield* rest();
+		}
+		g.bounds = b;
+		work += (g.lines.length + g.fills.length) / 8;
+		if (work > MEASURE_CHUNK) yield* rest();
+	}
+
+	for (const g of groups) yield* measure(g);
+	const all = unionBounds(groups.map(g => g.bounds));
 	if (cost.items === 0 || all.minX > all.maxX) throw new DxfError('empty');
 	if (!(Math.max(Math.abs(all.minX), Math.abs(all.maxX), Math.abs(all.minY), Math.abs(all.maxY)) <= MAX_PLACED_COORD)) throw new DxfError('coord');
 
 	// 原点から遠い図は、描くときの桁落ちを避けるため、真ん中を引いておく
 	const ox = (all.minX + all.maxX) / 2;
 	const oy = (all.minY + all.maxY) / 2;
-	const groups: DxfGroup[] = [];
-	for (const d of built) {
-		for (const a of [d.lines, d.fills]) {
+	for (const g of groups) {
+		for (const a of [g.lines, g.fills]) {
 			for (let i = 0; i < a.length; i += 2) {
 				a[i] -= ox;
 				a[i + 1] -= oy;
 			}
 		}
-		for (let i = 0; i < d.arcs.length; i += 8) {
-			d.arcs[i] -= ox;
-			d.arcs[i + 1] -= oy;
+		for (let i = 0; i < g.arcs.length; i += 8) {
+			g.arcs[i] -= ox;
+			g.arcs[i + 1] -= oy;
 		}
-		for (const t of d.texts) {
+		for (const t of g.texts) {
 			t.x -= ox;
 			t.y -= oy;
 		}
-		groups.push({ ...d, bounds: boundsOf(d, true), shapeBounds: boundsOf(d, false) });
-		if (yield 0.99) throw new DrawingTimeoutError();
+		yield* measure(g);
 	}
 	return {
 		groups,
@@ -337,8 +376,6 @@ export function visibleBounds(d: DxfDrawing, visible: readonly boolean[], texts 
 const ARC_BUDGET = 1000000;
 /** 弧を折れ線にするときの、ずれの上限 [px] */
 const ARC_TOLERANCE = 0.2;
-/** 1 つのパスに入れる線分の数の目安 */
-const PATH_LINES = 200;
 /** 画面の外の座標は、この距離 [px] で切る（canvas は大きすぎる座標を正しく描けない） */
 const CLIP_MARGIN = 100;
 
@@ -433,67 +470,78 @@ const CAP_HEIGHT = 0.72;
 /** 字を測って描くときの、もとの大きさ [px] */
 const TEXT_PX = 40;
 
-function paintTexts(ctx: CanvasRenderingContext2D, t: DrawingTransform, texts: DxfText[]): void {
-	for (const s of texts) {
-		const x = t.ox + s.x * t.scale;
-		const y = t.oy - s.y * t.scale;
-		const h = Math.hypot(...s.ey) * t.scale;
-		const em = Math.hypot(...s.ex) * t.scale;
-		const w = (s.fit ?? textWidth(s.text)) * em;
-		if (x + w + h < 0 || x - w - h > t.width || y + w + h < 0 || y - w - h > t.height) continue;
-		// 読めない大きさの字は、線で代える
-		if (h < 2 || h > 1e5 || em > 1e5) {
-			if (h > 1e5 || em > 1e5) continue;
-			const k = s.align === 'left' ? 0 : s.align === 'right' ? -1 : -0.5;
-			const wx = w / (em || 1) * s.ex[0] * t.scale;
-			const wy = -w / (em || 1) * s.ex[1] * t.scale;
-			ctx.globalAlpha = 0.5;
-			ctx.beginPath();
-			ctx.moveTo(x + wx * k, y + wy * k);
-			ctx.lineTo(x + wx * (k + 1), y + wy * (k + 1));
-			ctx.stroke();
-			ctx.globalAlpha = 1;
-			continue;
-		}
-		ctx.save();
-		const k = t.scale / (TEXT_PX * CAP_HEIGHT);
-		ctx.transform(s.ex[0] * k, -s.ex[1] * k, -s.ey[0] * k, s.ey[1] * k, x, y);
-		ctx.textAlign = s.align;
-		if (s.fit != null) {
-			const natural = ctx.measureText(s.text).width / (TEXT_PX * CAP_HEIGHT);
-			if (natural > 0) ctx.scale(s.fit / natural, 1);
-		}
-		ctx.fillText(s.text, 0, 0);
-		ctx.restore();
+function paintText(ctx: CanvasRenderingContext2D, t: DrawingTransform, s: DxfText): boolean {
+	const x = t.ox + s.x * t.scale;
+	const y = t.oy - s.y * t.scale;
+	const h = Math.hypot(...s.ey) * t.scale;
+	const em = Math.hypot(...s.ex) * t.scale;
+	const w = (s.fit ?? textWidth(s.text)) * em;
+	if (x + w + h < 0 || x - w - h > t.width || y + w + h < 0 || y - w - h > t.height) return false;
+	// 読めない大きさの字は、線で代える
+	if (h < 2 || h > 1e5 || em > 1e5) {
+		if (h > 1e5 || em > 1e5) return false;
+		const k = s.align === 'left' ? 0 : s.align === 'right' ? -1 : -0.5;
+		const wx = w / (em || 1) * s.ex[0] * t.scale;
+		const wy = -w / (em || 1) * s.ex[1] * t.scale;
+		ctx.globalAlpha = 0.5;
+		ctx.beginPath();
+		ctx.moveTo(x + wx * k, y + wy * k);
+		ctx.lineTo(x + wx * (k + 1), y + wy * (k + 1));
+		ctx.stroke();
+		ctx.globalAlpha = 1;
+		return true;
 	}
+	ctx.save();
+	const k = t.scale / (TEXT_PX * CAP_HEIGHT);
+	ctx.transform(s.ex[0] * k, -s.ex[1] * k, -s.ey[0] * k, s.ey[1] * k, x, y);
+	ctx.textAlign = s.align;
+	if (s.fit != null) {
+		const natural = ctx.measureText(s.text).width / (TEXT_PX * CAP_HEIGHT);
+		if (natural > 0) ctx.scale(s.fit / natural, 1);
+	}
+	ctx.fillText(s.text, 0, 0);
+	ctx.restore();
+	return true;
 }
 
-/** 見えているレイヤーを描く。色は colorOf が決める（背景と合うように直したもの） */
-export function paintDxf(ctx: CanvasRenderingContext2D, t: DrawingTransform, d: DxfDrawing, visible: readonly boolean[], colorOf: (color: number) => string): void {
+/**
+ * 見えているレイヤーを少しずつ描く。色は colorOf が決める（背景と合うように直したもの）。
+ * 区切るたびに ctx に描き終えさせてから yield し、true を受け取ったら、そこまでで終わる
+ */
+export function* paintDxf(ctx: CanvasRenderingContext2D, t: DrawingTransform, d: DxfDrawing, visible: readonly boolean[], colorOf: (color: number) => string): Stepper<PaintResult> {
 	const clip = new LineClipper(ctx, t.width, t.height);
+	const meter = new PaintMeter(ctx);
+	const stopped: PaintResult = { complete: false, skipped: 0 };
+	const itemsOf = (g: DxfGroup) => g.lines.length / 4 + g.arcs.length / 8 + g.fills.length / 8 + g.texts.length;
+	const shown = d.groups.filter(g => isGroupVisible(g, visible)
+		&& t.ox + g.bounds.maxX * t.scale >= 0 && t.ox + g.bounds.minX * t.scale <= t.width
+		&& t.oy - g.bounds.minY * t.scale >= 0 && t.oy - g.bounds.maxY * t.scale <= t.height);
+	const total = Math.max(1, shown.reduce((n, g) => n + itemsOf(g), 0));
+	let seen = 0;
 	ctx.lineWidth = 1.2;
 	ctx.lineCap = 'round';
 	ctx.lineJoin = 'round';
 	ctx.textBaseline = 'alphabetic';
 	ctx.font = `${TEXT_PX}px sans-serif`;
-	for (const g of d.groups) {
-		if (!isGroupVisible(g, visible)) continue;
-		if (t.ox + g.bounds.maxX * t.scale < 0 || t.ox + g.bounds.minX * t.scale > t.width || t.oy - g.bounds.minY * t.scale < 0 || t.oy - g.bounds.maxY * t.scale > t.height) continue;
+	for (const g of shown) {
 		const color = colorOf(g.color);
 		ctx.strokeStyle = color;
 		ctx.fillStyle = color;
-		if (g.fills.length > 0) {
+		for (let i = 0; i < g.fills.length;) {
 			ctx.beginPath();
-			for (let i = 0; i < g.fills.length; i += 8) {
-				for (let k = 0; k < 8; k += 2) {
-					const x = t.ox + g.fills[i + k] * t.scale;
-					const y = t.oy - g.fills[i + k + 1] * t.scale;
-					if (k === 0) ctx.moveTo(x, y);
-					else ctx.lineTo(x, y);
-				}
+			let quads = 0;
+			for (; i < g.fills.length && quads < PATH_MAX_ITEMS; i += 8) {
+				const x = (k: number) => t.ox + g.fills[i + k * 2] * t.scale;
+				const y = (k: number) => t.oy - g.fills[i + k * 2 + 1] * t.scale;
+				seen++;
+				if (Math.max(x(0), x(1), x(2), x(3)) < 0 || Math.min(x(0), x(1), x(2), x(3)) > t.width || Math.max(y(0), y(1), y(2), y(3)) < 0 || Math.min(y(0), y(1), y(2), y(3)) > t.height) continue;
+				ctx.moveTo(x(0), y(0));
+				for (let k = 1; k < 4; k++) ctx.lineTo(x(k), y(k));
 				ctx.closePath();
+				quads++;
 			}
-			ctx.fill();
+			if (quads > 0) ctx.fill();
+			if (meter.isFull(quads * 5, quads > 0 ? 1 : 0, 1) && (yield seen / total)) return stopped;
 		}
 		if (g.lines.length > 0 || g.arcs.length > 0) {
 			ctx.beginPath();
@@ -501,23 +549,32 @@ export function paintDxf(ctx: CanvasRenderingContext2D, t: DrawingTransform, d: 
 			const a = g.lines;
 			let from = clip.emitted;
 			// 重なりの多い大きなパスは引くのが遅いので、小さく分ける
-			const flush = () => {
-				if (clip.emitted - from < PATH_LINES) return;
+			const flush = (): boolean => {
+				const n = clip.emitted - from;
+				if (n < PATH_MAX_ITEMS) return meter.isFull(0, 0, 1);
 				from = clip.emitted;
 				ctx.stroke();
 				ctx.beginPath();
 				clip.break();
+				return meter.isFull(n, 1);
 			};
 			for (let i = 0; i < a.length; i += 4) {
 				clip.line(t.ox + a[i] * t.scale, t.oy - a[i + 1] * t.scale, t.ox + a[i + 2] * t.scale, t.oy - a[i + 3] * t.scale);
-				flush();
+				seen++;
+				if (flush() && (yield seen / total)) return stopped;
 			}
 			for (let i = 0; i < g.arcs.length; i += 8) {
 				strokeArc(clip, t, g.arcs, i, clip.emitted > ARC_BUDGET ? 5 : ARC_TOLERANCE);
-				flush();
+				seen++;
+				if (flush() && (yield seen / total)) return stopped;
 			}
 			ctx.stroke();
+			if (meter.isFull(clip.emitted - from, 1) && (yield seen / total)) return stopped;
 		}
-		if (g.texts.length > 0) paintTexts(ctx, t, g.texts);
+		for (const s of g.texts) {
+			seen++;
+			if (meter.isFull(0, 0, paintText(ctx, t, s) ? 20 + s.text.length : 1) && (yield seen / total)) return stopped;
+		}
 	}
+	return { complete: true, skipped: 0 };
 }

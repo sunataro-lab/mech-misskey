@@ -25902,35 +25902,35 @@ export interface Locale extends ILocale {
              */
             "noWebgl": string;
             /**
-             * 三角形が多すぎるので表示しません（上限 {max}）
+             * 三角形が多すぎるので表示しません（上限 {max}）。ダウンロードはできます
              */
             "limitTriangles": ParameterizedString<"max">;
             /**
-             * 部品の配置が多すぎるので表示しません（上限 {max}）
+             * 部品の配置が多すぎるので表示しません（上限 {max}）。ダウンロードはできます
              */
             "limitPlacements": ParameterizedString<"max">;
             /**
-             * メッシュの数が多すぎるので表示しません（上限 {max}）
+             * メッシュの数が多すぎるので表示しません（上限 {max}）。ダウンロードはできます
              */
             "limitDraws": ParameterizedString<"max">;
             /**
-             * ノードが多すぎるので表示しません（上限 {max}）
+             * ノードが多すぎるので表示しません（上限 {max}）。ダウンロードはできます
              */
             "limitNodes": ParameterizedString<"max">;
             /**
-             * 部品の入れ子が深すぎるので表示しません（上限 {max}）
+             * 部品の入れ子が深すぎるので表示しません（上限 {max}）。ダウンロードはできます
              */
             "limitDepth": ParameterizedString<"max">;
             /**
-             * 中のファイルが多すぎるので表示しません（上限 {max}）
+             * 中のファイルが多すぎるので表示しません（上限 {max}）。ダウンロードはできます
              */
             "limitEntries": ParameterizedString<"max">;
             /**
-             * 形の説明（JSON）が大きすぎるので表示しません（上限 {max}）
+             * 形の説明（JSON）が大きすぎるので表示しません（上限 {max}）。ダウンロードはできます
              */
             "limitJson": ParameterizedString<"max">;
             /**
-             * 展開すると大きすぎるので表示しません（上限 {max}）
+             * 展開すると大きすぎるので表示しません（上限 {max}）。ダウンロードはできます
              */
             "limitUnpacked": ParameterizedString<"max">;
         };
@@ -25940,7 +25940,7 @@ export interface Locale extends ILocale {
              */
             "reading": ParameterizedString<"p">;
             /**
-             * 大きすぎるので表示しません（上限 {max}）
+             * 大きすぎるので表示しません（上限 {max}）。ダウンロードはできます
              */
             "tooLarge": ParameterizedString<"max">;
             /**
@@ -26035,6 +26035,18 @@ export interface Locale extends ILocale {
              * 文字コード: Shift_JIS
              */
             "sjis": string;
+            /**
+             * 数の中のコンマは、列ごとに小数点か 3 桁の区切りとして読んでいます
+             */
+            "commaMixed": string;
+            /**
+             * 数の中のコンマは小数点、ピリオドは 3 桁の区切りとして読んでいます
+             */
+            "commaDecimal": string;
+            /**
+             * 数の中のコンマは 3 桁の区切りとして読んでいます
+             */
+            "commaGroup": string;
         };
         "_drawing": {
             /**
@@ -26042,7 +26054,7 @@ export interface Locale extends ILocale {
              */
             "view": string;
             /**
-             * 大きすぎるので図面として表示しません（上限 {max}）
+             * 大きすぎるので図面として表示しません（上限 {max}）。ダウンロードはできます
              */
             "tooLarge": ParameterizedString<"max">;
             /**
@@ -26245,6 +26257,34 @@ export interface Locale extends ILocale {
              * 読み取りに {s} 秒以上かかります
              */
             "reasonTime": ParameterizedString<"s">;
+            /**
+             * 描画中 {p}%
+             */
+            "painting": ParameterizedString<"p">;
+            /**
+             * 描くのに {s} 秒以上かかるので止めました。途中までの図です。拡大すると、見えている範囲だけを描き直します
+             */
+            "paintStopped": ParameterizedString<"s">;
+            /**
+             * 辺の重なりが多すぎる図形 {n} 個は塗っていません
+             */
+            "paintSkipped": ParameterizedString<"n">;
+            /**
+             * レイヤーが {max} 個を超えるので表示しません。ダウンロードはできます
+             */
+            "dxfLayers": ParameterizedString<"max">;
+            /**
+             * レイヤーと色の組み合わせが {max} 通りを超えるので表示しません。ダウンロードはできます
+             */
+            "dxfGroups": ParameterizedString<"max">;
+            /**
+             * 描画と消去の切り替えが {max} 回を超えます
+             */
+            "reasonSwitches": ParameterizedString<"max">;
+            /**
+             * 1 つの命令が {max} 文字を超えます
+             */
+            "reasonLong": ParameterizedString<"max">;
         };
         "_postTools": {
             /**
@@ -26272,17 +26312,17 @@ export interface Locale extends ILocale {
              */
             "notebookCaption": string;
             /**
-             * 本文に入れる
+             * 本文に挿入
              */
             "insert": string;
         };
         "_formula": {
             /**
-             * 数式を入れる
+             * 数式を挿入
              */
             "title": string;
             /**
-             * 数式を直す
+             * 数式を編集
              */
             "titleEdit": string;
             /**
@@ -26302,7 +26342,7 @@ export interface Locale extends ILocale {
              */
             "nextHole": string;
             /**
-             * TeX の書き方に間違いがあります。このままでも入れられます
+             * TeX の書き方に間違いがあります。このままでも挿入できます
              */
             "syntax": string;
             /**
@@ -26452,7 +26492,7 @@ export interface Locale extends ILocale {
         };
         "_doi": {
             /**
-             * 10. で始まる DOI か、https://doi.org/ の URL を入れてください
+             * 10. で始まる DOI か、https://doi.org/ の URL を入力してください
              */
             "inputHint": string;
             /**
@@ -26460,11 +26500,11 @@ export interface Locale extends ILocale {
              */
             "invalid": string;
             /**
-             * 書誌を調べる
+             * 書誌を検索
              */
             "search": string;
             /**
-             * 自分で書く
+             * 自分で入力
              */
             "byHand": string;
             /**
@@ -26476,7 +26516,7 @@ export interface Locale extends ILocale {
              */
             "sentIp": string;
             /**
-             * ブラウザの種類
+             * ブラウザと OS の種類、言語の設定
              */
             "sentBrowser": string;
             /**
@@ -26500,31 +26540,31 @@ export interface Locale extends ILocale {
              */
             "notFound": string;
             /**
-             * 問い合わせ先が混み合っています。しばらく待ってから、もう一度調べてください。
+             * 問い合わせ先が混み合っています。しばらく待ってから、もう一度検索してください。
              */
             "wait": string;
             /**
-             * 10 秒待っても返事がありませんでした。
+             * 10 秒待っても応答がありませんでした。
              */
             "timeout": string;
             /**
-             * 返事が大きすぎるため、読むのをやめました。
+             * 応答が大きすぎるため、読み込みを中止しました。
              */
             "tooLarge": string;
             /**
-             * 問い合わせ先につながりませんでした。
+             * 問い合わせ先に接続できませんでした。
              */
             "unreachable": string;
             /**
-             * 返事を書誌として読めませんでした。
+             * 応答を書誌として読めませんでした。
              */
             "unreadable": string;
             /**
-             * ほかの DOI を調べています。終わってから、もう一度調べてください。
+             * ほかの DOI を検索しています。終わってから、もう一度検索してください。
              */
             "busy": string;
             /**
-             * 下の欄に自分で書くか、DOI のリンクだけを入れられます。
+             * 下の欄に自分で入力するか、DOI のリンクだけを挿入できます。
              */
             "fallback": string;
             /**
@@ -26556,7 +26596,7 @@ export interface Locale extends ILocale {
              */
             "year": string;
             /**
-             * リンクだけ入れる
+             * リンクだけ挿入
              */
             "insertLink": string;
         };
@@ -26566,7 +26606,7 @@ export interface Locale extends ILocale {
              */
             "title": string;
             /**
-             * 図の画像を作り直す
+             * 図の画像を再生成
              */
             "redoTitle": string;
             /**
@@ -26602,15 +26642,15 @@ export interface Locale extends ILocale {
              */
             "stop": string;
             /**
-             * 作り直す
+             * 再生成
              */
             "redo": string;
             /**
-             * 本文を直したため、図の画像 {n} 枚が古くなっています
+             * 本文を編集したため、図の画像 {n} 枚が古くなっています
              */
             "staleNote": ParameterizedString<"n">;
             /**
-             * 図の画像 {n} 枚が、いまの本文と合っていません。作り直してから投稿しますか？ 本文から消した図の画像は、作り直すと添付から外れます
+             * 図の画像 {n} 枚が、いまの本文と合っていません。再生成してから投稿しますか？ 本文から消した図の画像は、再生成すると添付から外れます
              */
             "staleConfirm": ParameterizedString<"n">;
             /**
@@ -26716,15 +26756,15 @@ export interface Locale extends ILocale {
              */
             "axisUnit": string;
             /**
-             * 始まり
+             * 開始
              */
             "axisFrom": string;
             /**
-             * 終わり
+             * 終了
              */
             "axisTo": string;
             /**
-             * 始まりと終わりには式も書けます（0 から L まで、など）。単位を付けない数は、軸の単位の数とみなします
+             * 開始と終了には式も書けます（0 から L まで、など）。単位を付けない数は、軸の単位の数とみなします
              */
             "axisHint": string;
             /**
@@ -26732,7 +26772,7 @@ export interface Locale extends ILocale {
              */
             "slider": ParameterizedString<"name">;
             /**
-             * 数を入れてください（前の値のままです）
+             * 数を入力してください（前の値のままです）
              */
             "inputInvalid": string;
             /**
@@ -26768,7 +26808,7 @@ export interface Locale extends ILocale {
              */
             "notSaved": string;
             /**
-             * 書きかけは、この端末に自動で保存します
+             * 下書きは、この端末に自動で保存します
              */
             "savedHere": string;
             /**
@@ -26917,7 +26957,7 @@ export interface Locale extends ILocale {
                  */
                 "axisName": ParameterizedString<"name">;
                 /**
-                 * 横軸の変数の名前を入れてください
+                 * 横軸の変数の名前を入力してください
                  */
                 "axisNameEmpty": string;
                 /**
@@ -26925,11 +26965,11 @@ export interface Locale extends ILocale {
                  */
                 "axisUsed": ParameterizedString<"name">;
                 /**
-                 * 横軸の範囲は、始まりと終わりの両方を、始まりが小さくなるように入れてください
+                 * 横軸の範囲は、開始と終了の両方を、開始が小さくなるように入力してください
                  */
                 "axisRangeX": string;
                 /**
-                 * 縦軸の範囲は、始まりと終わりの両方を、始まりが小さくなるように入れてください。両方とも空なら自動で決めます
+                 * 縦軸の範囲は、開始と終了の両方を、開始が小さくなるように入力してください。両方とも空なら自動で決めます
                  */
                 "axisRangeY": string;
                 /**
@@ -26960,6 +27000,14 @@ export interface Locale extends ILocale {
                  * 「{name}」の値は、図に入れられる大きさ（0 か、1e-6〜1e9）の外です。単位を変えてください
                  */
                 "figureRange": ParameterizedString<"name">;
+                /**
+                 * 数の後ろの単位が長すぎます（{max} 文字まで）。数や単位をかっこで分けてください（例: (2 kg)*(3 m^2)）
+                 */
+                "unitLong": ParameterizedString<"max">;
+                /**
+                 * {hole} の値が負なので、前の符号と続いて数として読めません。符号を変えた値を計算のセルで作り、それを使ってください
+                 */
+                "figureSign": ParameterizedString<"hole">;
             };
             "_sample": {
                 "beam": {
@@ -27171,6 +27219,20 @@ export interface Locale extends ILocale {
                     "curve": string;
                 };
             };
+            /**
+             * °C・°F は温度の差として換算しています（300 K は 300 °C になります）
+             */
+            "tempOffset": string;
+            /**
+             * 別のタブで保存した内容があります。開くと、いま編集している内容と入れ替わります
+             */
+            "otherTab": string;
+        };
+        "_upload": {
+            /**
+             * 圧縮してからアップロードします
+             */
+            "compressOnUpload": string;
         };
     };
 }

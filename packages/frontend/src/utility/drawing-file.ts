@@ -4,44 +4,18 @@
  */
 
 // 添付の図面（.dxf と Gerber）を見る部分のうち、2 つで共通のもの（Mech-Misskey で追加。mech.16）。
-// 判定・上限・区切って読む処理。添付の一覧（MkMediaList.vue）が判定のために読むので、読み取りの芯（dxf.ts・gerber.ts）はここから引かない
+// 上限・区切って読む処理・座標の計算。添付が図面かどうかの見分けは preview-kind.ts
 
 /** DXF の大きさの上限 [byte] */
 export const DXF_MAX_BYTES = 8 * 1024 * 1024;
 /** Gerber の大きさの上限 [byte] */
 export const GERBER_MAX_BYTES = 4 * 1024 * 1024;
-/** 読むのにかけてよい時間の合計 [ms] */
+/** 読むのにかけてよい時間の合計 [ms]。描くときも、これとは別に同じ時間までかけてよい */
 export const DRAWING_TIME_LIMIT_MS = 10000;
 /** 1 回に続けて読む時間の目安 [ms]。超えたら画面に返す */
 export const DRAWING_CHUNK_MS = 30;
 /** 先頭の何バイトを見てテキストかを決めるか */
 export const DRAWING_SNIFF_BYTES = 8192;
-
-const GERBER_EXT_RE = /\.(?:gbr|ger|gtl|gbl|gts|gbs|gto|gbo|gko|gm1)$/i;
-const DXF_TYPES = new Set(['image/vnd.dxf', 'image/x-dxf', 'application/dxf', 'application/x-dxf', 'drawing/x-dxf']);
-const GERBER_TYPES = new Set(['application/vnd.gerber', 'application/x-gerber']);
-
-type FileLike = { type: string; name: string };
-
-function mimeOf(file: FileLike): string {
-	return file.type.split(';')[0].trim().toLowerCase();
-}
-
-function isPlainType(type: string): boolean {
-	return type === '' || type === 'application/octet-stream' || type.startsWith('text/');
-}
-
-/** 添付が DXF か。名前が .dxf で、種類が DXF のものか、テキスト・不明のときだけ */
-export function isDxfFile(file: FileLike): boolean {
-	const type = mimeOf(file);
-	return /\.dxf$/i.test(file.name) && (DXF_TYPES.has(type) || isPlainType(type));
-}
-
-/** 添付が Gerber か。名前の拡張子が基板の層のもので、種類が Gerber のものか、テキスト・不明のときだけ */
-export function isGerberFile(file: FileLike): boolean {
-	const type = mimeOf(file);
-	return GERBER_EXT_RE.test(file.name) && (GERBER_TYPES.has(type) || isPlainType(type));
-}
 
 export class DrawingBinaryError extends Error {
 	constructor() {

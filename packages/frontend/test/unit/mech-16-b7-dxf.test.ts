@@ -8,10 +8,11 @@
 import { describe, expect, test, vi } from 'vitest';
 import type { DxfDrawing, DxfGroup } from '@/utility/dxf-geom.js';
 import type { Stepper } from '@/utility/drawing-file.js';
-import { DrawingBinaryError, DrawingTimeoutError, checkDrawingText, isDxfFile, isGerberFile, multiply, runStepper } from '@/utility/drawing-file.js';
+import { DrawingBinaryError, DrawingTimeoutError, checkDrawingText, multiply, runStepper } from '@/utility/drawing-file.js';
 import { clampTransform, contrastRatio, fitTransform, readableColor, zoomTransform } from '@/utility/drawing-view.js';
 import { DxfError, parseDxf, splinePoints } from '@/utility/dxf.js';
 import { LineClipper, aciColor, countDxf, dxfUnit, paintDxf, placeDxf, visibleBounds } from '@/utility/dxf-geom.js';
+import { isDxfFile, isGerberFile } from '@/utility/preview-kind.js';
 import { decodeDxf, dxfEncoding, mtextLines, plainText, wrapText } from '@/utility/dxf-text.js';
 
 /** 途中で返さずに終わりまで進める */
@@ -585,7 +586,7 @@ describe('DXF を描く', () => {
 		for (const scale of [0.1, 1, 1e3, 1e6, 1e8]) {
 			const { ctx, calls } = recorder();
 			// 円の右端が画面の真ん中に来る
-			paintDxf(ctx, { scale, ox: 200 - 1000 * scale, oy: 150, width: 400, height: 300 }, d, [true], () => '#000');
+			run(paintDxf(ctx, { scale, ox: 200 - 1000 * scale, oy: 150, width: 400, height: 300 }, d, [true], () => '#000'));
 			const pts = calls.filter(c => c.name === 'lineTo' || c.name === 'moveTo');
 			expect(pts.length).toBeGreaterThan(1);
 			expect(pts.length).toBeLessThan(1000);
@@ -649,7 +650,7 @@ describe('乱れた DXF', () => {
 				const d = read(decodeDxf(mutate(src, r)));
 				const { ctx, calls } = recorder();
 				const visible = d.layers.map(() => true);
-				paintDxf(ctx, fitTransform(visibleBounds(d, visible)!, 400, 300), d, visible, () => '#000');
+				run(paintDxf(ctx, fitTransform(visibleBounds(d, visible)!, 400, 300), d, visible, () => '#000'));
 				expect(calls.every(c => c.args.every(Number.isFinite))).toBe(true);
 			} catch (err) {
 				if (!(err instanceof DxfError)) throw err;

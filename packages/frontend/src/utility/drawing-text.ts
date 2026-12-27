@@ -7,11 +7,12 @@
 
 import type { Bounds } from '@/utility/drawing-file.js';
 import type { DxfDrawing } from '@/utility/dxf-geom.js';
+import type { PaintResult } from '@/utility/drawing-paint.js';
 import type { GerberDrawing, GerberStop } from '@/utility/gerber.js';
 import { DRAWING_TIME_LIMIT_MS, DrawingBinaryError, DrawingTimeoutError } from '@/utility/drawing-file.js';
-import { DXF_MAX_DEGREE, DXF_MAX_ENTITIES, DXF_MAX_ITEMS, DxfError } from '@/utility/dxf.js';
-import { DXF_MAX_DEPTH, DXF_MAX_INSERTS } from '@/utility/dxf-geom.js';
-import { GERBER_MAX_DEPTH, GERBER_MAX_ITEMS, GERBER_MAX_REPEATS } from '@/utility/gerber.js';
+import { DXF_MAX_DEGREE, DXF_MAX_ENTITIES, DXF_MAX_ITEMS, DXF_MAX_LAYERS, DxfError } from '@/utility/dxf.js';
+import { DXF_MAX_DEPTH, DXF_MAX_GROUPS, DXF_MAX_INSERTS } from '@/utility/dxf-geom.js';
+import { GERBER_MAX_COMMAND, GERBER_MAX_DEPTH, GERBER_MAX_ITEMS, GERBER_MAX_REPEATS, GERBER_MAX_SWITCHES } from '@/utility/gerber.js';
 import { MACRO_MAX_DEPTH } from '@/utility/gerber-shape.js';
 import { fmt } from '@/utility/mech-expr.js';
 import { i18n } from '@/i18n.js';
@@ -28,6 +29,8 @@ export function drawingErrorText(err: unknown): string | null {
 		case 'entities': return i18n.tsx._mech._drawing.dxfEntities({ max: number(DXF_MAX_ENTITIES) });
 		case 'inserts': return i18n.tsx._mech._drawing.dxfInserts({ max: number(DXF_MAX_INSERTS) });
 		case 'items': return i18n.tsx._mech._drawing.dxfItems({ max: number(DXF_MAX_ITEMS) });
+		case 'layers': return i18n.tsx._mech._drawing.dxfLayers({ max: number(DXF_MAX_LAYERS) });
+		case 'groups': return i18n.tsx._mech._drawing.dxfGroups({ max: number(DXF_MAX_GROUPS) });
 		case 'depth': return i18n.tsx._mech._drawing.dxfDepth({ max: DXF_MAX_DEPTH });
 		case 'degree': return i18n.tsx._mech._drawing.dxfDegree({ line: err.line ?? 1, max: DXF_MAX_DEGREE });
 		default: return i18n.ts._mech._drawing.dxfEmpty;
@@ -47,6 +50,8 @@ function gerberReason(s: GerberStop): string {
 		case 'items': return i18n.tsx._mech._drawing.reasonItems({ max: number(GERBER_MAX_ITEMS) });
 		case 'repeats': return i18n.tsx._mech._drawing.reasonRepeats({ max: number(GERBER_MAX_REPEATS) });
 		case 'depth': return i18n.tsx._mech._drawing.reasonDepth({ max: GERBER_MAX_DEPTH });
+		case 'switches': return i18n.tsx._mech._drawing.reasonSwitches({ max: number(GERBER_MAX_SWITCHES) });
+		case 'long': return i18n.tsx._mech._drawing.reasonLong({ max: number(GERBER_MAX_COMMAND) });
 		default: return i18n.tsx._mech._drawing.reasonTime({ s: DRAWING_TIME_LIMIT_MS / 1000 });
 	}
 }
@@ -80,6 +85,14 @@ export function dxfNotes(d: DxfDrawing): DrawingNote[] {
 		info(i18n.tsx._mech._drawing.dxfUndrawn({ list: list.join(', ') }));
 	}
 	info(i18n.ts._mech._drawing.dxfNote);
+	return out;
+}
+
+/** 描いた結果の知らせ。ふつうは空 */
+export function paintedNotes(r: PaintResult): DrawingNote[] {
+	const out: DrawingNote[] = [];
+	if (!r.complete) out.push({ text: i18n.tsx._mech._drawing.paintStopped({ s: DRAWING_TIME_LIMIT_MS / 1000 }), warn: true });
+	if (r.skipped > 0) out.push({ text: i18n.tsx._mech._drawing.paintSkipped({ n: number(r.skipped) }), warn: true });
 	return out;
 }
 

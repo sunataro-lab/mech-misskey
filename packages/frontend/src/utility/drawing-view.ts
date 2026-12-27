@@ -5,9 +5,12 @@
 
 // 2 次元の図面の canvas を、動かす・拡大する・全体を見る（Mech-Misskey で追加。mech.16）。DXF と Gerber で共通。
 // ページのスクロールをじゃましないよう、ホイールは図を選んでいる（フォーカスがある）ときか Ctrl・⌘ を押しているときだけ、
-// 1 本指の縦の動きは拡大しているときだけ図に使う
+// 1 本指の縦の動きは拡大しているときだけ図に使う。
+// 図は、見えない canvas に少しずつ描き、描き終えてから見えている canvas に写す。描いている間は、前の絵を動かして見せる
 
-import type { Bounds } from '@/utility/drawing-file.js';
+import type { Bounds, Stepper } from '@/utility/drawing-file.js';
+import type { PaintResult } from '@/utility/drawing-paint.js';
+import { DrawingTimeoutError, runStepper } from '@/utility/drawing-file.js';
 
 /** 図面の (x, y) は、画面の (ox + x·scale, oy − y·scale) に描く。画面の座標は CSS px */
 export type DrawingTransform = { scale: number; ox: number; oy: number; width: number; height: number };
@@ -56,6 +59,10 @@ export type DrawingView = {
 	/** 外形を変える（レイヤーの表示を切り替えたとき）。いまの見え方は変えない */
 	setBounds(b: Bounds): void;
 	redraw(): void;
+	/** 見えなくなる間、描くのを止める */
+	pause(): void;
+	/** 止めていた間に要るようになった分を描く */
+	resume(): void;
 	/** キーの操作。使ったキーなら true */
 	key(ev: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey'>): boolean;
 	dispose(): void;
@@ -65,7 +72,13 @@ export type DrawingViewOptions = {
 	bounds: Bounds;
 	/** 全体の大きさを 1 としたときの、いちばん大きい表示 */
 	maxZoom: number;
-	paint: (ctx: CanvasRenderingContext2D, t: DrawingTransform) => void;
+	/** 図を少しずつ描く。true を受け取ったら、そこまでで終わる */
+	paint: (ctx: CanvasRenderingContext2D, t: DrawingTransform) => Stepper<PaintResult>;
+	/** 描くのに時間が掛かっている間の進み具合（0〜1）。終わったら null */
+	onProgress?: (ratio: number | null) => void;
+	/** 描き終わったか、時間の上限で止めた */
+	onPainted?: (result: PaintResult) => void;
+	onError?: (err: unknown) => void;
 	/** 全体が収まる大きさより拡大しているかが変わった */
 	onZoomedChange?: (zoomed: boolean) => void;
 };
@@ -73,6 +86,12 @@ export type DrawingViewOptions = {
 /** 描くのにこれより掛かる図は、動かしている間は前の絵をずらして見せ、止まってから描き直す [ms] */
 const SLOW_PAINT_MS = 24;
 const SETTLE_MS = 120;
+/** これより長く描いているときに、進み具合を知らせる [ms] */
+const PROGRESS_AFTER_MS = 300;
+/** はじめて描くとき、途中の絵を見せる間隔 [ms] */
+const PARTIAL_EVERY_MS = 100;
+
+type Picture = { canvas: HTMLCanvasElement; view: DrawingTransform };
 
 export function createDrawingView(canvas: HTMLCanvasElement, container: HTMLElement, opts: DrawingViewOptions): DrawingView {
 	const ctx = canvas.getContext('2d');
@@ -85,55 +104,126 @@ export function createDrawingView(canvas: HTMLCanvasElement, container: HTMLElem
 	let settle = 0;
 	let slow = false;
 	let disposed = false;
-	/** 最後に全部を描いた絵と、そのときの見え方 */
-	let snapshot: HTMLCanvasElement | null = null;
-	let painted = view;
+	let paused = false;
+	/** 止めている間に、描き直しが要るようになった */
+	let pending = false;
+	/** 描き終えた絵と、そのときの見え方 */
+	let front: Picture | null = null;
+	/** 描いている途中の絵 */
+	let back: Picture | null = null;
+	/** いまの描画を止めるもの。描いていなければ null */
+	let job: AbortController | null = null;
 
 	const dpr = () => Math.min(window.devicePixelRatio || 1, 2);
+	const pixels = (t: DrawingTransform, ratio: number) => [Math.max(1, Math.round(t.width * ratio)), Math.max(1, Math.round(t.height * ratio))];
 
-	const paintFull = () => {
-		const ratio = dpr();
-		const w = Math.max(1, Math.round(view.width * ratio));
-		const h = Math.max(1, Math.round(view.height * ratio));
+	/** 絵を、いまの見え方に合わせてずらし、拡大して見せる */
+	const show = (p: Picture) => {
+		const [w, h] = pixels(view, dpr());
 		if (canvas.width !== w || canvas.height !== h) {
 			canvas.width = w;
 			canvas.height = h;
 		}
 		ctx.setTransform(1, 0, 0, 1, 0, 0);
 		ctx.clearRect(0, 0, w, h);
-		ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-		const t0 = performance.now();
-		ctx.save();
-		opts.paint(ctx, view);
-		ctx.restore();
-		// 描く命令は後でまとめて実行されるので、写し取って終わらせる
-		snapshot ??= window.document.createElement('canvas');
-		snapshot.width = w;
-		snapshot.height = h;
-		snapshot.getContext('2d')?.drawImage(canvas, 0, 0);
-		slow = performance.now() - t0 > SLOW_PAINT_MS;
-		painted = view;
+		const k = view.scale / p.view.scale;
+		const ratio = w / view.width;
+		const zoom = k * ratio * p.view.width / p.canvas.width;
+		ctx.setTransform(zoom, 0, 0, zoom, (view.ox - p.view.ox * k) * ratio, (view.oy - p.view.oy * k) * ratio);
+		ctx.drawImage(p.canvas, 0, 0);
 	};
 
-	const paintMoved = () => {
-		if (snapshot == null) return;
-		const k = view.scale / painted.scale;
-		ctx.setTransform(1, 0, 0, 1, 0, 0);
-		ctx.clearRect(0, 0, canvas.width, canvas.height);
-		const ratio = canvas.width / view.width;
-		ctx.setTransform(k, 0, 0, k, (view.ox - painted.ox * k) * ratio, (view.oy - painted.oy * k) * ratio);
-		ctx.drawImage(snapshot, 0, 0);
+	/** 描くのを止める。まだ 1 枚も描き終えていなければ、途中の絵をその代わりにする */
+	const cancel = () => {
+		if (job == null) return;
+		job.abort();
+		job = null;
+		// 1 コマで描き終わる図なら、ここへ来る前に job は null になっている
+		slow = true;
+		if (front == null) {
+			front = back;
+			back = null;
+		}
+		opts.onProgress?.(null);
+	};
+
+	const start = () => {
+		cancel();
+		const controller = new AbortController();
+		job = controller;
+		const target = view;
+		const ratio = dpr();
+		const picture: Picture = { canvas: back?.canvas ?? window.document.createElement('canvas'), view: target };
+		back = picture;
+		// 大きさを入れると、絵も ctx の設定も初めに戻る
+		[picture.canvas.width, picture.canvas.height] = pixels(target, ratio);
+		const work = picture.canvas.getContext('2d', { willReadFrequently: true });
+		if (work == null) throw new Error('canvas 2d is not available');
+		work.setTransform(ratio, 0, 0, ratio, 0, 0);
+
+		const t0 = performance.now();
+		let shown = 0;
+		const finish = (result: PaintResult) => {
+			if (job !== controller) return;
+			job = null;
+			back = front;
+			front = picture;
+			slow = performance.now() - t0 > SLOW_PAINT_MS;
+			show(picture);
+			opts.onProgress?.(null);
+			opts.onPainted?.(result);
+		};
+		runStepper(opts.paint(work, target), {
+			signal: controller.signal,
+			onProgress: (p) => {
+				if (p >= 1) return;
+				const t = performance.now();
+				if (front != null) {
+					// 画面の大きさや見え方が変わっていれば、前の絵を合わせておく
+					if (shown === 0) show(front);
+					shown = t;
+				} else if (t - shown >= PARTIAL_EVERY_MS) {
+					show(picture);
+					shown = t;
+				}
+				if (t - t0 > PROGRESS_AFTER_MS) opts.onProgress?.(p);
+			},
+		}).then((result) => {
+			if (result != null) finish(result);
+		}, (err) => {
+			if (job !== controller) return;
+			if (err instanceof DrawingTimeoutError) {
+				finish({ complete: false, skipped: 0 });
+				return;
+			}
+			job = null;
+			opts.onProgress?.(null);
+			opts.onError?.(err);
+		});
 	};
 
 	const request = (moving: boolean) => {
 		if (disposed) return;
+		if (paused) {
+			pending = true;
+			return;
+		}
 		window.clearTimeout(settle);
-		if (moving && slow) settle = window.setTimeout(() => request(false), SETTLE_MS);
+		settle = 0;
+		// 重い図は、動いている間は描かず、止まってから描き直す
+		const wait = moving && (slow || job != null);
+		cancel();
+		if (wait) {
+			settle = window.setTimeout(() => {
+				settle = 0;
+				request(false);
+			}, SETTLE_MS);
+		}
 		if (raf !== 0) window.cancelAnimationFrame(raf);
 		raf = window.requestAnimationFrame(() => {
 			raf = 0;
-			if (moving && slow) paintMoved();
-			else paintFull();
+			if (wait && front != null) show(front);
+			else start();
 		});
 	};
 
@@ -232,7 +322,7 @@ export function createDrawingView(canvas: HTMLCanvasElement, container: HTMLElem
 		const w = container.clientWidth;
 		const h = container.clientHeight;
 		// 隠れている間（大きさ 0）は、戻ったときに描き直す
-		if (w === 0 || h === 0 || (w === view.width && h === view.height && snapshot != null)) return;
+		if (w === 0 || h === 0 || (w === view.width && h === view.height)) return;
 		const zoom = view.scale / fitted.scale;
 		const cx = (view.width / 2 - view.ox) / view.scale;
 		const cy = (view.oy - view.height / 2) / view.scale;
@@ -242,7 +332,7 @@ export function createDrawingView(canvas: HTMLCanvasElement, container: HTMLElem
 		request(false);
 	});
 	observer.observe(container);
-	paintFull();
+	start();
 
 	return {
 		fit,
@@ -254,6 +344,22 @@ export function createDrawingView(canvas: HTMLCanvasElement, container: HTMLElem
 			request(false);
 		},
 		redraw: () => request(false),
+		pause() {
+			paused = true;
+			// 描き終えていない分は、戻ったときに描き直す
+			pending ||= job != null || raf !== 0 || settle !== 0;
+			window.clearTimeout(settle);
+			settle = 0;
+			if (raf !== 0) window.cancelAnimationFrame(raf);
+			raf = 0;
+			cancel();
+		},
+		resume() {
+			paused = false;
+			if (!pending) return;
+			pending = false;
+			request(false);
+		},
 		key(ev) {
 			if (ev.ctrlKey || ev.metaKey || ev.altKey) return false;
 			const d = Math.min(view.width, view.height) / 8;
@@ -270,6 +376,8 @@ export function createDrawingView(canvas: HTMLCanvasElement, container: HTMLElem
 		},
 		dispose() {
 			disposed = true;
+			job?.abort();
+			job = null;
 			window.clearTimeout(settle);
 			if (raf !== 0) window.cancelAnimationFrame(raf);
 			observer.disconnect();
@@ -281,7 +389,8 @@ export function createDrawingView(canvas: HTMLCanvasElement, container: HTMLElem
 			canvas.removeEventListener('wheel', onWheel);
 			canvas.removeEventListener('touchstart', onTouch);
 			canvas.removeEventListener('touchmove', onTouch);
-			snapshot = null;
+			front = null;
+			back = null;
 		},
 	};
 }

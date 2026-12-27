@@ -17,7 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<b :class="$style.name" :title="media.name">{{ media.name }}</b>
 			<span :class="$style.size">{{ bytes(media.size, 1) }}</span>
 			<span :class="$style.spacer"></span>
-			<button v-if="state === 'idle' && !tooLarge" class="_button" :class="$style.action" type="button" @keydown.enter.stop @click.stop="open">
+			<button v-if="(state === 'idle' || state === 'error') && !tooLarge" class="_button" :class="$style.action" type="button" @keydown.enter.stop @click.stop="open">
 				<i class="ti ti-eye"></i> {{ i18n.ts._mech._drawing.view }}
 			</button>
 			<button v-else-if="state === 'ready' || state === 'loading'" class="_button" :class="$style.action" type="button" @keydown.enter.stop @click.stop="close">
@@ -51,6 +51,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span v-if="progress == null">{{ i18n.ts._mech._model.loading }}</span>
 					<span v-else>{{ i18n.tsx._mech._drawing.reading({ p: Math.floor(progress * 100) }) }}</span>
 				</div>
+				<div v-if="state === 'ready' && painting != null" :class="$style.painting">{{ i18n.tsx._mech._drawing.painting({ p: Math.floor(painting * 100) }) }}</div>
 				<div v-if="state === 'ready'" :class="$style.tools">
 					<button class="_button" :class="$style.tool" type="button" :title="i18n.ts._mech._drawing.zoomIn" :aria-label="i18n.ts._mech._drawing.zoomIn" @keydown.enter.stop @click.stop="view?.zoom(DRAWING_ZOOM_STEP)"><i class="ti ti-plus"></i></button>
 					<button class="_button" :class="$style.tool" type="button" :title="i18n.ts._mech._drawing.zoomOut" :aria-label="i18n.ts._mech._drawing.zoomOut" @keydown.enter.stop @click.stop="view?.zoom(1 / DRAWING_ZOOM_STEP)"><i class="ti ti-minus"></i></button>
@@ -79,6 +80,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<span v-if="layers.length > MAX_LISTED_LAYERS">{{ i18n.tsx._mech._drawing.moreLayers({ n: number(layers.length - MAX_LISTED_LAYERS) }) }}</span>
 					</div>
 				</div>
+				<span v-for="(n, i) in paintNotes" :key="`paint-${i}`" :class="$style.warn"><i class="ti ti-alert-triangle"></i> {{ n.text }}</span>
 				<span v-for="(n, i) in notes" :key="i" :class="{ [$style.warn]: n.warn }"><i v-if="n.warn" class="ti ti-alert-triangle"></i> {{ n.text }}</span>
 				<span :id="`${uid}-how`">{{ i18n.ts._mech._drawing.howTo }}</span>
 			</div>
@@ -88,10 +90,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, nextTick, onDeactivated, onUnmounted, ref, shallowRef, useId, useTemplateRef } from 'vue';
+import { computed, nextTick, onActivated, onDeactivated, onUnmounted, ref, shallowRef, useId, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
 import type { DxfDrawing } from '@/utility/dxf-geom.js';
 import type { DrawingNote } from '@/utility/drawing-text.js';
+import type { PaintResult } from '@/utility/drawing-paint.js';
 import type { DrawingView, Rgb } from '@/utility/drawing-view.js';
 import { i18n } from '@/i18n.js';
 import bytes from '@/filters/bytes.js';
@@ -99,8 +102,9 @@ import number from '@/filters/number.js';
 import { themeManager } from '@/theme.js';
 import { shouldHideFileByDefault, canRevealFile } from '@/utility/sensitive-file.js';
 import { StlTooLargeError, fetchWithLimit } from '@/utility/stl.js';
-import { DXF_MAX_BYTES, GERBER_MAX_BYTES, checkDrawingText, isDxfFile, runStepper } from '@/utility/drawing-file.js';
+import { DXF_MAX_BYTES, GERBER_MAX_BYTES, checkDrawingText, runStepper } from '@/utility/drawing-file.js';
 import { DRAWING_ZOOM_STEP, blendCssColors, createDrawingView, readableColor } from '@/utility/drawing-view.js';
+import { isDxfFile } from '@/utility/preview-kind.js';
 
 /** 一覧に出すレイヤーの数の上限 */
 const MAX_LISTED_LAYERS = 200;
@@ -126,6 +130,10 @@ const zoomed = ref(false);
 const view = shallowRef<DrawingView | null>(null);
 const size = ref<string | null>(null);
 const notes = shallowRef<DrawingNote[]>([]);
+/** 描くのに時間が掛かっている間の進み具合（0〜1）。ふだんは null */
+const painting = ref<number | null>(null);
+/** 描く途中で止めたときなどの知らせ。描き直すたびに変わる */
+const paintNotes = shallowRef<DrawingNote[]>([]);
 const layersOpen = ref(false);
 const layers = shallowRef<{ index: number; name: string; count: number; css: string }[]>([]);
 const visible = ref<boolean[]>([]);
@@ -134,6 +142,7 @@ const shownCount = computed(() => layers.value.filter(l => visible.value[l.index
 const stageEl = useTemplateRef('stageEl');
 const canvasEl = useTemplateRef('canvasEl');
 
+/** 開いてから閉じるまでの処理を止めるもの */
 let abort: AbortController | null = null;
 /** レイヤーの表示が変わったとき */
 let onLayers: (() => void) | null = null;
@@ -160,8 +169,18 @@ function themeColors(el: HTMLElement): { bg: Rgb; fg: Rgb; accent: Rgb } {
 	};
 }
 
+/** 図の表示と描画の様子を、画面に出す */
+function viewEvents(paintedNotes: (result: PaintResult) => DrawingNote[], signal: AbortSignal) {
+	return {
+		onZoomedChange: (z: boolean) => { zoomed.value = z; },
+		onProgress: (p: number | null) => { painting.value = p; },
+		onPainted: (result: PaintResult) => { paintNotes.value = paintedNotes(result); },
+		onError: (err: unknown) => { fail(err, signal); },
+	};
+}
+
 async function openDxf(text: string, signal: AbortSignal): Promise<void> {
-	const [{ parseDxf }, { dxfUnit, paintDxf, placeDxf, visibleBounds, DXF_FOREGROUND }, { dxfNotes, sizeText }] = await Promise.all([
+	const [{ parseDxf }, { dxfUnit, paintDxf, placeDxf, visibleBounds, DXF_FOREGROUND }, { dxfNotes, paintedNotes, sizeText }] = await Promise.all([
 		import('@/utility/dxf.js'),
 		import('@/utility/dxf-geom.js'),
 		import('@/utility/drawing-text.js'),
@@ -187,10 +206,11 @@ async function openDxf(text: string, signal: AbortSignal): Promise<void> {
 		return s;
 	};
 	const listLayers = () => {
+		const collator = new Intl.Collator(undefined, { numeric: true });
 		layers.value = drawing.layers
 			.map((l, index) => ({ index, name: l.name, count: l.count, css: colorOf(l.color) }))
 			.filter(l => l.count > 0)
-			.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+			.sort((a, b) => collator.compare(a.name, b.name));
 	};
 	visible.value = drawing.layers.map(l => l.visible);
 	listLayers();
@@ -209,7 +229,7 @@ async function openDxf(text: string, signal: AbortSignal): Promise<void> {
 		bounds: start,
 		maxZoom: MAX_ZOOM_DXF,
 		paint: (ctx, t) => paintDxf(ctx, t, drawing, visible.value, colorOf),
-		onZoomedChange: (z) => { zoomed.value = z; },
+		...viewEvents(paintedNotes, signal),
 	});
 	onLayers = () => {
 		view.value?.setBounds(boundsNow() ?? start);
@@ -224,7 +244,7 @@ async function openDxf(text: string, signal: AbortSignal): Promise<void> {
 }
 
 async function openGerber(text: string, signal: AbortSignal): Promise<void> {
-	const [{ paintGerber, parseGerber }, { gerberNotes, gerberNothingText, sizeText }] = await Promise.all([
+	const [{ paintGerber, parseGerber }, { gerberNotes, gerberNothingText, paintedNotes, sizeText }] = await Promise.all([
 		import('@/utility/gerber.js'),
 		import('@/utility/drawing-text.js'),
 	]);
@@ -246,7 +266,7 @@ async function openGerber(text: string, signal: AbortSignal): Promise<void> {
 		bounds: drawing.bounds,
 		maxZoom: MAX_ZOOM_GERBER,
 		paint: (ctx, t) => paintGerber(ctx, t, drawing, color),
-		onZoomedChange: (z) => { zoomed.value = z; },
+		...viewEvents(paintedNotes, signal),
 	});
 	onTheme = () => {
 		color = pick();
@@ -258,9 +278,8 @@ async function open() {
 	if (tooLarge.value) return;
 	state.value = 'loading';
 	progress.value = null;
-	const controller = new AbortController();
-	abort = controller;
-	const signal = controller.signal;
+	abort = new AbortController();
+	const signal = abort.signal;
 	try {
 		const data = new Uint8Array(await fetchWithLimit(props.media.url, maxBytes.value, signal));
 		if (signal.aborted) return;
@@ -275,21 +294,22 @@ async function open() {
 		if (signal.aborted || view.value == null) return;
 		state.value = 'ready';
 	} catch (err) {
-		if (signal.aborted) return;
-		console.warn('[MkMediaDrawing]', err);
-		const { drawingErrorText } = await import('@/utility/drawing-text.js').catch(() => ({ drawingErrorText: () => null }));
-		if (signal.aborted) return;
-		disposeView();
-		errorText.value = err instanceof StlTooLargeError
-			? i18n.tsx._mech._drawing.tooLarge({ max: bytes(maxBytes.value) })
-			: err instanceof NothingToDraw
-				? err.message || i18n.ts._mech._drawing.dxfEmpty
-				: drawingErrorText(err) ?? i18n.ts._mech._model.loadFailed;
-		state.value = 'error';
-	} finally {
-		// 閉じてすぐ開き直したときは、新しい読み取りの AbortController を消さない
-		if (abort === controller) abort = null;
+		await fail(err, signal);
 	}
+}
+
+async function fail(err: unknown, signal: AbortSignal) {
+	if (signal.aborted) return;
+	console.warn('[MkMediaDrawing]', err);
+	const { drawingErrorText } = await import('@/utility/drawing-text.js').catch(() => ({ drawingErrorText: () => null }));
+	if (signal.aborted) return;
+	disposeView();
+	errorText.value = err instanceof StlTooLargeError
+		? i18n.tsx._mech._drawing.tooLarge({ max: bytes(maxBytes.value) })
+		: err instanceof NothingToDraw
+			? err.message || i18n.ts._mech._drawing.dxfEmpty
+			: drawingErrorText(err) ?? i18n.ts._mech._model.loadFailed;
+	state.value = 'error';
 }
 
 function disposeView() {
@@ -300,6 +320,8 @@ function disposeView() {
 	layers.value = [];
 	visible.value = [];
 	notes.value = [];
+	painting.value = null;
+	paintNotes.value = [];
 	size.value = null;
 	progress.value = null;
 	zoomed.value = false;
@@ -337,6 +359,11 @@ themeManager.on('themeChanged', themeChanged);
 // 読み取りの途中で画面を離れたら止める。開き終わった図は、戻ったときにそのまま見られる
 onDeactivated(() => {
 	if (state.value === 'loading') close();
+	else view.value?.pause();
+});
+
+onActivated(() => {
+	view.value?.resume();
 });
 
 onUnmounted(() => {
@@ -462,6 +489,17 @@ const ariaLabel = computed(() => {
 	gap: 4px;
 	font-size: 12px;
 	opacity: 0.8;
+}
+
+.painting {
+	position: absolute;
+	left: 8px;
+	top: 8px;
+	padding: 2px 8px;
+	border-radius: 6px;
+	background: color(from var(--MI_THEME-panel) srgb r g b / 0.8);
+	font-size: 12px;
+	pointer-events: none;
 }
 
 .tools {

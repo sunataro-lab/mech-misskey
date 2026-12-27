@@ -596,7 +596,7 @@ M02*
 			for (const a of [d.strokes, d.points, d.boxes]) expect(a.every(Number.isFinite)).toBe(true);
 			if (d.bounds.minX > d.bounds.maxX) continue;
 			const { ctx, calls } = recorder();
-			paintGerber(ctx, fitTransform(d.bounds, 400, 300), d, '#000');
+			run(paintGerber(ctx, fitTransform(d.bounds, 400, 300), d, '#000'));
 			expect(calls.every(k => k.args.every(Number.isFinite))).toBe(true);
 		}
 		expect(performance.now() - t0).toBeLessThan(30000);

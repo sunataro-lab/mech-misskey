@@ -7,6 +7,8 @@
 
 /** 1 行の文字の上限。超えた分は … にする */
 export const DXF_TEXT_MAX_LENGTH = 1000;
+/** 1 行のために読む、もとの字数の上限。文字 1 つを書く記号は、長くて 8 字（\M+nXXXX） */
+const MAX_LINE_SOURCE = DXF_TEXT_MAX_LENGTH * 8;
 /** MTEXT 1 つの行の上限 */
 export const DXF_MTEXT_MAX_LINES = 200;
 
@@ -102,7 +104,9 @@ function clean(s: string): string {
 
 /** TEXT・ATTRIB の文字 */
 export function plainText(s: string): string {
-	return clean(decodePercent(decodeEscapes(s)));
+	// 1 行に収まらない分は、記号を文字にする前に落とす
+	const out = clean(decodePercent(decodeEscapes(s.slice(0, MAX_LINE_SOURCE))));
+	return s.length > MAX_LINE_SOURCE && out.length <= DXF_TEXT_MAX_LENGTH ? `${out}…` : out;
 }
 
 /** MTEXT の文字を、書式の指定を除いて行に分ける */
@@ -110,25 +114,34 @@ export function mtextLines(src: string): string[] {
 	const s = decodeEscapes(src.slice(0, DXF_TEXT_MAX_LENGTH * DXF_MTEXT_MAX_LINES));
 	const lines: string[] = [];
 	let cur = '';
+	/** cur の最後の字 */
+	let last = '';
 	let i = 0;
+	const add = (t: string) => {
+		// 1 行に収まらない分は落とす
+		if (t === '' || cur.length > MAX_LINE_SOURCE) return;
+		cur += t;
+		last = t[t.length - 1];
+	};
 	const flush = () => {
 		lines.push(clean(decodePercent(cur)));
 		cur = '';
+		last = '';
 	};
 	while (i < s.length && lines.length < DXF_MTEXT_MAX_LINES) {
 		const c = s[i];
 		if (c === '{' || c === '}') {
 			i++;
 		} else if (c !== '\\') {
-			cur += c;
+			add(c);
 			i++;
 		} else {
 			const k = s[i + 1] ?? '';
 			i += 2;
 			switch (k) {
 				case 'P': case 'N': case 'X': flush(); break;
-				case '~': cur += ' '; break;
-				case '\\': case '{': case '}': cur += k; break;
+				case '~': add(' '); break;
+				case '\\': case '{': case '}': add(k); break;
 				case 'L': case 'l': case 'O': case 'o': case 'K': case 'k': break;
 				case 'S': {
 					// 分数と公差: \S上^下; \S上/下; \S上#下;
@@ -136,8 +149,8 @@ export function mtextLines(src: string): string[] {
 					const body = s.slice(i, end < 0 ? s.length : end);
 					const cut = body.search(/[\^#/]/);
 					// 「3 1/2」や「110 +0.1 -0.1」のように、前の字と離す
-					if (/\S$/.test(cur)) cur += ' ';
-					cur += cut < 0 ? body : `${body.slice(0, cut).trimEnd()}${body[cut] === '^' ? ' ' : '/'}${body.slice(cut + 1).trimStart()}`;
+					if (/\S/.test(last)) add(' ');
+					add(cut < 0 ? body : `${body.slice(0, cut).trimEnd()}${body[cut] === '^' ? ' ' : '/'}${body.slice(cut + 1).trimStart()}`);
 					i = end < 0 ? s.length : end + 1;
 					break;
 				}
@@ -146,7 +159,7 @@ export function mtextLines(src: string): string[] {
 					i = end < 0 ? s.length : end + 1;
 					break;
 				}
-				default: cur += k;
+				default: add(k);
 			}
 		}
 	}

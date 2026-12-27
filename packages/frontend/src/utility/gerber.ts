@@ -7,10 +7,12 @@
 // 命令は Ucamco, The Gerber Layer Format Specification による。知らない命令では止めて、そこまでを描く
 
 import type { Affine, Bounds, Stepper } from '@/utility/drawing-file.js';
-import type { Contour, Macro } from '@/utility/gerber-shape.js';
+import type { Contour, Macro, MacroMeter } from '@/utility/gerber-shape.js';
+import type { PaintResult } from '@/utility/drawing-paint.js';
 import type { DrawingTransform } from '@/utility/drawing-view.js';
 import { IDENTITY, NumberList, emptyBounds, extendBounds, multiply } from '@/utility/drawing-file.js';
-import { ApertureError, arcPoints, convexHull, flattenContour, macroShape, orientContour, parseMacro, polygonContour, standardShape, transformContour } from '@/utility/gerber-shape.js';
+import { PATH_MAX_EDGES, PATH_MAX_ITEMS, PaintMeter, SHAPE_MAX_EDGES, SHAPE_MAX_WORK } from '@/utility/drawing-paint.js';
+import { ApertureError, addMacroStatement, arcPoints, convexHull, flattenContour, macroShape, orientContour, polygonContour, standardShape, transformContour } from '@/utility/gerber-shape.js';
 
 /** 描く数（繰り返しとマクロを広げたあと）の上限 */
 export const GERBER_MAX_ITEMS = 200000;
@@ -20,12 +22,20 @@ export const GERBER_MAX_REPEATS = 10000;
 export const GERBER_MAX_DEPTH = 32;
 /** 座標の大きさの上限 [mm] */
 export const GERBER_MAX_COORD = 1e6;
+/** 極性の切り替え（LPD・LPC）の回数の上限。繰り返しとブロックを広げたあとで数える */
+export const GERBER_MAX_SWITCHES = 5000;
+/** 命令 1 つの字数の上限（注釈・属性・マクロの中身は除く） */
+export const GERBER_MAX_COMMAND = 10000;
 /** マクロから作った輪郭の点の数の合計の上限 */
 const MAX_SHAPE_POINTS = 1000000;
+/** 何文字読むごとに、時計を見に戻るか */
+const READ_CHUNK = 65536;
+/** 凸多角形の計算で、点をいくつ処理するごとに、時計を見に戻るか */
+const HULL_CHUNK = 5000;
 
 export type GerberStopReason =
 	| 'unsupported' | 'syntax' | 'format' | 'aperture' | 'macro' | 'macroDepth' | 'macroHeavy'
-	| 'coord' | 'items' | 'repeats' | 'depth' | 'timeout';
+	| 'coord' | 'items' | 'repeats' | 'depth' | 'switches' | 'long' | 'timeout';
 
 export type GerberStop = { reason: GerberStopReason; line: number; code: string };
 
@@ -47,10 +57,13 @@ type Item =
 	/** ブロックを並べたもの。toggle なら中の極性を反転する */
 	| { kind: 'block'; block: Block; toggle: boolean; m: Affine; nx: number; ny: number; dx: number; dy: number };
 
-type Block = { items: Item[]; count: number; repeats: number; depth: number };
+/** 極性の並び。初めと終わりの極性と、途中で切り替わる回数 */
+type Polarity = { first: boolean; last: boolean; switches: number };
+
+type Block = { items: Item[]; count: number; repeats: number; depth: number; polarity: Polarity | null };
 
 function newBlock(): Block {
-	return { items: [], count: 0, repeats: 0, depth: 0 };
+	return { items: [], count: 0, repeats: 0, depth: 0, polarity: null };
 }
 
 /** 同じ極性が続く範囲。strokes と contours の番号で持つ */
@@ -84,6 +97,10 @@ export type GerberDrawing = {
 
 type Mode = 'line' | 'cw' | 'ccw';
 
+function strip(s: string): string {
+	return s.replace(/\s+/g, '');
+}
+
 /** 中心・始点・終点・向きから、回る角 [rad] を出す。始点と終点が同じなら 1 周 */
 export function arcSweep(x0: number, y0: number, x1: number, y1: number, cx: number, cy: number, ccw: boolean): number {
 	const full = Math.PI * 2;
@@ -113,7 +130,11 @@ class GerberReader {
 	private lastOp = 0;
 	private region: { contours: Contour[]; cur: Contour | null } | null = null;
 	private macros = new Map<string, Macro>();
+	private macroMeter: MacroMeter = { evaluated: 0, rested: 0 };
 	private shapePoints = 0;
+	private hullPoints = 0;
+	/** 読み取りの進み具合。形を計算している間も、同じ値を返す */
+	public ratio = 0;
 	public dictionary = new Map<number, Aperture>();
 	public root = newBlock();
 	/** 開いている AB と SR。いちばん後ろが、いま足す先 */
@@ -129,11 +150,28 @@ class GerberReader {
 		return this.stack.length > 0 ? this.stack[this.stack.length - 1].block : this.root;
 	}
 
-	private add(item: Item, count: number, repeats = 0, depth = 0): void {
+	/** 時計を見に戻る */
+	private* rest(): Generator<number, void, boolean> {
+		if (yield this.ratio) throw new Stop('timeout');
+	}
+
+	private add(item: Exclude<Item, { kind: 'block' }>, count: number): void {
+		this.push(item, { first: item.dark, last: item.dark, switches: 0 }, count, 0, 0);
+	}
+
+	private push(item: Item, polarity: Polarity | null, count: number, repeats: number, depth: number): void {
 		const b = this.target;
 		if (b.count + count > GERBER_MAX_ITEMS) throw new Stop('items');
 		if (b.repeats + repeats > GERBER_MAX_REPEATS) throw new Stop('repeats');
 		if (depth > GERBER_MAX_DEPTH) throw new Stop('depth');
+		const p = b.polarity;
+		if (p == null) {
+			b.polarity = polarity;
+		} else if (polarity != null) {
+			const switches = p.switches + polarity.switches + (p.last === polarity.first ? 0 : 1);
+			if (switches > GERBER_MAX_SWITCHES) throw new Stop('switches');
+			b.polarity = { first: p.first, last: polarity.last, switches };
+		}
 		b.count += count;
 		b.repeats += repeats;
 		b.depth = Math.max(b.depth, depth);
@@ -158,7 +196,13 @@ class GerberReader {
 	/** 開口の形（mm、変換なし）を作る。マクロは、はじめて使うときに計算する */
 	private* shapeOf(a: StandardAperture): Generator<number, Contour[], boolean> {
 		if (a.contours == null && a.build != null) {
-			const contours = yield* macroShape(a.build.macro, a.build.params, a.build.scale);
+			const gen = macroShape(a.build.macro, a.build.params, a.build.scale, this.macroMeter);
+			let r = gen.next(false);
+			while (!r.done) {
+				yield* this.rest();
+				r = gen.next(false);
+			}
+			const contours = r.value;
 			const points = contours.reduce((n, c) => n + c.length / 5, 0);
 			this.shapePoints += points;
 			if (this.shapePoints > MAX_SHAPE_POINTS) throw new Stop('items');
@@ -196,7 +240,29 @@ class GerberReader {
 
 	private addBlock(block: Block, m: Affine, nx: number, ny: number, dx: number, dy: number, toggle: boolean): void {
 		const n = nx * ny;
-		this.add({ kind: 'block', block, toggle, m, nx, ny, dx, dy }, n * block.count, n * (1 + block.repeats), block.depth + 1);
+		const p = block.polarity;
+		// 並べたものの間でも、終わりと初めの極性が違えば切り替わる
+		const switches = p == null ? 0 : n * p.switches + (n - 1) * (p.first === p.last ? 0 : 1);
+		if (switches > GERBER_MAX_SWITCHES) throw new Stop('switches');
+		this.push(
+			{ kind: 'block', block, toggle, m, nx, ny, dx, dy },
+			p == null ? null : { first: p.first !== toggle, last: p.last !== toggle, switches },
+			n * block.count, n * (1 + block.repeats), block.depth + 1,
+		);
+	}
+
+	/** 開口の形を囲む凸多角形。点の多い形は、少しずつ囲んでいく */
+	private* hullOf(contours: Contour[]): Generator<number, [number, number][], boolean> {
+		let pts: [number, number][] = [];
+		let limit = HULL_CHUNK;
+		for (const c of contours) {
+			for (const p of flattenContour(c, 48)) pts.push(p);
+			if (pts.length <= limit) continue;
+			pts = convexHull(pts);
+			limit = Math.max(HULL_CHUNK, pts.length * 2);
+			yield* this.rest();
+		}
+		return convexHull(pts);
 	}
 
 	private* draw(x1: number, y1: number, i: number, j: number): Generator<number, void, boolean> {
@@ -232,10 +298,8 @@ class GerberReader {
 		// 円でない開口で引いた線は、開口を動かした跡（凸な形なら、両端の形を囲む凸多角形）
 		const contours = yield* this.shapeOf(a);
 		if (a.build != null) this.approximated++;
-		a.hull ??= convexHull(contours.flatMap(c => flattenContour(c, 48)));
+		a.hull ??= yield* this.hullOf(contours);
 		if (a.hull.length < 3) return;
-		// 点の多い形は 1 つずつが重いので、時計を見に戻る
-		if (a.hull.length > 200) yield 0;
 		const m = this.placement(0, 0);
 		const pts = a.hull.map(([u, v]): [number, number] => [m[0] * u + m[2] * v, m[1] * u + m[3] * v]);
 		if (sweep !== 0) this.approximated++;
@@ -246,6 +310,11 @@ class GerberReader {
 		if (sweep === 0) steps.push([x1, y1]);
 		else arcPoints(x0, y0, x1, y1, cx, cy, sweep, n, (x, y) => steps.push([x, y]));
 		for (const [x, y] of steps) {
+			this.hullPoints += pts.length * 2;
+			if (this.hullPoints > HULL_CHUNK) {
+				this.hullPoints = 0;
+				yield* this.rest();
+			}
 			const hull = convexHull([...pts.map(([u, v]): [number, number] => [u + px, v + py]), ...pts.map(([u, v]): [number, number] => [u + x, v + y])]);
 			this.add({ kind: 'fill', dark: this.dark, contours: [polygonContour(hull)], m: IDENTITY }, Math.max(1, Math.ceil(hull.length / 8)));
 			px = x;
@@ -304,10 +373,13 @@ class GerberReader {
 
 	// ---- 命令 ----
 
-	/** % の外の命令 1 つ */
-	public* word(b: string): Generator<number, void, boolean> {
+	/** % の外の命令 1 つ（空白を詰める前のもの） */
+	public* word(raw: string): Generator<number, void, boolean> {
+		// 注釈。「G04 2025…」のように数字で始まることもあるので、空白を詰める前に見る
+		if (/^G(?:04|4(?!\d))/.test(raw)) return;
+		const b = strip(raw);
 		if (b === '') return;
-		if (/^G0?4(?!\d)/.test(b)) return;
+		if (b.length > GERBER_MAX_COMMAND) throw new Stop('long');
 		if (!/^(?:[GDMNXYIJ][+-]?\d+)+$/.test(b)) throw new Stop('syntax', b.slice(0, 20));
 		let op = 0;
 		let x: string | null = null;
@@ -391,16 +463,33 @@ class GerberReader {
 		}
 	}
 
-	/** % で囲まれた命令。blocks は * で区切ったもの */
-	public extended(blocks: string[]): void {
-		if (blocks.length === 0) return;
-		if (blocks[0].startsWith('AM')) {
-			const name = blocks[0].slice(2);
-			if (name === '') throw new Stop('macro');
-			this.macros.set(name, parseMacro(blocks.slice(1)));
-			return;
+	/** % で囲まれた命令。* で区切って並んでいる */
+	public* extended(body: string): Generator<number, void, boolean> {
+		let macro: Macro | null = null;
+		let rested = 0;
+		for (let from = 0; from <= body.length;) {
+			const star = body.indexOf('*', from);
+			const to = star < 0 ? body.length : star;
+			const raw = body.slice(from, to);
+			if (macro != null) {
+				addMacroStatement(macro, raw);
+			} else {
+				const b = strip(raw);
+				if (from === 0 && b.startsWith('AM')) {
+					if (b.length === 2) throw new Stop('macro');
+					if (b.length > GERBER_MAX_COMMAND) throw new Stop('long');
+					macro = { statements: [], primitives: 0 };
+					this.macros.set(b.slice(2), macro);
+				} else if (b !== '') {
+					this.command(b);
+				}
+			}
+			from = to + 1;
+			if (from - rested > READ_CHUNK) {
+				rested = from;
+				yield* this.rest();
+			}
 		}
-		for (const b of blocks) if (b !== '') this.command(b);
 	}
 
 	private command(b: string): void {
@@ -415,6 +504,9 @@ class GerberReader {
 			if (!re.test(b)) unsupported();
 		};
 		if (this.region != null && !b.startsWith('T')) bad();
+		// 属性と名前
+		if (/^(?:T[FAOD]|IN|LN)/.test(b)) return;
+		if (b.length > GERBER_MAX_COMMAND) throw new Stop('long');
 		switch (b.slice(0, 2)) {
 			case 'FS': {
 				const m = /^FS([LTD]?)([AI]?)(?:N\d)?(?:G\d)?X(\d)(\d)Y(\d)(\d)(?:Z\d\d)?(?:D\d)?(?:M\d)?$/.exec(b);
@@ -457,21 +549,19 @@ class GerberReader {
 				return;
 			}
 			case 'LR': {
-				if (!/^LR[+-]?\d*\.?\d+$/.test(b)) return bad();
+				if (!/^LR[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(b)) return bad();
 				this.rotate = Number(b.slice(2)) % 360 * Math.PI / 180;
 				return;
 			}
 			case 'LS': {
 				const v = Number(b.slice(2));
-				if (!(/^LS\d*\.?\d+$/.test(b) && v > 0 && v <= 1e4)) return bad();
+				if (!(/^LS(?:\d+(?:\.\d+)?|\.\d+)$/.test(b) && v > 0 && v <= 1e4)) return bad();
 				this.zoom = v;
 				return;
 			}
-			// 属性と名前
-			case 'TF': case 'TA': case 'TO': case 'TD': case 'IN': case 'LN': return;
 			case 'IP': return neutral(/^IPPOS$/);
 			case 'MI': return neutral(/^MI(?:A0)?(?:B0)?$/);
-			case 'OF': return neutral(/^OF(?:A[+-]?0*\.?0*)?(?:B[+-]?0*\.?0*)?$/);
+			case 'OF': return neutral(/^OF(?:A[+-]?0*(?:\.0*)?)?(?:B[+-]?0*(?:\.0*)?)?$/);
 			case 'SF': return neutral(/^SF(?:A0*1(?:\.0*)?)?(?:B0*1(?:\.0*)?)?$/);
 			case 'AS': return neutral(/^ASAXBY$/);
 			case 'IR': return neutral(/^IR0*(?:\.0*)?$/);
@@ -483,7 +573,7 @@ class GerberReader {
 		const m = /^ADD0*(\d{2,9})([A-Za-z_.$][^,]*)(?:,(.*))?$/.exec(b);
 		if (m == null) throw new Stop('syntax', b.slice(0, 20));
 		if (this.scale == null) throw new Stop('format');
-		const params = m[3] == null || m[3] === '' ? [] : m[3].split('X').map(s => /^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(s) ? Number(s) : NaN);
+		const params = m[3] == null || m[3] === '' ? [] : m[3].split('X').map(s => /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(s) ? Number(s) : NaN);
 		if (params.some(v => !Number.isFinite(v))) throw new Stop('syntax', b.slice(0, 20));
 		const code = Number(m[1]);
 		if (/^[CROP]$/.test(m[2])) {
@@ -497,7 +587,7 @@ class GerberReader {
 	}
 
 	private repeat(b: string): void {
-		const m = /^SR(?:X(\d{1,9}))?(?:Y(\d{1,9}))?(?:I([+-]?\d*\.?\d+))?(?:J([+-]?\d*\.?\d+))?$/.exec(b);
+		const m = /^SR(?:X(\d{1,9}))?(?:Y(\d{1,9}))?(?:I([+-]?(?:\d+(?:\.\d+)?|\.\d+)))?(?:J([+-]?(?:\d+(?:\.\d+)?|\.\d+)))?$/.exec(b);
 		if (m == null) throw new Stop('syntax', b.slice(0, 20));
 		this.closeRepeat();
 		const nx = Number(m[1] ?? 1);
@@ -692,26 +782,30 @@ export function* parseGerber(text: string): Stepper<GerberDrawing> {
 	const skipSpace = () => {
 		while (pos < text.length && text.charCodeAt(pos) <= 32) pos++;
 	};
-	const strip = (s: string) => s.replace(/\s+/g, '');
 	let start = 0;
+	let rested = 0;
 	try {
 		for (;;) {
 			skipSpace();
 			if (pos >= text.length || reader.ended) break;
 			start = pos;
-			if (++steps % 128 === 0 && (yield 0.7 * pos / text.length)) throw new Stop('timeout');
+			reader.ratio = 0.7 * pos / text.length;
+			if (++steps % 128 === 0 || pos - rested > READ_CHUNK) {
+				rested = pos;
+				if (yield reader.ratio) throw new Stop('timeout');
+			}
 			if (text[pos] === '%') {
 				const end = text.indexOf('%', pos + 1);
 				if (end < 0) throw new Stop('syntax', '%');
 				const body = text.slice(pos + 1, end);
 				pos = end + 1;
-				reader.extended(body.split('*').map(strip));
+				yield* reader.extended(body);
 			} else {
 				const end = text.indexOf('*', pos);
 				if (end < 0) throw new Stop('syntax', strip(text.slice(pos, pos + 40)).slice(0, 20));
 				const b = text.slice(pos, end);
 				pos = end + 1;
-				yield* reader.word(strip(b));
+				yield* reader.word(b);
 			}
 		}
 		reader.close(false);
@@ -778,33 +872,84 @@ const ARC_TOLERANCE = 0.2;
 const ARC_BUDGET = 1000000;
 /** 銅箔や線の、いちばん細い見え方 [px] */
 const MIN_STROKE = 0.7;
-/** 1 つのパスに入れる数の目安。重なりの多い大きなパスは、塗るのがとても遅い */
-const PATH_ITEMS = 200;
 
 function arcSteps(r: number, sweep: number, coarse: boolean): number {
 	const step = r <= ARC_TOLERANCE ? Math.PI / 2 : 2 * Math.acos(Math.max(0, 1 - ARC_TOLERANCE / r));
 	return Math.max(1, Math.min(coarse ? 8 : 4096, Math.ceil(Math.abs(sweep) / step)));
 }
 
-/** 1 色で描く。消す極性（LPC）は、描いた絵を透明に戻す */
-export function paintGerber(ctx: CanvasRenderingContext2D, t: DrawingTransform, d: GerberDrawing, color: string): void {
+/**
+ * 1 色で少しずつ描く。消す極性（LPC）は、描いた絵を透明に戻す。
+ * 区切るたびに ctx に描き終えさせてから yield し、true を受け取ったら、そこまでで終わる
+ */
+export function* paintGerber(ctx: CanvasRenderingContext2D, t: DrawingTransform, d: GerberDrawing, color: string): Stepper<PaintResult> {
 	const { scale, ox, oy, width, height } = t;
+	const meter = new PaintMeter(ctx);
+	const total = Math.max(1, d.strokes.length / 8 + d.heads.length);
+	let seen = 0;
 	let emitted = 0;
+	let skipped = 0;
 	ctx.strokeStyle = color;
 	ctx.fillStyle = color;
 	ctx.lineCap = 'round';
 	ctx.lineJoin = 'round';
 	const lineTo = (x: number, y: number) => ctx.lineTo(x, y);
-	const edge = (x0: number, y0: number, x1: number, y1: number, cx: number, cy: number, sweep: number) => {
+	/** 辺 1 つを足して、分けた線分の数を返す */
+	const edge = (x0: number, y0: number, x1: number, y1: number, cx: number, cy: number, sweep: number, coarse: boolean): number => {
 		if (sweep === 0) {
 			ctx.lineTo(x1, y1);
-			return;
+			return 1;
 		}
-		const n = arcSteps(Math.hypot(x0 - cx, y0 - cy), sweep, emitted > ARC_BUDGET);
+		const n = arcSteps(Math.hypot(x0 - cx, y0 - cy), sweep, coarse);
 		emitted += n;
 		// 画面は y が下向きなので、回る向きも逆になる
 		arcPoints(x0, y0, x1, y1, cx, cy, -sweep, n, lineTo);
+		return n;
 	};
+	const p = d.points;
+	const isOutside = (c: number): boolean => {
+		const b = c * 4;
+		return ox + d.boxes[b + 2] * scale < 0 || ox + d.boxes[b] * scale > width || oy - d.boxes[b + 1] * scale < 0 || oy - d.boxes[b + 3] * scale > height;
+	};
+	/**
+	 * 図形 1 つ（輪郭 from〜to）を塗る手間。edges は分けたあとの辺の数、work はそれに、横に切ったときに横切る辺の数の平均を掛けたもの。
+	 * 塗る時間は、辺どうしの交わりの数で決まり、その上限がおよそ work の半分になる
+	 */
+	const weigh = (from: number, to: number, coarse: boolean): { edges: number; work: number } => {
+		let edges = 0;
+		let active = 0;
+		let rows = 0;
+		let top = height;
+		let bottom = 0;
+		for (let c = from; c < to; c++) {
+			if (isOutside(c)) continue;
+			top = Math.min(top, oy - d.boxes[c * 4 + 3] * scale);
+			bottom = Math.max(bottom, oy - d.boxes[c * 4 + 1] * scale);
+			for (let i = d.starts[c] * 5 + 5; i < d.starts[c + 1] * 5; i += 5) {
+				const s = p[i + 4];
+				const x0 = ox + p[i - 5] * scale;
+				const y0 = oy - p[i - 4] * scale;
+				const x1 = ox + p[i] * scale;
+				const y1 = oy - p[i + 1] * scale;
+				if (s === 0) {
+					edges++;
+					if (Math.max(x0, x1) < 0 || Math.min(x0, x1) > width) continue;
+					const h = Math.min(height, Math.max(y0, y1)) - Math.max(0, Math.min(y0, y1));
+					if (h < 0) continue;
+					active++;
+					rows += h;
+				} else {
+					const r = Math.hypot(p[i - 5] - p[i + 2], p[i - 4] - p[i + 3]) * scale;
+					const n = arcSteps(r, s, coarse);
+					edges += n;
+					active += n;
+					rows += Math.min(height, 2 * r) * Math.ceil(Math.abs(s) / Math.PI);
+				}
+			}
+		}
+		return { edges, work: active * rows / Math.max(1, Math.min(height, bottom) - Math.max(0, top)) };
+	};
+
 	for (const r of d.runs) {
 		ctx.globalCompositeOperation = r.dark ? 'source-over' : 'destination-out';
 		const s = d.strokes;
@@ -812,8 +957,9 @@ export function paintGerber(ctx: CanvasRenderingContext2D, t: DrawingTransform, 
 			const w = s[i * 8];
 			ctx.lineWidth = Math.max(MIN_STROKE, w * scale);
 			ctx.beginPath();
-			let any = false;
-			for (const end = Math.min(r.strokeTo, i + PATH_ITEMS); i < end && s[i * 8] === w; i++) {
+			const from = i;
+			let edges = 0;
+			for (const end = Math.min(r.strokeTo, i + PATH_MAX_ITEMS); i < end && s[i * 8] === w && edges < PATH_MAX_EDGES; i++) {
 				const k = i * 8;
 				const x0 = ox + s[k + 1] * scale;
 				const y0 = oy - s[k + 2] * scale;
@@ -823,44 +969,70 @@ export function paintGerber(ctx: CanvasRenderingContext2D, t: DrawingTransform, 
 				const cy = oy - s[k + 6] * scale;
 				const half = ctx.lineWidth / 2 + (s[k + 7] === 0 ? 0 : 2 * Math.max(Math.hypot(x0 - cx, y0 - cy), Math.hypot(x1 - cx, y1 - cy)));
 				if (Math.max(x0, x1) + half < 0 || Math.min(x0, x1) - half > width || Math.max(y0, y1) + half < 0 || Math.min(y0, y1) - half > height) continue;
-				any = true;
 				// 長さの無い線も、丸い端が出るようにする
 				if (s[k + 7] === 0 && x0 === x1 && y0 === y1) x1 += 0.001;
 				ctx.moveTo(x0, y0);
-				edge(x0, y0, x1, y1, cx, cy, s[k + 7]);
+				edges += edge(x0, y0, x1, y1, cx, cy, s[k + 7], emitted > ARC_BUDGET);
 			}
-			if (any) ctx.stroke();
+			if (edges > 0) ctx.stroke();
+			seen += i - from;
+			if (meter.isFull(edges, edges > 0 ? 1 : 0) && (yield seen / total)) return { complete: false, skipped };
 		}
-		if (r.contourTo > r.contourFrom) {
-			const p = d.points;
-			ctx.beginPath();
-			let count = 0;
-			for (let c = r.contourFrom; c < r.contourTo; c++) {
-				// パスを分けるのは図形の間だけ。マクロの形の途中で分けると、継ぎ目に細い線が見える
-				if (count >= PATH_ITEMS && d.heads[c] === 1) {
-					ctx.fill('nonzero');
-					ctx.beginPath();
-					count = 0;
-				}
-				const b = c * 4;
-				if (ox + d.boxes[b + 2] * scale < 0 || ox + d.boxes[b] * scale > width || oy - d.boxes[b + 1] * scale < 0 || oy - d.boxes[b + 3] * scale > height) continue;
-				count++;
-				const from = d.starts[c] * 5;
-				const to = d.starts[c + 1] * 5;
-				let x0 = ox + p[from] * scale;
-				let y0 = oy - p[from + 1] * scale;
-				ctx.moveTo(x0, y0);
-				for (let i = from + 5; i < to; i += 5) {
-					const x1 = ox + p[i] * scale;
-					const y1 = oy - p[i + 1] * scale;
-					edge(x0, y0, x1, y1, ox + p[i + 2] * scale, oy - p[i + 3] * scale, p[i + 4]);
-					x0 = x1;
-					y0 = y1;
-				}
-				ctx.closePath();
+
+		ctx.beginPath();
+		let contours = 0;
+		let edges = 0;
+		for (let c = r.contourFrom; c < r.contourTo;) {
+			// パスを分けるのは図形の間だけ。マクロの形の途中で分けると、継ぎ目に細い線が見える
+			let next = c + 1;
+			while (next < r.contourTo && d.heads[next] === 0) next++;
+			let coarse = emitted > ARC_BUDGET;
+			let w = weigh(c, next, coarse);
+			if (!coarse && (w.edges > SHAPE_MAX_EDGES || w.work > SHAPE_MAX_WORK)) {
+				coarse = true;
+				w = weigh(c, next, coarse);
 			}
+			if (contours > 0 && (contours >= PATH_MAX_ITEMS || edges + w.edges > PATH_MAX_EDGES)) {
+				ctx.fill('nonzero');
+				ctx.beginPath();
+				if (meter.isFull(edges, 1) && (yield seen / total)) return { complete: false, skipped };
+				contours = 0;
+				edges = 0;
+			}
+			if (w.edges > SHAPE_MAX_EDGES || w.work > SHAPE_MAX_WORK) {
+				skipped++;
+			} else {
+				for (let k = c; k < next; k++) {
+					if (isOutside(k)) continue;
+					contours++;
+					const from = d.starts[k] * 5;
+					const to = d.starts[k + 1] * 5;
+					let x0 = ox + p[from] * scale;
+					let y0 = oy - p[from + 1] * scale;
+					ctx.moveTo(x0, y0);
+					for (let i = from + 5; i < to; i += 5) {
+						const x1 = ox + p[i] * scale;
+						const y1 = oy - p[i + 1] * scale;
+						edges += edge(x0, y0, x1, y1, ox + p[i + 2] * scale, oy - p[i + 3] * scale, p[i + 4], coarse);
+						x0 = x1;
+						y0 = y1;
+					}
+					ctx.closePath();
+				}
+			}
+			seen += next - c;
+			c = next;
+			// 画面の外か、塗らない形が続くときも、時計を見る
+			if (meter.isFull(0, 0, Math.ceil(w.edges / 16) + 1) && (yield seen / total)) {
+				if (contours > 0) ctx.fill('nonzero');
+				return { complete: false, skipped };
+			}
+		}
+		if (contours > 0) {
 			ctx.fill('nonzero');
+			if (meter.isFull(edges, 1) && (yield seen / total)) return { complete: false, skipped };
 		}
 	}
 	ctx.globalCompositeOperation = 'source-over';
+	return { complete: true, skipped };
 }

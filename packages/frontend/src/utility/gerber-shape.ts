@@ -25,6 +25,16 @@ export const MACRO_CIRCLE_STEPS = 128;
 export const APERTURE_MAX_SIZE = 1e5;
 /** マクロの輪郭（コード 4）の頂点の数の上限（Gerber の仕様の値） */
 export const MACRO_MAX_VERTICES = 5000;
+/** マクロ 1 つの文の数の上限 */
+export const MACRO_MAX_STATEMENTS = 10000;
+/** マクロの文 1 つの字数の上限（頂点 5,000 の輪郭が収まる大きさ） */
+export const MACRO_MAX_STATEMENT_LENGTH = 200000;
+/** マクロの式 1 つの字数の上限 */
+export const MACRO_MAX_EXPR_LENGTH = 1000;
+/** マクロの式を計算した字数の合計の上限。同じマクロを、数を変えて使った分も足す。短い式も手間が掛かるので、1 つにつき 5 字を足す */
+export const MACRO_MAX_EVALUATED = 20000000;
+/** マクロの式を何文字計算するごとに、時計を見に戻るか */
+const EVAL_CHUNK = 20000;
 
 export type ApertureErrorCode = 'macro' | 'macroDepth' | 'macroHeavy' | 'aperture';
 
@@ -217,24 +227,31 @@ export type Macro = {
 	primitives: number;
 };
 
+/** マクロの文 1 つ（空白を詰める前のもの）を足す */
+export function addMacroStatement(macro: Macro, raw: string): void {
+	// 0 は注釈。「0 21,…」のように数字で始まることもあるので、空白を詰める前に見る
+	if (/^\s*0(?:\D|$)/.test(raw)) return;
+	const b = raw.replace(/\s+/g, '');
+	if (b === '') return;
+	if (macro.statements.length >= MACRO_MAX_STATEMENTS || b.length > MACRO_MAX_STATEMENT_LENGTH) throw new ApertureError('macroHeavy');
+	const set = /^\$(\d{1,6})=(.+)$/.exec(b);
+	if (set != null) {
+		if (set[2].length > MACRO_MAX_EXPR_LENGTH) throw new ApertureError('macroHeavy');
+		macro.statements.push({ kind: 'set', index: Number(set[1]), expr: set[2] });
+		return;
+	}
+	const args = b.split(',');
+	if (!/^\d{1,3}$/.test(args[0])) throw new ApertureError('macro');
+	if (args.some(a => a.length > MACRO_MAX_EXPR_LENGTH)) throw new ApertureError('macroHeavy');
+	macro.statements.push({ kind: 'primitive', code: Number(args[0]), args: args.slice(1) });
+	macro.primitives++;
+}
+
 /** マクロの本体（* で区切った文）を読む */
 export function parseMacro(blocks: string[]): Macro {
-	const statements: MacroStatement[] = [];
-	let primitives = 0;
-	for (const b of blocks) {
-		// 0 は注釈
-		if (b === '' || /^0(?:\D|$)/.test(b)) continue;
-		const set = /^\$(\d{1,6})=(.+)$/.exec(b);
-		if (set != null) {
-			statements.push({ kind: 'set', index: Number(set[1]), expr: set[2] });
-			continue;
-		}
-		const args = b.split(',');
-		if (!/^\d{1,3}$/.test(args[0])) throw new ApertureError('macro');
-		statements.push({ kind: 'primitive', code: Number(args[0]), args: args.slice(1) });
-		primitives++;
-	}
-	return { statements, primitives };
+	const macro: Macro = { statements: [], primitives: 0 };
+	for (const b of blocks) addMacroStatement(macro, b);
+	return macro;
 }
 
 /** マクロの式。+ − x / と括弧、$n（決まっていなければ 0） */
@@ -401,9 +418,9 @@ export function* combineLayers(layers: Layer[]): Generator<number, Contour[], bo
 				if (ay === by) continue;
 				edges.push(ay < by ? { x0: ax, y0: ay, x1: bx, y1: by, dir: 1, layer } : { x0: bx, y0: by, x1: ax, y1: ay, dir: -1, layer });
 			}
+			if (edges.length > MACRO_MAX_EDGES) throw new ApertureError('macroHeavy');
 		}
 	});
-	if (edges.length > MACRO_MAX_EDGES) throw new ApertureError('macroHeavy');
 	edges.sort((a, b) => a.y0 - b.y0);
 	const xAt = (e: Edge, y: number) => e.x0 + (e.x1 - e.x0) * ((y - e.y0) / (e.y1 - e.y0));
 
@@ -485,20 +502,32 @@ export function* combineLayers(layers: Layer[]): Generator<number, Contour[], bo
 	return out;
 }
 
+/** マクロの式を計算した字数と、最後に時計を見たときのその値。1 つのファイルの中で使い回す */
+export type MacroMeter = { evaluated: number; rested: number };
+
 /** マクロの形。params は AD で渡された数、scale は 1 単位が何 mm か */
-export function* macroShape(macro: Macro, params: number[], scale: number): Generator<number, Contour[], boolean> {
+export function* macroShape(macro: Macro, params: number[], scale: number, meter: MacroMeter = { evaluated: 0, rested: 0 }): Generator<number, Contour[], boolean> {
 	const vars = new Map<number, number>(params.map((v, i) => [i + 1, v]));
 	const layers: Layer[] = [];
+	const evaluate = (expr: string) => {
+		meter.evaluated += expr.length + 5;
+		if (meter.evaluated > MACRO_MAX_EVALUATED) throw new ApertureError('macroHeavy');
+		return evalMacroExpr(expr, vars);
+	};
 	for (const s of macro.statements) {
+		if (meter.evaluated - meter.rested > EVAL_CHUNK) {
+			meter.rested = meter.evaluated;
+			if (yield 0) throw new ApertureError('macroHeavy');
+		}
 		if (s.kind === 'set') {
-			vars.set(s.index, evalMacroExpr(s.expr, vars));
+			vars.set(s.index, evaluate(s.expr));
 			continue;
 		}
-		const layer = yield* primitiveLayer(s.code, s.args.map(a => evalMacroExpr(a, vars)));
+		const layer = yield* primitiveLayer(s.code, s.args.map(evaluate));
 		// まだ何も無いところから引いても、変わらない
 		if (layer == null || layer.contours.length === 0 || (!layer.on && layers.length === 0)) continue;
 		layers.push(layer);
-		if (layers.length % 16 === 0) yield 0;
+		if (layers.length % 16 === 0 && (yield 0)) throw new ApertureError('macroHeavy');
 	}
 	const contours = layers.some(l => !l.on) ? yield* combineLayers(layers) : layers.flatMap(l => l.contours);
 	const m: Affine = [scale, 0, 0, scale, 0, 0];

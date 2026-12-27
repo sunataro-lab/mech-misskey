@@ -20,8 +20,18 @@ export const DXF_MAX_DEGREE = 10;
 export const DXF_SPLINE_STEPS = 16;
 /** 描く線分・弧・塗り・文字の合計の上限（ブロックと行・列の配列を広げたあと） */
 export const DXF_MAX_ITEMS = 200000;
+/** 広げる前の線分・弧などの合計の上限。使われていないブロックの分も数える */
+export const DXF_MAX_RAW_ITEMS = 1000000;
+/** レイヤーの数の上限 */
+export const DXF_MAX_LAYERS = 5000;
+/** レイヤーとブロックの名前の字数の上限（DXF の決まりの値）。超えた分は切る */
+const MAX_NAME_LENGTH = 255;
+/** 何文字読むごとに、時計を見に戻るか */
+const READ_CHUNK = 65536;
+/** これより小さい角の差 [rad] は、1 周した円弧の終わりの角の丸めとみなす */
+const FULL_TURN_TOLERANCE = 1e-4;
 
-export type DxfErrorCode = 'syntax' | 'coord' | 'entities' | 'inserts' | 'items' | 'depth' | 'degree' | 'empty';
+export type DxfErrorCode = 'syntax' | 'coord' | 'entities' | 'inserts' | 'items' | 'layers' | 'groups' | 'depth' | 'degree' | 'empty';
 
 export class DxfError extends Error {
 	constructor(public code: DxfErrorCode, public line: number | null = null) {
@@ -100,6 +110,10 @@ export type DxfModel = {
 	incomplete: boolean;
 };
 
+function nameOf(s: string): string {
+	return s.trim().slice(0, MAX_NAME_LENGTH);
+}
+
 export function layerKey(name: string): string {
 	return name.trim().toLowerCase();
 }
@@ -148,6 +162,11 @@ class Pairs {
 			// 999 は注釈
 			if (this.code !== 999) return true;
 		}
+	}
+
+	/** 読んだ文字の数 */
+	public get read(): number {
+		return this.pos;
 	}
 
 	public get ratio(): number {
@@ -258,9 +277,17 @@ export function pushBulge(shape: Pick<DxfShape, 'lines' | 'arcs'>, m: Affine, x0
 	pushArc(shape.arcs, m, cx, cy, [ux, uy], [-uy * s, ux * s], 0, 4 * Math.atan(Math.abs(b)));
 }
 
+/** 円弧の角の差 [rad] を 0 より大きく 2π 以下にする。1 周をわずかに超える差も 1 周とみなす */
+export function arcSpan(diff: number): number {
+	const full = Math.PI * 2;
+	const span = ((diff % full) + full) % full;
+	return span <= 1e-12 || (span < FULL_TURN_TOLERANCE && Math.abs(diff) > Math.PI) ? full : span;
+}
+
 type Vertex = { x: number; y: number; b: number };
 
 function pushPolyline(shape: DxfShape, m: Affine, vs: Vertex[], closed: boolean): void {
+	if (vs.length > DXF_MAX_ITEMS + 1) throw new DxfError('items');
 	for (let i = 0; i + 1 < vs.length; i++) pushBulge(shape, m, vs[i].x, vs[i].y, vs[i + 1].x, vs[i + 1].y, vs[i].b);
 	const last = vs[vs.length - 1];
 	if (closed && vs.length > 1) pushBulge(shape, m, last.x, last.y, vs[0].x, vs[0].y, last.b);
@@ -317,6 +344,13 @@ type OpenPolyline = { g: Groups; vs: Vertex[]; drawable: boolean; space: DxfCont
 
 class Builder {
 	private poly: OpenPolyline | null = null;
+	private rawItems = 0;
+
+	private push(space: DxfContainer, e: DxfEntity): void {
+		if (e.kind === 'shape') this.rawItems += e.lines.length / 4 + e.arcs.length / 8 + e.fills.length / 8 + e.texts.length;
+		if (this.rawItems > DXF_MAX_RAW_ITEMS) throw new DxfError('items');
+		space.entities.push(e);
+	}
 
 	/** 要素 1 つを読んで space に足す。space が null なら捨てる（紙の空間） */
 	public add(g: Groups, space: DxfContainer | null): void {
@@ -340,7 +374,7 @@ class Builder {
 			return;
 		}
 		const e = this.build(g, space);
-		if (e != null) space.entities.push(e);
+		if (e != null) this.push(space, e);
 	}
 
 	/** 開いている POLYLINE を閉じる */
@@ -357,7 +391,7 @@ class Builder {
 		const flags = p.g.int(70, 0);
 		const m = (flags & 8) !== 0 ? IDENTITY : ocsToPlane(normalOf(p.g), p.g.num(30, 0));
 		pushPolyline(shape, m, p.vs, (flags & 1) !== 0);
-		p.space.entities.push(shape);
+		this.push(p.space, shape);
 	}
 
 	private count(space: DxfContainer, type: string): void {
@@ -368,7 +402,7 @@ class Builder {
 	private style(g: Groups): Style {
 		const rgb = g.int(420, -1);
 		return {
-			layer: (g.str(8) ?? '0').trim(),
+			layer: nameOf(g.str(8) ?? '0'),
 			color: Math.abs(g.int(62, 256)),
 			rgb: rgb >= 0 && rgb <= 0xffffff ? rgb : null,
 		};
@@ -405,10 +439,8 @@ class Builder {
 				let t1 = Math.PI * 2;
 				if (g.type === 'ARC') {
 					const a = g.num(50, 0);
-					let span = (g.num(51, 360) - a) % 360;
-					if (span <= 0) span += 360;
 					t0 = (a % 360) * Math.PI / 180;
-					t1 = t0 + span * Math.PI / 180;
+					t1 = t0 + arcSpan((g.num(51, 360) - a) * Math.PI / 180);
 				}
 				pushArc(s.arcs, ocsToPlane(normalOf(g), g.num(30, 0)), g.num(10, 0), g.num(20, 0), [r, 0], [0, r], t0, t1);
 				return s;
@@ -419,9 +451,7 @@ class Builder {
 				const ratio = g.num(40, 1);
 				const minor = cross(normalOf(g), major);
 				const t0 = g.num(41, 0);
-				let span = (g.num(42, Math.PI * 2) - t0) % (Math.PI * 2);
-				if (span <= 1e-12) span += Math.PI * 2;
-				s.arcs.push(g.num(10, 0), g.num(20, 0), major[0], major[1], minor[0] * ratio, minor[1] * ratio, t0, t0 + span);
+				s.arcs.push(g.num(10, 0), g.num(20, 0), major[0], major[1], minor[0] * ratio, minor[1] * ratio, t0, t0 + arcSpan(g.num(42, Math.PI * 2) - t0));
 				return s;
 			}
 			case 'SPLINE': {
@@ -481,7 +511,7 @@ class Builder {
 				const dr = g.num(45, 0);
 				return {
 					kind: 'insert', layer: s.layer, color: s.color, rgb: s.rgb,
-					name: name.trim(),
+					name: nameOf(name),
 					m: [...applyVec(o, c * sx, n * sx), ...applyVec(o, -n * sy, c * sy), ex, ey],
 					cols: Math.max(1, g.int(70, 1)),
 					rows: Math.max(1, g.int(71, 1)),
@@ -491,8 +521,8 @@ class Builder {
 				};
 			}
 			case 'DIMENSION': {
-				const name = g.str(2)?.trim();
-				if (name == null || name === '') {
+				const name = nameOf(g.str(2) ?? '');
+				if (name === '') {
 					space.bareDimensions++;
 					return null;
 				}
@@ -593,14 +623,17 @@ export function* parseDxf(text: string): Stepper<DxfModel> {
 	let g: Groups | null = null;
 	let started = false;
 	let count = 0;
+	let rested = 0;
 
 	const finish = () => {
 		const e = g;
 		g = null;
 		if (e == null) return;
 		if (section === 'TABLES') {
-			const name = e.str(2)?.trim();
-			if (e.type !== 'LAYER' || name == null || out.layers.has(layerKey(name))) return;
+			if (e.type !== 'LAYER' || !e.has(2)) return;
+			const name = nameOf(e.str(2) ?? '');
+			if (out.layers.has(layerKey(name))) return;
+			if (out.layers.size >= DXF_MAX_LAYERS) throw new DxfError('layers');
 			const color = e.int(62, 7);
 			const rgb = e.int(420, -1);
 			out.layers.set(layerKey(name), {
@@ -611,7 +644,7 @@ export function* parseDxf(text: string): Stepper<DxfModel> {
 			if (e.type === 'BLOCK') {
 				builder.flush();
 				block = newContainer();
-				const name = (e.str(2) ?? e.str(3) ?? '').trim();
+				const name = nameOf(e.str(2) ?? e.str(3) ?? '');
 				block.base = [e.num(10, 0), e.num(20, 0)];
 				if (!out.blocks.has(layerKey(name))) out.blocks.set(layerKey(name), block);
 			} else if (e.type === 'ENDBLK') {
@@ -626,7 +659,10 @@ export function* parseDxf(text: string): Stepper<DxfModel> {
 	};
 
 	while (p.next()) {
-		if (++count % 512 === 0 && (yield p.ratio * 0.8)) throw new DrawingTimeoutError();
+		if (++count % 512 === 0 || p.read - rested > READ_CHUNK) {
+			rested = p.read;
+			if (yield p.ratio * 0.8) throw new DrawingTimeoutError();
+		}
 		if (p.code === 0) {
 			const type = p.value.trim().toUpperCase();
 			if (!started && type !== 'SECTION') throw new DxfError('syntax', p.line);
