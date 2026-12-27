@@ -135,17 +135,14 @@ describe('トップの説明文', () => {
 		expect(about).toMatch(/#splashAbout > p \{[^}]*font-size: 1\.1em;/);
 	});
 
-	test('どの高さの画面でも、字の大きさを最大にしても、下にはみ出さない', () => {
+	test('行の数は画面の高さに合わせ、字の大きさを最大にしても、下にはみ出さない', () => {
 		const top = Number(about.match(/top: calc\(50% \+ (\d+)px\)/)![1]);
-		const lines = Number(about.match(/-webkit-line-clamp: (\d+)/)![1]);
-		const limits = [...about.matchAll(/@media \(max-height: (\d+)px\) \{\s*#splashAbout > p \{\s*-webkit-line-clamp: (\d+);/g)].map(m => [Number(m[1]), Number(m[2])]);
-		const hidden = Number(about.match(/@media \(max-height: (\d+)px\) \{\s*html\[data-mech-visitor\] #splash > #splashAbout \{\s*display: none;/)![1]);
-		expect(limits).toHaveLength(2);
-		for (let height = hidden + 1; height <= 1200; height++) {
-			const clamp = limits.filter(([max]) => height <= max).at(-1)?.[1] ?? lines;
-			const em = 17; // style.scss の f-3
-			expect(height / 2 + top + 1.3 * em * 1.35 + 8 + clamp * 1.1 * em * 1.6, String(height)).toBeLessThanOrEqual(height);
-		}
+		const reserved = Number(about.match(/max-height: round\(down, 100svh - 50vh - (\d+)px, 1\.6em\);/)![1]);
+		expect(about).toMatch(/line-height: 1\.6;/); // 行の途中で切れない
+		const name = 1.3 * 17 * 1.35 + 8; // 17 px は style.scss の f-3
+		expect(top + name).toBeLessThan(reserved - 16);
+		// round() を使えないブラウザでは、6 行で切る
+		expect(about).toMatch(/max-height: 9\.6em;\s*max-height: round/);
 	});
 });
 

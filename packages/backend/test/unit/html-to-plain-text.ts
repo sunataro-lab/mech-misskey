@@ -68,6 +68,17 @@ describe('HTML descriptions as plain text', () => {
 		['', ''],
 	])('converts %s into %s', (html, expected) => {
 		expect(htmlToPlainText(html)).toBe(expected);
+		// 改行を残しても、語の並びは同じ
+		expect(htmlToPlainText(html, true).replace(/\s+/gu, ' ')).toBe(expected);
+	});
+
+	it.each([
+		['紹介<br>説明<br><br>補足', '紹介\n説明\n\n補足'],
+		['<p>紹介</p>\n\n<p>説明\n続き</p>', '紹介\n\n説明 続き'],
+		['紹介<br><br><br><br>説明<br>', '紹介\n\n説明'],
+		['紹介\n説明', '紹介 説明'],
+	])('keeps line breaks of %s', (html, expected) => {
+		expect(htmlToPlainText(html, true)).toBe(expected);
 	});
 
 	it.each([
@@ -94,7 +105,7 @@ describe('HTML descriptions as plain text', () => {
 	});
 
 	it.each([
-		['/', '紹介<br><b>説明</b> &lt;img src=x onerror=alert(1)&gt; &amp;', '紹介 説明 <img src=x onerror=alert(1)> &'],
+		['/', '紹介<br><b>説明</b> &lt;img src=x onerror=alert(1)&gt; &amp;', '紹介\n説明 <img src=x onerror=alert(1)> &'],
 		['/?utm=1', '紹介', '紹介'],
 		['/about', '紹介', null],
 		['/', '<div><br></div>', null],

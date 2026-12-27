@@ -949,7 +949,7 @@ export class ClientServerService {
 		});
 
 		fastify.get('/', async (request, reply) => {
-			return await renderBase(reply, { isTop: true });
+			return await renderBase(reply, { splashDescription: this.meta.description == null ? undefined : htmlToPlainText(this.meta.description, true) });
 		});
 
 		// Render base html for all requests

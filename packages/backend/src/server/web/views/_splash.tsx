@@ -7,7 +7,7 @@ export function Splash(props: {
 	icon?: string | null;
 	/**
 	 * トップで JS を待たずに出す、サーバー名と説明文（Mech-Misskey で追加）。初めは隠れていて、ログインしていない人にだけ loader/preload.js が出す。
-	 * 見た目は loader/style.css。入口のカードの説明文（MkVisitorDashboard.vue）と同じ幅で、少し大きい字にする。小さいと、あとから出るカードのほうが LCP（主な表示）として測られる。
+	 * 見た目は loader/style.css。入口のカードの説明文（MkVisitorDashboard.vue）と同じ幅で、少し大きい字にし、改行も残す。文字の面積が小さいと、あとから出るカードのほうが LCP（主な表示）として測られる（画面に入りきらない長い文では、カードが勝つことがある）。
 	 * 色付きの歯車は字に重なるので、そのときは出さない
 	 */
 	about?: { name: string; description: string } | null;

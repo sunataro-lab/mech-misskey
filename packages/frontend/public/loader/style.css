@@ -349,25 +349,13 @@ html[data-mech-visitor]:not([data-mech-splash=gears]) #splashAbout {
 }
 
 #splashAbout > p {
-	display: -webkit-box;
 	overflow: hidden;
 	margin: 0;
+	max-height: 9.6em;
+	max-height: round(down, 100svh - 50vh - 190px, 1.6em); /* 画面の下までに入る行の数 */
 	font-size: 1.1em;
 	line-height: 1.6;
-	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 6;
-}
-
-@media (max-height: 720px) {
-	#splashAbout > p {
-		-webkit-line-clamp: 4;
-	}
-}
-
-@media (max-height: 600px) {
-	#splashAbout > p {
-		-webkit-line-clamp: 2;
-	}
+	white-space: pre-line;
 }
 
 @media (max-height: 480px) {
