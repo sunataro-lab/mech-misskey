@@ -133,14 +133,17 @@ describe('トップの説明文', () => {
 		const [, padding] = src('components/MkVisitorDashboard.vue').match(/\.mainAbout \{\s*padding: 0 (\d+)px;\s*\}/)!;
 		expect(about).toContain(`width: min(${Number(column) - 2 * Number(padding)}px, calc(100% - ${Number(gap) + 2 * Number(padding)}px));`);
 		expect(about).toMatch(/#splashAbout > p \{[^}]*font-size: 1\.1em;/);
+		// 改行が消えると、カードのほうが大きくなる
+		expect(about).toMatch(/#splashAbout > p \{[^}]*white-space: pre-line;/);
 	});
 
 	test('行の数は画面の高さに合わせ、字の大きさを最大にしても、下にはみ出さない', () => {
 		const top = Number(about.match(/top: calc\(50% \+ (\d+)px\)/)![1]);
-		const reserved = Number(about.match(/max-height: round\(down, 100svh - 50vh - (\d+)px, 1\.6em\);/)![1]);
+		const reserved = Number(about.match(/max-height: round\(down, 100svh - 50vh - (\d+)px - 1\.6em, 1\.6em\);/)![1]);
 		expect(about).toMatch(/line-height: 1\.6;/); // 行の途中で切れない
-		const name = 1.3 * 17 * 1.35 + 8; // 17 px は style.scss の f-3
-		expect(top + name).toBeLessThan(reserved - 16);
+		for (const em of [14, 17]) { // style.scss の初めの大きさと f-3
+			expect(top + 1.3 * em * 1.35 + 8).toBeLessThanOrEqual(reserved + 1.6 * 1.1 * em - 12);
+		}
 		// round() を使えないブラウザでは、6 行で切る
 		expect(about).toMatch(/max-height: 9\.6em;\s*max-height: round/);
 	});

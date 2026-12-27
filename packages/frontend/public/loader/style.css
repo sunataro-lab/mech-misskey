@@ -352,7 +352,7 @@ html[data-mech-visitor]:not([data-mech-splash=gears]) #splashAbout {
 	overflow: hidden;
 	margin: 0;
 	max-height: 9.6em;
-	max-height: round(down, 100svh - 50vh - 190px, 1.6em); /* 画面の下までに入る行の数 */
+	max-height: round(down, 100svh - 50vh - 140px - 1.6em, 1.6em); /* 画面の下までに入る行の数 */
 	font-size: 1.1em;
 	line-height: 1.6;
 	white-space: pre-line;
