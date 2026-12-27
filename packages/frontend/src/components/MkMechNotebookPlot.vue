@@ -13,6 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div :class="$style.xLabel">{{ drawing.xLabel }}</div>
 			<MkMfmLegend :class="$style.legend" :items="legend"/>
 			<div v-if="drawing.empty" :class="$style.warn">{{ i18n.ts._mech._plot.empty }}</div>
+			<div v-if="result.tempOffset" :class="$style.about">{{ i18n.ts._mech._notebook.tempOffset }}</div>
 		</template>
 		<div v-else :class="$style.pending"></div>
 	</template>
@@ -95,6 +96,12 @@ onBeforeUnmount(() => {
 .legend {
 	margin-top: 4px;
 	font-size: 85%;
+}
+
+.about {
+	margin-top: 4px;
+	font-size: 85%;
+	opacity: 0.75;
 }
 
 .warn {

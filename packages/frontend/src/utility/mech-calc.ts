@@ -188,6 +188,7 @@ function readUnit(src: string, start: number, flags: CalcFlags, unitMax: number)
 			if (info.tempOffset) flags.tempOffset = true;
 			return { q: { scale: info.unit.scale, dim: info.unit.dim, force: info.unit.hasForce }, text, end: e };
 		} catch (err) {
+			if (err instanceof CalcError) throw err;
 			// 一番長く読める頭の倍率が範囲の外なら、短く読み直さずに止める（短く読むと式の意味が変わる）
 			if (err instanceof UnitError && err.code === 'range') throw new CalcError('range');
 			if (err instanceof UnitError && err.code === 'unknownUnit') {

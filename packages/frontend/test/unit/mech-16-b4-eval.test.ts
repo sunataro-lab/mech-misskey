@@ -12,6 +12,8 @@ import { NOTEBOOK_LIMITS } from '@/utility/notebook-file.js';
 import { applyNotebookInputs, evaluateNotebook, figureNumber, setInputLine, setInputValue } from '@/utility/notebook-eval.js';
 import type { NotebookCellResult, NotebookRow } from '@/utility/notebook-eval.js';
 import { calcDimsOver, calcFunctionOf, compileCalc, evalCalc } from '@/utility/mech-calc.js';
+import { parseTransferFunction } from '@/utility/control.js';
+import { compileExpr, parseExpr } from '@/utility/mech-expr.js';
 
 const calc = (...lines: string[]): NotebookCell => ({ kind: 'calc', text: lines.join('\n') });
 const figure = (text: string): NotebookCell => ({ kind: 'figure', text });
@@ -341,5 +343,55 @@ describe('1 つの変数の関数', () => {
 	test('次元は x の値によらず決まる', () => {
 		expect(calcDimsOver(compileCalc('a*x^2'), env, 'x', [1, 0, 0, 0, 0, 0]).dim).toEqual([3, 0, 0, 0, 0, 0]);
 		expect(() => calcDimsOver(compileCalc('a^x'), env, 'x', [0, 0, 0, 0, 0, 0])).toThrow('dimPow');
+	});
+});
+
+describe('単位の長さの上限と、空白', () => {
+	// 39 文字。kg⁴·m⁴·s⁴·A³·K³
+	const long = 'kg*m*s*K*A*kg*m*s*K*A*kg*m*s*K*A*kg*s*m';
+	test('40 字の切れ目で、残りのべきや単位を数の式として読まない', () => {
+		expect(long).toHaveLength(39);
+		expect(last(`x = 2 ${long}`).value).toBe('2');
+		// 切ったまま読むと 2² = 4 になる
+		for (const tail of ['^2', '*K', '/s^2', '*(m/s)']) expect(last(`x = 2 ${long}${tail}`).error, tail).toEqual({ code: 'tooLong', detail: '40' });
+		// 単位の続きでなければ、今までどおり掛ける
+		expect(last(`x = 2 ${long}*3`).value).toBe('6');
+		expect(last('k = 3', `x = 2 ${long}*k`).value).toBe('6');
+		// かっこで分ければ読める
+		expect(last('x = (2 kg)*(3 m^2) → kg*m^2').value).toBe('6');
+	});
+	test('$[calc] の長さには上限が無い', () => {
+		const q = evalCalc(compileCalc(`2 ${long}^2`), new Map());
+		// 最後の m だけが 2 乗になる。長さの次元は 3 + 2
+		expect([q.v, q.dim.reduce((a, b) => a + b, 0)]).toEqual([2, 4 + 5 + 4 + 3 + 3]);
+	});
+	test('数と単位の間の空白が 2 つでも、入力欄になる', () => {
+		expect(last('a = 5  mm').input).toEqual({ value: 5, unit: 'mm' });
+		expect(setInputLine('a = 5  mm # x', 3)).toBe('a = 3  mm # x');
+		expect(setInputLine('a  =  -  5   mm', 3)).toBe('a  =  3   mm');
+	});
+});
+
+describe('温度の注記と、図の符号', () => {
+	const flag = (...lines: string[]) => kindOf('calc', calc(...lines)).flags.tempOffset;
+	test('°C に直して表示しただけでも、注記の印が付く', () => {
+		expect([flag('T = 300 K → °C'), flag('T = 300 K → K'), flag('T = 20 °C')]).toEqual([true, false, true]);
+		expect(last('T = 300 K → °C').value).toBe('300');
+	});
+	test('グラフの軸と、図に差し込む値', () => {
+		expect(kindOf('plot', plot('x', {}, { unit: '' })).tempOffset).toBe(false);
+		expect(kindOf('plot', plot('x', { unit: '°C' })).tempOffset).toBe(true);
+		expect(kindOf('figure', calc('T = 423 K'), figure('$[hx Th={T:°C}]'))).toMatchObject({ source: '$[hx Th=423]', tempOffset: true });
+		expect(kindOf('figure', calc('T = 423 K'), figure('$[hx Th={T:K}]'))).toMatchObject({ source: '$[hx Th=423]', tempOffset: false });
+	});
+	test('負の値の前に符号があれば知らせる。式の中ではそのまま入れる', () => {
+		const fig = (n: number, s: string) => kindOf('figure', calc(`a = ${n}`), figure(s));
+		for (const s of ['$[mohr sx=-{a} sy=0 txy=1]', '$[plot x^2 x=-{a},9]', '$[mohr sx=+{a} sy=0 txy=1]', '$[xbar 1 -{a} 2]']) expect(fig(-3, s).error, s).toEqual({ code: 'figureSign', detail: '{a}' });
+		expect(fig(3, '$[mohr sx=-{a} sy=0 txy=1]').source).toBe('$[mohr sx=-3 sy=0 txy=1]');
+		expect(fig(-3, '$[bode 1/(s-{a})]').source).toBe('$[bode 1/(s--3)]');
+		expect(fig(-3, '$[plot -{a}*x]').source).toBe('$[plot --3*x]');
+		// どちらも符号 2 つを読める（s − (−3) = s + 3、−(−3)·2 = 6）
+		expect(parseTransferFunction('1/(s--3)').den).toEqual([3, 1]);
+		expect(compileExpr(parseExpr('--3*x', ['x']))({ x: 2 })).toBe(6);
 	});
 });

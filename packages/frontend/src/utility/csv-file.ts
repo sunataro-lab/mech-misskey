@@ -216,15 +216,12 @@ type StyleHints = {
 	group: number;
 	/** 数として読めて、, のあるセルがある（1,234 のように、どちらでも読めるものも） */
 	comma: boolean;
-	/** decimal で読むと group と違う値になる行と、その値 */
-	rows: number[];
-	values: number[];
 };
 
-/** セルを group で読んだ値を返し、decimal と違えば手がかりに足す */
-function readCell(cell: string, row: number, hints: StyleHints): number {
+/** セルを 2 通りに読んだ値を返し、読み方の手がかりを数える */
+function readCell(cell: string, hints: StyleHints): { group: number; decimal: number } {
 	const group = csvNumber(cell, 'group');
-	if (!/[,.\uff0c\uff0e]/.test(cell)) return group;
+	if (!/[,.\uff0c\uff0e]/.test(cell)) return { group, decimal: group };
 	const decimal = csvNumber(cell, 'decimal');
 	const comma = /[,\uff0c]/.test(cell);
 	if (comma && (Number.isFinite(group) || Number.isFinite(decimal))) hints.comma = true;
@@ -233,11 +230,7 @@ function readCell(cell: string, row: number, hints: StyleHints): number {
 	} else if (Number.isFinite(decimal) && comma) {
 		hints.decimal++;
 	}
-	if (!Object.is(group, decimal)) {
-		hints.rows.push(row);
-		hints.values.push(decimal);
-	}
-	return group;
+	return { group, decimal };
 }
 
 /**
@@ -282,7 +275,14 @@ export async function readCsv(text: string, slicer: FileSlicer): Promise<CsvTabl
 	const reader = new CsvReader(text, delimiter);
 	const head: string[][] = [];
 	const values: Float64Array[] = [];
+	/** decimal で読んだ値。group と違うセルが出てくるまでは作らない */
+	const decimals: (Float64Array | null)[] = [];
 	const hints: StyleHints[] = [];
+	const grow = (old: Float64Array) => {
+		const grown = new Float64Array(capacity).fill(Number.NaN);
+		grown.set(old);
+		return grown;
+	};
 	let rows = 0;
 	let rowsCut = false;
 	let timedOut = false;
@@ -297,16 +297,23 @@ export async function readCsv(text: string, slicer: FileSlicer): Promise<CsvTabl
 		if (rows >= capacity) {
 			capacity *= 2;
 			for (let j = 0; j < values.length; j++) {
-				const grown = new Float64Array(capacity).fill(Number.NaN);
-				grown.set(values[j]);
-				values[j] = grown;
+				values[j] = grow(values[j]);
+				const old = decimals[j];
+				if (old != null) decimals[j] = grow(old);
 			}
 		}
 		while (values.length < row.length) {
 			values.push(new Float64Array(capacity).fill(Number.NaN));
-			hints.push({ decimal: 0, group: 0, comma: false, rows: [], values: [] });
+			decimals.push(null);
+			hints.push({ decimal: 0, group: 0, comma: false });
 		}
-		for (let j = 0; j < row.length; j++) values[j][rows] = readCell(row[j], rows, hints[j]);
+		for (let j = 0; j < row.length; j++) {
+			const { group, decimal } = readCell(row[j], hints[j]);
+			if (decimals[j] == null && !Object.is(group, decimal)) decimals[j] = values[j].slice();
+			values[j][rows] = group;
+			const other = decimals[j];
+			if (other != null) other[rows] = decimal;
+		}
 		if (head.length <= CSV_FILE_TABLE_ROWS) head.push(row);
 		rows++;
 		if (rows % 64 === 0 && slicer.due()) {
@@ -321,10 +328,7 @@ export async function readCsv(text: string, slicer: FileSlicer): Promise<CsvTabl
 		}
 	}
 	const styles = decideStyles(hints, delimiter);
-	for (const [j, h] of hints.entries()) {
-		if (styles[j] === 'decimal') h.rows.forEach((row, k) => { values[j][row] = h.values[k]; });
-	}
-	const trimmed = values.map(v => v.subarray(0, rows));
+	const trimmed = values.map((v, j) => (styles[j] === 'decimal' ? decimals[j] ?? v : v).subarray(0, rows));
 	return {
 		delimiter, head, rows,
 		columns: values.length,

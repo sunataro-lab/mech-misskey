@@ -15,6 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<Mfm :text="layer.source" :isNote="false"/>
 		</div>
 	</div>
+	<div v-if="result.tempOffset" :class="$style.about">{{ i18n.ts._mech._notebook.tempOffset }}</div>
 </div>
 </template>
 
@@ -25,6 +26,7 @@ import type { NotebookCellResult } from '@/utility/notebook-eval.js';
 import { notebookErrorText } from '@/utility/notebook-message.js';
 import { useNearby } from '@/utility/notebook-view.js';
 import { useMechStill } from '@/utility/mech-still.js';
+import { i18n } from '@/i18n.js';
 
 const props = defineProps<{
 	result: Extract<NotebookCellResult, { kind: 'figure' }>;
@@ -133,6 +135,12 @@ onBeforeUnmount(stop);
 	right: 0;
 	visibility: hidden;
 	pointer-events: none;
+}
+
+.about {
+	margin-top: 4px;
+	font-size: 85%;
+	opacity: 0.75;
 }
 
 .error {

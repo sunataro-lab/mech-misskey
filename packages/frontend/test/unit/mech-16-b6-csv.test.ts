@@ -12,6 +12,7 @@ import {
 	CSV_FILE_MAX_COLUMNS,
 	CSV_FILE_MAX_POINTS,
 	CSV_FILE_MAX_ROWS,
+	CSV_FILE_SHOWN_CELL,
 	CSV_FILE_TABLE_ROWS,
 	CsvBinaryError,
 	CsvReader,
@@ -22,6 +23,7 @@ import {
 	decodeCsv,
 	numericColumns,
 	readCsv,
+	shownCell,
 	sniffDelimiter,
 } from '@/utility/csv-file.js';
 import type { CsvDelimiter } from '@/utility/csv-file.js';
@@ -109,13 +111,76 @@ describe('区切りと数', () => {
 		expect(sniffDelimiter('one\ntwo\n')).toBe(',');
 		expect(sniffDelimiter('')).toBe(',');
 	});
-	test('数の読み方', () => {
-		expect(csvNumber(' -1.5e3 ', ',')).toBe(-1500);
-		expect(csvNumber('+.5', ',')).toBe(0.5);
-		expect(csvNumber('1,234,567.8', ',')).toBe(1234567.8);
-		expect(csvNumber('1,5', ';')).toBe(1.5);
-		for (const s of ['', ' ', '1,5', '12,34', '0x10', 'NaN', 'Infinity', '1e999', '1 2', '--1', '2026-12-25', '10%']) expect(csvNumber(s, ',')).toBeNaN();
+	test('列の数が同じなら、数として読める方を選ぶ', () => {
+		// , で切っても 3 列でそろう（0 | 5;1 | 5）
+		expect(sniffDelimiter('0,5;1,5\n1,0;2,5\n')).toBe(';');
+		expect(sniffDelimiter('0,5\t1,5\n1,0\t2,5\n')).toBe('\t');
+		expect(sniffDelimiter('Zeit, s;Kraft, N\n0,5;1,5\n1,0;2,5\n')).toBe(';');
+		expect(sniffDelimiter('1,234;5,678\n2,345;6,789\n')).toBe(';');
+		expect(sniffDelimiter('1,foo,a;b\n2,bar,c;d\n')).toBe(',');
 	});
+	test('数の読み方', () => {
+		expect(csvNumber(' -1.5e3 ', 'group')).toBe(-1500);
+		expect(csvNumber('+.5', 'group')).toBe(0.5);
+		expect(csvNumber('1,234,567.8', 'group')).toBe(1234567.8);
+		expect(csvNumber('1,5', 'decimal')).toBe(1.5);
+		expect(csvNumber('1.234.567,8', 'decimal')).toBe(1234567.8);
+		expect(csvNumber('1,5e-3', 'decimal')).toBe(0.0015);
+		expect(csvNumber('0,125', 'decimal')).toBe(0.125);
+		// 0 で始まる 3 桁の区切りは無い
+		expect(csvNumber('0,125', 'group')).toBeNaN();
+		expect(csvNumber('1,234.5', 'decimal')).toBeNaN();
+		for (const s of ['', ' ', '1,5', '12,34', '0x10', 'NaN', 'Infinity', '1e999', '1 2', '--1', '2026-12-25', '10%']) expect(csvNumber(s, 'group'), s).toBeNaN();
+	});
+	test('全角の数字と、マイナスの記号', () => {
+		expect(csvNumber('１２．５', 'group')).toBe(12.5);
+		expect(csvNumber('−３', 'group')).toBe(-3);
+		expect(csvNumber('－1.5Ｅ＋2', 'group')).toBe(-150);
+		expect(csvNumber('1，234', 'group')).toBe(1234);
+		expect(csvNumber('一二', 'group')).toBeNaN();
+	});
+});
+
+describe('小数点のコンマ', () => {
+	const column = async (text: string, j: number) => {
+		const t = await read(text);
+		return { delimiter: t.delimiter, comma: t.commas[j], values: Array.from(t.values[j]).slice(t.header ? 1 : 0) };
+	};
+	test('3 桁の小数を 1000 倍に読まない', async () => {
+		expect(await column('時間\t荷重\n0,000\t0,125\n0,100\t0,250\n', 1)).toEqual({ delimiter: '\t', comma: 'decimal', values: [0.125, 0.25] });
+		// 荷重の列だけでは決まらないので、時間の列の 0,5 に合わせる
+		expect(await column('時間\t荷重\n0,5\t1,234\n1,0\t2,345\n', 1)).toEqual({ delimiter: '\t', comma: 'decimal', values: [1.234, 2.345] });
+		// ; の表では、決め手が無ければ小数点とみる
+		expect(await column('t;P\n0;1,234\n1;12,345\n', 1)).toEqual({ delimiter: ';', comma: 'decimal', values: [1.234, 12.345] });
+		expect(await column('x,y\n1,"1,5"\n2,"2,5"\n', 1)).toEqual({ delimiter: ',', comma: 'decimal', values: [1.5, 2.5] });
+	});
+	test('桁の区切りの表は、今までどおり', async () => {
+		expect(await column('t,P\n0,"1,234"\n1,"12,345"\n', 1)).toEqual({ delimiter: ',', comma: 'group', values: [1234, 12345] });
+		// 1 つの列に 1,234.5 と 1,234 が混じる
+		expect(await column('t;P\n0;1,234.5\n1;1,234\n', 1)).toEqual({ delimiter: ';', comma: 'group', values: [1234.5, 1234] });
+		expect(await column('t;P\n0;1.234,5\n1;1.234\n', 1)).toEqual({ delimiter: ';', comma: 'decimal', values: [1234.5, 1234] });
+	});
+	test('列ごとに決める。コンマの無い表は印も付けない', async () => {
+		const t = await read('a;b;c\n1,5;1,234.5;7\n2,5;1,234;8\n');
+		expect(t.commas).toEqual(['decimal', 'group', null]);
+		expect(Array.from(t.values[1]).slice(1)).toEqual([1234.5, 1234]);
+		const plain = await read('a,b\n1.234,0.5\n2.345,0.6\n');
+		expect(plain.commas).toEqual([null, null]);
+		expect(Array.from(plain.values[0]).slice(1)).toEqual([1.234, 2.345]);
+	});
+	test('行が多くても、広げる前と後の値がそろう', async () => {
+		// 300 行目まで整数だけで、そのあとに小数点のコンマが出てくる（はじめの場所は 256 行分）
+		const lines = Array.from({ length: 2000 }, (_, i) => i < 300 ? `${i}\t1` : `${i}\t${i % 10},${100 + i % 900}`);
+		const t = await read(lines.join('\n'));
+		expect(t.values[1].length).toBe(2000);
+		expect([0, 299, 300, 511, 512, 1999].map(i => t.values[1][i])).toEqual([1, 1, 0.4, 1.611, 2.612, 9.299]);
+	});
+});
+
+test('表に出す字は、長ければ切る', () => {
+	expect(shownCell('x'.repeat(CSV_FILE_SHOWN_CELL))).toBe('x'.repeat(200));
+	expect(shownCell('x'.repeat(201))).toBe(`${'x'.repeat(200)}…`);
+	expect(shownCell(`${'x'.repeat(199)}😀y`)).toBe(`${'x'.repeat(199)}…`);
 });
 
 describe('readCsv', () => {

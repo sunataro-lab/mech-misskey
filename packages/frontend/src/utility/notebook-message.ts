@@ -42,6 +42,7 @@ export function notebookErrorText(err: NotebookError, kind: 'calc' | 'plot' | 'f
 		case 'figureUnknown': return i18n.tsx._mech._notebook._error.figureUnknown({ name });
 		case 'figureHole': return i18n.tsx._mech._notebook._error.figureHole({ hole: name });
 		case 'figureJoined': return i18n.tsx._mech._notebook._error.figureJoined({ hole: name });
+		case 'figureSign': return i18n.tsx._mech._notebook._error.figureSign({ hole: name });
 		case 'figureRange': return i18n.tsx._mech._notebook._error.figureRange({ name });
 	}
 }

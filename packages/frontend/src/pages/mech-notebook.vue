@@ -18,6 +18,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span :class="$style.usage">{{ i18n.tsx._mech._notebook.usage({ size: bytes(size, 1), max: bytes(NOTEBOOK_LIMITS.fileBytes), cells: state.items.length, maxCells: NOTEBOOK_LIMITS.cells }) }}</span>
 				</div>
 				<div v-if="problem != null" role="alert" :class="$style.error"><i class="ti ti-alert-triangle"></i> {{ problemText }}<br>{{ i18n.ts._mech._notebook._problem.blocked }}</div>
+				<div v-if="kept.length > 0" role="status" :class="$style.kept">
+					<div><i class="ti ti-copy"></i> {{ i18n.ts._mech._notebook.otherTab }}</div>
+					<div v-for="k in kept" :key="k.id" :class="$style.bar" data-kept>
+						<b :class="$style.keptTitle">{{ keptTitle(k) }}</b>
+						<MkTime :time="k.at" :class="$style.note"/>
+						<MkButton small :disabled="problem != null" @click="openKept(k)">{{ i18n.ts._mech._notebook._file.view }}</MkButton>
+						<button v-tooltip="i18n.ts.delete" class="_button" :class="[$style.tool, $style.danger]" type="button" :aria-label="i18n.ts.delete" @click="deleteKept(k)"><i class="ti ti-trash"></i></button>
+					</div>
+				</div>
 			</div>
 
 			<div v-if="state.items.length === 0" :class="$style.empty">{{ i18n.ts._mech._notebook.empty }}</div>
@@ -84,10 +93,13 @@ import { NOTEBOOK_CELL_KINDS, NOTEBOOK_FILE_SUFFIX, NOTEBOOK_HANDOFF_KEY, NOTEBO
 import type { Notebook, NotebookCell, NotebookCellKind } from '@/utility/notebook-file.js';
 import { notebookProblemText, notebookReadErrorText } from '@/utility/notebook-message.js';
 import { NOTEBOOK_SAMPLES, buildNotebookSample } from '@/utility/notebook-samples.js';
+import { NOTEBOOK_KEPT_KEY, NOTEBOOK_STORAGE_KEY, dropKept, keepNotebook, loadNotebook, readKept, saveNotebook } from '@/utility/notebook-store.js';
+import type { KeptNotebook } from '@/utility/notebook-store.js';
 import { useNotebookResults } from '@/utility/notebook-view.js';
 import type { NotebookItem } from '@/utility/notebook-view.js';
 import { fetchWithLimit } from '@/utility/stl.js';
 import { chooseDriveFile, uploadFile } from '@/utility/drive.js';
+import { genId } from '@/utility/id.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
@@ -106,9 +118,6 @@ const ICONS: Record<NotebookCellKind, string> = {
 	plot: 'ti ti-chart-line',
 	figure: 'ti ti-photo',
 };
-const STORAGE_KEY = 'miux:mechNotebook';
-/** 読めなかった保存の退避先（空のノートブックで上書きして消さないため） */
-const UNREADABLE_KEY = 'miux:mechNotebookUnreadable';
 const UNDO_LIMIT = 50;
 /** 同じ欄を続けて変えたとき、元に戻す 1 回にまとめる間 [ms] */
 const MERGE_MS = 1000;
@@ -129,16 +138,15 @@ function toBook(s: State): Notebook {
 	return { type: 'mech-notebook', version: 1, title: s.title, cells: s.items.map(i => i.cell) };
 }
 
-/** この端末に最後に保存した文字列（ほかのページが書き換えたかの見分けに使う） */
+/** 最後に読んだか書いた、端末の保存（ほかのタブが書き換えたかの見分けに使う） */
 let saved: string | null = null;
+/** この編集の印。ほかのタブの内容を受け取ったら、別の編集として付け直す */
+let editId = genId();
 
 function loadSaved(): Notebook {
-	saved = miLocalStorage.getItem(STORAGE_KEY);
-	if (saved == null) return emptyNotebook();
-	const r = parseNotebook(saved);
-	if (r.ok) return r.book;
-	miLocalStorage.setItem(UNREADABLE_KEY, saved);
-	return emptyNotebook();
+	const { json: text, read } = loadNotebook();
+	saved = text;
+	return read?.ok ? read.book : emptyNotebook();
 }
 
 const state = shallowRef<State>(toState(loadSaved()));
@@ -201,9 +209,10 @@ function flushSave(): void {
 	// 上限を超えている間は、読み直せないので保存しない（前の保存が残る）
 	if (problem.value != null || json.value === saved) return;
 	try {
-		miLocalStorage.setItem(STORAGE_KEY, json.value);
+		saveNotebook(json.value, saved, editId);
 		saved = json.value;
 		notSavedShown = false;
+		updateKept();
 	} catch {
 		if (!notSavedShown) os.toast(i18n.ts._mech._notebook.notSaved);
 		notSavedShown = true;
@@ -214,11 +223,67 @@ watch(state, () => {
 	saveTimer ??= window.setTimeout(flushSave, SAVE_DELAY_MS);
 });
 
+/** 別のタブが保存して、この編集とぶつかった内容 */
+const kept = shallowRef<readonly KeptNotebook[]>([]);
+
+function updateKept(): void {
+	kept.value = readKept().filter(k => k.id !== editId).reverse();
+}
+
+updateKept();
+
 /** 裏に回っているあいだに、別に開いた同じページが保存していれば、それに合わせる */
 function syncSaved(): void {
-	if (saveTimer != null || miLocalStorage.getItem(STORAGE_KEY) === saved) return;
-	change(toState(loadSaved()));
+	const now = miLocalStorage.getItem(NOTEBOOK_STORAGE_KEY);
+	if (saveTimer == null && now != null && now !== saved) {
+		change(toState(loadSaved()));
+		editId = genId();
+		editing.value = new Set();
+	}
+	updateKept();
+}
+
+/** ほかのタブが保存した。ここで何も変えていなければ合わせる。変えていれば、次に保存するときに見比べる */
+function onStorage(ev: StorageEvent): void {
+	if (ev.key === NOTEBOOK_KEPT_KEY) updateKept();
+	if (ev.key !== NOTEBOOK_STORAGE_KEY || ev.newValue == null || ev.newValue === saved) return;
+	if (undoStack.value.length > 0 || redoStack.value.length > 0 || editing.value.size > 0 || !parseNotebook(ev.newValue).ok) return;
+	state.value = toState(loadSaved());
+}
+
+function keptTitle(k: KeptNotebook): string {
+	const r = parseNotebook(k.json);
+	return r.ok && r.book.title.trim() !== '' ? r.book.title : i18n.ts.untitled;
+}
+
+/** 取り分けた内容を開き、いまの内容と入れ替える */
+function openKept(k: KeptNotebook): void {
+	const r = parseNotebook(k.json);
+	if (!r.ok) {
+		os.alert({ type: 'error', text: notebookReadErrorText(r) });
+		return;
+	}
+	flushSave();
+	try {
+		if (!isUntouched()) keepNotebook(editId, json.value);
+	} catch {
+		os.toast(i18n.ts._mech._notebook.notSaved);
+		return;
+	}
+	editId = genId();
 	editing.value = new Set();
+	change(toState(r.book));
+	// 保存すると、開いた方は取り分けから外れる
+	saveTimer ??= window.setTimeout(flushSave, SAVE_DELAY_MS);
+	flushSave();
+	updateKept();
+}
+
+async function deleteKept(k: KeptNotebook): Promise<void> {
+	const { canceled } = await os.confirm({ type: 'warning', text: i18n.tsx.deleteAreYouSure({ x: keptTitle(k) }) });
+	if (canceled) return;
+	dropKept(k.json);
+	updateKept();
 }
 
 //#endregion
@@ -315,11 +380,14 @@ function setInput(id: number, line: number, value: number): void {
 
 //#region 開く・保存・共有
 
+/** 空か、サンプルのままか */
+function isUntouched(): boolean {
+	return isBlankNotebook(toBook(state.value)) || NOTEBOOK_SAMPLES.some(s => serializeNotebook(buildNotebookSample(s)) === json.value);
+}
+
 /** 置き換える。書きかけがあれば、先に聞く */
 async function replaceWith(book: Notebook): Promise<void> {
-	const current = toBook(state.value);
-	const untouched = isBlankNotebook(current) || NOTEBOOK_SAMPLES.some(s => serializeNotebook(buildNotebookSample(s)) === json.value);
-	if (!untouched && serializeNotebook(book) !== json.value) {
+	if (!isUntouched() && serializeNotebook(book) !== json.value) {
 		const { canceled } = await os.confirm({ type: 'warning', title: i18n.ts._mech._notebook.replaceConfirm, text: i18n.ts._mech._notebook.replaceNote });
 		if (canceled) return;
 	}
@@ -433,6 +501,7 @@ async function share(): Promise<void> {
 
 onMounted(() => {
 	window.addEventListener('pagehide', flushSave);
+	window.addEventListener('storage', onStorage);
 	takeHandoff();
 });
 onActivated(() => {
@@ -447,6 +516,7 @@ onBeforeUnmount(() => {
 	flushSave();
 	imageAbort?.abort();
 	window.removeEventListener('pagehide', flushSave);
+	window.removeEventListener('storage', onStorage);
 });
 
 definePage(() => ({
@@ -533,6 +603,20 @@ definePage(() => ({
 	&:hover {
 		background: var(--MI_THEME-buttonHoverBg);
 	}
+}
+
+.kept {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding-top: 8px;
+	border-top: solid 1px var(--MI_THEME-divider);
+	font-size: 85%;
+}
+
+.keptTitle {
+	min-width: 0;
+	overflow-wrap: anywhere;
 }
 
 .empty {

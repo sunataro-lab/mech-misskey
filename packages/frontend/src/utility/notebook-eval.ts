@@ -530,8 +530,8 @@ function fillFigure(text: string, scope: Scope): { source: string; tempOffset: b
 		const info = unit === '' ? { unit: { scale: 1, dim: NO_DIM, offset: null, hasForce: false }, angle: false, hz: false, tempOffset: false } : readCalcUnit(unit);
 		const s = figureNumber(calcValueIn(q, info));
 		if (s == null) throw new NotebookEvalError('figureRange', m[1]);
-		// 引数の値の頭（L=-{x} など）に符号が 2 つ続くと、数として読めない。式の途中（s-{a}）は読める
-		if (s.startsWith('-') && /(?:^|[\s=,;])[+\-−]$/.test(whole.slice(0, at))) throw new NotebookEvalError('figureSign', hole);
+		// 引数の値（L=-{x} など）は、符号が 2 つ続くと数として読めない。式の中（s-{a}、-{a}*x）は読める
+		if (s.startsWith('-') && /[\s=,;][+\-−]$/.test(whole.slice(0, at)) && !/^(?:\s*[*/^+]|[-−(])/.test(whole.slice(at + hole.length))) throw new NotebookEvalError('figureSign', hole);
 		if (info.tempOffset) tempOffset = true;
 		return s;
 	});
