@@ -623,6 +623,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<template #label><SearchLabel>{{ i18n.ts.useSystemFont }}</SearchLabel></template>
 							</MkSwitch>
 						</SearchMarker>
+
+						<!-- Mech-Misskey で追加 -->
+						<SearchMarker :keywords="['splash', 'loading', 'startup', 'boot', 'gear', 'blueprint']">
+							<MkRadios
+								v-model="mechSplash"
+								:options="[
+									{ value: null, label: i18n.ts._mech._splash.blueprint },
+									{ value: 'gears', label: i18n.ts._mech._splash.gears },
+								]"
+							>
+								<template #label><SearchLabel>{{ i18n.ts._mech._splash.label }}</SearchLabel></template>
+								<template #caption><SearchText>{{ i18n.ts._mech._splash.caption }}</SearchText></template>
+							</MkRadios>
+						</SearchMarker>
 					</div>
 				</MkFolder>
 			</SearchMarker>
@@ -981,6 +995,8 @@ const makeEveryTextElementsSelectable = prefer.model('makeEveryTextElementsSelec
 
 const fontSize = ref(miLocalStorage.getItem('fontSize') as '1' | '2' | '3' | null);
 const useSystemFont = ref(miLocalStorage.getItem('useSystemFont') != null);
+/** 起動画面（Mech-Misskey で追加）。null が設計図。読むのは public/loader/boot.js */
+const mechSplash = ref<'gears' | null>(miLocalStorage.getItem('miux:mechSplash') === 'gears' ? 'gears' : null);
 
 watch(lang, () => {
 	miLocalStorage.setItem('lang', lang.value as string);
@@ -999,6 +1015,14 @@ watch(useSystemFont, () => {
 		miLocalStorage.setItem('useSystemFont', 't');
 	} else {
 		miLocalStorage.removeItem('useSystemFont');
+	}
+});
+
+watch(mechSplash, () => {
+	if (mechSplash.value == null) {
+		miLocalStorage.removeItem('miux:mechSplash');
+	} else {
+		miLocalStorage.setItem('miux:mechSplash', mechSplash.value);
 	}
 });
 

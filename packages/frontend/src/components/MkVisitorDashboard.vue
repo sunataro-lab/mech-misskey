@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div v-if="instance" :class="$style.root">
 	<div :class="[$style.main, $style.panel]">
-		<img :src="instance.iconUrl || '/favicon.ico'" alt="" :class="$style.mainIcon"/>
+		<img :src="getInstanceIconUrl()" alt="" :class="$style.mainIcon"/>
 		<button class="_button _acrylic" :class="$style.mainMenu" @click="showMenu"><i class="ti ti-dots"></i></button>
 		<div :class="$style.mainFg">
 			<h1 :class="$style.mainTitle">
@@ -46,8 +46,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkStreamingNotesTimeline src="local"/>
 		</div>
 	</div>
-	<div v-if="instance.clientOptions.showActivitiesForVisitor !== false" :class="$style.panel">
-		<XActiveUsersChart/>
+	<div v-if="instance.clientOptions.showActivitiesForVisitor !== false" :class="[$style.panel, $style.chart]">
+		<MkLazy><XActiveUsersChart/></MkLazy>
 	</div>
 </div>
 </template>
@@ -64,6 +64,7 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
 import MkNumber from '@/components/MkNumber.vue';
+import { getInstanceIconUrl } from '@/utility/small-icon.js';
 import { openInstanceMenu } from '@/ui/_common_/common.js';
 
 const XActiveUsersChart = defineAsyncComponent(() => import('@/components/MkVisitorDashboard.ActiveUsersChart.vue'));
@@ -193,6 +194,10 @@ function showMenu(ev: PointerEvent) {
 
 .tl {
 	overflow: clip;
+}
+
+.chart {
+	min-height: 200px; // 見えてから読むので、届くまでの場所を取る
 }
 
 .tlHeader {

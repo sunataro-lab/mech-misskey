@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: syuilo and misskey-project
 SPDX-License-Identifier: AGPL-3.0-only
 -->
 
-<!-- 入口の画面の場面（Mech-Misskey で追加）。時刻で変わる空の前で、歯車が回り、ロケットが右上へ飛び立つ -->
+<!-- 入口の画面の場面（Mech-Misskey で追加）。時刻で変わる空の前で、歯車が回り、傾けた 2 本の軌道を星とロケットが回る -->
 
 <template>
 <div :class="{ [$style.moving]: moving, [$style.paused]: !active, [$style.appear]: appear }">
@@ -11,63 +11,49 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<svg v-if="sky.starOpacity > 0" :class="$style.stars" :style="{ opacity: sky.starOpacity }" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
 			<circle v-for="(s, i) in STARS" :key="i" :cx="s.x * 1600" :cy="s.y * 1000" :r="s.r" :opacity="s.o" fill="#fff"/>
 		</svg>
-		<div v-if="sky.sunOpacity > 0" :class="$style.sun" :style="{ left: `${sky.sunX}%`, top: `${sky.sunY}%`, opacity: sky.sunOpacity, '--sun': sky.sun }"></div>
+		<div v-if="sky.sunOpacity > 0" :class="$style.sun" :style="{ left: `${sky.sunX}%`, top: `max(${sky.sunY}%, 190px)`, opacity: sky.sunOpacity, '--sun': sky.sun }"></div>
 	</div>
 
 	<div :class="[$style.stage, narrow ? $style.strip : $style.wide]" aria-hidden="true">
 		<div ref="sceneEl" :class="$style.scene">
+			<!-- 重なりの順は orbitLayer() -->
 			<div v-for="gear in gears" :key="gear.z" :class="$style.gear" :style="gear.place">
-				<div :class="[$style.spin, $style.body]" :style="gear.body">
-					<!-- 上が青、下が黒の明るさは、歯車が回っても動かさない -->
-					<div :class="[$style.spin, $style.shade]" :style="gear.shade"></div>
-				</div>
-				<svg :class="$style.spin" :style="gear.spin" :viewBox="gear.viewBox">
-					<defs>
-						<!-- 2 × 2 の綾織り。4 本で 1 組、1 段ごとに 1 本ずれる -->
-						<pattern :id="`${id}-twill-${gear.z}`" width="2" height="2" patternUnits="userSpaceOnUse">
-							<path d="M0 0h1v.5H0zM.5 .5h1v.5h-1zM1 1h1v.5H1zM1.5 1.5H2V2h-.5zM0 1.5h.5V2H0z" fill="#fff" opacity=".15"/>
-							<path d="M0 .47h1M.5 .97h1M1 1.47h1M1.5 1.97H2M0 1.97h.5M1.03 0v.5M1.53 .5v.5M.03 1v.5M.53 1.5v.5" stroke="#000" stroke-width=".06" opacity=".3"/>
-						</pattern>
-					</defs>
-					<path :d="gear.path" fill-rule="evenodd" :fill="`url(#${id}-twill-${gear.z})`" stroke="#9fd0f7" stroke-opacity=".8" stroke-width=".22" stroke-linejoin="round"/>
-					<circle :r="gear.z / 2 - 2.2" fill="none" stroke="#9fd0f7" stroke-opacity=".35" stroke-width=".18"/>
-				</svg>
+				<div :class="$style.spin" :style="gear.spin"></div>
 			</div>
-			<div :class="$style.heading">
-				<div :class="[$style.rocket, { [$style.takeoff]: fromRest }]">
-					<!-- 炎は別の svg にする（svg の中の要素を動かすと、毎コマ描き直しになる） -->
-					<svg :class="$style.flame" :viewBox="ROCKET_VIEW.join(' ')"><path d="M-66-9C-88-13-106-6-124 0C-106 6-88 13-66 9Z" fill="#fff2b8"/></svg>
-					<svg :viewBox="ROCKET_VIEW.join(' ')">
-						<path v-for="(s, i) in ROCKET_SHAPES" :key="i" :d="s.d" :fill="s.fill"/>
-					</svg>
-				</div>
-			</div>
+			<div :class="$style.lines" :style="{ zIndex: 100, backgroundImage: lines.back }"></div>
+			<div :class="$style.lines" :style="{ zIndex: 1001, backgroundImage: lines.front }"></div>
+			<div ref="starEl" :class="$style.star"></div>
+			<canvas ref="rocketEl" :class="$style.rocket" :width="narrow ? 256 : 720" :height="narrow ? 256 : 720"></canvas>
 		</div>
 	</div>
 
-	<!-- 帯が画面の外にある間は、止めるものが無く、カードにかぶるだけなので隠す -->
-	<button v-show="inView" v-tooltip="label" class="_button" :class="$style.button" type="button" :aria-label="label" @click="toggle" @keydown.enter.stop>
+	<!-- 帯が画面の外にある間は、止めるものが無く、カードにかぶるだけなので消す -->
+	<button v-if="inView" v-tooltip="label" class="_button" :class="$style.button" type="button" :aria-label="label" @click="toggle" @keydown.enter.stop>
 		<i :class="moving ? 'ti ti-player-pause' : 'ti ti-player-play'"></i>
 	</button>
 </div>
 </template>
 
 <script lang="ts" setup>
-import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, useId, useTemplateRef, watch } from 'vue';
+import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue';
 import type { CSSProperties } from 'vue';
 import { i18n } from '@/i18n.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { prefer } from '@/preferences.js';
 import { cssRgb, localSun, skyColors, skyGradient, stars, sunPlace } from '@/utility/mech-sky.js';
-import { ROCKET_BODY, ROCKET_TAIL, ROCKET_VIEW, cssDataUri, entranceGearHoles, entranceGearOutline, entranceGears, gearHalfSize } from '@/utility/mech-entrance-art.js';
+import { ENTRANCE_MODULE, GEAR_DAY, GEAR_NIGHT, cssDataUri, entranceOrbits, flatGear, gearSize, gearTrain, orbitLines } from '@/utility/mech-entrance-art.js';
+import { drawRocket, orbitAt, orbitLayer } from '@/utility/mech-rocket.js';
 
 /** 停止・再生のボタンで選んだほう。'on' か 'off'。押していなければ無い */
 const CHOICE_KEY = 'miux:mechEntranceMotion';
 const STARS = stars(80);
-const ROCKET_SHAPES = [...ROCKET_TAIL, ...ROCKET_BODY];
+/** 1 周の秒数。軌道 1 本に 1 つずつ、内側を星、外側をロケットが回る */
+const STAR_PERIOD = 34;
+const ROCKET_PERIOD = 24;
 
-const id = useId();
 const sceneEl = useTemplateRef('sceneEl');
+const starEl = useTemplateRef('starEl');
+const rocketEl = useTemplateRef('rocketEl');
 
 //#region 動かすか
 const reduceQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -85,14 +71,11 @@ const active = computed(() => moving.value && pageVisible.value && activated.val
 
 /** はじめから動くときだけ、歯車をゆっくり現す */
 const appear = moving.value;
-/** 1 枚の絵から動かしたときは、ロケットをその場から飛ばす */
-const fromRest = ref(false);
 
 const label = computed(() => moving.value ? i18n.ts._mech._entrance.pause : i18n.ts._mech._entrance.play);
 
 function toggle(): void {
 	const next = !moving.value;
-	fromRest.value = next;
 	choice.value = next;
 	miLocalStorage.setItem(CHOICE_KEY, next ? 'on' : 'off');
 }
@@ -141,35 +124,103 @@ function onNarrowChange(): void {
 	narrow.value = narrowQuery.matches;
 }
 
-const gears = computed(() => entranceGears(narrow.value
-	? [{ z: 14, direction: -12 }, { z: 18, direction: 170 }]
-	: [{ z: 14, direction: -40 }, { z: 18, direction: 50 }],
-).map((g) => {
-	const half = gearHalfSize(g.z);
-	const path = entranceGearOutline(g.z, g.rotation) + entranceGearHoles(g.z, g.rotation);
-	const viewBox = `${-half} ${-half} ${2 * half} ${2 * half}`;
-	const mask = `url("${cssDataUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}"><path fill-rule="evenodd" d="${path}"/></svg>`)}")`;
-	const spin = (reverse: boolean): CSSProperties => ({
-		animationDuration: `${Math.abs(g.period)}s`,
-		animationDirection: (g.period < 0) === reverse ? 'normal' : 'reverse',
-	});
-	return {
-		z: g.z,
-		path,
-		viewBox,
-		// --m はモジュール 1 の長さ
-		place: {
-			left: `calc(50% + var(--m) * ${g.x - half})`,
-			top: `calc(50% + var(--m) * ${g.y - half})`,
-			width: `calc(var(--m) * ${2 * half})`,
-			height: `calc(var(--m) * ${2 * half})`,
-		} satisfies CSSProperties,
-		body: { ...spin(false), maskImage: mask, WebkitMaskImage: mask } satisfies CSSProperties,
-		shade: spin(true),
-		spin: spin(false),
-	};
-}));
+/** 夜の色にするか（星がはっきり見えるころから）。夕方は昼の色のまま */
+const night = computed(() => sky.value.starOpacity > 0.5);
 
+/** 単位 --u の長さ */
+const u = (v: number): string => `calc(var(--u) * ${v.toFixed(2)})`;
+const image = (svg: string): string => `url("${cssDataUri(svg)}")`;
+
+const lines = computed(() => ({ back: image(orbitLines(false, narrow.value)), front: image(orbitLines(true, narrow.value)) }));
+
+const gears = computed(() => {
+	const colors = night.value ? [GEAR_NIGHT.main, GEAR_NIGHT.upper, GEAR_NIGHT.amber] : [GEAR_DAY.mist, GEAR_DAY.pale, GEAR_DAY.amber];
+	return gearTrain({ z: 40, period: 44 }, narrow.value
+		? [{ z: 25, direction: -12 }, { z: 19, direction: 170 }]
+		: [{ z: 25, direction: -50 }, { z: 19, direction: 40 }],
+	).map((g, i) => {
+		const size = gearSize(g.z) * ENTRANCE_MODULE;
+		return {
+			z: g.z,
+			place: {
+				left: u(g.x * ENTRANCE_MODULE - size / 2),
+				top: u(g.y * ENTRANCE_MODULE - size / 2),
+				width: u(size),
+				height: u(size),
+				rotate: `${g.rotation}deg`,
+				// 奥と手前が入れ替わる所に掛かる歯車（広い画面の右上、帯の左）は、軌道の線と奥の物のうしろに置く
+				zIndex: i === (narrow.value ? 2 : 1) ? 1 : 1000,
+			} satisfies CSSProperties,
+			spin: {
+				backgroundImage: image(flatGear(g.z, colors[i], [8, 6, 5][i])),
+				animationDuration: `${Math.abs(g.period)}s`,
+				animationDirection: g.period < 0 ? 'reverse' : 'normal',
+			} satisfies CSSProperties,
+		};
+	});
+});
+//#endregion
+
+//#region 軌道を回る星とロケット
+/** 場面の時刻 [s]。止まっている間は進めない。初めはロケットが手前の見やすい所にいる */
+let clock = 17.5;
+let lastFrame: number | null = null;
+let raf: number | null = null;
+
+function moveTo(el: HTMLElement, a: number, [x, y, z]: [number, number, number], scale = 1): void {
+	el.style.transform = `translate(${u(x)}, ${u(y)}) scale(${scale.toFixed(3)})`;
+	el.style.zIndex = String(orbitLayer(a, z));
+}
+
+function draw(): void {
+	const orbits = entranceOrbits(narrow.value);
+	if (starEl.value != null) {
+		const a = -2 * Math.PI * (clock / STAR_PERIOD + 0.385);
+		const { p } = orbitAt(orbits.star, a);
+		moveTo(starEl.value, a, p, 1 + 0.2 * p[2] / orbits.star.radius);
+	}
+	const canvas = rocketEl.value;
+	const ctx = canvas?.getContext('2d');
+	if (canvas == null || ctx == null) return;
+	const a = -2 * Math.PI * clock / ROCKET_PERIOD;
+	const { p, u: heading } = orbitAt(orbits.rocket, a);
+	const size = 0.92 * (1 + 0.26 * p[2] / orbits.rocket.radius);
+	const px = canvas.width / 360;
+	ctx.setTransform(px, 0, 0, px, canvas.width / 2, canvas.height / 2);
+	ctx.clearRect(-180, -180, 360, 360);
+	ctx.translate(-22 * size * heading[0], -22 * size * heading[1]); // 機体の真ん中を軌道の線に合わせる
+	drawRocket(ctx, heading, clock * 0.55, size, 1 + 0.07 * Math.sin(clock * 23) + 0.05 * Math.sin(clock * 37));
+	moveTo(canvas, a, p);
+}
+
+function onFrame(time: number): void {
+	// 間が空いたとき（タブの切り替えなど）に飛ばないようにする
+	if (lastFrame != null) clock += Math.min(0.1, (time - lastFrame) / 1000);
+	lastFrame = time;
+	draw();
+	raf = window.requestAnimationFrame(onFrame);
+}
+
+function stopFrames(): void {
+	if (raf != null) window.cancelAnimationFrame(raf);
+	raf = null;
+	lastFrame = null;
+}
+
+onMounted(() => {
+	draw();
+	watch(active, (v) => {
+		stopFrames();
+		if (v) raf = window.requestAnimationFrame(onFrame);
+	}, { immediate: true });
+	// canvas の大きさが変わると中身が消えるので、描き直す
+	watch(narrow, draw, { flush: 'post' });
+});
+
+onUnmounted(stopFrames);
+//#endregion
+
+//#region 見えているか
 // 狭い画面の帯は、スクロールで画面の外に出たときと、狭くて出せないときに止める
 let observer: IntersectionObserver | null = null;
 
@@ -208,23 +259,6 @@ onUnmounted(() => {
 
 @keyframes appear {
 	from { opacity: 0; }
-}
-
-// 飛ぶのは初めの 3.4 秒。残りは画面の外で待つ
-@keyframes fly {
-	0% { transform: translateX(var(--from)); animation-timing-function: cubic-bezier(0.35, 0.2, 0.75, 0.65); }
-	22% { transform: translateX(var(--to)); }
-	100% { transform: translateX(var(--to)); }
-}
-
-@keyframes takeoff {
-	from { transform: translateX(0); }
-	to { transform: translateX(var(--to)); }
-}
-
-@keyframes flame {
-	from { transform: scaleX(0.8); }
-	to { transform: scaleX(1.25); }
 }
 
 .sky {
@@ -272,17 +306,13 @@ onUnmounted(() => {
 }
 
 .scene {
-	--d: min(56cqw, 52cqh); // 大きい歯車の直径
-	--m: calc(var(--d) / 30);
-	--from: calc(-64cqh - var(--d) * 0.35);
-	--to: calc(64cqh + var(--d));
+	--u: calc(min(56cqw, 54cqh) / 487); // 真ん中の歯車の直径が 487
 	position: absolute;
 	inset: 0;
+	isolation: isolate;
 
 	.strip > & {
-		--d: min(82cqh, 44cqw);
-		--from: calc(var(--d) * -2);
-		--to: calc(var(--d) * 2.6);
+		--u: calc(min(72cqh, 44cqw) / 487);
 
 		@container (max-width: 130px) {
 			display: none;
@@ -290,23 +320,28 @@ onUnmounted(() => {
 	}
 }
 
-.gear {
+.gear,
+.lines,
+.star,
+.rocket {
 	position: absolute;
+	translate: 50cqw 52cqh; // 場面の原点（真ん中の歯車の軸）
 
+	.strip & {
+		translate: 50cqw 50cqh;
+	}
+}
+
+.gear {
 	.appear > .stage > .scene > & {
 		animation: appear 0.8s ease 0.2s backwards;
-	}
-
-	> svg {
-		position: absolute;
-		inset: 0;
-		width: 100%;
-		height: 100%;
-		overflow: visible;
 	}
 }
 
 .spin {
+	width: 100%;
+	height: 100%;
+	background: center / contain no-repeat;
 	animation: spin 70s linear infinite;
 
 	.paused & {
@@ -314,81 +349,51 @@ onUnmounted(() => {
 	}
 }
 
-.body {
-	position: absolute;
-	inset: 0;
-	mask-size: 100% 100%;
+.lines {
+	left: calc(var(--u) * -500);
+	top: calc(var(--u) * -500);
+	width: calc(var(--u) * 1000);
+	height: calc(var(--u) * 1000);
+	background: center / contain no-repeat;
 }
 
-.shade {
-	position: absolute;
-	inset: 0;
+.star,
+.rocket {
+	--k: 1;
+	width: calc(var(--u) * var(--w));
+	height: calc(var(--u) * var(--w));
+	left: calc(var(--u) * var(--w) / -2);
+	top: calc(var(--u) * var(--w) / -2);
+
+	.strip & {
+		--k: 1.25; // 帯では小さくなりすぎるので、少し大きめにする
+	}
+
+	.moving & {
+		will-change: transform;
+	}
+}
+
+.star {
+	--w: calc(30 * var(--k));
 	border-radius: 50%;
-	background: linear-gradient(180deg, #49a8f0 4%, #2468b8 34%, #17325e 62%, #0c111b 92%);
-}
-
-.heading {
-	position: absolute;
-	left: 50%;
-	top: 50%;
-	width: 0;
-	height: 0;
-	transform: rotate(-54deg);
+	background: radial-gradient(circle at 34% 28%, #fff, #f0a55c 55%, color-mix(in srgb, #f0a55c, #5a7fa8 45%));
 }
 
 .rocket {
-	--w: calc(var(--d) * 1.15);
-	position: absolute;
-	width: var(--w);
-	height: calc(var(--w) * 132 / 424);
-	// 本体の真ん中を原点に合わせる（絵の範囲は ROCKET_VIEW）
-	left: calc(var(--w) * -322 / 424);
-	top: calc(var(--w) * -66 / 424);
-
-	> svg {
-		position: absolute;
-		inset: 0;
-		width: 100%;
-		height: 100%;
-	}
-
-	.moving & {
-		animation: fly 15.5s linear 0.9s infinite backwards;
-
-		&.takeoff {
-			animation: takeoff 1.8s cubic-bezier(0.5, 0, 0.85, 0.6) forwards, fly 15.5s linear 13s infinite;
-		}
-	}
-
-	.moving.paused & {
-		animation-play-state: paused;
-	}
-}
-
-.flame {
-	transform-origin: calc((322 - 66) / 424 * 100%) 50%; // 噴き出し口
-	visibility: hidden;
-
-	.moving & {
-		visibility: visible;
-		animation: flame 0.14s ease-in-out infinite alternate;
-	}
-
-	.moving.paused & {
-		animation-play-state: paused;
-	}
+	--w: calc(360 * var(--k));
 }
 
 .button {
 	position: fixed;
-	right: 16px;
-	bottom: 16px;
-	z-index: 1; // カードとサーバーの一覧より手前
+	right: max(16px, env(safe-area-inset-right, 0px));
+	bottom: max(16px, env(safe-area-inset-bottom, 0px));
+	z-index: 2; // カードの中身（1）とサーバーの一覧より手前
 	width: 36px;
 	height: 36px;
 	border-radius: 100%;
 	color: var(--MI_THEME-fg);
-	background: color(from var(--MI_THEME-panel) srgb r g b / 0.6);
+	background: color(from var(--MI_THEME-panel) srgb r g b / 0.85);
 	-webkit-backdrop-filter: var(--MI-blur, blur(15px));
 	backdrop-filter: var(--MI-blur, blur(15px));
 
@@ -397,8 +402,9 @@ onUnmounted(() => {
 	}
 
 	&:focus-visible {
-		outline: solid 2px var(--MI_THEME-focus);
-		outline-offset: 2px;
+		// 外側は時刻で色が変わる空なので、ボタンの内側に描く
+		outline: solid 2px var(--MI_THEME-fg);
+		outline-offset: -4px;
 	}
 }
 </style>

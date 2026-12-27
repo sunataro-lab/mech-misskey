@@ -26,10 +26,19 @@ watch(customEmojis, emojis => {
 	for (const emoji of emojis) {
 		customEmojisMap.set(emoji.name, emoji);
 	}
-}, { immediate: true });
+}, { immediate: true, flush: 'sync' }); // 一覧が替わったのを見て描き直す側が、古い対応表を引かないように同期で写す
+
+/**
+ * 名前からカスタム絵文字を引く。一覧に依存するので、computed の中で使うと、
+ * あとから新しい一覧が届いたとき（増えた・消えた・画像が替わった）に引き直される
+ */
+export function findCustomEmoji(name: string): Misskey.entities.EmojiSimple | undefined {
+	void customEmojis.value;
+	return customEmojisMap.get(name);
+}
 
 export function addCustomEmoji(emoji: Misskey.entities.EmojiSimple) {
-	customEmojis.value = [emoji, ...customEmojis.value];
+	customEmojis.value = [emoji, ...customEmojis.value.filter(item => item.name !== emoji.name)];
 	set('emojis', customEmojis.value);
 }
 
@@ -43,7 +52,20 @@ export function removeCustomEmojis(emojis: Misskey.entities.EmojiSimple[]) {
 	set('emojis', customEmojis.value);
 }
 
-export async function fetchCustomEmojis(force = false) {
+let lastFetch: Promise<unknown> = Promise.resolve();
+
+/** 一覧の取得を待ってから変更を当てる。取得中に当てると、届いた古い一覧で上書きされる */
+export function applyAfterEmojisFetched(apply: () => void) {
+	lastFetch.then(apply);
+}
+
+export function fetchCustomEmojis(force = false): Promise<void> {
+	const fetching = _fetchCustomEmojis(force);
+	lastFetch = fetching.catch(() => { /* 失敗は呼び出し元で扱う */ });
+	return fetching;
+}
+
+async function _fetchCustomEmojis(force: boolean) {
 	const now = Date.now();
 
 	let res;

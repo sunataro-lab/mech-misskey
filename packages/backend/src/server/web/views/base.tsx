@@ -82,6 +82,7 @@ export function Layout(props: PropsWithChildren<CommonProps<{
 						const VERSION = '{props.version}';
 						const CLIENT_ENTRY = {JSON.stringify(props.frontendViteFiles?.entryJs ?? null)};
 						const LANGS = {JSON.stringify(props.langs)};
+						const PRELOADS = {JSON.stringify(props.frontendPreloads ?? null)};
 					</script>
 
 					{safeMetaJson != null ? <script type="application/json" id="misskey_meta" data-generated-at={now}>{safeMetaJson}</script> : null}
@@ -96,7 +97,7 @@ export function Layout(props: PropsWithChildren<CommonProps<{
 							Please turn on your JavaScript
 						</p>
 					</noscript>
-					<Splash icon={props.icon} />
+					<Splash icon={props.splashIcon} />
 					{props.children}
 				</body>
 			</html>

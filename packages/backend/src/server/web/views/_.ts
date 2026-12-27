@@ -30,10 +30,17 @@ export type ViteFiles = {
 	modulePreloads: string[];
 };
 
+/** ブートローダーが先に読み始めるファイル（/vite/ からのパス） */
+export type FrontendPreloads = {
+	startup: string[];
+	entrance: string[];
+};
+
 export type CommonData = MinimumCommonData & {
 	langs: string[];
 	instanceName: string;
 	icon: string | null;
+	splashIcon: string | null;
 	appleTouchIcon: string | null;
 	themeColor: string | null;
 	serverErrorImageUrl: string;
@@ -43,6 +50,7 @@ export type CommonData = MinimumCommonData & {
 	now: number;
 	federationEnabled: boolean;
 	frontendViteFiles: ViteFiles | null;
+	frontendPreloads: FrontendPreloads | null;
 	frontendBootloaderJs: string | null;
 	frontendBootloaderCss: string | null;
 	frontendEmbedViteFiles: ViteFiles | null;

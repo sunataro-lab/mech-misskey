@@ -11,6 +11,7 @@ import { cleanup, render } from '@testing-library/vue';
 import { components } from '@/components/index.js';
 import { directives } from '@/directives/index.js';
 import MkMfm from '@/components/global/MkMfm.js';
+import { i18n } from '@/i18n.js';
 import { MFM_CATALOG } from '@/utility/mech-mfm-catalog.js';
 
 const global = { directives, components };
@@ -56,6 +57,7 @@ describe('目録の見本を描く', () => {
 		for (const { name, container } of shown) {
 			// 見本は読める（書いたままの字に戻っていない）
 			if ((container.textContent ?? '').includes(`$[${name}`)) problems.push(`${name}: 原文のまま`);
+			if ((container.textContent ?? '').includes(i18n.ts.cannotLoad) || container.querySelector('[aria-busy]') != null) problems.push(`${name}: 部品を読めていない`);
 			let reached = false;
 			container.addEventListener('keydown', () => { reached = true; });
 			for (const b of container.querySelectorAll('button, a[href], [role=slider], [role=application]')) {

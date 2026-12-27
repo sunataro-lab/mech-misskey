@@ -20283,6 +20283,14 @@ export interface Locale extends ILocale {
              */
             "orbitDesc": string;
             /**
+             * MECH GAMES
+             */
+            "gameHubTitle": string;
+            /**
+             * グライダー・軌道・着陸・ギア比のゲームと、MECH PUZZLE をまとめました
+             */
+            "gameHubDesc": string;
+            /**
              * MECH PUZZLE
              */
             "puzzleHubTitle": string;
@@ -20916,6 +20924,104 @@ export interface Locale extends ILocale {
              * 文章・計算・グラフ・図を並べて、値を変えると全部が計算し直されるノートブックを作ります。ノートに添付できます
              */
             "notebookDesc": string;
+        };
+        "_recap": {
+            /**
+             * {year}年のふりかえり
+             */
+            "title": ParameterizedString<"year">;
+            /**
+             * 1 年のノートを集計して、投稿数・よく使った MFM・リアクションの多かったノートをまとめます
+             */
+            "description": string;
+            /**
+             * パブリックとホームのノートを集計します。フォロワーと指名のノート、リノートは数えません。ミュートしたチャンネルに投稿したノートと、ミュートやブロックの関係がある相手への返信と引用は、数に入らないことがあります。数える MFM は製図・計算のものだけで、Misskey に元からあるものは数えません。ノートが多いときは、最後まで読み込めた月だけを集計します
+             */
+            "scope": string;
+            /**
+             * 集計する
+             */
+            "start": string;
+            /**
+             * 続きから集計
+             */
+            "resume": string;
+            /**
+             * {month}まで読み込みました
+             */
+            "progress": ParameterizedString<"month">;
+            /**
+             * ノートが多すぎて、1 か月分も読み込めませんでした
+             */
+            "tooMany": string;
+            /**
+             * ノートの読み込みに失敗しました
+             */
+            "failed": string;
+            /**
+             * 投稿したノート
+             */
+            "notes": string;
+            /**
+             * {n} 件
+             */
+            "count": ParameterizedString<"n">;
+            /**
+             * {date}時点
+             */
+            "asOf": ParameterizedString<"date">;
+            /**
+             * {date}以降
+             */
+            "since": ParameterizedString<"date">;
+            /**
+             * 、
+             */
+            "separator": string;
+            /**
+             * よく使った MFM
+             */
+            "mfm": string;
+            /**
+             * {n} 種類の MFM を使いました
+             */
+            "mfmKinds": ParameterizedString<"n">;
+            /**
+             * 製図・計算の MFM を使ったノートはありません
+             */
+            "mfmNone": string;
+            /**
+             * リアクションの多かったノート
+             */
+            "top": string;
+            /**
+             * リアクションの付いたノートはありません
+             */
+            "topNone": string;
+            /**
+             * リアクション {n}
+             */
+            "reactions": ParameterizedString<"n">;
+            /**
+             * {title}（{period}）
+             */
+            "shareTitle": ParameterizedString<"title" | "period">;
+            /**
+             * 投稿したノート: {n} 件
+             */
+            "shareNotes": ParameterizedString<"n">;
+            /**
+             * よく使った MFM: {list}
+             */
+            "shareMfm": ParameterizedString<"list">;
+            /**
+             * {name}（{n} 件）
+             */
+            "shareMfmItem": ParameterizedString<"name" | "n">;
+            /**
+             * リアクションの多かったノート: {link}
+             */
+            "shareTop": ParameterizedString<"link">;
         };
         "_tutorial": {
             /**
@@ -25678,13 +25784,31 @@ export interface Locale extends ILocale {
         };
         "_entrance": {
             /**
-             * 背景のアニメーションを動かす
+             * 背景のアニメーションを再生
              */
             "play": string;
             /**
-             * 背景のアニメーションを止める
+             * 背景のアニメーションを停止
              */
             "pause": string;
+        };
+        "_splash": {
+            /**
+             * 起動画面
+             */
+            "label": string;
+            /**
+             * 設計図
+             */
+            "blueprint": string;
+            /**
+             * 歯車
+             */
+            "gears": string;
+            /**
+             * 次に開いたときから、この端末だけで変わります
+             */
+            "caption": string;
         };
         "_figure": {
             /**

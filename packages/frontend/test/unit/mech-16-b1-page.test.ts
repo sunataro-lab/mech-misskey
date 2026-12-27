@@ -11,13 +11,15 @@ import { components } from '@/components/index.js';
 import { directives } from '@/directives/index.js';
 
 vi.mock('@/instance.js', () => ({ instance: { backgroundImageUrl: 'https://example.com/bg.png', clientOptions: {}, policies: {} } }));
-vi.mock('@/components/MkVisitorDashboard.vue', () => ({ default: { render: () => null } }));
+vi.mock('@/components/MkVisitorDashboard.vue', () => ({ default: { render: () => 'dashboard' } }));
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: async () => ({}), misskeyApiGet: async () => [] }));
 
+// 本物の画面と同じく、Suspense の中に置く
 async function mountPage() {
 	vi.resetModules();
+	const { h, Suspense } = await import('vue');
 	const page = (await import('@/pages/welcome.entrance.classic.vue')).default;
-	return render(page, { global: { directives, components } }).container;
+	return render({ render: () => h(Suspense, null, { default: () => h(page) }) }, { global: { directives, components } }).container;
 }
 
 const hasPhoto = (c: Element) => c.innerHTML.includes('https://example.com/bg.png');
@@ -36,6 +38,14 @@ describe('入口の画面', () => {
 		});
 		const container = await mountPage();
 		await vi.waitFor(() => expect(container.textContent).toContain('scene'));
+		expect(hasPhoto(container)).toBe(false);
+	});
+
+	test('歯車の部品が届くのを待たずに、ロゴとカードを出す', async () => {
+		vi.doMock('@/components/MkMechEntrance.vue', () => new Promise(() => {}));
+		const container = await mountPage();
+		expect(container.textContent).toContain('Powered by');
+		expect(container.textContent).toContain('dashboard');
 		expect(hasPhoto(container)).toBe(false);
 	});
 

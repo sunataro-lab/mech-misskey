@@ -11,11 +11,23 @@ import MkLoading from '@/pages/_loading_.vue';
 import MkError from '@/pages/_error_.vue';
 import PageTimeline from '@/pages/timeline.vue';
 
-export const page = (loader: AsyncComponentLoader) => defineAsyncComponent({
-	loader: loader,
-	loadingComponent: MkLoading,
-	errorComponent: MkError,
-});
+const pageLoaders = new WeakMap<object, AsyncComponentLoader>();
+
+export const page = (loader: AsyncComponentLoader) => {
+	const component = defineAsyncComponent({
+		loader: loader,
+		loadingComponent: MkLoading,
+		errorComponent: MkError,
+	});
+	pageLoaders.set(component, loader);
+	return component;
+};
+
+/** ページの部品を先に読み始める。失敗したときの扱いは、表示するときに任せる */
+export function preloadPage(route: RouteDef) {
+	if (!('component' in route)) return;
+	pageLoaders.get(route.component)?.().catch(() => { /* empty */ });
+}
 
 function chatPage(...args: Parameters<typeof page>) {
 	return $i?.policies.chatAvailability !== 'unavailable' ? page(...args) : page(() => import('@/pages/not-found.vue'));
@@ -593,6 +605,14 @@ export const ROUTE_DEF = [{
 	component: page(() => import('@/pages/mech-lab.vue')),
 	loginRequired: false,
 }, {
+	// Mech-Misskey: 年末のふりかえり（?year=…。集計は押してから画面の中で。共有はノートで）
+	path: '/mech-recap',
+	component: page(() => import('@/pages/mech-recap.vue')),
+	query: {
+		year: 'year',
+	},
+	loginRequired: true,
+}, {
 	// Mech-Misskey: 歯車の砂場と歯車のパズル（?puzzle=…。計算は画面だけ。共有はノートで、ログインしているときだけ）
 	path: '/mech-sandbox',
 	component: page(() => import('@/pages/mech-sandbox.vue')),
@@ -646,6 +666,11 @@ export const ROUTE_DEF = [{
 	query: {
 		puzzle: 'puzzle',
 	},
+	loginRequired: false,
+}, {
+	// Mech-Misskey: ゲームをまとめたページ（グライダー・軌道・着陸・ギア比のゲームと、パズルの入口）
+	path: '/mech-games',
+	component: page(() => import('@/pages/mech-games.vue')),
 	loginRequired: false,
 }, {
 	// Mech-Misskey: パズルをまとめたページ（歯車・軌道・積層・橋の一覧。2026-12-16）

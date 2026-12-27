@@ -23,43 +23,51 @@ import { claimAchievement, claimedAchievements } from '@/utility/achievements.js
 import { initializeSw } from '@/utility/initialize-sw.js';
 import { emojiPicker } from '@/utility/emoji-picker.js';
 import { mainRouter } from '@/router.js';
+import { preloadPage } from '@/router.definition.js';
 import { makeHotkey } from '@/utility/hotkey.js';
-import { addCustomEmoji, removeCustomEmojis, updateCustomEmojis } from '@/custom-emojis.js';
+import { addCustomEmoji, applyAfterEmojisFetched, removeCustomEmojis, updateCustomEmojis } from '@/custom-emojis.js';
 import { prefer } from '@/preferences.js';
 import { updateCurrentAccount } from '@/accounts.js';
 import { unisonReload } from '@/utility/unison-reload.js';
 import { isBirthday } from '@/utility/is-birthday.js';
 
+async function loadRootComponent(): Promise<Component> {
+	let uiStyle = ui;
+	const searchParams = new URLSearchParams(window.location.search);
+
+	if (!$i) uiStyle = 'visitor';
+
+	if (searchParams.has('zen')) uiStyle = 'zen';
+	if (uiStyle === 'deck' && prefer.s['deck.useSimpleUiForNonRootPages'] && window.location.pathname !== '/') uiStyle = 'zen';
+
+	if (searchParams.has('ui')) uiStyle = searchParams.get('ui');
+
+	switch (uiStyle) {
+		case 'zen':
+			return import('@/ui/zen.vue').then(x => x.default);
+		case 'deck':
+			// デッキは読んだ時点の列の並びを写すので、同期している人は、ほかの端末で変えた並びが届くのを待つ
+			if (prefer.isSyncEnabled('deck.profiles')) {
+				await Promise.race([
+					prefer.cloudReady.catch(() => { /* empty */ }),
+					new Promise(resolve => window.setTimeout(resolve, 5000)),
+				]);
+			}
+			return import('@/ui/deck.vue').then(x => x.default);
+		case 'visitor':
+			return import('@/ui/visitor.vue').then(x => x.default);
+		default:
+			return import('@/ui/universal.vue').then(x => x.default);
+	}
+}
+
 export async function mainBoot() {
-	const { isClientUpdated, lastVersion } = await common(async () => {
-		let uiStyle = ui;
-		const searchParams = new URLSearchParams(window.location.search);
+	// 起動の処理（common）と並べて、画面の部品と今のページを先に読み始める
+	const rootComponentPromise = loadRootComponent();
+	rootComponentPromise.catch(() => { /* 失敗は下で await したときに扱う */ });
+	preloadPage(mainRouter.current.route);
 
-		if (!$i) uiStyle = 'visitor';
-
-		if (searchParams.has('zen')) uiStyle = 'zen';
-		if (uiStyle === 'deck' && prefer.s['deck.useSimpleUiForNonRootPages'] && window.location.pathname !== '/') uiStyle = 'zen';
-
-		if (searchParams.has('ui')) uiStyle = searchParams.get('ui');
-
-		let rootComponent: Component;
-		switch (uiStyle) {
-			case 'zen':
-				rootComponent = await import('@/ui/zen.vue').then(x => x.default);
-				break;
-			case 'deck':
-				rootComponent = await import('@/ui/deck.vue').then(x => x.default);
-				break;
-			case 'visitor':
-				rootComponent = await import('@/ui/visitor.vue').then(x => x.default);
-				break;
-			default:
-				rootComponent = await import('@/ui/universal.vue').then(x => x.default);
-				break;
-		}
-
-		return createApp(rootComponent);
-	});
+	const { isClientUpdated, lastVersion } = await common(async () => createApp(await rootComponentPromise));
 
 	reactionPicker.init();
 	emojiPicker.init();
@@ -314,15 +322,15 @@ export async function mainBoot() {
 			});
 
 			stream.on('emojiAdded', emojiData => {
-				addCustomEmoji(emojiData.emoji);
+				applyAfterEmojisFetched(() => addCustomEmoji(emojiData.emoji));
 			});
 
 			stream.on('emojiUpdated', emojiData => {
-				updateCustomEmojis(emojiData.emojis);
+				applyAfterEmojisFetched(() => updateCustomEmojis(emojiData.emojis));
 			});
 
 			stream.on('emojiDeleted', emojiData => {
-				removeCustomEmojis(emojiData.emojis);
+				applyAfterEmojisFetched(() => removeCustomEmojis(emojiData.emojis));
 			});
 
 			stream.on('announcementCreated', onAnnouncementCreated);

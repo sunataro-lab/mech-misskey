@@ -19,9 +19,10 @@ import XSetup from './welcome.setup.vue';
 import XEntranceClassic from './welcome.entrance.classic.vue';
 import XEntranceSimple from './welcome.entrance.simple.vue';
 import { definePage } from '@/page.js';
-import { fetchInstance } from '@/instance.js';
+import { fetchInstance, instance as cachedInstance } from '@/instance.js';
 
-const instance = ref<Misskey.entities.MetaDetailed | null>(null);
+// HTML に埋め込まれたサーバーの情報でセットアップ済みと分かっていれば、取り直しを待たずに出す
+const instance = ref<Misskey.entities.MetaDetailed | null>(cachedInstance.requireSetup === false ? cachedInstance : null);
 
 fetchInstance(true).then((res) => {
 	instance.value = res;

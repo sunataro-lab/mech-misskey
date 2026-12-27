@@ -80,7 +80,7 @@ import { prefer } from '@/preferences.js';
 import { isPreviewable, getType } from '@/utility/lightbox.js';
 import { genId } from '@/utility/id.js';
 import { isStlFile } from '@/utility/stl.js';
-import { isCaeFile } from '@/utility/cae-model.js';
+import { isCaeFile } from '@/utility/cae-file.js';
 import { isSphFile } from '@/utility/sph-file.js';
 import { isGcodeFile } from '@/utility/gcode-file.js';
 import { is3mfFile, isCsvFile, isDxfFile, isGerberFile, isGlbFile, isNotebookFile } from '@/utility/preview-kind.js';
