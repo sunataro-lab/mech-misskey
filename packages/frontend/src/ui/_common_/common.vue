@@ -102,7 +102,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { defineAsyncComponent, ref, TransitionGroup } from 'vue';
+import { defineAsyncComponent, onMounted, ref, TransitionGroup } from 'vue';
 import * as Misskey from 'misskey-js';
 import { isSafeMode } from '@@/js/config.js';
 import { swInject } from './sw-inject.js';
@@ -119,7 +119,8 @@ import { globalEvents } from '@/events.js';
 import { store } from '@/store.js';
 import XNavbar from '@/ui/_common_/navbar.vue';
 
-const XNotification = defineAsyncComponent(() => import('./notification.vue'));
+const loadNotification = () => import('./notification.vue');
+const XNotification = defineAsyncComponent(loadNotification);
 const XStreamIndicator = defineAsyncComponent(() => import('./stream-indicator.vue'));
 const XWidgets = defineAsyncComponent(() => import('./widgets.vue'));
 
@@ -160,6 +161,9 @@ function exitSafeMode() {
 }
 
 if ($i) {
+	// 通知は 6 秒で消えるので、最初の通知が来る前に部品を読んでおく（読めなければ、通知が来たときに読み直す）
+	onMounted(() => { loadNotification().catch(() => {}); });
+
 	if (store.s.realtimeMode) {
 		const connection = useStream().useChannel('main');
 		connection.on('notification', onNotification);

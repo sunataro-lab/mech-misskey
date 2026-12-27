@@ -40,8 +40,9 @@ class ReactionPicker {
 		this.showing.value = true;
 
 		if (!this.registered) {
-			this.registerPopup();
+			// 部品を読めなかったときは、registerPopup の中ですぐ false に戻ることがある
 			this.registered = true;
+			this.registerPopup();
 		}
 
 		// 閉じるアニメーション中に開き直すと、前回の closed が発火しないことがある

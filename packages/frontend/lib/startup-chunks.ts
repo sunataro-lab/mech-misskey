@@ -7,8 +7,10 @@
 // まかせると、ほかのどのページと共有しているかで 1 KB 前後の JS と CSS に細かく分かれ、本数が増えて圧縮も効きにくくなる
 
 import path from 'node:path';
+import { normalizePath } from 'vite';
 
-const root = path.resolve(import.meta.dirname, '..');
+// モジュールの ID は、Windows でも / で区切られている
+const root = normalizePath(path.resolve(import.meta.dirname, '..'));
 
 type Group = {
 	name: string;
@@ -46,8 +48,8 @@ type Context = { getModuleInfo(id: string): { importedIds: readonly string[] } |
 export function assignStartupChunks(groups: Group[], ctx: Context, base = root): Map<string, string> {
 	const assigned = new Map<string, string>();
 	for (const { name, entries, modules } of groups) {
-		const entryIds = new Set(entries.map(x => path.join(base, x)));
-		const seen = new Set([...entryIds, ...modules.map(x => path.join(base, x))]);
+		const entryIds = new Set(entries.map(x => path.posix.join(base, x)));
+		const seen = new Set([...entryIds, ...modules.map(x => path.posix.join(base, x))]);
 		// Set は、回しているあいだに足したものも順に出てくる
 		for (const id of seen) {
 			for (const imported of ctx.getModuleInfo(id)?.importedIds ?? []) seen.add(imported);

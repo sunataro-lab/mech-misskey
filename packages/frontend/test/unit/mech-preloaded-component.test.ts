@@ -7,7 +7,9 @@
 
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { defineComponent } from 'vue';
-import { PreloadedComponent } from '@/utility/preloaded-component.js';
+import { PreloadedComponent, emojiPickerDialog } from '@/utility/preloaded-component.js';
+import { emojiPicker } from '@/utility/emoji-picker.js';
+import { reactionPicker } from '@/utility/reaction-picker.js';
 import { popupPreloaded, popups } from '@/os.js';
 
 const Dialog = defineComponent({ emits: ['closed'], render: () => null });
@@ -76,4 +78,18 @@ describe('popupPreloaded', () => {
 		await vi.waitFor(() => expect(popups.value.map(x => x.component)).toEqual([Dialog]));
 		expect(onFailed).toHaveBeenCalledTimes(1);
 	});
+});
+
+test('絵文字ピッカーを読んでいるあいだに押したリアクションのピッカーは、次に押せば開く', async () => {
+	let arrive = (_: { default: typeof Dialog }) => { };
+	(emojiPickerDialog as unknown as { loader: () => Promise<unknown> }).loader = () => new Promise(resolve => arrive = resolve as typeof arrive);
+	emojiPicker.show(window.document.body);
+	const closed = vi.fn();
+	reactionPicker.show(window.document.body, null, () => {}, closed);
+	expect(closed).toHaveBeenCalledTimes(1);
+	arrive({ default: Dialog });
+	await vi.waitFor(() => expect(popups.value).toHaveLength(1));
+	popups.value = [];
+	reactionPicker.show(window.document.body, null);
+	expect(popups.value).toHaveLength(1);
 });
