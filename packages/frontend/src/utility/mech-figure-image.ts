@@ -15,6 +15,7 @@ import { compile } from '@@/js/theme.js';
 import type { CompiledTheme } from '@@/js/theme.js';
 import Mfm from '@/components/global/MkMfm.js';
 import { renderElementToCanvas } from '@/utility/mech-dom-canvas.js';
+import { FIGURE_MAX_HEIGHT, FIGURE_MAX_WIDTH } from '@/utility/mech-figure-alt.js';
 import { collectFigures } from '@/utility/mech-figure-list.js';
 import { MECH_STILL_KEY, createMechStill, hasUnloadedComponent, hideStillControls } from '@/utility/mech-still.js';
 import { encodeIndexedPng, toIndexed } from '@/utility/png-palette.js';
@@ -27,8 +28,7 @@ export { renderElementToCanvas } from '@/utility/mech-dom-canvas.js';
 /** 1 枚の大きさの上限 [バイト] */
 export const FIGURE_MAX_BYTES = 500_000;
 /** 1 枚の画素の上限。高さがこれを超えると、サーバーが縮めて配る */
-export const FIGURE_MAX_WIDTH = 960;
-export const FIGURE_MAX_HEIGHT = 2048;
+export { FIGURE_MAX_HEIGHT, FIGURE_MAX_WIDTH };
 /** 図を描く箱の幅 [CSS px] */
 export const FIGURE_BOX_WIDTH = 480;
 const FIGURE_SCALE = 2;

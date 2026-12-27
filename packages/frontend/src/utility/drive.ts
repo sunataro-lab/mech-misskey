@@ -73,6 +73,29 @@ export function uploadFile(file: File | Blob, options: {
 			reject(new UploadAbortedError());
 		}, { once: true });
 
+		// Mech-Misskey: 回線切れと、JSON でない返事（中継のサーバーのエラーの画面など）でも、知らせて終わる
+		const readResponse = (response: string): any => {
+			try {
+				const res = JSON.parse(response);
+				return typeof res === 'object' ? res : null;
+			} catch {
+				return null;
+			}
+		};
+		const alertUnreadable = () => os.alert({
+			type: 'error',
+			title: i18n.ts.failedToUpload,
+			text: `${i18n.ts.gotInvalidResponseError} (HTTP ${xhr.status})`,
+		});
+		xhr.onerror = xhr.ontimeout = () => {
+			os.alert({
+				type: 'error',
+				title: i18n.ts.failedToUpload,
+				text: i18n.ts.serverIsDead,
+			});
+			reject();
+		};
+
 		xhr.open('POST', apiUrl + '/drive/files/create', true);
 		xhr.onload = ((ev: ProgressEvent<XMLHttpRequest>) => {
 			if (xhr.status !== 200 || ev.target == null || ev.target.response == null) {
@@ -83,8 +106,10 @@ export function uploadFile(file: File | Blob, options: {
 						text: i18n.ts.cannotUploadBecauseExceedsFileSizeLimit,
 					});
 				} else if (ev.target?.response) {
-					const res = JSON.parse(ev.target.response);
-					if (res.error?.id === 'bec5bd69-fba3-43c9-b4fb-2894b66ad5d2') {
+					const res = readResponse(ev.target.response);
+					if (res == null) {
+						alertUnreadable();
+					} else if (res.error?.id === 'bec5bd69-fba3-43c9-b4fb-2894b66ad5d2') {
 						os.alert({
 							type: 'error',
 							title: i18n.ts.failedToUpload,
@@ -127,7 +152,12 @@ export function uploadFile(file: File | Blob, options: {
 				return;
 			}
 
-			const driveFile = JSON.parse(ev.target.response);
+			const driveFile = readResponse(ev.target.response);
+			if (driveFile == null) {
+				alertUnreadable();
+				reject();
+				return;
+			}
 			globalEvents.emit('driveFileCreated', driveFile);
 			resolve(driveFile);
 		}) as (ev: ProgressEvent<EventTarget>) => void;

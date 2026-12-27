@@ -12,6 +12,9 @@ import { MFM_TAGS } from '@@/js/const.js';
 
 /** サーバーが受け取る代替テキストの長さの上限 */
 export const FIGURE_ALT_MAX = 512;
+/** 画像の大きさの上限 [px] */
+export const FIGURE_MAX_WIDTH = 960;
+export const FIGURE_MAX_HEIGHT = 2048;
 /** 図の名前に使う長さ */
 const TITLE_MAX = 80;
 
@@ -44,6 +47,11 @@ export function buildFigureAlt(title: string, source: string, lang: FigureAltLan
 	return head + source.slice(0, shown) + CUT[lang](source.length, shown);
 }
 
+/** 添付するときのファイルの名前 */
+export function figureFileName(name: string): string {
+	return `${name}.png`;
+}
+
 export type FigureAlt = {
 	/** 代替テキストに書かれた MFM（長いときは、はじめの部分だけ） */
 	source: string;
@@ -70,17 +78,25 @@ export function isAltOf(alt: FigureAlt, source: string): boolean {
 	return source.length === alt.length && source.startsWith(alt.source);
 }
 
-/** 本文の中で図として描かれる独自の MFM の文。コードと <plain> の中と、図の中身は見ない */
+/** 中の図を、小さくも薄くもしない書き方。ほかの関数（scale・position・色など）は、図を見えなくできる */
+const HARMLESS_FNS: ReadonlySet<string> = new Set(['x2', 'x3', 'x4']);
+
+/**
+ * 本文の中で、読める形で図として描かれる独自の MFM の文。コードと <plain> の中と、図の中身は見ない。
+ * <small> と二重の引用も、重ねると図が見えなくなるので見ない
+ */
 export function drawnFigureSources(text: string): string[] {
 	const found = new Set<string>();
-	const visit = (nodes: readonly mfm.MfmNode[]) => {
+	const visit = (nodes: readonly mfm.MfmNode[], quoted = false) => {
 		for (const node of nodes) {
-			if (node.type === 'plain' || node.type === 'inlineCode' || node.type === 'blockCode') continue;
+			if (node.type === 'plain' || node.type === 'inlineCode' || node.type === 'blockCode' || node.type === 'small') continue;
+			if (node.type === 'quote' && quoted) continue;
 			if (node.type === 'fn' && FIGURE_NAMES.has(node.props.name)) {
 				found.add(mfm.toString([node]));
 				continue;
 			}
-			if (node.children != null) visit(node.children);
+			if (node.type === 'fn' && !HARMLESS_FNS.has(node.props.name)) continue;
+			if (node.children != null) visit(node.children, quoted || node.type === 'quote');
 		}
 	};
 	if (text.includes('$[')) visit(mfm.parse(text));
@@ -88,7 +104,7 @@ export function drawnFigureSources(text: string): string[] {
 }
 
 /**
- * 帯にたたむ画像の id。代替テキストが決まった形で、そこに書かれた MFM が本文か CW に同じ形であるものだけ。
+ * 帯にたたむ画像の id。代替テキスト・種類・名前・大きさが「図を画像で添付」の作る形で、代替テキストの MFM が本文か CW に同じ形であるものだけ。
  * 閲覧注意の画像は、覆いが見えるように、たたまずに今までどおり出す
  */
 export function foldedFigureIds(files: readonly Misskey.entities.DriveFile[], note: { text?: string | null; cw?: string | null } | null | undefined): ReadonlySet<string> {
@@ -96,9 +112,11 @@ export function foldedFigureIds(files: readonly Misskey.entities.DriveFile[], no
 	if (note == null) return ids;
 	let sources: string[] | null = null;
 	for (const file of files) {
-		if (!file.type.startsWith('image/') || file.isSensitive) continue;
+		if (file.type !== 'image/png' || file.isSensitive) continue;
+		const { width, height } = file.properties;
+		if (width == null || height == null || width > FIGURE_MAX_WIDTH || height > FIGURE_MAX_HEIGHT) continue;
 		const alt = parseFigureAlt(file.comment);
-		if (alt == null) continue;
+		if (alt == null || file.name !== figureFileName(/^\$\[(\w*)/.exec(alt.source)?.[1] ?? '')) continue;
 		sources ??= [note.text, note.cw].flatMap(t => t == null ? [] : drawnFigureSources(t));
 		if (sources.some(s => isAltOf(alt, s))) ids.add(file.id);
 	}

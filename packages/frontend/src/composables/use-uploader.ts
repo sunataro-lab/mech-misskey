@@ -20,7 +20,7 @@ import { uploadFile, UploadAbortedError } from '@/utility/drive.js';
 import * as os from '@/os.js';
 import { isPreviewable, getType } from '@/utility/lightbox.js';
 import { ensureSignin } from '@/i.js';
-import { UNCOMPRESSED_UPLOAD_ENABLED, effectiveCompressionLevel, fallbackImageMimeType, keepsOriginalVideo, losesInMp4, videoResizeOption } from '@/utility/mech-upload-limits.js';
+import { UNCOMPRESSED_UPLOAD_ENABLED, effectiveCompressionLevel, fallbackImageMimeType, hasLocationTag, keepsOriginalVideo, videoResizeOption } from '@/utility/mech-upload-limits.js';
 
 export type UploaderFeatures = {
 	imageEditing?: boolean;
@@ -45,7 +45,6 @@ const VIDEO_COMPRESSION_SUPPORTED_TYPES = [ // TODO
 	'video/mp4',
 	'video/quicktime',
 	'video/x-matroska',
-	'video/webm',
 ];
 
 const IMAGE_PREPROCESS_NEEDED_TYPES = [
@@ -798,10 +797,7 @@ export function useUploader(options: {
 			const audioTrack = await input.getPrimaryAudioTrack();
 			const resizeOption = videoTrack == null ? {} : videoResizeOption(await videoTrack.getDisplayWidth(), await videoTrack.getDisplayHeight());
 
-			if (preprocessedFile.type === 'video/webm' && losesInMp4(videoTrack != null, await videoTrack?.canBeTransparent() ?? false, await audioTrack?.getCodec() ?? null)) {
-				throw new Error('This WebM cannot be converted to MP4 without loss');
-			}
-
+			let hasLocation = false;
 			const currentConversion = await mediabunny.Conversion.init({
 				input,
 				output,
@@ -813,6 +809,11 @@ export function useUploader(options: {
 					// Explicitly keep audio (don't discard) and copy it if possible
 					// without re-encoding to avoid WebCodecs limitations on iOS Safari
 					discard: false,
+				},
+				// もとのタグをそのまま写すと、撮影場所や端末の名前が残る。題名などのふつうの項目だけを写す
+				tags: ({ raw, ...tags }) => {
+					hasLocation = hasLocationTag(raw);
+					return tags;
 				},
 			});
 
@@ -836,7 +837,7 @@ export function useUploader(options: {
 			item.abortPreprocess = null;
 
 			const convertedSize = output.target.buffer!.byteLength;
-			if (keepsOriginalVideo(item.file.type, await videoTrack?.getCodec() ?? null, 'width' in resizeOption || 'height' in resizeOption, item.file.size, convertedSize)) {
+			if (!hasLocation && keepsOriginalVideo(item.file.type, await videoTrack?.getCodec() ?? null, Object.keys(resizeOption).length > 0, item.file.size, convertedSize)) {
 				item.compressedSize = null;
 				item.suffix = '';
 			} else {

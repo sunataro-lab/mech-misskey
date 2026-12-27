@@ -77,8 +77,12 @@ export function createMechPostTools(form: PostFormAccess): MechPostTools {
 
 	async function openFormula(): Promise<void> {
 		const [start, end] = selection();
-		const { findFormula } = await import('@/utility/mech-formula.js');
-		const current = findFormula(form.text.value, start, end);
+		const loaded = await import('@/utility/mech-formula.js').catch(() => null);
+		if (loaded == null) {
+			os.alert({ type: 'error', text: i18n.ts.cannotLoad });
+			return;
+		}
+		const current = loaded.findFormula(form.text.value, start, end);
 		const [from, to] = current != null ? [current.start, current.end] : [start, end];
 		let after: (() => void) | null = null;
 		const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkMechFormulaDialog.vue').then(x => x.default), {

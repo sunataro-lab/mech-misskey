@@ -14,10 +14,12 @@ import { collectFigures } from '@/utility/mech-figure-list.js';
 import { FIGURE_ALT_MAX, buildFigureAlt, drawnFigureSources, foldedFigureIds, isAltOf, parseFigureAlt } from '@/utility/mech-figure-alt.js';
 import { attachableCount, isFigureAttached, noteFigures, planRedo } from '@/utility/mech-figure-attach.js';
 import { createMechPostTools } from '@/utility/mech-post-tools.js';
+import MkMechFigureBand from '@/components/MkMechFigureBand.vue';
 import MkMediaList from '@/components/MkMediaList.vue';
+import { preferState } from '../setup.unit.js';
 
 const GEAR = '$[gear m2 z20 z40]';
-const file = (id: string, comment: string | null, o: Partial<Misskey.entities.DriveFile> = {}) => ({ id, type: 'image/png', name: `${id}.png`, url: 'about:blank', thumbnailUrl: 'about:blank', size: 1, isSensitive: false, properties: {}, comment, ...o }) as Misskey.entities.DriveFile;
+const file = (id: string, comment: string | null, o: Partial<Misskey.entities.DriveFile> = {}) => ({ id, type: 'image/png', name: `${id}.png`, url: 'about:blank', thumbnailUrl: 'about:blank', size: 1, isSensitive: false, properties: { width: 960, height: 600 }, comment, ...o }) as Misskey.entities.DriveFile;
 
 afterEach(() => cleanup());
 
@@ -62,7 +64,8 @@ describe('代替テキスト', () => {
 
 describe('帯にたたむ条件', () => {
 	const alt = buildFigureAlt('平歯車', GEAR, 'ja');
-	const folded = (text: string | null, f = file('a', alt), cw: string | null = null) => [...foldedFigureIds([f], { text, cw })];
+	const figure = (id: string, comment: string, o: Partial<Misskey.entities.DriveFile> = {}) => file(id, comment, { name: 'gear.png', ...o });
+	const folded = (text: string | null, f = figure('a', alt), cw: string | null = null) => [...foldedFigureIds([f], { text, cw })];
 
 	test('図の名前と数え方は、図を探す側と同じ', () => {
 		const text = MFM_CATALOG.map(e => e.example).join('\n') + '\n`$[ra 1.6]` <plain>$[ra 1.6]</plain> $[x2 $[ra 0.4]] $[shake a]';
@@ -76,18 +79,49 @@ describe('帯にたたむ条件', () => {
 		expect(folded(`\`${GEAR}\``)).toEqual([]);
 		expect(folded(`<plain>${GEAR}</plain>`)).toEqual([]);
 		expect(folded(null)).toEqual([]);
-		expect([...foldedFigureIds([file('a', alt)], undefined)]).toEqual([]);
+		expect([...foldedFigureIds([figure('a', alt)], undefined)]).toEqual([]);
 	});
 
 	test('独自の図でない MFM・閲覧注意・画像でないものは、たたまない', () => {
-		expect(folded('$[shake a]', file('a', buildFigureAlt('x', '$[shake a]', 'ja')))).toEqual([]);
-		expect(folded(GEAR, file('a', alt, { isSensitive: true }))).toEqual([]);
-		expect(folded(GEAR, file('a', alt, { type: 'video/mp4' }))).toEqual([]);
+		expect(folded('$[shake a]', file('a', buildFigureAlt('x', '$[shake a]', 'ja'), { name: 'shake.png' }))).toEqual([]);
+		expect(folded(GEAR, figure('a', alt, { isSensitive: true }))).toEqual([]);
+		expect(folded(GEAR, figure('a', alt, { type: 'video/mp4' }))).toEqual([]);
+	});
+
+	test('機能が作る形（種類・名前・大きさ）でない画像は、たたまない', () => {
+		for (const o of [{ type: 'image/jpeg' }, { type: 'image/apng' }, { name: 'photo.png' }, { name: 'ra.png' }, { properties: {} }, { properties: { width: 961, height: 10 } }, { properties: { width: 10, height: 2049 } }]) expect(folded(GEAR, figure('a', alt, o))).toEqual([]);
+		expect(folded(GEAR, figure('a', alt, { properties: { width: 960, height: 2048 } }))).toEqual(['a']);
+		const long = `$[csv ${'1,'.repeat(400)}1]`;
+		expect(folded(long, file('a', buildFigureAlt('表', long, 'en'), { name: 'csv.png' }))).toEqual(['a']);
+	});
+
+	test('見えなくできる書き方の中の図とは、組にしない', () => {
+		for (const text of [`$[scale.x=0,y=0 ${GEAR}]`, `$[position.x=99 ${GEAR}]`, `$[fg.color=0000 ${GEAR}]`, `$[x2 $[scale.x=0 ${GEAR}]]`, `$[scale.x=0 $[x2 ${GEAR}]]`, `<small>${GEAR}</small>`, `> > ${GEAR}`]) expect(folded(text)).toEqual([]);
+		for (const text of [`$[x2 ${GEAR}]`, `**${GEAR}**`, `<center>${GEAR}</center>`, `> ${GEAR}`, `$[scale.x=0 ${GEAR}] ${GEAR}`]) expect(folded(text)).toEqual(['a']);
+	});
+
+	test('帯を開かなくても小さく出し、メディアを隠す設定のときは出さない', async () => {
+		const saver = preferState.dataSaver as { media: boolean };
+		const files = [figure('a', alt, { thumbnailUrl: 'about:blank#thumb' }), figure('b', alt, { thumbnailUrl: null, url: 'about:blank#full' })];
+		const view = render(MkMechFigureBand, { props: { files }, global: { components, directives } });
+		const small = () => [...view.container.querySelectorAll('button[aria-expanded] img')].map(x => x.getAttribute('src'));
+		expect(small()).toEqual(['about:blank#thumb', 'about:blank#full']);
+		await fireEvent.click(view.container.querySelector('button[aria-expanded]')!);
+		expect(small()).toEqual([]);
+		cleanup();
+		saver.media = true;
+		try {
+			const hidden = render(MkMechFigureBand, { props: { files }, global: { components, directives } });
+			expect(hidden.container.querySelectorAll('img').length).toBe(0);
+			expect(hidden.container.querySelectorAll('.ti-eye-off').length).toBe(2);
+		} finally {
+			saver.media = false;
+		}
 	});
 
 	test('添付の一覧。押すと画像が出る', async () => {
 		const view = render(MkMediaList, {
-			props: { mediaList: [file('a', alt), file('photo', '写真')], note: { text: GEAR, cw: null } },
+			props: { mediaList: [figure('a', alt), file('photo', '写真')], note: { text: GEAR, cw: null } },
 			global: { components, directives },
 		});
 		const band = await vi.waitFor(() => {
@@ -95,17 +129,17 @@ describe('帯にたたむ条件', () => {
 			if (found == null) throw new Error('まだ読み込んでいない');
 			return found;
 		}, { timeout: 20_000 });
-		expect(view.container.querySelectorAll('[title="a.png"]').length).toBe(0);
+		expect(view.container.querySelectorAll('[title="gear.png"]').length).toBe(0);
 		expect(view.container.querySelectorAll('[title="photo.png"]').length).toBeGreaterThan(0);
 		expect(band.getAttribute('aria-expanded')).toBe('false');
 		await fireEvent.click(band);
 		expect(band.getAttribute('aria-expanded')).toBe('true');
-		expect(view.container.querySelectorAll('[title="a.png"]').length).toBeGreaterThan(0);
+		expect(view.container.querySelectorAll('[title="gear.png"]').length).toBeGreaterThan(0);
 	}, 30_000);
 
 	test('note を渡さない所では、今までどおり出す', () => {
-		const view = render(MkMediaList, { props: { mediaList: [file('a', alt)] }, global: { components, directives } });
-		expect(view.container.querySelectorAll('[title="a.png"]').length).toBeGreaterThan(0);
+		const view = render(MkMediaList, { props: { mediaList: [figure('a', alt)] }, global: { components, directives } });
+		expect(view.container.querySelectorAll('[title="gear.png"]').length).toBeGreaterThan(0);
 	});
 });
 

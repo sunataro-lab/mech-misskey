@@ -90,12 +90,15 @@ function stripTags(s: string): string {
 		.replace(/<\/?[a-z][^<>]*>/gi, '');
 }
 
-/** 返事の文字から、タグと MathML の印・文字参照・改行を外す */
+/** 文字の向きを変える制御文字。あとに続く本文の並びまで変わる */
+const DIRECTION_MARKS = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+
+/** 返事の文字から、タグと MathML の印・文字参照・改行・向きを変える制御文字を外す */
 export function cleanText(value: unknown): string {
 	if (typeof value === 'number' && Number.isFinite(value)) return String(value);
 	if (typeof value !== 'string') return '';
 	const text = stripTags(decodeEntities(stripTags(value.slice(0, RAW_MAX))));
-	return text.replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, ' ').trim().slice(0, FIELD_MAX).trim();
+	return text.replace(DIRECTION_MARKS, '').replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, ' ').trim().slice(0, FIELD_MAX).trim();
 }
 
 function first(value: unknown): string {

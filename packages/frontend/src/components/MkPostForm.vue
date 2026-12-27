@@ -1249,11 +1249,19 @@ async function insertMfmFunction(ev: PointerEvent) {
 // Mech-Misskey: 工学の道具（数式・DOI・図の画像）。中身は、初めて押したときに読み込む
 const mechTools = shallowRef<MechPostTools | null>(null);
 
+let loadingMechTools = false;
+
 async function showMechTools(ev: PointerEvent) {
-	if (props.mock) return;
+	if (props.mock || loadingMechTools) return;
 	const anchor = ev.currentTarget ?? ev.target;
-	const { createMechPostTools } = await import('@/utility/mech-post-tools.js');
-	mechTools.value ??= createMechPostTools({ textarea: textareaEl, text, cw, useCw, files, pending: () => uploader.items.value.length });
+	loadingMechTools = true;
+	const loaded = await import('@/utility/mech-post-tools.js').catch(() => null);
+	loadingMechTools = false;
+	if (loaded == null) {
+		os.alert({ type: 'error', text: i18n.ts.cannotLoad });
+		return;
+	}
+	mechTools.value ??= loaded.createMechPostTools({ textarea: textareaEl, text, cw, useCw, files, pending: () => uploader.items.value.length });
 	mechTools.value.showMenu(anchor);
 }
 

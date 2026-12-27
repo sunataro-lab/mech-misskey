@@ -7,8 +7,8 @@
 // 部品の側は「見えたものとして扱う」「自動で動かさない」「描き終わるまで hold しておく」の 3 つをする。
 // ふつうの表示では null なので、何も変わらない
 
-import { Comment as VueComment, hasInjectionContext, inject, isVNode } from 'vue';
-import type { InjectionKey } from 'vue';
+import { hasInjectionContext, inject, isVNode } from 'vue';
+import type { InjectionKey, VNode } from 'vue';
 
 export type MechStill = {
 	/** canvas に描く部品が使う、画素の細かさ（端末の devicePixelRatio の代わり） */
@@ -51,16 +51,18 @@ export function createMechStill(pixelRatio: number): { still: MechStill; isIdle:
 
 /**
  * まだ届いていない部品（defineAsyncComponent）があるか。root は、アプリを mount した要素。
- * DOM の場所取りのコメントは、本番のビルドでは v-if のものと区別が付かない（どちらも中身が空）ので、Vue の部品の木をたどる
+ * 届くまで描くもの（空のコメント、読み込み中の箱、読めなかったときの表示）は部品ごとに違い、DOM では図と区別が付かないので、
+ * Vue の部品の木をたどって、届いた部品そのものを描いているかを見る
  */
 export function hasUnloadedComponent(root: Element): boolean {
 	const pending = (node: unknown): boolean => {
 		if (Array.isArray(node)) return node.some(pending);
 		if (!isVNode(node)) return false;
 		if (node.component != null) {
-			const { subTree } = node.component;
-			// 届くまで（と、届いてから描き直すまで）は、部品の代わりにコメントを描いている
-			if ((node.type as { __asyncLoader?: unknown }).__asyncLoader != null && subTree.type === VueComment) return true;
+			const subTree = node.component.subTree as VNode | undefined;
+			const { __asyncLoader, __asyncResolved } = node.type as { __asyncLoader?: unknown; __asyncResolved?: unknown };
+			// 届いてから描き直すまでのあいだは、__asyncResolved があっても、まだ別のものを描いている
+			if (__asyncLoader != null && (__asyncResolved == null || subTree?.type !== __asyncResolved)) return true;
 			return pending(subTree);
 		}
 		return pending(node.children);

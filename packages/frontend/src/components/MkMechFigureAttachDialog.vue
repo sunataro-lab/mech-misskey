@@ -46,8 +46,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<template v-if="running">{{ i18n.tsx._mech._figureAttach.progress({ n: step, total: steps }) }}</template>
 				<template v-else>{{ i18n.tsx._mech._figureAttach.selected({ n: selected.length, max: limit }) }}</template>
 			</div>
-			<MkButton v-if="running" ref="stopButton" rounded @click="stop"><i class="ti ti-player-stop"></i> {{ i18n.ts._mech._figureAttach.stop }}</MkButton>
-			<MkButton v-else primary rounded :disabled="selected.length === 0" @click="run"><i class="ti ti-paperclip"></i> {{ redo ? i18n.ts._mech._figureAttach.redo : i18n.ts._mech._figureAttach.attach }}</MkButton>
+			<MkButton v-if="running" ref="stopButton" rounded @click="pressStop"><i class="ti ti-player-stop"></i> {{ i18n.ts._mech._figureAttach.stop }}</MkButton>
+			<MkButton v-else ref="runButton" primary rounded :disabled="selected.length === 0" @click="run"><i class="ti ti-paperclip"></i> {{ redo ? i18n.ts._mech._figureAttach.redo : i18n.ts._mech._figureAttach.attach }}</MkButton>
 		</div>
 		<div v-if="running" :class="$style.track"><div :class="$style.bar" :style="{ width: `${ratio * 100}%` }"></div></div>
 	</template>
@@ -100,6 +100,7 @@ type Row = {
 
 const dialog = useTemplateRef('dialog');
 const stopButton = useTemplateRef('stopButton');
+const runButton = useTemplateRef('runButton');
 
 const attachedNow = ref(0);
 const limit = computed(() => props.redo ? props.figures.length : attachableCount(props.filesNow + attachedNow.value));
@@ -182,6 +183,14 @@ const steps = ref(0);
 const part = ref(0);
 const ratio = computed(() => steps.value === 0 ? 0 : (step.value - 1 + part.value) / steps.value);
 const stopper = shallowRef<AbortController | null>(null);
+/** 「添付」の二重押しの 2 回目が、同じ場所に出る「中止」に当たらないようにする時間 [ms] */
+const STOP_GUARD = 500;
+let startedAt = 0;
+let pressedStop = false;
+
+function focusButton(button: typeof stopButton) {
+	nextTick(() => (button.value?.$el as HTMLElement | undefined)?.focus({ preventScroll: true }));
+}
 
 async function run() {
 	if (running.value) return;
@@ -191,10 +200,12 @@ async function run() {
 	const stopped = new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }));
 	stopper.value = controller;
 	running.value = true;
+	startedAt = performance.now();
+	pressedStop = false;
 	step.value = 0;
 	steps.value = targets.length;
 	// 押したボタンは「中止」に入れ替わるので、キーボードの位置もそこへ移す
-	nextTick(() => (stopButton.value?.$el as HTMLElement | undefined)?.focus({ preventScroll: true }));
+	focusButton(stopButton);
 	let done = 0;
 	for (const row of targets) {
 		step.value++;
@@ -232,7 +243,16 @@ async function run() {
 	if (done === targets.length && !signal.aborted) {
 		emit('done');
 		dialog.value?.close();
+	} else if (pressedStop) {
+		// 「中止」は消えるので、続きから試せるように、入れ替わったボタンへ移す
+		focusButton(runButton);
 	}
+}
+
+function pressStop() {
+	if (performance.now() - startedAt < STOP_GUARD) return;
+	pressedStop = true;
+	stop();
 }
 
 function stop() {

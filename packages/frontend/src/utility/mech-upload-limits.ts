@@ -25,16 +25,21 @@ export function videoResizeOption(displayWidth: number, displayHeight: number): 
 }
 
 /**
- * 変換しても小さくならない動画は、元のファイルのまま上げる。
+ * 縮めない大きさで、変換しても小さくならない MP4 は、元のファイルのまま上げる。
  * MOV・MKV と HEVC の動画は、大きくなっても、再生できる環境の広い H.264 の MP4 にする
  */
 export function keepsOriginalVideo(type: string, codec: string | null, resized: boolean, originalSize: number, convertedSize: number): boolean {
-	return (type === 'video/mp4' || type === 'video/webm') && codec !== 'hevc' && !resized && convertedSize >= originalSize;
+	return type === 'video/mp4' && codec !== 'hevc' && !resized && convertedSize >= originalSize;
 }
 
-/** MP4 にすると絵か音が欠ける WebM（音だけ、透過、Vorbis の音声）。Vorbis は、MP4 に入れると読めないブラウザがある */
-export function losesInMp4(hasVideo: boolean, transparent: boolean, audioCodec: string | null): boolean {
-	return !hasVideo || transparent || audioCodec === 'vorbis';
+/** 動画のもとのタグに、撮影場所が入っているか（©xyz・loci・com.apple.quicktime.location.* など） */
+export function hasLocationTag(raw: Record<string, unknown> | undefined): boolean {
+	return Object.keys(raw ?? {}).some(key => /xyz|loci|location|gps/i.test(key));
+}
+
+/** 圧縮を途中で止めてあり、アップロードするときに圧縮し直すものか */
+export function compressesOnUpload(item: { compressionAborted?: boolean; preprocessing: boolean; uploading: boolean; uploaded: unknown }, uncompressedEnabled = UNCOMPRESSED_UPLOAD_ENABLED): boolean {
+	return !uncompressedEnabled && item.compressionAborted === true && !item.preprocessing && !item.uploading && item.uploaded == null;
 }
 
 export function hasTransparentPixel(rgba: ArrayLike<number>): boolean {

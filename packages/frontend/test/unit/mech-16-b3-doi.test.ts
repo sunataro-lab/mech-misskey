@@ -45,6 +45,14 @@ describe('返事の読み取り', () => {
 		for (const [raw, clean] of cleanTextCases) expect(cleanText(raw)).toBe(clean);
 	});
 
+	test('文字の向きを変える制御文字を、文字参照で書かれていても外す', () => {
+		expect(cleanText('ab\u202Ecd\u202C \u2066ef\u2069\u200F\u200E\u061C')).toBe('abcd ef');
+		expect(cleanText('ab&#x202E;cd &#8238;ef')).toBe('abcd ef');
+		expect(readReference({ title: '\u202E', author: [{ family: 'Sm\u202Eith' }] }, 'ほか')).toMatchObject({ title: '', authors: 'Smith' });
+		// 絵文字やインドの文字のつなぎは、向きを変えないので残す
+		expect(cleanText('क्\u200Dष')).toBe('क्\u200Dष');
+	});
+
 	test('長い文字と壊れたタグの並びでも、すぐに返る', () => {
 		const start = performance.now();
 		cleanText('<a '.repeat(100_000));

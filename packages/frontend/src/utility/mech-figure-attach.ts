@@ -9,7 +9,7 @@ import type * as Misskey from 'misskey-js';
 import { lang } from '@@/js/config.js';
 import type { CollectedFigure } from '@/utility/mech-figure-list.js';
 import { collectFigures } from '@/utility/mech-figure-list.js';
-import { buildFigureAlt, isAltOf, parseFigureAlt } from '@/utility/mech-figure-alt.js';
+import { buildFigureAlt, figureFileName, isAltOf, parseFigureAlt } from '@/utility/mech-figure-alt.js';
 import { uploadFile } from '@/utility/drive.js';
 import { prefer } from '@/preferences.js';
 import { i18n } from '@/i18n.js';
@@ -51,7 +51,7 @@ export function isFigureAttached(source: string, files: readonly Misskey.entitie
 /** 描いた画像をドライブに上げる。アップローダーを通すと縮小と透かしがかかるので、直接上げる */
 export function uploadFigure(figure: CollectedFigure, blob: Blob, onProgress?: (ratio: number) => void): ReturnType<typeof uploadFile> {
 	return uploadFile(blob, {
-		name: `${figure.name}.png`,
+		name: figureFileName(figure.name),
 		folderId: prefer.s.uploadFolder,
 		caption: buildFigureAlt(figureTitle(figure.name), figure.source, lang.startsWith('ja') ? 'ja' : 'en'),
 		onProgress: ctx => onProgress?.(ctx.total > 0 ? ctx.loaded / ctx.total : 0),

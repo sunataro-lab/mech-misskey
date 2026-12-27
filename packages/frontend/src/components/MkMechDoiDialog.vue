@@ -25,7 +25,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</template>
 				</MkInput>
 				<div class="_buttons">
-					<MkButton v-if="asking" rounded @click="stop"><i class="ti ti-player-stop"></i> {{ i18n.ts._mech._figureAttach.stop }}</MkButton>
+					<MkButton v-if="asking" rounded @click="pressStop"><i class="ti ti-player-stop"></i> {{ i18n.ts._mech._figureAttach.stop }}</MkButton>
 					<MkButton v-else-if="canAsk && !confirming" :primary="!editing" rounded :disabled="doi == null" @click="search"><i class="ti ti-search"></i> {{ i18n.ts._mech._doi.search }}</MkButton>
 					<MkButton v-if="!editing && !asking" rounded @click="writeByHand"><i class="ti ti-pencil"></i> {{ i18n.ts._mech._doi.byHand }}</MkButton>
 				</div>
@@ -114,6 +114,9 @@ const reference = ref<Reference>({ ...EMPTY_REFERENCE });
 /** いまの書誌を調べた DOI。手で書いたものは null */
 let found: string | null = null;
 let abort: AbortController | null = null;
+/** 調べるボタンの二重押しの 2 回目が、同じ場所に出る「中止」に当たらないようにする時間 [ms] */
+const STOP_GUARD = 500;
+let askedAt = 0;
 
 const result = computed(() => referenceMfm(reference.value, doi.value));
 const previewText = computed(() => {
@@ -176,6 +179,7 @@ function agree() {
 async function ask(target: string) {
 	error.value = null;
 	asking.value = true;
+	askedAt = performance.now();
 	const controller = abort = new AbortController();
 	const answer = await lookupDoi(target, { others: i18n.ts._mech._doi.others, signal: controller.signal });
 	if (abort !== controller) return;
@@ -190,6 +194,10 @@ async function ask(target: string) {
 	found = target;
 	reference.value = answer.reference;
 	editing.value = true;
+}
+
+function pressStop() {
+	if (performance.now() - askedAt >= STOP_GUARD) stop();
 }
 
 function stop() {

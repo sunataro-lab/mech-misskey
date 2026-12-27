@@ -11,6 +11,7 @@ import { collectFigures } from '@/utility/mech-figure-list.js';
 import { figureKeepColors, renderFigureImage, withStillComponent } from '@/utility/mech-figure-image.js';
 import { normalizeColor, pseudoText, standaloneSvg } from '@/utility/mech-dom-canvas.js';
 import { createMechStill, hasUnloadedComponent, hideStillControls, useMechStill } from '@/utility/mech-still.js';
+import { defineMfmComponent } from '@/utility/define-mfm-component.js';
 import { useSeenOnce } from '@/utility/mech-seen.js';
 
 afterEach(() => {
@@ -111,6 +112,32 @@ describe('画面の外の箱', () => {
 		const Inner = later(defineComponent({ render: () => h('b', 'inner') }));
 		const Outer = later(defineComponent({ render: () => h('p', ['outer ', h(Inner)]) }));
 		expect(await withStillComponent(Outer, {}, {}, async box => box.textContent)).toBe('outer inner');
+	});
+
+	test('独自の MFM の部品は、読み込み中の箱を画像にせず、届くまで待つ', async () => {
+		const Later = defineMfmComponent(() => new Promise(resolve => window.setTimeout(() => resolve({ render: () => h('b', 'figure') }), 60)));
+		const root = window.document.createElement('div');
+		const app = createApp({ render: () => h('p', [h(Later)]) });
+		app.mount(root);
+		await nextTick();
+		expect(root.querySelector('[aria-busy]')).not.toBeNull();
+		expect(hasUnloadedComponent(root)).toBe(true);
+		app.unmount();
+		const Again = defineMfmComponent(() => new Promise(resolve => window.setTimeout(() => resolve({ render: () => h('b', 'figure') }), 60)));
+		expect(await withStillComponent({ render: () => h('p', [h(Again)]) }, {}, {}, async box => [box.textContent, box.querySelector('[aria-busy]')])).toEqual(['figure', null]);
+	});
+
+	test('独自の MFM の部品が読めなかったら、「読み込めません」の表示を画像にせず、時間切れも待たずに failed', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		const use = vi.fn(async () => 'x');
+		for (const define of [defineMfmComponent, defineAsyncComponent]) {
+			const Missing = define(() => new Promise((_, reject) => window.setTimeout(() => reject(new Error('404')), 30)));
+			const start = performance.now();
+			expect(await withStillComponent({ render: () => h('p', [h(Missing)]) }, {}, { timeout: 5000 }, use)).toEqual({ error: 'failed' });
+			expect(performance.now() - start).toBeLessThan(2000);
+		}
+		expect(use).not.toHaveBeenCalled();
+		expect(window.document.body.children.length).toBe(0);
 	});
 
 	test('終わらない部品は時間切れ、投げた部品と欠けた図は failed、中止も片付ける', async () => {

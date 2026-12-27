@@ -35,8 +35,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span v-else>{{ bytes(displayItem.item.file.size) }}</span>
 					<span v-if="displayItem.item.preprocessing">{{ i18n.ts.preprocessing }}<MkLoading inline em style="margin-left: 0.5em;"/></span>
 				</div>
-				<div>
-				</div>
+				<!-- Mech-Misskey: 圧縮を途中で止めたもの -->
+				<div v-if="compressesOnUpload(displayItem.item)" :class="$style.itemInfo">{{ i18n.ts._mech._upload.compressOnUpload }}</div>
 			</div>
 			<div :class="$style.itemIconWrapper">
 				<MkSystemIcon v-if="displayItem.item.uploading" :class="$style.itemIcon" type="waiting"/>
@@ -58,6 +58,7 @@ import MkButton from '@/components/MkButton.vue';
 import { isPreviewable, getType } from '@/utility/lightbox.js';
 import bytes from '@/filters/bytes.js';
 import * as os from '@/os.js';
+import { compressesOnUpload } from '@/utility/mech-upload-limits.js';
 import type { Content } from '@/components/MkLightbox.item.vue';
 
 const props = defineProps<{
