@@ -209,7 +209,7 @@ export class HtmlTemplateService {
 		if (/\.svg(?:[?#]|$)/i.test(iconUrl)) return iconUrl;
 		if (iconUrl.startsWith(`${this.config.mediaProxy}/`)) return iconUrl;
 		if (iconUrl.startsWith(`${this.config.url}/`) && !iconUrl.startsWith(`${this.config.url}/files/`)) return iconUrl;
-		return `${this.config.mediaProxy}/image.webp?${query({ url: iconUrl, fallback: '1', avatar: '1' })}`;
+		return `${this.config.mediaProxy}/image.webp?${query({ url: iconUrl, fallback: '1', avatar: '1', small: '1' })}`;
 	}
 
 	@bindThis

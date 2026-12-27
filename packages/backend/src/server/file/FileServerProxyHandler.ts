@@ -23,6 +23,7 @@ type AvailableFile = Exclude<ProxySource, { kind: 'not-found' | 'unavailable' }>
 type ProxyQuery = {
 	emoji?: string;
 	avatar?: string;
+	small?: string; // avatar と一緒に付ける
 	static?: string;
 	preview?: string;
 	badge?: string;
@@ -169,7 +170,7 @@ export class FileServerProxyHandler {
 	 */
 	private async processEmojiOrAvatar(
 		file: AvailableFile,
-		query: Pick<ProxyQuery, 'emoji' | 'avatar' | 'static'>,
+		query: Pick<ProxyQuery, 'emoji' | 'avatar' | 'small' | 'static'>,
 	): Promise<IImageStreamable> {
 		const isAnimationConvertibleImage = isMimeImage(file.mime, 'sharp-animation-convertible-image-with-bmp');
 		if (!isAnimationConvertibleImage && !('static' in query)) {
@@ -182,7 +183,7 @@ export class FileServerProxyHandler {
 
 		const data = (await sharpBmp(file.path, file.mime, { animated: !('static' in query) }))
 			.resize({
-				height: 'emoji' in query ? 128 : 320,
+				height: 'emoji' in query ? 128 : 'small' in query ? 192 : 320, // 192 は、ノートの一覧などに小さく出すもの（Mech-Misskey で追加）
 				withoutEnlargement: true,
 			})
 			.webp(webpDefault);

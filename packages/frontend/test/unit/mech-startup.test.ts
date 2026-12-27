@@ -21,7 +21,9 @@ import { instance } from '@/instance.js';
 import { url as localUrl } from '@@/js/config.js';
 import MkNoteHeader from '@/components/MkNoteHeader.vue';
 import { defineMfmComponent } from '@/utility/define-mfm-component.js';
-import { getInstanceIconUrl, getSmallIconUrl } from '@/utility/small-icon.js';
+import { getInstanceIconUrl, getSmallAvatarUrl, getSmallIconUrl } from '@/utility/small-icon.js';
+import MkAvatar from '@/components/global/MkAvatar.vue';
+import { prefer } from '@/preferences.js';
 import { i18n } from '@/i18n.js';
 import { isCaeFile } from '@/utility/cae-file.js';
 
@@ -137,7 +139,7 @@ describe('サーバーのアイコン', () => {
 
 	test.each([
 		// 起動画面（backend の HtmlTemplateService）と同じ文字列。変えるときは両方を直す
-		['https://example.test/files/icon.png?v=1', `${mediaProxy}/image.webp?url=https%3A%2F%2Fexample.test%2Ffiles%2Ficon.png%3Fv%3D1&fallback=1&avatar=1`],
+		['https://example.test/files/icon.png?v=1', `${mediaProxy}/image.webp?url=https%3A%2F%2Fexample.test%2Ffiles%2Ficon.png%3Fv%3D1&fallback=1&avatar=1&small=1`],
 		// プロキシを通すと出なくなる・粗くなるものは、元のまま
 		['/files/icon.png', '/files/icon.png'],
 		['https://example.test/icon.svg?v=1', 'https://example.test/icon.svg?v=1'],
@@ -147,6 +149,21 @@ describe('サーバーのアイコン', () => {
 	])('%s', (iconUrl, expected) => {
 		Object.assign(instance, { iconUrl, mediaProxy });
 		expect(getInstanceIconUrl()).toBe(expected);
+	});
+
+	test('一覧のアバターは小さいものを出し、ほかのプロキシや自動で作ったアイコンはそのまま出す', () => {
+		const own = `${localUrl}/proxy/avatar.webp?url=x&avatar=1`;
+		expect(getSmallAvatarUrl(own)).toBe(`${own}&small=1`);
+		for (const x of ['https://media.example.test/avatar.webp?url=x&avatar=1', `${localUrl}/identicon/alice@example.test`]) expect(getSmallAvatarUrl(x)).toBe(x);
+
+		Object.assign(instance, { mediaProxy: `${localUrl}/proxy` });
+		const show = (props: object) => render(MkAvatar, { global: { components, directives }, props: { user: { id: 'u', username: 'alice', host: null, avatarUrl: own, avatarBlurhash: null, avatarDecorations: [], onlineStatus: 'unknown' } as unknown as Misskey.entities.User, ...props } }).container.querySelector('img')?.getAttribute('src');
+		expect(show({})).toBe(own);
+		expect(show({ small: true })).toBe(`${own}&small=1`);
+		const s = prefer.s as { disableShowingAnimatedImages?: boolean };
+		s.disableShowingAnimatedImages = true;
+		expect(show({ small: true })).toBe(`${own}&small=1&static=1`);
+		delete s.disableShowingAnimatedImages;
 	});
 
 	test('アイコンの無いロールのバッジがあっても、ノートの見出しは消えない', () => {

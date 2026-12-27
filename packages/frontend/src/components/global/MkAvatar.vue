@@ -52,6 +52,7 @@ import { getStaticImageUrl } from '@/utility/media-proxy.js';
 import { acct, userPage } from '@@/js/user.js';
 import MkUserOnlineIndicator from '@/components/MkUserOnlineIndicator.vue';
 import { prefer } from '@/preferences.js';
+import { getSmallAvatarUrl } from '@/utility/small-icon.js';
 
 const animation = ref(prefer.s.animation);
 const squareAvatars = ref(prefer.s.squareAvatars);
@@ -65,6 +66,7 @@ const props = withDefaults(defineProps<{
 	link?: boolean;
 	preview?: boolean;
 	indicator?: boolean;
+	small?: boolean;
 	decorations?: DecorationEditorDecoration[];
 	forceShowDecoration?: boolean;
 }>(), {
@@ -72,6 +74,7 @@ const props = withDefaults(defineProps<{
 	link: false,
 	preview: false,
 	indicator: false,
+	small: false,
 	decorations: undefined,
 	forceShowDecoration: false,
 });
@@ -87,8 +90,9 @@ const bound = computed(() => props.link
 	: {});
 
 const url = computed(() => {
-	if (prefer.s.disableShowingAnimatedImages || prefer.s.dataSaver.avatar) return getStaticImageUrl(props.user.avatarUrl);
-	return props.user.avatarUrl;
+	const avatarUrl = props.small ? getSmallAvatarUrl(props.user.avatarUrl) : props.user.avatarUrl;
+	if (prefer.s.disableShowingAnimatedImages || prefer.s.dataSaver.avatar) return getStaticImageUrl(avatarUrl);
+	return avatarUrl;
 });
 
 function onClick(ev: PointerEvent): void {

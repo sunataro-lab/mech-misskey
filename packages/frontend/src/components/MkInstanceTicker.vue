@@ -16,6 +16,7 @@ import { instanceName as localInstanceName } from '@@/js/config.js';
 import type { CSSProperties } from 'vue';
 import { instance as localInstance } from '@/instance.js';
 import { getProxiedImageUrlNullable } from '@/utility/media-proxy.js';
+import { getInstanceIconUrl } from '@/utility/small-icon.js';
 
 const props = defineProps<{
 	host: string | null;
@@ -35,7 +36,7 @@ const faviconUrl = computed(() => {
 		if (localInstance.iconUrl == null) {
 			return '/favicon.ico';
 		} else {
-			imageSrc = localInstance.iconUrl;
+			return getInstanceIconUrl();
 		}
 	} else {
 		imageSrc = props.instance?.faviconUrl ?? null;

@@ -40,7 +40,7 @@ describe('splash icon', () => {
 
 	// frontend の test/unit/mech-startup.test.ts と同じ組。変えるときは両方を直す
 	it.each([
-		['https://example.test/files/icon.png?v=1', 'https://example.test/proxy/image.webp?url=https%3A%2F%2Fexample.test%2Ffiles%2Ficon.png%3Fv%3D1&fallback=1&avatar=1'],
+		['https://example.test/files/icon.png?v=1', 'https://example.test/proxy/image.webp?url=https%3A%2F%2Fexample.test%2Ffiles%2Ficon.png%3Fv%3D1&fallback=1&avatar=1&small=1'],
 		['/files/icon.png', '/files/icon.png'],
 		['https://example.test/icon.svg?v=1', 'https://example.test/icon.svg?v=1'],
 		['https://example.test/proxy/image.webp?url=x', 'https://example.test/proxy/image.webp?url=x'],
