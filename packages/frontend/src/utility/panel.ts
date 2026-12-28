@@ -4,6 +4,7 @@
  */
 
 // 翼型の渦パネル法（Mech-Misskey で追加。MFM の $[windtunnel …] と /mech-glider のゲームの共通の芯）
+// NACA 4 桁の番号からも、輪郭の点（solveNodes）からも解ける。
 // 強さが線形に変わる渦のパネル（Kuethe & Chow の形）で、非粘性・非圧縮の 2 次元の流れを解く。
 // 座標は翼弦の長さを 1 とし、前縁が (0, 0)、後縁が (1, 0)。速さは一様流の速さ V∞ で割った値。
 // 非粘性なので、抗力は出ず、失速もしない。抗力と失速は下の「簡易のモデル」で別に足す（画面ではそう書いて区別する）。
@@ -16,8 +17,8 @@ export const DEFAULT_PANELS = 80;
 /** パネルの数の上限（連立方程式の大きさの上限） */
 export const MAX_PANELS = 200;
 
-export type AirfoilSolution = {
-	params: Naca4Params;
+/** 輪郭の点から解いた結果 */
+export type PanelSolution = {
 	/** パネルの端の点（N + 1 個）。後縁 → 下面 → 前縁 → 上面 → 後縁の順（時計回り）で、最初と最後は同じ点 */
 	nodes: Point[];
 	/** パネルの中点（N 個。ここで流れが面を通り抜けない条件を課す） */
@@ -35,6 +36,12 @@ export type AirfoilSolution = {
 	/** 揚力 0 の迎角 [rad]（パネル法の値） */
 	alphaZeroLift: number;
 };
+
+/** NACA 4 桁の翼型を解いた結果 */
+export type AirfoilSolution = PanelSolution & { params: Naca4Params };
+
+/** 失速と抗力の目安に使う厚みとキャンバー（どちらも翼弦に対する比） */
+export type AirfoilThickness = Pick<Naca4Params, 't' | 'm'>;
 
 export type SurfaceResult = {
 	/** 圧力係数（パネルの中点ごと） */
@@ -125,12 +132,17 @@ export function panelNodes(params: Naca4Params, panels = DEFAULT_PANELS): Point[
 	return nodes;
 }
 
+/** NACA 4 桁の翼型を解く */
+export function solveAirfoil(params: Naca4Params, panels = DEFAULT_PANELS): AirfoilSolution {
+	return { params, ...solveNodes(panelNodes(params, panels)) };
+}
+
 /**
- * 翼型を解く。迎角によらない部分（迎角 0 と 90° の 2 つの解）を出しておき、迎角ごとの値は足し合わせで出す
+ * 輪郭の点（panelNodes と同じ並び。後縁 → 下面 → 前縁 → 上面 → 後縁）から解く。
+ * 迎角によらない部分（迎角 0 と 90° の 2 つの解）を出しておき、迎角ごとの値は足し合わせで出す
  * （渦の強さも速さも迎角の cos と sin について線形なので）。
  */
-export function solveAirfoil(params: Naca4Params, panels = DEFAULT_PANELS): AirfoilSolution {
-	const nodes = panelNodes(params, panels);
+export function solveNodes(nodes: Point[]): PanelSolution {
 	const n = nodes.length - 1;
 	const mid: Point[] = [];
 	const theta: number[] = [];
@@ -187,7 +199,7 @@ export function solveAirfoil(params: Naca4Params, panels = DEFAULT_PANELS): Airf
 	const gs = circulation(gammaSin, len);
 	const alphaZeroLift = Math.atan2(-gc, gs);
 
-	return { params, nodes, mid, theta, len, gammaCos, gammaSin, vtCos, vtSin, alphaZeroLift };
+	return { nodes, mid, theta, len, gammaCos, gammaSin, vtCos, vtSin, alphaZeroLift };
 }
 
 /**
@@ -215,10 +227,16 @@ export function selfIntersects(nodes: Point[]): boolean {
  * 風洞とグライダーが、意味のない Cl や、ありえない記録を出さないように）
  */
 export function trySolveAirfoil(params: Naca4Params, panels = DEFAULT_PANELS): AirfoilSolution | null {
-	if (selfIntersects(panelNodes(params, panels))) return null;
-	let sol: AirfoilSolution;
+	const sol = trySolveNodes(panelNodes(params, panels));
+	return sol == null ? null : { params, ...sol };
+}
+
+/** 輪郭の点から、解けるものだけ解く */
+export function trySolveNodes(nodes: Point[]): PanelSolution | null {
+	if (selfIntersects(nodes)) return null;
+	let sol: PanelSolution;
 	try {
-		sol = solveAirfoil(params, panels);
+		sol = solveNodes(nodes);
 	} catch {
 		return null;
 	}
@@ -235,7 +253,7 @@ function circulation(gamma: number[], len: number[]): number {
 }
 
 /** 迎角 alpha [rad] での面の上の圧力と、揚力・モーメントの係数 */
-export function surfaceAt(sol: AirfoilSolution, alpha: number): SurfaceResult {
+export function surfaceAt(sol: PanelSolution, alpha: number): SurfaceResult {
 	const ca = Math.cos(alpha);
 	const sa = Math.sin(alpha);
 	const n = sol.mid.length;
@@ -276,7 +294,7 @@ export function surfaceAt(sol: AirfoilSolution, alpha: number): SurfaceResult {
 //#region 翼のまわりの流れ
 
 /** 点が翼の中にあるか（端の点を結んだ多角形で判定する） */
-export function insideAirfoil(sol: AirfoilSolution, x: number, y: number): boolean {
+export function insideAirfoil(sol: PanelSolution, x: number, y: number): boolean {
 	let inside = false;
 	const pts = sol.nodes;
 	for (let i = 0, j = pts.length - 2; i < pts.length - 1; j = i++) {
@@ -289,9 +307,9 @@ export function insideAirfoil(sol: AirfoilSolution, x: number, y: number): boole
 
 /** パネルの向きの三角関数（流れの場を出すたびに 80 パネル × 6 回の三角関数を呼ばないよう、解ごとに 1 回だけ出す） */
 type PanelTrig = { cos: Float64Array; sin: Float64Array; cos2: Float64Array; sin2: Float64Array };
-const panelTrigCache = new WeakMap<AirfoilSolution, PanelTrig>();
+const panelTrigCache = new WeakMap<PanelSolution, PanelTrig>();
 
-function panelTrig(sol: AirfoilSolution): PanelTrig {
+function panelTrig(sol: PanelSolution): PanelTrig {
 	let t = panelTrigCache.get(sol);
 	if (t != null) return t;
 	const n = sol.theta.length;
@@ -307,7 +325,7 @@ function panelTrig(sol: AirfoilSolution): PanelTrig {
 }
 
 /** 翼の外の点 (x, y) での速さの、cos α と sin α の側（u と v）。翼の座標で */
-export function velocityBasis(sol: AirfoilSolution, x: number, y: number): { uc: number; vc: number; us: number; vs: number } {
+export function velocityBasis(sol: PanelSolution, x: number, y: number): { uc: number; vc: number; us: number; vs: number } {
 	// 接線の向きを 0（x 軸）にすると、接線の成分が u、法線 (−sin 0, cos 0) = (0, 1) の成分が v になる。
 	// influence(x, y, 0, …) と同じ式で、θI = 0 を入れて三角関数を前もって出した値に置き換えたもの
 	let uc = 1;
@@ -345,7 +363,7 @@ export function velocityBasis(sol: AirfoilSolution, x: number, y: number): { uc:
 }
 
 /** 迎角 alpha [rad] での、点 (x, y) の速さ（翼の座標で） */
-export function velocityAt(sol: AirfoilSolution, alpha: number, x: number, y: number): Point {
+export function velocityAt(sol: PanelSolution, alpha: number, x: number, y: number): Point {
 	const b = velocityBasis(sol, x, y);
 	const ca = Math.cos(alpha);
 	const sa = Math.sin(alpha);
@@ -368,9 +386,9 @@ export type FlowField = {
 };
 
 /** 作りかけの格子。fillFlowField で行ごとに埋める */
-export type FlowFieldBuilder = { sol: AirfoilSolution; field: FlowField; row: number };
+export type FlowFieldBuilder = { sol: PanelSolution; field: FlowField; row: number };
 
-export function startFlowField(sol: AirfoilSolution, x0: number, x1: number, y0: number, y1: number, step: number): FlowFieldBuilder {
+export function startFlowField(sol: PanelSolution, x0: number, x1: number, y0: number, y1: number, step: number): FlowFieldBuilder {
 	const nx = Math.floor((x1 - x0) / step) + 1;
 	const ny = Math.floor((y1 - y0) / step) + 1;
 	const size = nx * ny;
@@ -414,7 +432,7 @@ export function fillFlowField(bd: FlowFieldBuilder, maxMs = Infinity, now: () =>
 }
 
 /** 範囲 [x0, x1] × [y0, y1] を間隔 step の格子にして、速さを出しておく（翼の座標で） */
-export function flowField(sol: AirfoilSolution, x0: number, x1: number, y0: number, y1: number, step: number): FlowField {
+export function flowField(sol: PanelSolution, x0: number, x1: number, y0: number, y1: number, step: number): FlowField {
 	const bd = startFlowField(sol, x0, x1, y0, y1, step);
 	fillFlowField(bd);
 	return bd.field;
@@ -461,9 +479,16 @@ export type SimpleAero = {
  * 失速する迎角 [rad]（揚力 0 の迎角から測った値）。目安の式で、厚いほど・キャンバーが大きいほど遅く失速する。
  * NACA 0012 で約 14°、2412 で約 16°（どちらも揚力 0 の迎角から）。8°〜18° に収める。
  */
-export function stallAngle(params: Naca4Params): number {
-	const deg = 6 + 70 * params.t + 100 * params.m;
+export function stallAngle(shape: AirfoilThickness): number {
+	const deg = 6 + 70 * shape.t + 100 * shape.m;
 	return Math.min(18, Math.max(8, deg)) * DEG;
+}
+
+/** はく離していないときの、翼型だけの抗力係数（目安の式。Cd0 + k · Cl²） */
+export function attachedDrag(shape: AirfoilThickness, cl: number): number {
+	const cd0 = 0.004 + 0.02 * shape.t;
+	const kDrag = 0.008;
+	return cd0 + kDrag * cl * cl;
 }
 
 /**
@@ -472,15 +497,18 @@ export function stallAngle(params: Naca4Params): number {
  * 失速の先: 揚力は最大の値から指数で落ちて平板の 2 sin α cos α に近づき、抗力は平板の 2 sin² α に近づく。
  */
 export function simpleAero(sol: AirfoilSolution, alpha: number): SimpleAero {
+	return simpleAeroOf(sol, sol.params, alpha);
+}
+
+/** 厚みとキャンバーを別に渡す形の simpleAero（NACA でない輪郭のため） */
+export function simpleAeroOf(sol: PanelSolution, shape: AirfoilThickness, alpha: number): SimpleAero {
 	const a0 = sol.alphaZeroLift;
-	const as = stallAngle(sol.params);
+	const as = stallAngle(shape);
 	const ae = alpha - a0;
-	const cd0 = 0.004 + 0.02 * sol.params.t;
-	const kDrag = 0.008;
 	const panelCl = (a: number) => surfaceAt(sol, a).cl;
 	if (Math.abs(ae) <= as) {
 		const cl = panelCl(alpha);
-		return { cl, cd: cd0 + kDrag * cl * cl, stalled: false };
+		return { cl, cd: attachedDrag(shape, cl), stalled: false };
 	}
 	const sign = Math.sign(ae);
 	const clMax = panelCl(a0 + sign * as);
@@ -491,7 +519,7 @@ export function simpleAero(sol: AirfoilSolution, alpha: number): SimpleAero {
 	const blend = Math.min(1, over / (25 * DEG));
 	const stalledCl = clMax * (0.6 + 0.4 * decay);
 	const cl = (1 - blend) * stalledCl + blend * flatCl;
-	const attachedCd = cd0 + kDrag * clMax * clMax;
+	const attachedCd = attachedDrag(shape, clMax);
 	const flatCd = 2 * Math.sin(alpha) ** 2;
 	const cd = Math.max(attachedCd + 0.15 * (1 - decay), flatCd);
 	return { cl, cd, stalled: true };
