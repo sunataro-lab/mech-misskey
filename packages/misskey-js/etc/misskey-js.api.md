@@ -2019,6 +2019,9 @@ declare namespace entities {
         InviteLimitResponse,
         InviteListRequest,
         InviteListResponse,
+        MechMokumokuPingRequest,
+        MechMokumokuPingResponse,
+        MechMokumokuShowResponse,
         MetaRequest,
         MetaResponse,
         MiauthGenTokenRequest,
@@ -2855,6 +2858,15 @@ type IWebhooksTestRequest = operations['i___webhooks___test']['requestBody']['co
 
 // @public (undocumented)
 type IWebhooksUpdateRequest = operations['i___webhooks___update']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type MechMokumokuPingRequest = operations['mech___mokumoku___ping']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type MechMokumokuPingResponse = operations['mech___mokumoku___ping']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type MechMokumokuShowResponse = operations['mech___mokumoku___show']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
 type MeDetailed = components['schemas']['MeDetailed'];

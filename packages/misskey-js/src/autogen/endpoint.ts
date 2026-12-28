@@ -481,6 +481,9 @@ import type {
 	InviteLimitResponse,
 	InviteListRequest,
 	InviteListResponse,
+	MechMokumokuPingRequest,
+	MechMokumokuPingResponse,
+	MechMokumokuShowResponse,
 	MetaRequest,
 	MetaResponse,
 	MiauthGenTokenRequest,
@@ -986,6 +989,9 @@ export type Endpoints = {
 	'invite/delete': { req: InviteDeleteRequest; res: EmptyResponse };
 	'invite/limit': { req: EmptyRequest; res: InviteLimitResponse };
 	'invite/list': { req: InviteListRequest; res: InviteListResponse };
+	'mech/mokumoku/leave': { req: EmptyRequest; res: EmptyResponse };
+	'mech/mokumoku/ping': { req: MechMokumokuPingRequest; res: MechMokumokuPingResponse };
+	'mech/mokumoku/show': { req: EmptyRequest; res: MechMokumokuShowResponse };
 	'meta': { req: MetaRequest; res: MetaResponse };
 	'miauth/gen-token': { req: MiauthGenTokenRequest; res: MiauthGenTokenResponse };
 	'mute/create': { req: MuteCreateRequest; res: EmptyResponse };
