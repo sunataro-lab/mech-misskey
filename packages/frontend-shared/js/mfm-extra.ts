@@ -282,6 +282,9 @@ export const MECH_MFM_LIMITS: Readonly<Record<string, number>> = {
 	windturbine: 2,
 	prop: 2,
 	specspeed: 8,
+	// 電気回路・不連続繊維の弾性率。軽い計算（図が 2〜3 個）なので 8
+	circuit: 8,
+	shortfiber: 8,
 	step: 4,
 	pid: 4,
 	truss: 4,

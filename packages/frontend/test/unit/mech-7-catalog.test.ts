@@ -35,6 +35,8 @@ import { parseTire } from '@/utility/tire.js';
 import { parseWindturbine } from '@/utility/windturbine.js';
 import { parseProp } from '@/utility/prop-bemt.js';
 import { parseSpecspeed } from '@/utility/specspeed.js';
+import { parseCircuit } from '@/utility/circuit.js';
+import { parseShortFiber } from '@/utility/short-fiber.js';
 
 const byName = (name: string) => {
 	const e = MFM_CATALOG.find(x => x.name === name);
@@ -69,7 +71,7 @@ describe('MFM の一覧', () => {
 		expect(new Set(names).size).toBe(names.length);
 		for (const n of names) expect(MFM_TAGS).toContain(n);
 		for (const n of Object.keys(MECH_MFM_LIMITS)) expect(names).toContain(n);
-		expect(names.length).toBe(101);
+		expect(names.length).toBe(103);
 	});
 
 	test('分野は決めたものだけで、どの分野にも 1 つ以上ある', () => {
@@ -81,7 +83,7 @@ describe('MFM の一覧', () => {
 		for (const e of MFM_CATALOG) expect(exampleBody(e)).not.toBeNull();
 	});
 
-	test('航空宇宙・CFD・制御・メカトロニクス・加工・品質工学（mech.7）・自動車・流体機械（2026.12.0-mech.8）の見本はそれぞれの読み取りで読める', () => {
+	test('航空宇宙・CFD・制御・メカトロニクス・加工・品質工学（mech.7）・自動車・流体機械（2026.12.0-mech.8）・電気回路・不連続繊維の見本はそれぞれの読み取りで読める', () => {
 		const parsers: Record<string, (s: string) => unknown> = {
 			atm: parseAtm, orbit: parseOrbit, rocket: parseRocket, nozzle: parseNozzle, aircraft: parseAircraft, wing: parseWing,
 			groundtrack: parseGroundtrack, reentry: parseReentry, attitude: parseAttitude, windtri: parseWindtri, wbal: parseWbal, takeoff: parseTakeoff,
@@ -97,6 +99,8 @@ describe('MFM の一覧', () => {
 			windturbine: (src: string) => (parseWindturbine(src).kind === 'ok' ? src : null),
 			prop: (src: string) => (parseProp(src).kind === 'ok' ? src : null),
 			specspeed: (src: string) => (parseSpecspeed(src).kind === 'ok' ? src : null),
+			circuit: (src: string) => (parseCircuit(src).kind === 'ok' ? src : null),
+			shortfiber: parseShortFiber,
 		};
 		for (const [name, parse] of Object.entries(parsers)) {
 			const body = exampleBody(byName(name));
@@ -144,8 +148,10 @@ describe('絞り込み', () => {
 describe('部品の文言のキー', () => {
 	// mech.14 で、下書きの文言に同じキーが 2 つあり、取りまとめで {n} の無い文が残って部品が落ちた。
 	// i18n.tsx は {…} の無い文を作らないので、部品が tsx で呼ぶ _mech のキーは ja-JP でも en-US でも {…} を持つこと
+	const linesOf = Object.fromEntries(['ja-JP', 'en-US'].map(lang => [lang, readFileSync(resolve(import.meta.dirname, `../../../../locales/${lang}.yml`), 'utf8').split('\n')]));
+
 	function localeValue(lang: string, path: string[]): string | null {
-		const lines = readFileSync(resolve(import.meta.dirname, `../../../../locales/${lang}.yml`), 'utf8').split('\n');
+		const lines = linesOf[lang];
 		// 親の節の中（字下げが親より深い行のあいだ）だけを探す
 		let from = lines.indexOf('_mech:');
 		let to = lines.findIndex((l, j) => j > from && /^\S/.test(l));

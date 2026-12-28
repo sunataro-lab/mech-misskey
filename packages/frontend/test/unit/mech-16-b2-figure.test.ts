@@ -53,11 +53,11 @@ describe('本文から図を探す', () => {
 		]));
 	});
 
-	test('目録の 101 個のうち、93 個が対象で、見本はどれも元の文のまま取り出せる', () => {
-		expect(MFM_CATALOG.length).toBe(101);
+	test('目録の 103 個のうち、95 個が対象で、見本はどれも元の文のまま取り出せる', () => {
+		expect(MFM_CATALOG.length).toBe(103);
 		const found = MFM_CATALOG.map(e => collectFigures(e.example));
 		expect(found.every((f, i) => f.length === 1 && f[0].source === MFM_CATALOG[i].example)).toBe(true);
-		expect(found.filter(f => f[0].supported).length).toBe(93);
+		expect(found.filter(f => f[0].supported).length).toBe(95);
 	});
 });
 

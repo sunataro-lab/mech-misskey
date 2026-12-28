@@ -124,6 +124,8 @@ const MkMfmTire = defineMfmComponent(() => import('@/components/MkMfmTire.vue'))
 const MkMfmWindturbine = defineMfmComponent(() => import('@/components/MkMfmWindturbine.vue'));
 const MkMfmProp = defineMfmComponent(() => import('@/components/MkMfmProp.vue'));
 const MkMfmSpecspeed = defineMfmComponent(() => import('@/components/MkMfmSpecspeed.vue'));
+const MkMfmCircuit = defineMfmComponent(() => import('@/components/MkMfmCircuit.vue'));
+const MkMfmShortfiber = defineMfmComponent(() => import('@/components/MkMfmShortfiber.vue'));
 const MkMfmWindtunnel = defineMfmComponent(() => import('@/components/MkMfmWindtunnel.vue'));
 const MkMfmFft = defineMfmComponent(() => import('@/components/MkMfmFft.vue'));
 const MkMfmCae = defineMfmComponent(() => import('@/components/MkMfmCae.vue'));
@@ -248,6 +250,8 @@ export default createMfmRenderer<MfmProps>({
 		Windturbine: MkMfmWindturbine,
 		Prop: MkMfmProp,
 		Specspeed: MkMfmSpecspeed,
+		Circuit: MkMfmCircuit,
+		Shortfiber: MkMfmShortfiber,
 	}),
 	getOptions: () => ({
 		advancedMfm: prefer.s.advancedMfm,

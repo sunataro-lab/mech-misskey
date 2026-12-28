@@ -9,7 +9,7 @@
 import { finiteNumber, splitKeyValues } from '@/utility/mech-expr.js';
 
 /** 分野（並べる順） */
-export const MFM_FIELDS = ['common', 'structure', 'composite', 'fracture', 'dynamics', 'thermo', 'heat', 'fluid', 'turbomachinery', 'sph', 'mechanism', 'control', 'mechatronics', 'manufacturing', 'quality', 'design', 'tribology', 'acoustics', 'reliability', 'measure', 'automotive', 'aerospace'] as const;
+export const MFM_FIELDS = ['common', 'structure', 'composite', 'fracture', 'dynamics', 'thermo', 'heat', 'fluid', 'turbomachinery', 'sph', 'mechanism', 'electric', 'control', 'mechatronics', 'manufacturing', 'quality', 'design', 'tribology', 'acoustics', 'reliability', 'measure', 'automotive', 'aerospace'] as const;
 export type MfmField = typeof MFM_FIELDS[number];
 
 export type MfmCatalogEntry = {
@@ -31,6 +31,7 @@ export const MFM_CATALOG: readonly MfmCatalogEntry[] = [
 	{ name: 'cae', field: 'structure', example: '$[cae plate-hole w=200 h=100 r=10 load=10kN]' },
 	{ name: 'frame3d', field: 'structure', example: '$[frame3d tower levels=4 P=20]' },
 	{ name: 'mixrule', field: 'composite', example: '$[mixrule Vf=0.6 fiber=cf matrix=ep]' },
+	{ name: 'shortfiber', field: 'composite', example: '$[shortfiber Vf=0.3 l=3 d=0.007 a11=0.7 fiber=cf matrix=ep]' },
 	{ name: 'laminate', field: 'composite', example: '$[laminate (0/±45/90)s mat=cfrp Nx=100 dT=-150]' },
 	{ name: 'plyfail', field: 'composite', example: '$[plyfail (0/90)s mat=cfrp crit=tsaiwu Nx=100 Ny=50]' },
 	{ name: 'epolar', field: 'composite', example: '$[epolar (0/±45)s mat=cfrp]' },
@@ -66,6 +67,7 @@ export const MFM_CATALOG: readonly MfmCatalogEntry[] = [
 	{ name: 'arm2', field: 'mechanism', example: '$[arm2 L1=1 L2=0.8 x=1.2 y=0.6]' },
 	{ name: 'arm6', field: 'mechanism', example: '$[arm6 x=0.5 y=0.2 z=0.6 pitch=90]' },
 	{ name: 'planet', field: 'mechanism', example: '$[planet Zs=24 Zr=72 N=3 fix=ring in=sun n=1000]' },
+	{ name: 'circuit', field: 'electric', example: '$[circuit sk-low R1=10k R2=10k C1=20n C2=10n GBW=1M]' },
 	{ name: 'step', field: 'control', example: '$[step 10/(s^2+2s+10)]' },
 	{ name: 'bode', field: 'control', example: '$[bode 1/(s(s+1)(s+2))]' },
 	{ name: 'nyquist', field: 'control', example: '$[nyquist 2/((s+1)(s+2)(s+3))]' },
