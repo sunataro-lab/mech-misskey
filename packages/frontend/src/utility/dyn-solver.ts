@@ -51,6 +51,8 @@ const PUSH_MAX = 2;
 /** 反復を打ち切る速度の変化 [m/s・rad/s] と回数。回数は状態だけで決まる（時計は見ない） */
 const SOLVE_TOL = 1e-9;
 const SOLVE_MAX = 60;
+/** 棒とピンの速さの目標を反復の中で求め直すのは、変化が前の回のこの割合までに縮む間だけ */
+const AIM_SHRINK = 0.5;
 /** 接触があるときは、この回数のあとは粗い条件で打ち切る */
 const CONTACT_ITER = 24;
 const CONTACT_TOL = 1e-4;
@@ -64,9 +66,12 @@ const IMPACT_WORK = 1200;
 const BOUNCE_MIN = 0.02;
 /** 速い物体があるときに 1 ステップを分ける数の上限 */
 const SPLIT_MAX = 16;
-/** 棒とピンでつないだ物が 1 ステップに回ってよい角度の目安 [rad] と、そのために分ける数の上限 */
-const LINK_TURN = 0.02;
-const LINK_SPLIT_MAX = 4;
+/** 棒とピンでつないだ物が、分けた 1 ステップに回ってよい角度の目安 [rad] */
+const LINK_TURN = 0.01;
+/** 分け方を決めるときに、いまの加速度で何ステップ先の速度を見込むか。1 で次のステップの真ん中になるが、エネルギーがわずかに増えることがあるので、少し手前にする */
+const LEAD = 0.75;
+/** この数より多く分けたら、分けたステップごとの手間の上限を、反比例で減らす */
+const SPLIT_FULL = 4;
 /** 棒とピンの力で物体が横に揺れる角振動数 × 分けたステップの上限の目安 */
 const SWING_MAX = 0.4;
 /** 棒の伸び縮み（長さに対する割合）と、ピンの 2 点のずれ（つないだ物体の大きさに対する割合）の、止める境目 */
@@ -168,6 +173,8 @@ export class DynSim {
 	private readonly jca: Float64Array;
 	private readonly jcb: Float64Array;
 	private readonly jt: Float64Array;
+	/** 棒の両端の、いまの距離 */
+	private readonly jlen: Float64Array;
 	private readonly jj: Float64Array;
 	private readonly jkeep: Float64Array;
 	private readonly jback: Float64Array;
@@ -219,9 +226,9 @@ export class DynSim {
 	private readonly hold: Velocity;
 	private readonly made: Velocity;
 
-	/** 1 コマの始めの値。棒やピンがずれたときに、ここまで戻す */
-	private readonly live: Float64Array[];
-	private readonly kept: Float64Array[];
+	/** 1 コマの始めの値。止まったときに、ここまで戻す（接触は contacts() で読む分） */
+	private readonly live: (Float64Array | Uint8Array)[];
+	private readonly kept: (Float64Array | Uint8Array)[];
 
 	private hPrev = 0;
 	private dtLast = 0;
@@ -292,7 +299,7 @@ export class DynSim {
 		this.ja = Int32Array.from({ length: ne }, (_, e) => e < nr ? this.rod.ia[e] : this.pin.ia[(e - nr) >> 1]);
 		this.jb = Int32Array.from({ length: ne }, (_, e) => e < nr ? this.rod.ib[e] : this.pin.ib[(e - nr) >> 1]);
 		this.jux = zero(ne); this.juy = zero(ne); this.jca = zero(ne); this.jcb = zero(ne);
-		this.jt = zero(ne); this.jj = zero(ne); this.jkeep = zero(ne); this.jback = zero(ne); this.jsum = zero(ne);
+		this.jt = zero(ne); this.jlen = zero(nr); this.jj = zero(ne); this.jkeep = zero(ne); this.jback = zero(ne); this.jsum = zero(ne);
 		for (let k = 0; k < np; k++) {
 			this.jux[nr + 2 * k] = 1;
 			this.juy[nr + 2 * k + 1] = 1;
@@ -355,8 +362,8 @@ export class DynSim {
 
 		this.hold = { vx: zero(), vy: zero(), w: zero() };
 		this.made = { vx: zero(), vy: zero(), w: zero() };
-		this.live = [this.x, this.y, this.c, this.s, this.turn, this.vx, this.vy, this.w, this.ax, this.ay, this.aw, this.jj, this.mj];
-		this.kept = this.live.map(v => zero(v.length));
+		this.live = [this.x, this.y, this.c, this.s, this.turn, this.vx, this.vy, this.w, this.ax, this.ay, this.aw, this.jj, this.mj, this.cn, this.cnx, this.cny, this.qx, this.qy, this.qjn];
+		this.kept = this.live.map(v => v.slice());
 
 		// 動き出す前の値
 		this.last = { kinetic: 0, potential: 0, spring: 0, total: 0 };
@@ -380,26 +387,28 @@ export class DynSim {
 		return this.state;
 	}
 
-	/** 1/60 秒進める */
+	/** 1/60 秒進める。途中で止まる条件に当たったら、t も形もこのコマの始めのままにして、status だけを変える */
 	public step(): void {
 		if (this.state !== 'ok') return;
-		const { live, kept, hPrev, dtLast } = this;
+		const { live, kept, hPrev, dtLast, nc } = this;
 		for (let i = 0; i < live.length; i++) kept[i].set(live[i]);
 		const energy = { ...this.last };
 		for (let k = 0; k < DYN_SUBSTEPS && this.state === 'ok'; k++) {
 			const n = this.splits();
 			const h = H / n;
-			this.share = Math.min(1, LINK_SPLIT_MAX / n);
+			this.share = Math.min(1, SPLIT_FULL / n);
 			for (let j = 0; j < n && this.state === 'ok'; j++) this.substep(h, j > 0);
 		}
-		if (this.strained()) {
-			for (let i = 0; i < live.length; i++) live[i].set(kept[i]);
-			this.hPrev = hPrev;
-			this.dtLast = dtLast;
-			this.last = energy;
-			this.state = 'strain';
+		if (this.strained()) this.state = 'strain';
+		if (this.state === 'ok') {
+			this.frames++;
+			return;
 		}
-		if (this.state === 'ok') this.frames++;
+		for (let i = 0; i < live.length; i++) live[i].set(kept[i]);
+		this.hPrev = hPrev;
+		this.dtLast = dtLast;
+		this.nc = nc;
+		this.last = energy;
 	}
 
 	/** 棒の長さかピンの 2 点が、見て分かるほどずれたか。速すぎて止まるときも、ずれが元のことがある */
@@ -548,9 +557,17 @@ export class DynSim {
 			if (this.im[i] > 0) need = Math.max(need, di / this.half[i]);
 			if (this.im[j] > 0) need = Math.max(need, dj / this.half[j]);
 		}
-		// 棒やピンでつないだ物が 1 ステップに大きく回るときも分ける（鎖の先が振り切れるときに、エネルギーがずれないように）
+		// 棒やピンでつないだ物が 1 ステップに大きく回るときも分ける（鎖の先が振り切れるときに、エネルギーがずれないように）。
+		// 速度は半ステップ前の値なので、これから進む間の速度を見込んで決める。いまの値で決めると、速くなるときは分けるのが遅れ、
+		// 遅くなるときは分けすぎて、振り切れるたびにエネルギーが同じ向きにずれる
 		let turn = 0;
-		const { rod, pin, vx, vy, w } = this;
+		const { rod, pin, px: vx, py: vy, pw: w } = this;
+		const lead = LEAD * H;
+		for (let i = 0; i < this.nb; i++) {
+			vx[i] = this.vx[i] + this.ax[i] * lead;
+			vy[i] = this.vy[i] + this.ay[i] * lead;
+			w[i] = this.w[i] + this.aw[i] * lead;
+		}
 		for (let k = 0; k < rod.n; k++) {
 			const p = this.ends(rod, k);
 			const a = rod.ia[k];
@@ -564,7 +581,7 @@ export class DynSim {
 			if (pin.lax[k] !== 0 || pin.lay[k] !== 0) turn = Math.max(turn, Math.abs(w[pin.ia[k]]));
 			if (pin.lbx[k] !== 0 || pin.lby[k] !== 0) turn = Math.max(turn, Math.abs(w[pin.ib[k]]));
 		}
-		need = Math.max(need, Math.min(LINK_SPLIT_MAX, turn * H / LINK_TURN), Math.sqrt(this.swing()) * H / SWING_MAX);
+		need = Math.max(need, turn * H / LINK_TURN, Math.sqrt(this.swing()) * H / SWING_MAX);
 		let n = 1;
 		while (n < need && n < SPLIT_MAX) n *= 2;
 		return n;
@@ -641,11 +658,8 @@ export class DynSim {
 		this.solve(h, dt);
 		for (let i = 0; i < nb; i++) {
 			if (im[i] === 0) continue;
-			// 数が壊れたときと速すぎるときは、位置を動かさずに止める（最後に見えていた形が残る）
 			if (!Number.isFinite(vx[i]) || !Number.isFinite(vy[i]) || !Number.isFinite(w[i])) {
 				this.state = 'nan';
-				this.vx.fill(0); this.vy.fill(0); this.w.fill(0);
-				this.ax.fill(0); this.ay.fill(0); this.aw.fill(0);
 				return;
 			}
 			if (vx[i] * vx[i] + vy[i] * vy[i] >= SPEED_STOP * SPEED_STOP || Math.abs(w[i]) >= SPIN_STOP) this.state = 'fast';
@@ -746,7 +760,7 @@ export class DynSim {
 	//#region 棒・ピン・モーター・ダンパ
 
 	private setupJoints(h: number, dt: number): void {
-		const { x, y, vx, vy, w, im, ii, rod, pin, sp } = this;
+		const { x, y, im, ii, rod, pin, sp } = this;
 		const push = BETA / h;
 		this.arms(rod);
 		for (let k = 0; k < rod.n; k++) {
@@ -763,13 +777,8 @@ export class DynSim {
 			const uy = this.juy[k] = len > 1e-9 ? dy / len : 0;
 			this.jca[k] = rax * uy - ray * ux;
 			this.jcb[k] = rbx * uy - rby * ux;
-			// 接線の向きに進むと長さが少し伸びる分（ステップの 2 次）を、先に目標から引いておく
-			const dvx = vx[b] - w[b] * rby - vx[a] + w[a] * ray;
-			const dvy = vy[b] + w[b] * rbx - vy[a] - w[a] * rax;
-			const side = ux * dvy - uy * dvx;
-			const turn = w[b] * w[b] * (rbx * ux + rby * uy) - w[a] * w[a] * (rax * ux + ray * uy);
+			this.jlen[k] = len;
 			this.jback[k] = -push * (len - this.rl[k]);
-			this.jt[k] = -(len > 1e-9 ? h / 2 * (side * side / len - turn) : 0);
 		}
 		this.arms(pin);
 		for (let k = 0; k < pin.n; k++) {
@@ -784,15 +793,12 @@ export class DynSim {
 			this.jcb[e] = -rby;
 			this.jca[e + 1] = rax;
 			this.jcb[e + 1] = rbx;
-			const wa = h / 2 * w[a] * w[a];
-			const wb = h / 2 * w[b] * w[b];
 			this.jback[e] = -push * (x[b] + rbx - x[a] - rax);
-			this.jt[e] = wb * rbx - wa * rax;
 			this.jback[e + 1] = -push * (y[b] + rby - y[a] - ray);
-			this.jt[e + 1] = wb * rby - wa * ray;
 			const spin = ii[a] + ii[b];
 			this.meff[k] = this.motorOn[k] === 1 && spin > 0 ? 1 / spin : 0;
 		}
+		this.aim(h);
 		for (const g of this.groups) this.factor(g);
 		for (let k = 0; k < sp.n; k++) {
 			if (this.sc[k] === 0) continue;
@@ -805,6 +811,48 @@ export class DynSim {
 			this.ssoft[k] = 1 / (this.sc[k] * dt);
 			this.seff[k] = inv > 0 ? 1 / (inv + this.ssoft[k]) : 0;
 		}
+	}
+
+	/**
+	 * 棒とピンの速さの目標。いまの速度で h だけまっすぐ進むと、回った分だけ棒が伸びてピンが離れるので、その分を先に引いておく。
+	 * 反復のたびに求め直すと、進んだあとの形で長さが合う（始めの速度だけで決めると、振り切れるときにずれて、エネルギーが減る）。
+	 * 返す値は、目標の変化の最大 [m/s]
+	 */
+	private aim(h: number): number {
+		const { vx, vy, w, rod, pin, jt } = this;
+		let change = 0;
+		const set = (e: number, v: number): void => {
+			change = Math.max(change, Math.abs(v - jt[e]));
+			jt[e] = v;
+		};
+		for (let k = 0; k < rod.n; k++) {
+			const len = this.jlen[k];
+			if (!(len > 1e-9)) {
+				set(k, 0);
+				continue;
+			}
+			const a = rod.ia[k];
+			const b = rod.ib[k];
+			const ux = this.jux[k];
+			const uy = this.juy[k];
+			// 取り付けた点は円を描くので、重心の向きへ w²·h/2 ずつ寄る
+			const wa = h / 2 * w[a] * w[a];
+			const wb = h / 2 * w[b] * w[b];
+			const dvx = vx[b] - w[b] * rod.rby[k] - wb * rod.rbx[k] - vx[a] + w[a] * rod.ray[k] + wa * rod.rax[k];
+			const dvy = vy[b] + w[b] * rod.rbx[k] - wb * rod.rby[k] - vy[a] - w[a] * rod.rax[k] + wa * rod.ray[k];
+			const side = (ux * dvy - uy * dvx) * h;
+			const inward = wb * (rod.rbx[k] * ux + rod.rby[k] * uy) - wa * (rod.rax[k] * ux + rod.ray[k] * uy);
+			// 横に side 進んで長さが変わらない縮み len − √(len² − side²)
+			set(k, inward - side * side / (len + Math.sqrt(Math.max(0, len * len - side * side))) / h);
+		}
+		for (let k = 0; k < pin.n; k++) {
+			const wa = h / 2 * w[pin.ia[k]] * w[pin.ia[k]];
+			const wb = h / 2 * w[pin.ib[k]] * w[pin.ib[k]];
+			const e = rod.n + 2 * k;
+			set(e, wb * pin.rbx[k] - wa * pin.rax[k]);
+			set(e + 1, wb * pin.rby[k] - wa * pin.ray[k]);
+		}
+		return change;
 	}
 
 	private kick(e: Ends, k: number, vx: Float64Array, vy: Float64Array, w: Float64Array, jx: number, jy: number): void {
@@ -985,6 +1033,10 @@ export class DynSim {
 			}
 		}
 
+		// 目標（jt）は反復のたびに求め直す。変化が小さくなっていかないとき（伸びきったリンクなど）は、始めの目標に戻して固定する
+		let aiming = this.groups.length > 0;
+		let change = Infinity;
+		this.jkeep.set(this.jt);
 		for (let it = 0; it < SOLVE_MAX * this.share; it++) {
 			this.gap = 0;
 			for (let k = 0; k < sp.n; k++) {
@@ -1011,6 +1063,12 @@ export class DynSim {
 				w[a] -= j * ii[a];
 				w[b] += j * ii[b];
 				this.gap = Math.max(this.gap, Math.abs(j) / this.meff[k]);
+			}
+			if (it > 0 && aiming) {
+				const next = this.aim(h);
+				aiming = next <= Math.max(SOLVE_TOL, change * AIM_SHRINK);
+				if (!aiming) this.jt.set(this.jkeep);
+				change = next;
 			}
 			for (const g of this.groups) this.fixGroup(g, vx, vy, w, this.jt, this.jj);
 			for (let k = 0; k < this.nc; k++) this.fixContact(k, h);

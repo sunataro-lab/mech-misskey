@@ -154,7 +154,8 @@ export class DynPlayer {
 	private advance(): void {
 		this.before = this.poses();
 		this.sim.step();
-		this.hooks.onStep();
+		// 止まったコマでは、時刻も形も進んでいない
+		if (this.sim.status === 'ok') this.hooks.onStep();
 	}
 
 	public play(): void {

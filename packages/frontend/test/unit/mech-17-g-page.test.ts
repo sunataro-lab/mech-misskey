@@ -71,6 +71,7 @@ beforeEach(() => {
 	miLocalStorage.removeItem(DESIGN_KEY);
 	miLocalStorage.removeItem(BEST_KEY);
 	miLocalStorage.removeItem('miux:mechWingKept');
+	miLocalStorage.removeItem('miux:mechGliderTab');
 	setAnimation(false);
 });
 

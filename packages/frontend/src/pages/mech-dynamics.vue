@@ -202,6 +202,7 @@ import { dynEditText, dynFileName, dynItemName, dynProblemText, dynReadErrorText
 import { DYN_FILE_SUFFIX } from '@/utility/preview-kind.js';
 import { fmt } from '@/utility/mech-expr.js';
 import { fetchWithLimit } from '@/utility/stl.js';
+import { watchStored } from '@/utility/mech-stored.js';
 import { chooseDriveFile, uploadFile } from '@/utility/drive.js';
 import { genId } from '@/utility/id.js';
 import { miLocalStorage } from '@/local-storage.js';
@@ -240,6 +241,10 @@ const MERGE_MS = 1500;
 /** 最後に読んだか書いた、端末の保存（別の画面が書き換えたかの見分けに使う） */
 let saved: string | null = null;
 let notSavedShown = false;
+
+const stored = watchStored(key => {
+	if (key === STORAGE_KEY) syncSaved();
+});
 
 /** 保存できないことを知らせる（保存できるようになるまで 1 回だけ） */
 function warnNotSaved(): void {
@@ -326,19 +331,24 @@ function save(): void {
 		warnNotSaved();
 		return;
 	}
+	const now = miLocalStorage.getItem(STORAGE_KEY);
+	const other = now == null || now === saved || now === json ? null : parseDyn(now);
 	try {
 		// 移せていない、読めない保存は、移してから上書きする
-		const now = miLocalStorage.getItem(STORAGE_KEY);
-		if (now != null && now !== saved && !parseDyn(now).ok) miLocalStorage.setItem(UNREADABLE_KEY, now);
+		if (now != null && other?.ok === false) miLocalStorage.setItem(UNREADABLE_KEY, now);
 		miLocalStorage.setItem(STORAGE_KEY, json);
-		saved = json;
-		notSavedShown = false;
 	} catch {
 		warnNotSaved();
+		return;
 	}
+	saved = json;
+	notSavedShown = false;
+	// 知らせが届く前に別の画面の保存を上書きしたら、「元に戻す」で戻せるようにする
+	if (other?.ok === true) undoStack.value = [...undoStack.value.slice(1 - UNDO_LIMIT), other.doc];
+	stored.notify(STORAGE_KEY);
 }
 
-/** 裏に回っているあいだや別のタブで、別の画面が保存していれば、それに合わせる（「元に戻す」で戻せる） */
+/** 裏に回っているあいだや、別のタブとウィンドウで、別の画面が保存していれば、それに合わせる（「元に戻す」で戻せる） */
 function syncSaved(): void {
 	const now = miLocalStorage.getItem(STORAGE_KEY);
 	if (now == null || now === saved) return;
@@ -346,7 +356,7 @@ function syncSaved(): void {
 	if (!r.ok) return;
 	saved = now;
 	stopPointers();
-	// 別のタブで続けて直した分は、元に戻す 1 回にまとめる
+	// 別の画面で続けて直した分は、元に戻す 1 回にまとめる
 	if (lastChange.key !== 'sync') pushUndo(doc.value);
 	lastChange = { key: 'sync', at: 0 };
 	doc.value = r.doc;
@@ -1037,11 +1047,7 @@ async function share(): Promise<void> {
 
 //#endregion
 
-function onStorage(ev: StorageEvent): void {
-	if (ev.key === STORAGE_KEY) syncSaved();
-}
-
-/** キー操作と、別のタブの保存の知らせを受けるか。ほかのページに移ってページが残っている間（KeepAlive）は受けない */
+/** キー操作と、別の画面の保存の知らせを受けるか。ほかのページに移ってページが残っている間（KeepAlive）は受けない */
 let listening = false;
 
 function listen(on: boolean): void {
@@ -1049,10 +1055,10 @@ function listen(on: boolean): void {
 	listening = on;
 	if (on) {
 		window.addEventListener('keydown', onKeydown);
-		window.addEventListener('storage', onStorage);
+		stored.start();
 	} else {
 		window.removeEventListener('keydown', onKeydown);
-		window.removeEventListener('storage', onStorage);
+		stored.stop();
 	}
 }
 

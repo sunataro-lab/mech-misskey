@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div class="_spacer" style="--MI_SPACER-w: 800px;">
 	<div class="_gaps">
 		<MkMechGliderLogo/>
-		<MkTab v-model="tab" :tabs="tabs"/>
+		<MkTab :modelValue="tab" :tabs="tabs" @update:modelValue="chooseTab"/>
 		<!-- タブを替えても、飛んでいる途中とこれまでの記録を残す -->
 		<KeepAlive>
 			<MkMechWingGame v-if="tab === 'wing'" :link="link" @leaveLink="leaveLink"/>
@@ -27,6 +27,7 @@ import MkMechGliderNaca from '@/components/MkMechGliderNaca.vue';
 import MkMechWingGame from '@/components/MkMechWingGame.vue';
 import { definePage } from '@/page.js';
 import { mainRouter, useRouter } from '@/router.js';
+import { miLocalStorage } from '@/local-storage.js';
 import { i18n } from '@/i18n.js';
 
 const props = defineProps<{
@@ -34,11 +35,35 @@ const props = defineProps<{
 	wing?: string;
 }>();
 
-const tab = ref<'naca' | 'wing'>(props.wing != null ? 'wing' : 'naca');
+type Tab = 'naca' | 'wing';
+
+/** 最後に選んだか、翼を直したタブ */
+const TAB_KEY = 'miux:mechGliderTab';
+
+function lastTab(): Tab | null {
+	const v = miLocalStorage.getItem(TAB_KEY);
+	return v === 'naca' || v === 'wing' ? v : null;
+}
+
+function rememberTab(v: Tab) {
+	try {
+		miLocalStorage.setItem(TAB_KEY, v);
+	} catch {
+		// 書けない端末では、次も NACA から
+	}
+}
+
+const tab = ref<Tab>(props.wing != null ? 'wing' : lastTab() ?? 'naca');
 const tabs = computed(() => [
 	{ key: 'naca' as const, icon: 'ti ti-plane-tilt', label: i18n.ts._mech._wing.tabNaca },
 	{ key: 'wing' as const, icon: 'ti ti-vector-bezier-2', label: i18n.ts._mech._wing.tabWing },
 ]);
+
+function chooseTab(v: Tab | undefined) {
+	if (v == null) return;
+	tab.value = v;
+	rememberTab(v);
+}
 
 const router = useRouter();
 /** 開いているリンクの設計。直したら外す */
@@ -47,6 +72,7 @@ const link = ref(props.wing);
 /** 直したあとに読み込み直すと、リンクの翼に戻ってしまうので、アドレスから設計を外す。ページを作り直さないように、ルーターは通さない */
 function leaveLink() {
 	link.value = undefined;
+	rememberTab('wing');
 	// ウィンドウで開いているときのアドレスは、下のページのもの
 	if (router === mainRouter && window.location.pathname === '/mech-glider') window.history.replaceState(window.history.state, '', '/mech-glider');
 }
@@ -57,8 +83,9 @@ watch(() => props.wing, (v) => {
 	if (v != null) tab.value = 'wing';
 });
 
-// 直したあとで、残っていたページを同じリンクから開き直したとき
+// 残っていたページに戻ったとき。別の画面で最後に使ったタブに合わせ、直したあとに同じリンクから開き直したなら、その設計を開く
 onActivated(() => {
+	if (props.wing == null) tab.value = lastTab() ?? tab.value;
 	if (props.wing == null || link.value != null) return;
 	link.value = props.wing;
 	tab.value = 'wing';

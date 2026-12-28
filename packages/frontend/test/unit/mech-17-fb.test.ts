@@ -28,9 +28,9 @@ import type { WingDesign, WingMode } from '@/utility/wing-flight.js';
 import { decodeWing, encodeWing } from '@/utility/wing-link.js';
 import 'intersection-observer';
 
-const { uploadFile, confirm, toast, alert, post, draws, exportable } = vi.hoisted(() => ({ uploadFile: vi.fn(), confirm: vi.fn(), toast: vi.fn(), alert: vi.fn(), post: vi.fn(), draws: vi.fn(), exportable: { on: true } }));
+const { uploadFile, confirm, toast, alert, post, popupMenu, draws, exportable } = vi.hoisted(() => ({ uploadFile: vi.fn(), confirm: vi.fn(), toast: vi.fn(), alert: vi.fn(), post: vi.fn(), popupMenu: vi.fn(), draws: vi.fn(), exportable: { on: true } }));
 vi.mock('@/utility/drive.js', async importOriginal => ({ ...await importOriginal<object>(), uploadFile }));
-vi.mock('@/os.js', async importOriginal => ({ ...await importOriginal<object>(), confirm, toast, alert, post }));
+vi.mock('@/os.js', async importOriginal => ({ ...await importOriginal<object>(), confirm, toast, alert, post, popupMenu }));
 vi.mock('@/i.js', async importOriginal => ({ ...await importOriginal<object>(), $i: { id: 'me', policies: {} } }));
 vi.mock('@/utility/misskey-api.js', async importOriginal => ({ ...await importOriginal<object>(), misskeyApi: async (endpoint: string) => endpoint === 'i/registry/keys' ? [] : {} }));
 vi.mock('@/utility/dyn-draw.js', async importOriginal => ({ ...await importOriginal<object>(), prepareCanvas: draws }));
@@ -73,7 +73,7 @@ function fillStorage(isFull: (key: string) => boolean = () => true) {
 beforeEach(() => {
 	window.localStorage.clear();
 	window.sessionStorage.clear();
-	for (const f of [uploadFile, toast, alert, post, draws]) f.mockReset();
+	for (const f of [uploadFile, toast, alert, post, popupMenu, draws]) f.mockReset();
 	confirm.mockReset().mockResolvedValue({ canceled: false });
 	exportable.on = true;
 	window.history.replaceState({}, '', '/');
@@ -170,6 +170,32 @@ describe('力学の砂場', () => {
 		expect(icon(container, 'ti-arrow-back-up')[0].disabled).toBe(true);
 	});
 
+	test('本体とウィンドウで同じ砂場を開いても、互いの作業を消さない', async () => {
+		window.localStorage.setItem(KEY, serializeDyn(ball('main')));
+		const a = render(XDynamics, { global });
+		window.sessionStorage.setItem(DYN_HANDOFF_KEY, serializeDyn(ball('window work')));
+		const b = render(XDynamics, { props: { open: 'handoff' }, global });
+		await waitFor(() => expect(saved().title).toBe('window work'));
+		await fireEvent.click(a.container.querySelector('[data-gravity="moon"]')!);
+		expect([saved().title, saved().g[1]]).toEqual(['window work', -1.62]);
+		// 相手にも届いていて、相手の「元に戻す」でも戻せる
+		await fireEvent.click(icon(b.container, 'ti-arrow-back-up')[0]);
+		expect([saved().title, saved().g[1]]).toEqual(['window work', -9.8]);
+		await fireEvent.click(icon(b.container, 'ti-arrow-back-up')[0]);
+		expect(saved().title).toBe('main');
+	});
+
+	test('知らせが届く前に上書きした別のタブの保存は、「元に戻す」で戻せる', async () => {
+		const { container } = open(ball('mine'));
+		window.localStorage.setItem(KEY, serializeDyn(ball('theirs')));
+		await fireEvent.click(container.querySelector('[data-gravity="moon"]')!);
+		expect(saved().title).toBe('mine');
+		await fireEvent.click(icon(container, 'ti-arrow-back-up')[0]);
+		expect(saved().title).toBe('theirs');
+		await fireEvent.click(icon(container, 'ti-arrow-back-up')[0]);
+		expect([saved().title, saved().g[1]]).toEqual(['mine', -9.8]);
+	});
+
 	test('読めない保存を移せない端末でも開き、知らせは 1 回。移せるまで上書きしない', async () => {
 		window.localStorage.setItem(KEY, '{"broken');
 		const full = fillStorage(key => key === 'miux:mechDynamicsUnreadable');
@@ -264,10 +290,13 @@ describe('自分の翼', () => {
 	const span = () => decodeWing(window.localStorage.getItem(KEY))?.design.span;
 	const plus = (root: Element) => icon(root, 'ti-plus')[0];
 	const tabWing = (root: Element) => icon(root, 'ti-vector-bezier-2')[0];
+	const kept = () => (JSON.parse(window.localStorage.getItem(KEPT_KEY) ?? '[]') as { wing: string }[]).map(k => decodeWing(k.wing)?.design.span);
 	const undo = (root: Element) => icon(root, 'ti-arrow-back-up').at(-1)!;
 
 	beforeEach(() => {
 		(prefer.s as { animation: boolean }).animation = true;
+		(locales['en-US']._mech._wing as unknown as Record<string, string>).keptCount ??= '{n}';
+		(locales['en-US']._mech._wing as unknown as Record<string, string>).restoreKept ??= 'Restore a previous wing';
 	});
 
 	function pages(first: string) {
@@ -323,21 +352,20 @@ describe('自分の翼', () => {
 		await fireEvent.click(plus(a.container));
 		expect(span()).toBe(1.1);
 		a.unmount();
-		// 読み込み直すと、アドレスに設計が無いので、直した翼が出る
+		// 読み込み直すと、アドレスに設計が無いので、「自分の翼」のタブに、直した翼が出る
 		const { container } = render(XGlider, { global });
-		await fireEvent.click(tabWing(container));
 		await fireEvent.click(plus(container));
 		expect(span()).toBe(1.15);
 		await fireEvent.click(act(container, 'restore-kept'));
 		expect([span(), decodeWing(window.localStorage.getItem(KEY))?.mode]).toEqual([2.5, 'long']);
-		expect(container.querySelector('[data-kept]')).toBeNull();
 		// 戻したのを元に戻せば、また選べる
 		await fireEvent.click(undo(container));
 		expect(span()).toBe(1.15);
 		await fireEvent.click(act(container, 'restore-kept'));
-		// 戻した翼を直したら、控えは要らない
+		// 戻す前の翼と、戻した翼の直す前の形が残る
+		expect(kept()).toEqual([1.15, 2.5]);
 		await fireEvent.click(plus(container));
-		expect([span(), window.localStorage.getItem(KEPT_KEY)]).toEqual([2.55, null]);
+		expect([span(), kept()]).toEqual([2.55, [1.15, 2.5]]);
 	});
 
 	test('ほかのページの上に開いたウィンドウでは、そのページのアドレスを変えない', async () => {
@@ -348,21 +376,118 @@ describe('自分の翼', () => {
 		expect(window.location.pathname + window.location.search).toBe('/notes/x?y=1');
 	});
 
-	test('リンクを続けて直しても、控えは始めの自分の翼のまま。自分の翼として直したあとなら入れ替わる', async () => {
+	/** 開いて、翼幅を n 回広げて閉じる */
+	async function edit(wing?: string, n = 1) {
+		const r = render(XGlider, { props: { wing }, global });
+		for (let i = 0; i < n; i++) await fireEvent.click(plus(r.container));
+		r.unmount();
+	}
+
+	test('リンクを続けて直しても、同じリンクを開き直しても、前の翼が新しい順に 5 個まで残る', async () => {
 		window.localStorage.setItem(KEY, code({ span: 2.5 }));
-		const kept = () => decodeWing(JSON.parse(window.localStorage.getItem(KEPT_KEY)!).wing)?.design.span;
-		const edit = async (wing?: string) => {
-			const r = render(XGlider, { props: { wing }, global });
-			if (wing == null) await fireEvent.click(tabWing(r.container));
-			await fireEvent.click(plus(r.container));
-			r.unmount();
-		};
+		await edit(code({ span: 1 }), 20);
+		await edit(code({ span: 1 }));
+		expect([span(), kept()]).toEqual([1.05, [2, 2.5]]);
+		await edit(code({ span: 1.5 }));
+		expect(kept()).toEqual([1.05, 2, 2.5]);
+		// 同じ設計は重ねず、新しいほうに移す
+		await edit(code({ span: 1 }));
+		await edit(code({ span: 1.7 }));
+		expect(kept()).toEqual([1.05, 1.55, 2, 2.5]);
+		for (const s of [1.1, 1.2, 1.3]) await edit(code({ span: s }));
+		expect(kept()).toEqual([1.25, 1.15, 1.75, 1.05, 1.55]);
+	});
+
+	test('控えが 2 つ以上なら、日時と翼幅で選んで戻す。戻す前の翼も残る', async () => {
+		window.localStorage.setItem(KEY, code({ span: 2.5 }, 'long'));
 		await edit(code({ span: 1 }));
 		await edit(code({ span: 1.5 }));
-		expect([span(), kept()]).toEqual([1.55, 2.5]);
-		await edit();
-		await edit(code({ span: 2 }));
-		expect([span(), kept()]).toEqual([2.05, 1.6]);
+		const { container } = render(XGlider, { global });
+		await fireEvent.click(act(container, 'restore-kept'));
+		const menu = popupMenu.mock.calls[0][0] as { text: string; caption: string; action: () => void }[];
+		expect(menu.map(m => /[\d.]+ m$/.exec(m.caption)?.[0])).toEqual(['1.05 m', '2.50 m']);
+		expect(menu.every(m => m.text.includes(String(new Date().getFullYear())))).toBe(true);
+		menu[1].action();
+		await nextTick();
+		expect([span(), decodeWing(window.localStorage.getItem(KEY))?.mode, kept()]).toEqual([2.5, 'long', [1.55, 1.05, 2.5]]);
+	});
+
+	test('最初の形に戻す・最高の記録の翼を開く、でも前の翼が残る', async () => {
+		window.localStorage.setItem(KEY, code({ span: 2.5 }));
+		window.localStorage.setItem('miux:mechGliderTab', 'wing');
+		window.localStorage.setItem('miux:mechWingBest', JSON.stringify({ far: { value: 50, wing: code({ span: 2 }) } }));
+		const { container } = render(XGlider, { global });
+		const button = (text: string) => [...container.querySelectorAll('button')].find(b => b.textContent!.trim() === text)!;
+		await fireEvent.click(button(i18n.ts._mech._wing.openBest));
+		expect([span(), kept()]).toEqual([2, [2.5]]);
+		await fireEvent.click(button(i18n.ts._mech._wing.reset));
+		// 初めの設計は残さない
+		await fireEvent.click(button(i18n.ts._mech._wing.openBest));
+		expect([span(), kept()]).toEqual([2, [2, 2.5]]);
+	});
+
+	test('読めない控えは捨てる', async () => {
+		const good = { wing: code({ span: 1.8 }), at: 1 };
+		for (const [text, shown] of [
+			['{"broken', false],
+			[JSON.stringify({ wing: code({ span: 1.8 }), adopted: false }), false],
+			[JSON.stringify([null, { wing: 'x', at: 1 }, { ...good, at: 'x' }, { ...good, at: 1e300 }]), false],
+			[JSON.stringify([null, good]), true],
+		] as const) {
+			window.localStorage.setItem(KEPT_KEY, text);
+			window.localStorage.setItem('miux:mechGliderTab', 'wing');
+			const r = render(XGlider, { global });
+			expect(r.container.querySelector('[data-kept]') != null).toBe(shown);
+			r.unmount();
+		}
+	});
+
+	test('本体とウィンドウで開いても、互いの作業を消さない', async () => {
+		window.localStorage.setItem(KEY, code({ span: 2.5 }));
+		window.localStorage.setItem('miux:mechGliderTab', 'wing');
+		const a = render(XGlider, { global });
+		const b = render(XGlider, { props: { wing: code({ span: 1 }) }, global });
+		for (let i = 0; i < 10; i++) await fireEvent.click(plus(b.container));
+		await fireEvent.click(plus(a.container));
+		expect([span(), kept()]).toEqual([1.55, [2.5]]);
+		expect(b.container.textContent).toContain('1.55 m');
+		// 控えの削除も、相手に届く
+		await fireEvent.click(act(a.container, 'drop-kept'));
+		await waitFor(() => expect(b.container.querySelector('[data-kept]')).toBeNull());
+	});
+
+	test('知らせが届く前に上書きした別のタブの翼は、「元に戻す」で戻せる', async () => {
+		window.localStorage.setItem(KEY, code({ span: 2.5 }));
+		window.localStorage.setItem('miux:mechGliderTab', 'wing');
+		const { container } = render(XGlider, { global });
+		window.localStorage.setItem(KEY, code({ span: 1.8 }));
+		await fireEvent.click(plus(container));
+		expect(span()).toBe(2.55);
+		await fireEvent.click(undo(container));
+		expect(span()).toBe(1.8);
+		await fireEvent.click(undo(container));
+		expect(span()).toBe(2.5);
+	});
+
+	test('初めては NACA。選ぶか直したタブを覚え、リンクを見ただけでは変えない', async () => {
+		const shown = (root: Element) => plus(root) != null;
+		const wing = code({ span: 1 });
+		render(XGlider, { props: { wing }, global }).unmount();
+		const first = render(XGlider, { global });
+		expect(shown(first.container)).toBe(false);
+		first.unmount();
+		// 残っていた NACA のページにも、直したあとに戻ると「自分の翼」が出る
+		const { at, container } = pages('own');
+		at.value = wing;
+		await nextTick();
+		await fireEvent.click(plus(container));
+		at.value = 'own';
+		await nextTick();
+		await nextTick();
+		expect(container.textContent).toContain('1.05 m');
+		await fireEvent.click(icon(container, 'ti-plane-tilt')[0]);
+		cleanup();
+		expect(shown(render(XGlider, { global }).container)).toBe(false);
 	});
 
 	test('直したあとに同じリンクから開き直すと、リンクの翼が出る', async () => {

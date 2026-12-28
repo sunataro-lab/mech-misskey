@@ -12,10 +12,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="linkState === 'bad' ? $style.warn : null"><i class="ti ti-link"></i> {{ linkState === 'bad' ? i18n.ts._mech._wing.badLink : i18n.ts._mech._wing.sharedDesign }}</div>
 		<MkButton v-if="linkState === 'shared'" small rounded type="button" :disabled="busy" @keydown.enter.stop @click="backToMine"><i class="ti ti-arrow-back-up"></i> {{ i18n.ts._mech._wing.backToMine }}</MkButton>
 	</div>
-	<div v-if="keptShown" class="_panel" :class="[$style.panel, $style.linkNote]" data-kept>
-		<div><i class="ti ti-history"></i> {{ i18n.ts._mech._wing.keptNote }}</div>
+	<div v-if="keptOthers.length > 0" class="_panel" :class="[$style.panel, $style.linkNote]" data-kept>
+		<div><i class="ti ti-history"></i> {{ i18n.tsx._mech._wing.keptCount({ n: keptOthers.length }) }}</div>
 		<div :class="$style.linkButtons">
-			<MkButton small rounded type="button" :disabled="busy" data-act="restore-kept" @keydown.enter.stop @click="restoreKept"><i class="ti ti-arrow-back-up"></i> {{ i18n.ts._mech._wing.backToMine }}</MkButton>
+			<MkButton small rounded type="button" :disabled="busy" data-act="restore-kept" @keydown.enter.stop @click="chooseKept"><i class="ti ti-arrow-back-up"></i> {{ i18n.ts._mech._wing.restoreKept }}</MkButton>
 			<MkButton small rounded type="button" data-act="drop-kept" @keydown.enter.stop @click="askDropKept"><i class="ti ti-trash"></i> {{ i18n.ts._mech._wing.dropKept }}</MkButton>
 		</div>
 	</div>
@@ -74,7 +74,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.head">
 			<div :class="$style.subtitle" role="heading" aria-level="2"><i class="ti ti-vector-bezier-2"></i> {{ i18n.ts._mech._wing.airfoil }}</div>
 			<MkButton small rounded type="button" :disabled="busy || undoStack.length === 0" @keydown.enter.stop @click="undo"><i class="ti ti-arrow-back-up"></i> {{ i18n.ts._mech._wing.undo }}</MkButton>
-			<MkButton small rounded type="button" :disabled="busy" @keydown.enter.stop @click="change(DEFAULT_WING, '')"><i class="ti ti-refresh"></i> {{ i18n.ts._mech._wing.reset }}</MkButton>
+			<MkButton small rounded type="button" :disabled="busy" @keydown.enter.stop @click="change(DEFAULT_WING, '', true)"><i class="ti ti-refresh"></i> {{ i18n.ts._mech._wing.reset }}</MkButton>
 		</div>
 		<MkMechWingFoil :upper="design.upper" :lower="design.lower" :bad="shapeProblem != null" :disabled="busy" :label="foilLabel" @change="onFoil" @settle="settle"/>
 		<div :class="$style.note">{{ i18n.ts._mech._wing.airfoilNote }}</div>
@@ -154,8 +154,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed, nextTick, onActivated, onDeactivated, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { url } from '@@/js/config.js';
+import { dateTimeFormat } from '@@/js/intl-const.js';
 import type { Point } from '@/utility/naca4.js';
 import type { WingBuild, WingDesign, WingFlight, WingMode, WingParamKey, WingRun, WingSample } from '@/utility/wing-flight.js';
+import type { WingSetup } from '@/utility/wing-link.js';
 import type { FourPoints } from '@/utility/wing-shape.js';
 import MkButton from '@/components/MkButton.vue';
 import MkMechWingFoil from '@/components/MkMechWingFoil.vue';
@@ -166,6 +168,7 @@ import {
 	DEFAULT_WING, WING_FLIGHT, WING_MODES, WING_PARAMS,
 	advanceWing, betterScore, buildWing, finishWing, snapDesign, startWing, trimWing, wingSampleAt, wingScore,
 } from '@/utility/wing-flight.js';
+import { watchStored } from '@/utility/mech-stored.js';
 import { decodeWing, encodeWing } from '@/utility/wing-link.js';
 import { GLIDER_COLOR, drawScene, drawTrail, fitCanvas, sceneBox, sceneFlag, sceneLabel } from '@/utility/wing-scene.js';
 import { THICKNESS_RANGE, measureSection, sectionFromPoints, sectionNodes, sectionProblem } from '@/utility/wing-shape.js';
@@ -186,8 +189,10 @@ const emit = defineEmits<{
 }>();
 
 const DESIGN_KEY = 'miux:mechWing';
-/** リンクの設計を直して自分の翼にしたときの、その前の自分の翼 */
+/** リンクなどの別の設計で置き換える前の、自分の翼の控え */
 const KEPT_KEY = 'miux:mechWingKept';
+/** 控えの数。画面の文（sharedDesign と keptCount）にも書いてある */
+const KEPT_LIMIT = 5;
 const BEST_KEY = 'miux:mechWingBest';
 const UNDO_LIMIT = 50;
 /** 同じ値を続けて動かしたとき、元に戻す 1 回分にまとめる間隔 [ms] */
@@ -214,10 +219,12 @@ const undoStack = shallowRef<readonly WingDesign[]>([]);
 let lastChange = { key: '', at: 0 };
 /** 最後に読んだか書いた、端末の自分の設計（別の画面が書き換えたかの見分けに使う） */
 let saved: string | null = null;
-/** 開いた設計の出どころ。link は、リンクから開いて直している間 */
-let origin: 'mine' | 'link' = 'mine';
-/** リンクの設計を直したが、前の自分の翼をまだ控えていない */
+/** 別の設計に置き換えたが、前の自分の翼をまだ控えていない */
 let keepPending = false;
+
+const stored = watchStored(key => {
+	if (active && (key === DESIGN_KEY || key === KEPT_KEY)) syncSaved();
+});
 
 /** リンクの設計か、端末に残した自分の設計を開く */
 function load(link: string | undefined) {
@@ -225,7 +232,6 @@ function load(link: string | undefined) {
 	saved = miLocalStorage.getItem(DESIGN_KEY);
 	const setup = shared ?? decodeWing(saved);
 	linkState.value = shared != null ? 'shared' : link == null ? 'none' : 'bad';
-	origin = shared != null ? 'link' : 'mine';
 	keepPending = false;
 	design.value = setup?.design ?? DEFAULT_WING;
 	mode.value = setup?.mode ?? 'far';
@@ -273,12 +279,18 @@ function save() {
 	if (linkState.value === 'shared') return;
 	// 前の自分の翼を控えられないうちは、上書きしない
 	if (keepPending && !keepMine()) return;
+	const now = miLocalStorage.getItem(DESIGN_KEY);
+	const other = keepPending || now === saved ? null : decodeWing(now);
 	keepPending = false;
 	const text = encodeWing({ design: design.value, mode: mode.value, wind: wind.value });
-	if (store(DESIGN_KEY, text)) saved = text;
+	if (!store(DESIGN_KEY, text)) return;
+	saved = text;
+	// 知らせが届く前に別の画面の保存を上書きしたら、「元に戻す」で戻せるようにする
+	if (other != null && !sameDesign(other.design, design.value)) pushUndo(other.design);
+	stored.notify(DESIGN_KEY);
 }
 
-/** 裏に回っているあいだや別のタブで、別の画面が自分の設計を保存していれば、それに合わせる（「元に戻す」で戻せる） */
+/** 裏に回っているあいだや、別のタブとウィンドウで、別の画面が自分の設計を保存していれば、それに合わせる（「元に戻す」で戻せる） */
 function syncSaved() {
 	kept.value = readKept();
 	if (linkState.value === 'shared') return;
@@ -286,10 +298,10 @@ function syncSaved() {
 	const setup = now === saved ? null : decodeWing(now);
 	if (setup == null) return;
 	saved = now;
-	origin = 'mine';
+	keepPending = false;
 	stopFlight();
 	if (!sameDesign(setup.design, design.value)) {
-		// 別のタブで続けて直した分は、元に戻す 1 回にまとめる
+		// 別の画面で続けて直した分は、元に戻す 1 回にまとめる
 		if (lastChange.key !== 'sync') pushUndo();
 		lastChange = { key: 'sync', at: 0 };
 	}
@@ -299,23 +311,26 @@ function syncSaved() {
 	draw();
 }
 
-//#region 前の自分の翼の控え（端末に 1 つ）
+//#region 前の自分の翼の控え（端末に、新しい順）
 
-/** adopted は、控えたあとに開き直して、保存した翼を自分の翼として直したか。直していなければ、次のリンクでも控えを置き換えない */
-type Kept = { wing: string; adopted: boolean };
+type Kept = { wing: string; at: number };
 
-function readKept(): Kept | null {
+function readKept(): Kept[] {
 	try {
-		const v = JSON.parse(miLocalStorage.getItem(KEPT_KEY) ?? 'null');
-		return decodeWing(v?.wing) == null ? null : { wing: v.wing, adopted: v.adopted === true };
+		const v: unknown = JSON.parse(miLocalStorage.getItem(KEPT_KEY) ?? '[]');
+		if (!Array.isArray(v)) return [];
+		return v.filter((k): k is Kept => decodeWing(k?.wing) != null && typeof k.at === 'number' && !Number.isNaN(new Date(k.at).getTime())).slice(0, KEPT_LIMIT);
 	} catch {
-		return null;
+		return [];
 	}
 }
 
 const kept = shallowRef(readKept());
-const keptSetup = computed(() => decodeWing(kept.value?.wing));
-const keptShown = computed(() => linkState.value !== 'shared' && keptSetup.value != null && !sameDesign(keptSetup.value.design, design.value));
+/** いまの翼と違う控え */
+const keptOthers = computed(() => linkState.value === 'shared' ? [] : kept.value.flatMap(k => {
+	const setup = decodeWing(k.wing);
+	return setup == null || sameDesign(setup.design, design.value) ? [] : [{ ...setup, at: k.at }];
+}));
 
 function sameDesign(a: WingDesign, b: WingDesign): boolean {
 	return JSON.stringify(a) === JSON.stringify(b);
@@ -324,48 +339,48 @@ function sameDesign(a: WingDesign, b: WingDesign): boolean {
 /** 保存してある自分の翼を控える。端末に書けなければ false */
 function keepMine(): boolean {
 	const now = miLocalStorage.getItem(DESIGN_KEY);
-	const mine = decodeWing(now);
-	kept.value = readKept();
-	if (now == null || mine == null || sameDesign(mine.design, DEFAULT_WING) || (kept.value != null && !kept.value.adopted)) return true;
-	const next: Kept = { wing: now, adopted: false };
+	const mine = decodeWing(now)?.design;
+	if (now == null || mine == null || sameDesign(mine, DEFAULT_WING) || sameDesign(mine, design.value)) return true;
+	const rest = readKept().filter(k => !sameDesign(decodeWing(k.wing)!.design, mine));
+	const next = [{ wing: now, at: Date.now() }, ...rest].slice(0, KEPT_LIMIT);
 	if (!store(KEPT_KEY, JSON.stringify(next))) return false;
 	kept.value = next;
+	stored.notify(KEPT_KEY);
 	return true;
 }
 
-/** 保存した翼を、自分の翼として直したとき */
-function adopt() {
-	if (kept.value == null) return;
-	// 控えに戻してから直したなら、控えは要らない
-	if (!keptShown.value) {
-		dropKept();
-	} else if (!kept.value.adopted) {
-		const next: Kept = { ...kept.value, adopted: true };
-		if (store(KEPT_KEY, JSON.stringify(next))) kept.value = next;
-	}
-}
-
-function dropKept() {
-	miLocalStorage.removeItem(KEPT_KEY);
-	kept.value = null;
-}
-
-function restoreKept() {
-	const setup = keptSetup.value;
-	if (setup == null || busy.value) return;
+function restoreKept(setup: WingSetup) {
+	if (busy.value) return;
 	stopFlight();
 	pushUndo();
 	settle();
-	origin = 'mine';
 	mode.value = setup.mode;
 	wind.value = setup.wind;
-	replaceDesign(setup.design);
+	replaceDesign(setup.design, true);
 	draw();
+}
+
+/** 控えに戻す。2 つ以上あれば選ぶ */
+function chooseKept(ev: MouseEvent) {
+	const list = keptOthers.value;
+	if (list.length === 1) {
+		restoreKept(list[0]);
+		return;
+	}
+	os.popupMenu(list.map(k => ({
+		text: dateTimeFormat.format(k.at),
+		caption: `${i18n.ts._mech._wing._param.span}: ${formatParam('span', k.design.span)}`,
+		icon: 'ti ti-history',
+		action: () => restoreKept(k),
+	})), ev.currentTarget ?? ev.target);
 }
 
 async function askDropKept() {
 	const { canceled } = await os.confirm({ type: 'warning', text: i18n.ts._mech._wing.dropKeptConfirm });
-	if (!canceled) dropKept();
+	if (canceled) return;
+	miLocalStorage.removeItem(KEPT_KEY);
+	kept.value = [];
+	stored.notify(KEPT_KEY);
 }
 
 //#endregion
@@ -375,27 +390,27 @@ function settle() {
 	lastChange = { key: '', at: 0 };
 }
 
-function pushUndo() {
-	undoStack.value = [...undoStack.value.slice(1 - UNDO_LIMIT), design.value];
+function pushUndo(d = design.value) {
+	undoStack.value = [...undoStack.value.slice(1 - UNDO_LIMIT), d];
 }
 
-function replaceDesign(d: WingDesign) {
-	if (linkState.value === 'shared') keepPending = true;
+/** other: いまの翼を直したものではない、別の設計 */
+function replaceDesign(d: WingDesign, other = false) {
+	if (other || linkState.value === 'shared') keepPending = true;
 	design.value = d;
 	linkState.value = 'none';
 	save();
 }
 
-/** key: 同じ値を続けて動かしている間は、元に戻す 1 回分にまとめる（空ならまとめない） */
-function change(d: WingDesign, key: string) {
+/** key: 同じ値を続けて動かしている間は、元に戻す 1 回分にまとめる（空ならまとめない）。other は replaceDesign と同じ */
+function change(d: WingDesign, key: string, other = false) {
 	if (busy.value) return;
 	const next = snapDesign(d);
 	if (sameDesign(next, design.value)) return;
-	if (origin === 'mine') adopt();
 	const at = Date.now();
 	if (key === '' || key !== lastChange.key || at - lastChange.at > MERGE_MS) pushUndo();
 	lastChange = { key, at };
-	replaceDesign(next);
+	replaceDesign(next, other);
 }
 
 function undo() {
@@ -524,7 +539,7 @@ function openBest(wing: string) {
 	if (setup == null || busy.value) return;
 	mode.value = setup.mode;
 	wind.value = setup.wind;
-	change(setup.design, '');
+	change(setup.design, '', true);
 	clearFlight();
 	save();
 }
@@ -810,14 +825,10 @@ function onVisibility() {
 	else resumePlayback();
 }
 
-function onStorage(ev: StorageEvent) {
-	if (active && (ev.key === DESIGN_KEY || ev.key === KEPT_KEY)) syncSaved();
-}
-
 let resizeObserver: ResizeObserver | null = null;
 onMounted(() => {
 	window.document.addEventListener('visibilitychange', onVisibility);
-	window.addEventListener('storage', onStorage);
+	stored.start();
 	draw();
 	if (canvasEl.value != null) {
 		resizeObserver = new ResizeObserver(() => {
@@ -844,7 +855,7 @@ onActivated(() => {
 
 onUnmounted(() => {
 	window.document.removeEventListener('visibilitychange', onVisibility);
-	window.removeEventListener('storage', onStorage);
+	stored.stop();
 	resizeObserver?.disconnect();
 	stopFlight();
 });

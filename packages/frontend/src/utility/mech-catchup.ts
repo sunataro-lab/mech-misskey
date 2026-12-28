@@ -192,6 +192,8 @@ export type CatchupSummary = {
 
 const RECORD_KEY = 'miux:mechLastSeen';
 const SETTING_KEY = 'miux:mechCatchup';
+/** 切ったときに、アカウントの時刻をまだ消せていないユーザーの id */
+const UNREMOVED_KEY = 'miux:mechCatchupUnremoved';
 
 export function catchupEnabled(): boolean {
 	return miLocalStorage.getItem(SETTING_KEY) !== 'off';
@@ -201,14 +203,33 @@ export function catchupEnabled(): boolean {
 export function setCatchupEnabled(enabled: boolean): void {
 	if (enabled) {
 		miLocalStorage.removeItem(SETTING_KEY);
+		miLocalStorage.removeItem(UNREMOVED_KEY);
 	} else {
-		const userIds = Object.keys(readRecords());
+		const userIds = [...new Set([...Object.keys(readRecords()), ...readUnremoved(), ...($i == null ? [] : [$i.id])])];
 		miLocalStorage.setItem(SETTING_KEY, 'off');
 		miLocalStorage.removeItem(RECORD_KEY);
 		clearCache();
 		summary.value = null;
-		removeRemote(userIds).catch(() => {});
+		writeUnremoved(userIds);
+		// 前の分を消している途中なら、終わってから
+		(removing ?? Promise.resolve()).then(() => removeRemote(userIds));
 	}
+}
+
+function readUnremoved(): string[] {
+	try {
+		const ids = miLocalStorage.getItemAsJson(UNREMOVED_KEY);
+		return Array.isArray(ids) ? ids.filter(id => typeof id === 'string') : [];
+	} catch {
+		return [];
+	}
+}
+
+function writeUnremoved(userIds: string[]): void {
+	try {
+		if (userIds.length === 0) miLocalStorage.removeItem(UNREMOVED_KEY);
+		else miLocalStorage.setItemAsJson(UNREMOVED_KEY, userIds);
+	} catch { /* 書けない端末では、消せなくてもやり直さない */ }
 }
 
 function readRecords(): Record<string, LastSeen> {
@@ -238,9 +259,13 @@ async function readRemote(): Promise<number | null> {
 		const value: unknown = await misskeyApi('i/registry/get', REGISTRY);
 		return typeof value === 'number' ? value : null;
 	} catch (err) {
-		if (typeof err === 'object' && err != null && 'code' in err && err.code === 'NO_SUCH_KEY') return null;
+		if (isNoSuchKey(err)) return null;
 		throw err;
 	}
+}
+
+function isNoSuchKey(err: unknown): boolean {
+	return typeof err === 'object' && err != null && 'code' in err && err.code === 'NO_SUCH_KEY';
 }
 
 /** 送っている途中の時刻 */
@@ -250,19 +275,37 @@ function writeRemote(now: number): void {
 	saving = misskeyApi('i/registry/set', { ...REGISTRY, value: now }).catch(() => {});
 }
 
+/** 消している途中 */
+let removing: Promise<void> | null = null;
+
 /** アカウントに書いた時刻を消す。設定は端末で 1 つなので、この端末で使ったほかのアカウントの分も消す */
-async function removeRemote(userIds: string[]): Promise<void> {
+function removeRemote(userIds: string[]): Promise<void> {
+	return removing ??= removeEach(userIds).catch(() => {}).finally(() => { removing = null; });
+}
+
+async function removeEach(userIds: string[]): Promise<void> {
 	// 送っている途中の時刻が、消したあとに届かないように待つ
 	await saving;
-	// もう無いときなどの失敗は無視する
-	const remove = (token?: string) => misskeyApi('i/registry/remove', { ...REGISTRY }, token).catch(() => {});
-	remove();
+	const remove = async (userId: string, token?: string) => {
+		// 待つ間にオンに戻された
+		if (catchupEnabled()) return;
+		try {
+			await misskeyApi('i/registry/remove', { ...REGISTRY }, token);
+		} catch (err) {
+			// 通信が切れているときなどは覚えたままにして、次に見たときにやり直す
+			if (!isNoSuchKey(err)) return;
+		}
+		writeUnremoved(readUnremoved().filter(id => id !== userId));
+	};
+	const requests = userIds.filter(id => id === $i?.id).map(id => remove(id));
 	const others = userIds.filter(id => id !== $i?.id);
-	if (others.length === 0) return;
-	const { getAccounts } = await import('@/accounts.js');
-	for (const account of await getAccounts()) {
-		if (account.host === host && account.token != null && others.includes(account.id)) remove(account.token);
+	if (others.length > 0) {
+		const { getAccounts } = await import('@/accounts.js');
+		for (const account of await getAccounts()) {
+			if (account.host === host && account.token != null && others.includes(account.id)) requests.push(remove(account.id, account.token));
+		}
 	}
+	await Promise.all(requests);
 }
 
 //#endregion
@@ -376,6 +419,8 @@ async function check(): Promise<void> {
 	if (me == null || busy) return;
 	if (!catchupEnabled()) {
 		summary.value = null;
+		const unremoved = readUnremoved();
+		if (unremoved.length > 0) removeRemote(unremoved);
 		return;
 	}
 	busy = true;

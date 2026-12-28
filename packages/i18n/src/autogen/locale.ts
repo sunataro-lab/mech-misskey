@@ -16820,7 +16820,7 @@ export interface Locale extends ILocale {
              */
             "description": string;
             /**
-             * リンクの翼を開いています。直すと自分の翼として保存します。前の自分の翼は残しておき、あとで戻せます。直すまでは記録を残しません
+             * リンクの翼を開いています。直すと自分の翼として保存します。前の自分の翼は新しい順に 5 個まで残しておき、あとで戻せます。直すまでは記録を残しません
              */
             "sharedDesign": string;
             /**
@@ -17202,17 +17202,21 @@ export interface Locale extends ILocale {
                 "aim": ParameterizedString<"target" | "n" | "wind">;
             };
             /**
-             * リンクの翼を直して、自分の翼として保存しました。前の自分の翼も残してあります
-             */
-            "keptNote": string;
-            /**
-             * 前の自分の翼を削除
+             * 前の自分の翼をすべて削除
              */
             "dropKept": string;
             /**
-             * 残してある前の自分の翼を削除しますか？
+             * 残してある前の自分の翼をすべて削除しますか？
              */
             "dropKeptConfirm": string;
+            /**
+             * 前の自分の翼を {n} 個残してあります。残すのは新しい順に 5 個までです
+             */
+            "keptCount": ParameterizedString<"n">;
+            /**
+             * 前の自分の翼に戻す
+             */
+            "restoreKept": string;
         };
         "_mixrule": {
             /**

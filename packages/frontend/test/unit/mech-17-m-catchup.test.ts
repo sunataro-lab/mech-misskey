@@ -186,6 +186,7 @@ describe('見張り', () => {
 	const me = { ...user('me'), mutedWords: [['muted']], hardMutedWords: [['hard']] } as never;
 	const record = () => JSON.parse(localStorage.getItem('miux:mechLastSeen') ?? '{}').me;
 	const setSeen = (seen: number) => localStorage.setItem('miux:mechLastSeen', JSON.stringify({ me: { seen, saved: seen }, other: { seen: 1 } }));
+	const unremoved = () => JSON.parse(localStorage.getItem('miux:mechCatchupUnremoved') ?? '[]');
 	const calls = (endpoint: string) => api.mock.calls.filter(x => x[0] === endpoint);
 	const settle = () => vi.advanceTimersByTimeAsync(10);
 	const setVisibility = async (v: 'visible' | 'hidden') => {
@@ -221,6 +222,7 @@ describe('見張り', () => {
 			}
 		});
 		vi.doMock('@/utility/misskey-api.js', () => ({ misskeyApi: api }));
+		vi.doMock('@/i.js', () => ({ $i: { id: 'me' } }));
 		c = await import('@/utility/mech-catchup.js');
 	});
 
@@ -229,6 +231,7 @@ describe('見張り', () => {
 		vi.useRealTimers();
 		vi.restoreAllMocks();
 		vi.doUnmock('@/utility/misskey-api.js');
+		vi.doUnmock('@/i.js');
 		localStorage.clear();
 	});
 
@@ -383,7 +386,6 @@ describe('見張り', () => {
 
 	test('切ったら、この端末で使ったほかのアカウントの時刻も消す', async () => {
 		const { host } = await import('@@/js/config.js');
-		vi.doMock('@/i.js', () => ({ $i: { id: 'me' } }));
 		vi.doMock('@/accounts.js', () => ({
 			getAccounts: async () => [
 				{ host, id: 'me', token: 'T-me' }, { host, id: 'other', token: 'T-other' }, { host, id: 'unused', token: 'T-unused' },
@@ -397,8 +399,47 @@ describe('見張り', () => {
 		await vi.waitFor(() => expect(calls('i/registry/remove')).toHaveLength(2));
 		await settle();
 		expect(calls('i/registry/remove').map(x => x[2])).toEqual([undefined, 'T-other']);
-		vi.doUnmock('@/i.js');
+		// 消せたものは忘れる。トークンの無いアカウントは、使えるようになったら消す
+		expect(unremoved()).toEqual(['expired']);
 		vi.doUnmock('@/accounts.js');
+	});
+
+	test('通信が切れていて消せなければ、次の起動でもう一度消す。消せたら、もう送らない', async () => {
+		const works = api.getMockImplementation()!;
+		registry = NOW;
+		localStorage.setItem('miux:mechLastSeen', JSON.stringify({ me: { seen: NOW, saved: NOW } }));
+		api.mockImplementation(async () => { throw new TypeError('Failed to fetch'); });
+		c.setCatchupEnabled(false);
+		await settle();
+		expect([unremoved(), registry]).toEqual([['me'], NOW]);
+		vi.resetModules();
+		const next = await import('@/utility/mech-catchup.js');
+		next.recordLastSeen(me);
+		await settle();
+		expect(unremoved()).toEqual(['me']);
+		api.mockImplementation(works);
+		await setVisibility('hidden');
+		await setVisibility('visible');
+		expect([localStorage.getItem('miux:mechCatchupUnremoved'), registry]).toEqual([null, null]);
+		api.mockClear();
+		await setVisibility('hidden');
+		await setVisibility('visible');
+		expect(api).not.toHaveBeenCalled();
+	});
+
+	test('オンに戻したら、消し残しを忘れる', async () => {
+		const works = api.getMockImplementation()!;
+		api.mockImplementation(async () => { throw new TypeError('Failed to fetch'); });
+		c.setCatchupEnabled(false);
+		await settle();
+		expect(unremoved()).toEqual(['me']);
+		c.setCatchupEnabled(true);
+		expect(localStorage.getItem('miux:mechCatchupUnremoved')).toBeNull();
+		api.mockImplementation(works);
+		c.recordLastSeen(me);
+		await settle();
+		expect(registry).toBe(Date.now() - 10);
+		expect(calls('i/registry/remove')).toHaveLength(1);
 	});
 
 	test('タイムラインを開かなければ、時刻だけを書いて集めない。あとで開くと出る', async () => {
@@ -472,6 +513,7 @@ describe('見張り', () => {
 			await settle();
 			return m;
 		}
+
 		const collects = () => calls('notes/timeline').length + calls('i/notifications').length;
 
 		beforeEach(async () => {
