@@ -18,15 +18,16 @@ import { instanceName } from '@@/js/config.js';
 import XEntranceClassic from './welcome.entrance.classic.vue';
 import XEntranceSimple from './welcome.entrance.simple.vue';
 import { definePage } from '@/page.js';
-import { fetchInstance, instance as cachedInstance } from '@/instance.js';
+import { instance as cachedInstance, fetchInstance } from '@/instance.js';
 
 // サーバーを作ったときに 1 回だけ使う
 const XSetup = defineAsyncComponent(() => import('./welcome.setup.vue'));
 
-// HTML に埋め込まれたサーバーの情報でセットアップ済みと分かっていれば、取り直しを待たずに出す
-const instance = ref<Misskey.entities.MetaDetailed | null>(cachedInstance.requireSetup === false ? cachedInstance : null);
+// HTML に埋め込まれた meta (またはそのキャッシュ) があれば取得を待たずに描画する。
+// キャッシュが古い場合は fetchInstance() が取得し直す
+const instance = ref<Misskey.entities.MetaDetailed | null>(Object.keys(cachedInstance).length > 0 ? cachedInstance : null);
 
-fetchInstance(true).then((res) => {
+fetchInstance().then((res) => {
 	instance.value = res;
 });
 

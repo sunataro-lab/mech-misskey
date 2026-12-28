@@ -102,7 +102,7 @@ describe('起動に要るファイルの先読み（loader/preload.js）', () =>
 			localStorage.clear();
 			if (saved != null) localStorage.setItem('lang', saved);
 			// eslint-disable-next-line @typescript-eslint/no-implied-eval
-			new Function('VERSION', 'CLIENT_ENTRY', 'LANGS', 'PRELOADS', src(file))('test', 'scripts/entry.js', ['ja-JP', 'en-US'], preloads);
+			new Function('VERSION', 'CLIENT_ENTRY', 'CLIENT_MODULE_PRELOADS', 'LANGS', 'PRELOADS', src(file))('test', 'scripts/entry.js', [], ['ja-JP', 'en-US'], preloads);
 			return localStorage.getItem('lang');
 		};
 		expect(run('public/loader/boot.js')).toBe(expected);
@@ -110,8 +110,18 @@ describe('起動に要るファイルの先読み（loader/preload.js）', () =>
 		expect(window.document.head.querySelector('link')?.getAttribute('href')).toBe(`/vite/${expected}/a.js`);
 	});
 
-	test('一覧が無いとき（開発サーバー）は、先読みしない', () => {
-		expect(boot(null)).toEqual([]);
+	// 本家の先読み（boot.js）は、一覧が無いときの予備にする。両方が動くと、同じファイルの link が 2 つになる
+	test.each<[string, typeof preloads | null, string | null, string[]]>([
+		['一覧があるときは、preload.js だけが先読みする', { ...preloads, entrance: [] }, 'scripts/entry.js', ['/vite/ja-JP/a.js', '/vite/assets/b.css', '/vite/assets/c.woff2']],
+		['一覧が無いときは、本家の一覧（CLIENT_MODULE_PRELOADS）で先読みする', null, 'scripts/entry.js', ['/vite/ja-JP/entry.js', '/vite/ja-JP/m.js']],
+		['開発サーバーでは何もしない', null, null, []],
+	])('%s', (_, list, clientEntry, expected) => {
+		// 本体の import まで進めない
+		vi.spyOn(window.document, 'readyState', 'get').mockReturnValue('loading');
+		boot(list);
+		// eslint-disable-next-line @typescript-eslint/no-implied-eval
+		new Function('VERSION', 'CLIENT_ENTRY', 'CLIENT_MODULE_PRELOADS', 'LANGS', 'PRELOADS', src('public/loader/boot.js'))('test', clientEntry, ['scripts/m.js'], ['ja-JP', 'en-US'], list);
+		expect([...window.document.head.querySelectorAll('link')].map(el => el.getAttribute('href'))).toEqual(expected);
 	});
 
 	test('トップの起動画面の説明文は、ログインしていない人にだけ出す', () => {

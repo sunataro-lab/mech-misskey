@@ -46,7 +46,7 @@ describe('page HTML', () => {
 			const built = join(rootDir, 'built/_frontend_vite_');
 			fs.mkdirSync(join(built, 'loader'), { recursive: true });
 			fs.writeFileSync(join(built, 'manifest.json'), JSON.stringify({
-				'src/_boot_.ts': { file: 'scripts/entry.js', isEntry: true, imports: ['_a.js'] },
+				'src/_boot_.ts': { name: 'entry', file: 'scripts/entry.js', isEntry: true, imports: ['_a.js'] },
 				'_a.js': { file: 'scripts/a.js', css: ['assets/a.css'] },
 				'src/pages/timeline.vue': { file: 'scripts/timeline.js', imports: ['_a.js'], css: ['assets/timeline.css'] },
 			} satisfies Manifest));
@@ -82,5 +82,25 @@ describe('splash icon', () => {
 		metaEntityService.packDetailed.mockResolvedValue({} as never);
 		const service = new HtmlTemplateService(config, { iconUrl } as MiMeta, metaEntityService);
 		expect((await service.getCommonData()).splashIcon).toBe(expected);
+	});
+});
+
+describe('frontend preloads', () => {
+	const config = { url: 'https://example.test', mediaProxy: 'https://example.test/proxy', rootDir: '/nonexistent' } as Config;
+	const collect = (manifest: Manifest) => {
+		const service = new HtmlTemplateService(config, {} as MiMeta, mockDeep<MetaEntityService>());
+		return service['collectFrontendPreloads'](manifest);
+	};
+
+	it('picks the app entry even when i18n is also an entry', () => {
+		expect(collect({
+			'src/i18n.ts': { file: 'scripts/i18n.js', name: 'i18n', isEntry: true },
+			'src/_boot_.ts': { file: 'scripts/entry.js', name: 'entry', isEntry: true, imports: ['_startup.js', 'src/i18n.ts'] },
+			'_startup.js': { file: 'scripts/startup.js', name: 'startup', css: ['assets/startup.css'] },
+		})).toEqual({ startup: ['scripts/entry.js', 'scripts/startup.js', 'assets/startup.css'], entrance: [], signedIn: [] });
+	});
+
+	it('returns null without the app entry', () => {
+		expect(collect({ 'src/i18n.ts': { file: 'scripts/i18n.js', name: 'i18n', isEntry: true } })).toBeNull();
 	});
 });

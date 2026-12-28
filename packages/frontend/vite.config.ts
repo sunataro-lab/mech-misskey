@@ -170,6 +170,9 @@ export function getConfig(): UserConfig {
 				'/client-assets/': __dirname + '/assets/',
 				'/static-assets/': __dirname + '/../backend/assets/',
 				'/fluent-emoji/': '@misskey-dev/emoji-assets/fluent-emoji/',
+				'tabler-icons.css': process.env.NODE_ENV === 'production'
+					? 'icons-subsetter/built/tabler-icons-frontend.css'
+					: '@tabler/icons-webfont/dist/tabler-icons.scss',
 			},
 		},
 
@@ -226,7 +229,7 @@ export function getConfig(): UserConfig {
 							name: 'i18n',
 							includeDependenciesRecursively: false,
 							test: /i18n\.ts|locale\.ts/,
-						}, ...startupChunkGroups],
+						}, ...startupChunkGroups], // 本家の「startup」のまとまりは、この中にある
 					},
 					entryFileNames: `scripts/${localesHash}-[hash:8].js`,
 					chunkFileNames: `scripts/${localesHash}-[hash:8].js`,
