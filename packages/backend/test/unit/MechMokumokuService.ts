@@ -62,7 +62,7 @@ describe('もくもく部屋の API の決まり', () => {
 		expect(meta.limit).toEqual({ duration: MIN, max: 10 });
 	});
 
-	test('札は 8 個', () => {
+	test('カテゴリは 8 個', () => {
 		expect([...pingParamDef.properties.tag.enum].sort()).toEqual(['analysis', 'design', 'drafting', 'experiment', 'other', 'paper', 'programming', 'study']);
 	});
 });
@@ -163,19 +163,19 @@ describe('MechMokumokuService', () => {
 	test('部屋にいない人には、名前を返さない', async () => {
 		await enter(alice);
 		expect(await service.getList(bob)).toEqual([]);
-		expect(JSON.stringify(await service.getSummary())).not.toContain('alice');
+		expect(JSON.stringify(await service.getSummary(bob))).not.toContain('alice');
 	});
 
-	test('札とタイマーを変えても、始めた時刻は変わらない', async () => {
+	test('カテゴリとタイマーを変えても、始めた時刻は変わらない', async () => {
 		await enter(alice, { tag: 'paper' });
 		setTime(MIN);
 		await enter(alice, { tag: 'study', timer: '50-10' });
 		const [me] = await service.getList(alice);
 		expect(me).toMatchObject({ tag: 'study', timer: '50-10', startedAt: new Date(T0).toISOString(), phaseEndsAt: new Date(T0 + 51 * MIN).toISOString() });
-		expect((await service.getSummary()).usersCount).toBe(1);
+		expect((await service.getSummary(alice)).usersCount).toBe(1);
 	});
 
-	test('続けるだけの呼び出しは、札とタイマーを変えない。段は進む', async () => {
+	test('続けるだけの呼び出しは、カテゴリとタイマーを変えない。段は進む', async () => {
 		await enter(alice, { tag: 'paper', timer: '25-5' });
 		setTime(26 * MIN);
 		expect(await service.keep(alice)).toBe(true);
@@ -191,7 +191,7 @@ describe('MechMokumokuService', () => {
 		expect(await names(bob)).toEqual(['bob', 'alice']);
 		setTime(3 * MIN + 1);
 		expect(await names(bob)).toEqual(['bob']);
-		expect((await service.getSummary()).usersCount).toBe(1);
+		expect((await service.getSummary(bob)).usersCount).toBe(1);
 		expect(await redis.zscore('mechMokumoku:room', alice.id)).toBeNull();
 	});
 
@@ -199,7 +199,7 @@ describe('MechMokumokuService', () => {
 		await enter(alice);
 		await enter(bob);
 		setTime(4 * MIN);
-		await Promise.all([service.keep(bob), service.getSummary(), service.keep(alice), service.getSummary(), service.getSummary()]);
+		await Promise.all([service.keep(bob), service.getSummary(bob), service.keep(alice), service.getSummary(alice), service.getSummary(carol)]);
 		expect(new Set(await names(alice))).toEqual(new Set(['alice', 'bob']));
 	});
 
@@ -232,7 +232,7 @@ describe('MechMokumokuService', () => {
 		await enter(alice);
 		await service.leave(alice);
 		expect(await service.keep(alice)).toBe(false);
-		expect((await service.getSummary()).usersCount).toBe(0);
+		expect((await service.getSummary(alice)).usersCount).toBe(0);
 	});
 
 	test('ブロックは、どちら向きでも互いに見えない', async () => {
@@ -260,19 +260,48 @@ describe('MechMokumokuService', () => {
 		await usersRepository.update({ id: carol.id }, { isDeleted: true });
 		await usersRepository.delete({ id: dave.id });
 		expect(await names(alice)).toEqual(['alice']);
-		expect(await service.getSummary()).toMatchObject({ usersCount: 1, tags: { paper: 1 } });
+		expect(await service.getSummary(alice)).toMatchObject({ usersCount: 1, tags: { paper: 1 } });
 	});
 
-	test('札ごとの数は、だれが見ても全員の数', async () => {
+	test('人数は、一覧に出る人だけを数える。差から、ブロックされていることが分からない', async () => {
+		const dave = await createUser('dave');
 		await blockingsRepository.insert({ id: idService.gen(), blockerId: alice.id, blockeeId: bob.id });
-		await refresh(alice, bob);
+		await mutingsRepository.insert({ id: idService.gen(), muterId: carol.id, muteeId: dave.id });
+		await refresh(alice, bob, carol, dave);
 		await enter(alice, { tag: 'paper' });
 		await enter(bob, { tag: 'paper' });
 		await enter(carol, { tag: 'drafting' });
-		expect(await service.getSummary()).toEqual({
-			usersCount: 3,
-			tags: { paper: 2, design: 0, analysis: 0, experiment: 0, programming: 0, drafting: 1, study: 0, other: 0 },
-		});
+		await enter(dave, { tag: 'study' });
+		for (const user of [alice, bob, carol, dave]) {
+			const list = await service.getList(user);
+			const summary = await service.getSummary(user);
+			expect(summary.usersCount).toBe(list.length);
+			for (const [tag, n] of Object.entries(summary.tags)) expect(list.filter(m => m.tag === tag)).toHaveLength(n);
+		}
+		const none = { paper: 0, design: 0, analysis: 0, experiment: 0, programming: 0, drafting: 0, study: 0, other: 0 };
+		expect(await service.getSummary(bob)).toEqual({ usersCount: 3, tags: { ...none, paper: 1, drafting: 1, study: 1 } });
+		expect(await service.getSummary(carol)).toEqual({ usersCount: 3, tags: { ...none, paper: 2, drafting: 1 } });
+		expect(await service.getSummary(dave)).toEqual({ usersCount: 4, tags: { ...none, paper: 2, drafting: 1, study: 1 } });
+		// 入る前の人にも、同じように数える
+		await service.leave(bob);
+		expect((await service.getSummary(bob)).usersCount).toBe(2);
+	});
+
+	test('1,000 人いても、人数は 1 回の問い合わせで数える', async () => {
+		const ids = Array.from({ length: MOKUMOKU_ROOM_MAX }, () => idService.gen());
+		await usersRepository.insert(ids.map((id, i) => ({ id, username: `m${i}`, usernameLower: `m${i}` })));
+		const pipeline = redis.pipeline();
+		for (const id of ids) {
+			pipeline.zadd('mechMokumoku:room', T0, id);
+			pipeline.set(`mechMokumoku:member:${id}`, JSON.stringify({ tag: 'study', startedAt: T0, timer: 'none', phase: null, phaseEndsAt: null }));
+		}
+		await pipeline.exec();
+		const find = vi.spyOn(usersRepository, 'find');
+		const start = performance.now();
+		expect(await service.getSummary(alice)).toMatchObject({ usersCount: MOKUMOKU_ROOM_MAX, tags: { study: MOKUMOKU_ROOM_MAX } });
+		expect(performance.now() - start).toBeLessThan(1000);
+		expect(find).toHaveBeenCalledTimes(1);
+		find.mockRestore();
 	});
 
 	test('一覧は、外したあとで 100 人まで。自分は必ず入る', async () => {
@@ -290,7 +319,7 @@ describe('MechMokumokuService', () => {
 		expect(list).toHaveLength(MOKUMOKU_LIST_MAX);
 		expect(list[0]).toBe('alice');
 		expect(list[1]).toBe(`u${MOKUMOKU_LIST_MAX + 9}`);
-		expect((await service.getSummary()).usersCount).toBe(1 + MOKUMOKU_LIST_MAX + 10);
+		expect((await service.getSummary(alice)).usersCount).toBe(1 + MOKUMOKU_LIST_MAX + 10);
 	});
 
 	test('部屋がいっぱいなら入れない。もういる人は続けられる', async () => {
@@ -333,7 +362,7 @@ describe('MechMokumokuService', () => {
 			{ tag: 'paper', timer: '25-5', remaining: 1.5 },
 		])('決まりの外の値は断る: %o', async (params) => {
 			await expect(call(params)).rejects.toMatchObject({ code: 'INVALID_PARAM' });
-			expect((await service.getSummary()).usersCount).toBe(0);
+			expect((await service.getSummary(alice)).usersCount).toBe(0);
 		});
 	});
 

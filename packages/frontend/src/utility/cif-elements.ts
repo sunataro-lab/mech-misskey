@@ -42,6 +42,14 @@ const ELEMENTS: ReadonlyMap<string, CifElement> = new Map(TABLE.split(',').map((
 	return [symbol.toLowerCase(), { symbol, radius: radius === '0' ? null : Number(radius) / 100, color: `#${color}` }];
 }));
 
+// 半金属の B・Si・Ge・As・Sb・Te は非金属の側に入れる（SiC や GaAs の結合を金属どうしとして扱わないため）
+const NONMETALS: ReadonlySet<string> = new Set('H D He B C N O F Ne Si P S Cl Ar Ge As Se Br Kr Sb Te I Xe At Rn'.split(' '));
+
+/** 非金属（半金属を含む）か。分からない元素は false */
+export function isNonmetal(element: CifElement): boolean {
+	return NONMETALS.has(element.symbol);
+}
+
 /** 重水素。半径と色は水素と同じ */
 const DEUTERIUM: CifElement = { ...ELEMENTS.get('h')!, symbol: 'D' };
 

@@ -36,6 +36,8 @@ const CALL_TIMEOUT = 20 * SEC;
 const EXPIRED_AFTER = 170 * SEC;
 /** 段が変わってからこの時間を過ぎていたら、音と通知を出さない（しばらく隠れていたタブに戻ったとき） */
 const ANNOUNCE_WITHIN = 2 * MIN;
+/** 呼び出しがこれより長く途切れていたら、端末が眠っていたとみなし、その間を作業の時間に入れない。短いときは、伏せて作業していたとみなす */
+export const AWAY_AFTER = 60 * MIN;
 /** サーバーのタイマーとの差がこれより小さければ、同じタイマーとみなす */
 const SAME_TIMER = 5 * SEC;
 
@@ -114,7 +116,7 @@ export function workedTime(state: TimerState, from: number, to: number): number 
 	return worked;
 }
 
-/** 札とタイマーを変えるまでを 1 つにした記録。この画面の中にだけ置く */
+/** カテゴリとタイマーを変えるまでを 1 つにした記録。この画面の中にだけ置く */
 export type WorkSegment = {
 	tag: MokumokuTag;
 	timer: TimerState;
@@ -123,7 +125,23 @@ export type WorkSegment = {
 	to: number | null;
 };
 
-/** 札ごとの作業の時間（分）。はじめに使った順で、1 分に満たないものは出さない */
+/** from から to までを、記録から除く。続いている記録は、続いたまま残す */
+export function withoutSpan(log: readonly WorkSegment[], from: number, to: number): WorkSegment[] {
+	return log.flatMap(s => {
+		if (s.from >= to || (s.to != null && s.to <= from)) return [s];
+		return [
+			...(s.from < from ? [{ ...s, to: from }] : []),
+			...(s.to == null || s.to > to ? [{ ...s, from: to }] : []),
+		];
+	});
+}
+
+/** 記録の長さ（ミリ秒）。休憩も入れる */
+export function loggedTime(log: readonly WorkSegment[], now: number): number {
+	return log.reduce((sum, s) => sum + Math.max(0, (s.to ?? now) - s.from), 0);
+}
+
+/** カテゴリごとの作業の時間（分）。はじめに使った順で、1 分に満たないものは出さない */
 export function workedMinutes(log: readonly WorkSegment[], now: number): { tag: MokumokuTag; minutes: number }[] {
 	const total = new Map<MokumokuTag, number>();
 	for (const s of log) {
@@ -174,7 +192,7 @@ let phaseTimer: number | null = null;
 let generation = 0;
 let inflight: Promise<void> | null = null;
 let leaving: Promise<unknown> | null = null;
-/** 札かタイマーを変えたが、まだ伝えていない */
+/** カテゴリかタイマーを変えたが、まだ伝えていない */
 let dirty = false;
 let failures = 0;
 let lastSentAt = -Infinity;
@@ -212,7 +230,13 @@ function toMembers(res: PingResponse, offset: number): MokumokuMember[] {
 	}));
 }
 
-/** 札とタイマーを替えて、作業の記録を区切る */
+/** 長く途切れていたら、その間を作業の記録から除く。タイマーが動き出すより先に押せるので、記録を使う前に呼ぶ */
+export function dropAwayTime(): void {
+	const now = Date.now();
+	if (session.value != null && now - lastSentAt > AWAY_AFTER) workLog.value = withoutSpan(workLog.value, lastSentAt, now);
+}
+
+/** カテゴリとタイマーを替えて、作業の記録を区切る */
 function setSession(next: Session, now: number): void {
 	const closed = workLog.value.map(s => s.to == null ? { ...s, to: now } : s);
 	workLog.value = [...closed, { tag: next.tag, timer: next.timer, from: now, to: null }];
@@ -225,7 +249,7 @@ function accept(res: PingResponse, offset: number): void {
 	failures = 0;
 	disconnected.value = false;
 	members.value = toMembers(res, offset);
-	// ほかの端末で札やタイマーを変えていたら、それに合わせる
+	// ほかの端末でカテゴリやタイマーを変えていたら、それに合わせる
 	const me = members.value.at(0);
 	const s = session.value;
 	if (me == null || s == null || dirty) return;
@@ -251,6 +275,7 @@ function errorCode(err: unknown): string {
 async function ping(): Promise<void> {
 	const s = session.value;
 	if (s == null) return;
+	dropAwayTime();
 	const current = generation;
 	const expired = Date.now() - lastSucceededAt > EXPIRED_AFTER;
 	const keep = !dirty && !expired;
@@ -296,7 +321,7 @@ function schedulePing(delay: number): void {
 		inflight = ping().finally(() => {
 			inflight = null;
 			if (current !== generation) return;
-			// 待っている間に変えた札は、すぐ伝える
+			// 待っている間に変えたカテゴリは、すぐ伝える
 			schedulePing(failures > 0 ? RETRY_INTERVAL : dirty ? 0 : PING_INTERVAL);
 		});
 	}, Math.max(0, wait));
@@ -346,6 +371,7 @@ function listen(): void {
 
 /** この端末の側だけを止める */
 function end(reason: EndReason | null): void {
+	dropAwayTime();
 	generation++;
 	if (pingTimer != null) window.clearTimeout(pingTimer);
 	if (phaseTimer != null) window.clearTimeout(phaseTimer);
@@ -398,7 +424,7 @@ export async function enterRoom(tag: MokumokuTag, timer: MokumokuTimer): Promise
 	}
 }
 
-/** 札かタイマーを変える。続けて変えたときは、最後の形だけを伝える */
+/** カテゴリかタイマーを変える。続けて変えたときは、最後の形だけを伝える */
 export function changeRoom(change: { tag?: MokumokuTag; timer?: MokumokuTimer }): void {
 	const s = session.value;
 	if (s == null) return;

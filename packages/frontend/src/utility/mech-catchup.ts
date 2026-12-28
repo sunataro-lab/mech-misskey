@@ -5,10 +5,13 @@
 
 // 留守のあいだのまとめ（Mech-Misskey で追加）。最後に使ってから 48 時間以上あいていたら、
 // 自分あての返信と、フォローしている人の反応の多かったノートを集める。
-// タイムラインを出したあとに composables/use-mech-catchup.ts から読み込む
+// 時刻はどのページでも書くので、起動の少しあとに boot/main-boot.ts から recordLastSeen を呼ぶ。
+// 集めて出すのはタイムラインだけで、composables/use-mech-catchup.ts から startCatchup を呼ぶ
 
 import { shallowRef } from 'vue';
 import * as Misskey from 'misskey-js';
+import { host } from '@@/js/config.js';
+import { $i } from '@/i.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { checkNoteWordMute } from '@/utility/check-word-mute.js';
@@ -29,6 +32,10 @@ export const SAVE_INTERVAL = 6 * HOUR;
 export const TOUCH_INTERVAL = 1000 * 60 * 10;
 /** 閉じずに読み込み直したとき、また出す時間 */
 export const KEEP_PENDING = 24 * HOUR;
+/** 読み込み直したとき、集めたものを使い回す時間 */
+export const CACHE_LIFETIME = 1 * HOUR;
+/** 使い回すために置く大きさの上限（文字数） */
+export const CACHE_MAX_LENGTH = 200_000;
 
 export const PAGE_SIZE = 100;
 export const MAX_MENTION_PAGES = 3;
@@ -190,14 +197,17 @@ export function catchupEnabled(): boolean {
 	return miLocalStorage.getItem(SETTING_KEY) !== 'off';
 }
 
-/** 切ったら、この端末に置いた時刻も消す */
+/** 切ったら、この端末とアカウントに置いた時刻も消す */
 export function setCatchupEnabled(enabled: boolean): void {
 	if (enabled) {
 		miLocalStorage.removeItem(SETTING_KEY);
 	} else {
+		const userIds = Object.keys(readRecords());
 		miLocalStorage.setItem(SETTING_KEY, 'off');
 		miLocalStorage.removeItem(RECORD_KEY);
+		clearCache();
 		summary.value = null;
+		removeRemote(userIds).catch(() => {});
 	}
 }
 
@@ -233,6 +243,65 @@ async function readRemote(): Promise<number | null> {
 	}
 }
 
+/** 送っている途中の時刻 */
+let saving: Promise<unknown> = Promise.resolve();
+
+function writeRemote(now: number): void {
+	saving = misskeyApi('i/registry/set', { ...REGISTRY, value: now }).catch(() => {});
+}
+
+/** アカウントに書いた時刻を消す。設定は端末で 1 つなので、この端末で使ったほかのアカウントの分も消す */
+async function removeRemote(userIds: string[]): Promise<void> {
+	// 送っている途中の時刻が、消したあとに届かないように待つ
+	await saving;
+	// もう無いときなどの失敗は無視する
+	const remove = (token?: string) => misskeyApi('i/registry/remove', { ...REGISTRY }, token).catch(() => {});
+	remove();
+	const others = userIds.filter(id => id !== $i?.id);
+	if (others.length === 0) return;
+	const { getAccounts } = await import('@/accounts.js');
+	for (const account of await getAccounts()) {
+		if (account.host === host && account.token != null && others.includes(account.id)) remove(account.token);
+	}
+}
+
+//#endregion
+
+//#region 読み込み直したときの使い回し
+
+const CACHE_KEY = 'mechCatchup';
+
+type Cache = { userId: string; until: number; savedAt: number; summary: CatchupSummary };
+
+function clearCache(): void {
+	try {
+		window.sessionStorage.removeItem(CACHE_KEY);
+	} catch { /* 使えない端末では、毎回集める */ }
+}
+
+function writeCache(userId: string, until: number, collected: CatchupSummary): void {
+	clearCache();
+	// だれでも見られるノートでないものは、ログアウトしたあとのタブに残さない
+	const open = (note: { visibility: string }) => note.visibility === 'public' || note.visibility === 'home';
+	if (![...collected.mentions, ...collected.notes].every(x => open(x.note))) return;
+	const json = JSON.stringify({ userId, until, savedAt: Date.now(), summary: collected } satisfies Cache);
+	if (json.length > CACHE_MAX_LENGTH) return;
+	try {
+		window.sessionStorage.setItem(CACHE_KEY, json);
+	} catch { /* いっぱいなら、次も集める */ }
+}
+
+function readCache(userId: string, until: number): CatchupSummary | null {
+	try {
+		const cache = JSON.parse(window.sessionStorage.getItem(CACHE_KEY) ?? 'null') as Cache | null;
+		if (cache == null) return null;
+		const age = Date.now() - cache.savedAt;
+		if (cache.userId === userId && cache.until === until && age >= 0 && age < CACHE_LIFETIME) return cache.summary;
+	} catch { /* 読めないものは捨てる */ }
+	clearCache();
+	return null;
+}
+
 //#endregion
 
 type Me = Pick<Misskey.entities.MeDetailed, 'id' | 'mutedWords' | 'hardMutedWords'> & Misskey.entities.UserLite;
@@ -241,14 +310,31 @@ type Me = Pick<Misskey.entities.MeDetailed, 'id' | 'mutedWords' | 'hardMutedWord
 export const summary = shallowRef<CatchupSummary | null>(null);
 
 let me: Me | null = null;
+/** この読み込みで、タイムラインを開いた */
+let onTimeline = false;
 let busy = false;
 /** この読み込みで、もう集めた留守。失敗しても、開き直すまで集め直さない */
 let collectedUntil: number | null = null;
+
+/** 集めてあるもののうち、いまも見えるノートだけを残す */
+async function refresh(cached: CatchupSummary, isMuted: (note: Note) => boolean): Promise<CatchupSummary> {
+	// 消えたノートと、見えなくなったノートは返らない
+	const visible = new Set((await misskeyApi('notes/show-partial-bulk', {
+		noteIds: [...new Set([...cached.mentions, ...cached.notes].map(x => x.note.id))],
+	})).map(x => x.id));
+	const remains = (x: { note: Note }) => visible.has(x.note.id) && !isMuted(x.note);
+	return { ...cached, mentions: cached.mentions.filter(remains), notes: cached.notes.filter(remains) };
+}
 
 async function collect(user: Me, absence: { from: number; until: number }): Promise<CatchupSummary | null> {
 	const range = absenceRange(absence);
 	const isMuted = (note: Note) =>
 		checkNoteWordMute(note, user, user.mutedWords) !== false || checkNoteWordMute(note, user, user.hardMutedWords) !== false;
+	const cached = readCache(user.id, absence.until);
+	if (cached != null) {
+		const rest = await refresh(cached, isMuted);
+		return rest.mentions.length === 0 && rest.notes.length === 0 ? null : rest;
+	}
 	const mentions = await collectMentions({
 		range,
 		isMuted,
@@ -262,23 +348,30 @@ async function collect(user: Me, absence: { from: number; until: number }): Prom
 		fetchPage: params => misskeyApi('notes/timeline', params),
 	});
 	if (mentions.length === 0 && top.notes.length === 0) return null;
-	return {
+	const collected = {
 		days: range.days,
 		truncated: range.truncated,
 		mentions,
 		notes: top.notes,
 		cappedAt: top.capped ? top.loaded : null,
 	};
+	if (catchupEnabled()) writeCache(user.id, absence.until, collected);
+	return collected;
 }
 
 /** 使った時刻を書く。アカウントに書くのは 6 時間に 1 回まで */
 function touch(user: Me, record: LastSeen, now: number): void {
 	const save = record.saved == null || Math.abs(now - record.saved) >= SAVE_INTERVAL;
 	writeRecord(user.id, { ...record, seen: now, ...(save ? { saved: now } : {}) });
-	if (save) misskeyApi('i/registry/set', { ...REGISTRY, value: now }).catch(() => {});
+	if (save) writeRemote(now);
 }
 
-/** 留守だったかを見て、時刻を書き、留守だったら集める */
+/** まだ閉じていない留守。古くなったものは出さない */
+function pendingAbsence(record: LastSeen, now: number): LastSeen['absence'] {
+	return record.absence != null && now - record.absence.until < KEEP_PENDING ? record.absence : undefined;
+}
+
+/** 留守だったかを見て、時刻を書く。留守だったら、タイムラインを開いているときだけ集める */
 async function check(): Promise<void> {
 	if (me == null || busy) return;
 	if (!catchupEnabled()) {
@@ -289,7 +382,7 @@ async function check(): Promise<void> {
 	try {
 		const user = me;
 		const now = Date.now();
-		const record = readRecord(user.id);
+		let record = readRecord(user.id);
 		// 初めての端末では、時刻を書くだけ
 		if (record == null) {
 			touch(user, { seen: now }, now);
@@ -297,17 +390,24 @@ async function check(): Promise<void> {
 		}
 		// 端末の時計が戻されていたら、いまから数え直す
 		const seen = Math.min(record.seen, now);
-		let absence = record.absence != null && now - record.absence.until < KEEP_PENDING ? record.absence : undefined;
+		let absence = pendingAbsence(record, now);
 		if (now - seen >= ABSENCE) {
 			// 書く前に読む。読めなければ何も書かず、次に見たときにやり直す
 			const from = absenceFrom(seen, await readRemote(), now);
-			absence = from == null ? undefined : { from, until: now };
 			summary.value = null;
+			// 待つ間に設定で切られた
+			if (!catchupEnabled()) return;
+			const latest = readRecord(user.id);
+			if (latest != null && latest.seen > record.seen) {
+				// 待つ間に、ほかのタブが先に見て時刻を書いた。その結果に合わせる
+				record = latest;
+				absence = pendingAbsence(latest, now);
+			} else {
+				absence = from == null ? undefined : { from, until: now };
+			}
 		}
-		// 待つ間に設定で切られた
-		if (!catchupEnabled()) return;
-		touch(user, { seen, saved: record.saved, absence }, now);
-		if (absence == null || collectedUntil === absence.until) return;
+		touch(user, { ...record, absence }, now);
+		if (!onTimeline || absence == null || collectedUntil === absence.until) return;
 		collectedUntil = absence.until;
 		const collected = await collect(user, absence);
 		if (!catchupEnabled()) return;
@@ -321,6 +421,7 @@ async function check(): Promise<void> {
 }
 
 function clearAbsence(userId: string): void {
+	clearCache();
 	const record = readRecord(userId);
 	if (record == null) return;
 	writeRecord(userId, { seen: record.seen, saved: record.saved });
@@ -332,8 +433,8 @@ export function closeCatchup(): void {
 	if (me != null) clearAbsence(me.id);
 }
 
-/** 見張りを始める。2 回目からは何もしない。タブを閉じるまで続く */
-export function startCatchup(user: Me): void {
+/** 使った時刻を書き始める。2 回目からは何もしない。タブを閉じるまで続く */
+export function recordLastSeen(user: Me): void {
 	if (me != null) return;
 	me = user;
 	const onVisibilityChange = () => {
@@ -353,4 +454,14 @@ export function startCatchup(user: Me): void {
 		if (window.document.visibilityState !== 'hidden') check();
 	}, TOUCH_INTERVAL);
 	check();
+}
+
+/** タイムラインを開いたときに呼ぶ。まだ閉じていない留守があれば集める */
+export function startCatchup(user: Me): void {
+	onTimeline = true;
+	if (me == null) {
+		recordLastSeen(user);
+	} else {
+		check();
+	}
 }

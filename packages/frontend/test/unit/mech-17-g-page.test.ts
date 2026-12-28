@@ -70,6 +70,7 @@ beforeEach(() => {
 	(Element.prototype as unknown as { setPointerCapture: () => void }).setPointerCapture = vi.fn();
 	miLocalStorage.removeItem(DESIGN_KEY);
 	miLocalStorage.removeItem(BEST_KEY);
+	miLocalStorage.removeItem('miux:mechWingKept');
 	setAnimation(false);
 });
 

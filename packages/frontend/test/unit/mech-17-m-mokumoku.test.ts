@@ -6,7 +6,7 @@
 // もくもく部屋: タイマーの計算と、呼び出しの続け方
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { advanceTimer, isSameTimer, remainingOf, startTimer, workedMinutes, workedTime } from '@/utility/mech-mokumoku.js';
+import { advanceTimer, isSameTimer, loggedTime, remainingOf, startTimer, withoutSpan, workedMinutes, workedTime } from '@/utility/mech-mokumoku.js';
 import type * as Mokumoku from '@/utility/mech-mokumoku.js';
 
 const MIN = 60 * 1000;
@@ -77,13 +77,36 @@ describe('作業した時間', () => {
 		expect(workedTime(s, T0, T0)).toBe(0);
 	});
 
-	test('札ごとに足し、1 分に満たないものは出さない', () => {
+	test('カテゴリごとに足し、1 分に満たないものは出さない', () => {
 		const none = startTimer('none', T0);
 		expect(workedMinutes([
 			{ tag: 'paper', timer: none, from: T0, to: T0 + 40 * MIN },
 			{ tag: 'design', timer: none, from: T0 + 40 * MIN, to: T0 + 40.9 * MIN },
 			{ tag: 'paper', timer: none, from: T0 + 41 * MIN, to: null },
 		], T0 + 76 * MIN)).toEqual([{ tag: 'paper', minutes: 75 }]);
+	});
+});
+
+describe('記録から除く', () => {
+	const none = startTimer('none', T0);
+	const seg = (from: number, to: number | null, tag: Mokumoku.MokumokuTag = 'paper') => ({ tag, timer: none, from: T0 + from * MIN, to: to == null ? null : T0 + to * MIN });
+	const cut = (log: Mokumoku.WorkSegment[]) => withoutSpan(log, T0 + 10 * MIN, T0 + 100 * MIN);
+
+	test('続いている記録は 2 つに分け、続いたまま残す', () => {
+		expect(cut([seg(0, null)])).toEqual([seg(0, 10), seg(100, null)]);
+		expect(loggedTime(cut([seg(0, null)]), T0 + 105 * MIN)).toBe(15 * MIN);
+	});
+
+	test('外の記録は変えず、かかる分だけを削る', () => {
+		expect(cut([seg(0, 5), seg(5, 10)])).toEqual([seg(0, 5), seg(5, 10)]);
+		expect(cut([seg(0, 20), seg(20, 90, 'design'), seg(90, 110)])).toEqual([seg(0, 10), seg(100, 110)]);
+		expect(cut([seg(20, null, 'design')])).toEqual([seg(100, null, 'design')]);
+	});
+
+	test('休憩の間に眠っても、除いたあとの段はそのままの時刻で進む', () => {
+		// 25 分までの作業のうち、10 分から先を除く。100 分は 4 周目の 10 分なので、100 分から 115 分が作業
+		const log = cut([{ tag: 'paper', timer: startTimer('25-5', T0), from: T0, to: null }]);
+		expect(workedMinutes(log, T0 + 118 * MIN)).toEqual([{ tag: 'paper', minutes: 25 }]);
 	});
 });
 
@@ -192,7 +215,7 @@ describe('呼び出し', () => {
 		expect(m.workLog.value).toHaveLength(1);
 	});
 
-	test('札を続けて変えても、最後の形だけを伝える。タイマーは変わらない', async () => {
+	test('カテゴリを続けて変えても、最後の形だけを伝える。タイマーは変わらない', async () => {
 		await m.enterRoom('paper', '25-5');
 		await vi.advanceTimersByTimeAsync(MIN * 1.5);
 		const before = pings().length;
@@ -215,7 +238,7 @@ describe('呼び出し', () => {
 		expect(server?.tag).toBe(m.myTag.value);
 	});
 
-	test('ほかの端末で変えた札とタイマーに合わせる', async () => {
+	test('ほかの端末で変えたカテゴリとタイマーに合わせる', async () => {
 		await m.enterRoom('paper', '25-5');
 		await vi.advanceTimersByTimeAsync(10 * MIN);
 		server = { ...server!, tag: 'drafting', timer: 'none', phase: null, phaseEndsAt: null };
@@ -250,8 +273,70 @@ describe('呼び出し', () => {
 		expect(m.joined.value).toBe(true);
 		// 段が変わってから 2 分たっているので、音は出さない
 		expect(sound).not.toHaveBeenCalled();
-		// 25 + 25 + 25
-		expect(m.workedMinutes(m.workLog.value, Date.now())).toEqual([{ tag: 'paper', minutes: 75 }]);
+	});
+
+	/** 10 分作業してから、端末が min 分だけ眠って戻る。最後の呼び出しは 10 分のとき */
+	async function sleepAfter10(min: number) {
+		await m.enterRoom('paper', 'none');
+		await vi.advanceTimersByTimeAsync(10 * MIN);
+		server = null;
+		vi.setSystemTime(T0 + (10 + min) * MIN);
+	}
+	const minutes = () => m.workedMinutes(m.workLog.value, Date.now());
+
+	test('60 分までの途切れは、伏せて作業していたとみなして数える', async () => {
+		await sleepAfter10(60);
+		window.document.dispatchEvent(new Event('visibilitychange'));
+		await vi.advanceTimersByTimeAsync(5 * MIN);
+		expect(minutes()).toEqual([{ tag: 'paper', minutes: 75 }]);
+	});
+
+	test('60 分を超えて途切れたら、その間を数えない。戻ったあとは続けて数える', async () => {
+		await sleepAfter10(8 * 60);
+		window.document.dispatchEvent(new Event('visibilitychange'));
+		await vi.advanceTimersByTimeAsync(100);
+		expect(m.joined.value).toBe(true);
+		expect(minutes()).toEqual([{ tag: 'paper', minutes: 10 }]);
+		await vi.advanceTimersByTimeAsync(5 * MIN);
+		expect(minutes()).toEqual([{ tag: 'paper', minutes: 15 }]);
+	});
+
+	test('戻ってすぐの呼び出しが失敗しても、数えない', async () => {
+		await sleepAfter10(8 * 60);
+		const works = api.getMockImplementation()!;
+		api.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		window.document.dispatchEvent(new Event('visibilitychange'));
+		await vi.advanceTimersByTimeAsync(100);
+		expect(minutes()).toEqual([{ tag: 'paper', minutes: 10 }]);
+		api.mockImplementation(works);
+		await vi.advanceTimersByTimeAsync(MIN);
+		expect(minutes()).toEqual([{ tag: 'paper', minutes: 11 }]);
+	});
+
+	test('戻って呼び直す前に出たり、カテゴリを変えたりしても、数えない', async () => {
+		await sleepAfter10(8 * 60);
+		m.changeRoom({ tag: 'design' });
+		await vi.advanceTimersByTimeAsync(3 * MIN);
+		expect(minutes()).toEqual([{ tag: 'paper', minutes: 10 }, { tag: 'design', minutes: 3 }]);
+		await m.leaveRoom();
+
+		vi.setSystemTime(T0 + 24 * 60 * MIN);
+		await m.enterRoom('study', 'none');
+		await vi.advanceTimersByTimeAsync(10 * MIN);
+		vi.setSystemTime(T0 + 34 * 60 * MIN);
+		await m.leaveRoom();
+		expect(minutes()).toEqual([{ tag: 'study', minutes: 10 }]);
+	});
+
+	test('通信が切れていても、端末が動いて呼び続けていれば数える', async () => {
+		await m.enterRoom('paper', 'none');
+		const works = api.getMockImplementation()!;
+		api.mockImplementation(async () => { throw new TypeError('Failed to fetch'); });
+		await vi.advanceTimersByTimeAsync(90 * MIN);
+		api.mockImplementation(works);
+		await vi.advanceTimersByTimeAsync(MIN);
+		expect(m.disconnected.value).toBe(false);
+		expect(minutes()).toEqual([{ tag: 'paper', minutes: 91 }]);
 	});
 
 	test('1 回の失敗では何も出さず、2 回続いたら知らせる。戻ったら消える', async () => {

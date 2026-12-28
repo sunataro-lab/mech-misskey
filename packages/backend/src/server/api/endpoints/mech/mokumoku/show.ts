@@ -58,8 +58,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 	constructor(
 		private mechMokumokuService: MechMokumokuService,
 	) {
-		super(meta, paramDef, async () => {
-			return await this.mechMokumokuService.getSummary();
+		super(meta, paramDef, async (ps, me) => {
+			return await this.mechMokumokuService.getSummary(me);
 		});
 	}
 }

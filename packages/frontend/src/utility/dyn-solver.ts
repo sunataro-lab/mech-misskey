@@ -20,8 +20,11 @@ import { collide, newManifold } from '@/utility/dyn-collide.js';
 import type { Collider } from '@/utility/dyn-collide.js';
 import type { DynAnchor, DynBody, DynDoc } from '@/utility/dyn-model.js';
 
-/** nan は数が壊れた、fast は速すぎる（200 m/s・300 rad/s 以上）、far は原点から 1 km 以上。ok 以外になると step() は何もしない */
-export type DynStatus = 'ok' | 'nan' | 'fast' | 'far';
+/**
+ * nan は数が壊れた、fast は速すぎる（200 m/s・300 rad/s 以上）、far は原点から 1 km 以上、strain は棒が伸びたかピンが離れた。
+ * ok 以外になると step() は何もしない
+ */
+export type DynStatus = 'ok' | 'nan' | 'fast' | 'far' | 'strain';
 
 /** turn は始めからの回転角 [rad]（何周しても続く。向きは c・s）。ax・ay は衝突の撃力を含まない加速度 */
 export type DynBodyState = { x: number; y: number; c: number; s: number; vx: number; vy: number; w: number; ax: number; ay: number; turn: number };
@@ -64,6 +67,15 @@ const SPLIT_MAX = 16;
 /** 棒とピンでつないだ物が 1 ステップに回ってよい角度の目安 [rad] と、そのために分ける数の上限 */
 const LINK_TURN = 0.02;
 const LINK_SPLIT_MAX = 4;
+/** 棒とピンの力で物体が横に揺れる角振動数 × 分けたステップの上限の目安 */
+const SWING_MAX = 0.4;
+/** 棒の伸び縮み（長さに対する割合）と、ピンの 2 点のずれ（つないだ物体の大きさに対する割合）の、止める境目 */
+const ROD_STRAIN = 0.05;
+const PIN_STRAIN = 0.2;
+/** ピンのずれは、大きい物体でもこれまで [m] */
+const PIN_GAP_MAX = 0.05;
+/** 始める前に許すずれ（2e-4 m ほど）では止まらないように、これより小さいずれは見逃す [m] */
+const STRAIN_MIN = 1e-3;
 const SPEED_STOP = 200;
 const SPIN_STOP = 300;
 const FAR_STOP = 1000;
@@ -207,6 +219,10 @@ export class DynSim {
 	private readonly hold: Velocity;
 	private readonly made: Velocity;
 
+	/** 1 コマの始めの値。棒やピンがずれたときに、ここまで戻す */
+	private readonly live: Float64Array[];
+	private readonly kept: Float64Array[];
+
 	private hPrev = 0;
 	private dtLast = 0;
 	private last: DynEnergy;
@@ -339,6 +355,8 @@ export class DynSim {
 
 		this.hold = { vx: zero(), vy: zero(), w: zero() };
 		this.made = { vx: zero(), vy: zero(), w: zero() };
+		this.live = [this.x, this.y, this.c, this.s, this.turn, this.vx, this.vy, this.w, this.ax, this.ay, this.aw, this.jj, this.mj];
+		this.kept = this.live.map(v => zero(v.length));
 
 		// 動き出す前の値
 		this.last = { kinetic: 0, potential: 0, spring: 0, total: 0 };
@@ -365,15 +383,44 @@ export class DynSim {
 	/** 1/60 秒進める */
 	public step(): void {
 		if (this.state !== 'ok') return;
-		for (let k = 0; k < DYN_SUBSTEPS; k++) {
+		const { live, kept, hPrev, dtLast } = this;
+		for (let i = 0; i < live.length; i++) kept[i].set(live[i]);
+		const energy = { ...this.last };
+		for (let k = 0; k < DYN_SUBSTEPS && this.state === 'ok'; k++) {
 			const n = this.splits();
 			const h = H / n;
-			for (let j = 0; j < n; j++) {
-				this.substep(h, j > 0);
-				if (this.state !== 'ok') return;
-			}
+			this.share = Math.min(1, LINK_SPLIT_MAX / n);
+			for (let j = 0; j < n && this.state === 'ok'; j++) this.substep(h, j > 0);
 		}
-		this.frames++;
+		if (this.strained()) {
+			for (let i = 0; i < live.length; i++) live[i].set(kept[i]);
+			this.hPrev = hPrev;
+			this.dtLast = dtLast;
+			this.last = energy;
+			this.state = 'strain';
+		}
+		if (this.state === 'ok') this.frames++;
+	}
+
+	/** 棒の長さかピンの 2 点が、見て分かるほどずれたか。速すぎて止まるときも、ずれが元のことがある */
+	private strained(): boolean {
+		const { rod, pin, radius } = this;
+		for (let k = 0; k < rod.n; k++) {
+			const p = this.ends(rod, k);
+			const dx = p.bx - p.ax;
+			const dy = p.by - p.ay;
+			if (Math.abs(Math.sqrt(dx * dx + dy * dy) - this.rl[k]) > Math.max(STRAIN_MIN, ROD_STRAIN * this.rl[k])) return true;
+		}
+		for (let k = 0; k < pin.n; k++) {
+			const p = this.ends(pin, k);
+			const dx = p.bx - p.ax;
+			const dy = p.by - p.ay;
+			const a = pin.ia[k];
+			const b = pin.ib[k];
+			const size = a === this.nb ? radius[b] : b === this.nb ? radius[a] : Math.min(radius[a], radius[b]);
+			if (Math.sqrt(dx * dx + dy * dy) > Math.max(STRAIN_MIN, Math.min(PIN_GAP_MAX, PIN_STRAIN * size))) return true;
+		}
+		return false;
 	}
 
 	//#region 値を読む
@@ -517,10 +564,37 @@ export class DynSim {
 			if (pin.lax[k] !== 0 || pin.lay[k] !== 0) turn = Math.max(turn, Math.abs(w[pin.ia[k]]));
 			if (pin.lbx[k] !== 0 || pin.lby[k] !== 0) turn = Math.max(turn, Math.abs(w[pin.ib[k]]));
 		}
-		need = Math.max(need, Math.min(LINK_SPLIT_MAX, turn * H / LINK_TURN));
+		need = Math.max(need, Math.min(LINK_SPLIT_MAX, turn * H / LINK_TURN), Math.sqrt(this.swing()) * H / SWING_MAX);
 		let n = 1;
 		while (n < need && n < SPLIT_MAX) n *= 2;
 		return n;
+	}
+
+	/**
+	 * 棒とピンの力で物体が横に揺れる速さ（角振動数の 2 乗の見積もり）。重い物を軽い鎖でつるすと、弦のように速く揺れる。
+	 * 力 T、長さ L の棒なら T·(1/m1 + 1/m2)/L、重心から r の点を引かれる物体の回転なら T·r/I
+	 */
+	private swing(): number {
+		if (this.dtLast === 0) return 0;
+		const { rod, pin, im, ii, jj } = this;
+		let fast = 0;
+		for (let k = 0; k < rod.n; k++) {
+			const a = rod.ia[k];
+			const b = rod.ib[k];
+			const qa = rod.lax[k] * rod.lax[k] + rod.lay[k] * rod.lay[k];
+			const qb = rod.lbx[k] * rod.lbx[k] + rod.lby[k] * rod.lby[k];
+			fast = Math.max(fast, Math.abs(jj[k]) * ((im[a] + im[b] + ii[a] * qa + ii[b] * qb) / this.rl[k] + ii[a] * Math.sqrt(qa) + ii[b] * Math.sqrt(qb)));
+		}
+		for (let k = 0; k < pin.n; k++) {
+			const a = pin.ia[k];
+			const b = pin.ib[k];
+			const e = rod.n + 2 * k;
+			const force = Math.sqrt(jj[e] * jj[e] + jj[e + 1] * jj[e + 1]);
+			const ra = Math.sqrt(pin.lax[k] * pin.lax[k] + pin.lay[k] * pin.lay[k]);
+			const rb = Math.sqrt(pin.lbx[k] * pin.lbx[k] + pin.lby[k] * pin.lby[k]);
+			fast = Math.max(fast, force * (ii[a] * ra + ii[b] * rb));
+		}
+		return fast / this.dtLast;
 	}
 
 	private apart(i: number, j: number, margin: number): boolean {
@@ -546,6 +620,12 @@ export class DynSim {
 		}
 		this.detect(h);
 		this.setupJoints(h, dt);
+		if (this.dtLast === 0 && this.groups.length > 0) {
+			// 置いたときの速度が棒やピンと両立しないことがある。先に両立する速度にそろえる（撃力なので、エネルギーは増えない）
+			this.jsum.fill(0);
+			for (const g of this.groups) this.fixGroup(g, vx, vy, w, null, this.jsum);
+			this.setupJoints(h, dt);
+		}
 		if (this.nc > 0) this.impacts(h, h1);
 		for (let i = 0; i < nb; i++) {
 			const jx = fx[i] * im[i];
@@ -742,6 +822,8 @@ export class DynSim {
 	private gap = 0;
 	/** このステップの衝突の計算にかけた手間 */
 	private work = 0;
+	/** 細かく分けたステップでは、反復と衝突の手間の上限をこの割合に減らす（前の力積から始めるので、刻みが細かいほど少ない回数で合う） */
+	private share = 1;
 
 	private makeGroup(list: number[]): Group {
 		const eqs = this.sortGroup(list);
@@ -903,7 +985,7 @@ export class DynSim {
 			}
 		}
 
-		for (let it = 0; it < SOLVE_MAX; it++) {
+		for (let it = 0; it < SOLVE_MAX * this.share; it++) {
 			this.gap = 0;
 			for (let k = 0; k < sp.n; k++) {
 				if (this.sc[k] === 0) continue;
@@ -1058,7 +1140,7 @@ export class DynSim {
 		const slow = BOUNCE_MIN + (Math.abs(this.gx) + Math.abs(this.gy)) * h;
 		this.work = 0;
 		// 手間の上限を超えたら、残りははね返さずに接触として解く（こみ入った場面で止まって見えないように）
-		while (this.work < IMPACT_WORK) {
+		while (this.work < IMPACT_WORK * this.share) {
 			let first = -1;
 			let soon = Infinity;
 			for (let k = 0; k < nc; k++) {

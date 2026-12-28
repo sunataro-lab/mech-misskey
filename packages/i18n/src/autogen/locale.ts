@@ -16820,7 +16820,7 @@ export interface Locale extends ILocale {
              */
             "description": string;
             /**
-             * リンクの翼を開いています。直すと自分の翼として保存し、前に保存した翼は置き換わります。直すまでは記録を残しません
+             * リンクの翼を開いています。直すと自分の翼として保存します。前の自分の翼は残しておき、あとで戻せます。直すまでは記録を残しません
              */
             "sharedDesign": string;
             /**
@@ -17201,6 +17201,18 @@ export interface Locale extends ILocale {
                  */
                 "aim": ParameterizedString<"target" | "n" | "wind">;
             };
+            /**
+             * リンクの翼を直して、自分の翼として保存しました。前の自分の翼も残してあります
+             */
+            "keptNote": string;
+            /**
+             * 前の自分の翼を削除
+             */
+            "dropKept": string;
+            /**
+             * 残してある前の自分の翼を削除しますか？
+             */
+            "dropKeptConfirm": string;
         };
         "_mixrule": {
             /**
@@ -21339,7 +21351,7 @@ export interface Locale extends ILocale {
              */
             "dynamicsDesc": string;
             /**
-             * いま作業している人が集まる部屋。札とタイマーを選んで、それぞれの作業を進めます
+             * いま作業している人が集まる部屋。カテゴリとタイマーを選んで、それぞれの作業を進めます
              */
             "mokumokuDesc": string;
         };
@@ -27940,6 +27952,10 @@ export interface Locale extends ILocale {
                  * 遠くへ行きすぎたので止めました（原点から 1 km 以上）
                  */
                 "far": string;
+                /**
+                 * つなぎ目がずれたので止めました。質量の差が大きすぎるか、力が強すぎます
+                 */
+                "strain": string;
             };
             "problem": {
                 /**
@@ -28188,6 +28204,10 @@ export interface Locale extends ILocale {
                  * 力学の砂場の絵（物体 {n} 個）
                  */
                 "scene": ParameterizedString<"n">;
+                /**
+                 * この形はファイルに保存できません。値が範囲の外にあるか、大きすぎます
+                 */
+                "notExportable": string;
             };
         };
         "_circuit": {
@@ -28432,7 +28452,7 @@ export interface Locale extends ILocale {
              */
             "title": string;
             /**
-             * いま作業している人が集まる部屋です。札とタイマーを選んで、それぞれの作業を進めます
+             * いま作業している人が集まる部屋です。カテゴリとタイマーを選んで、それぞれの作業を進めます
              */
             "description": string;
             /**
@@ -28444,7 +28464,7 @@ export interface Locale extends ILocale {
              */
             "usersCountFailed": string;
             /**
-             * 札
+             * カテゴリ
              */
             "tag": string;
             "_tag": {
@@ -28494,7 +28514,7 @@ export interface Locale extends ILocale {
              */
             "timerNone": string;
             /**
-             * 部屋にいる人どうしには、名前・札・始めた時刻・タイマーが見えます。入っていない人に見えるのは、人数と札の内訳だけです
+             * 部屋にいる人どうしには、名前・カテゴリ・始めた時刻・タイマーが見えます。入っていない人に見えるのは、人数とカテゴリの内訳だけです。ブロックした相手とは互いに見えず、ミュートした相手からは見えます
              */
             "noteVisible": string;
             /**
@@ -28506,11 +28526,11 @@ export interface Locale extends ILocale {
              */
             "noteKeep": string;
             /**
-             * スマホで画面を消している間は、音が鳴らず、3 分ほどで部屋から外れます。画面を戻すと自動で入り直します
+             * スマホで画面を消している間は、音が鳴らず、3 分ほどで部屋から外れます。画面を戻すと自動で入り直します。止まっていた時間が 60 分を超えたら、作業した時間に数えません
              */
             "notePhone": string;
             /**
-             * ほかのページを見ている間も続きます。作業と休憩の変わり目は、音と通知で知らせます
+             * ほかのページを見ている間も続きます。作業と休憩の変わり目は、音と画面のメッセージで知らせます。音はサウンドの設定に従います
              */
             "noteOtherPages": string;
             /**
@@ -28608,7 +28628,7 @@ export interface Locale extends ILocale {
              */
             "title": ParameterizedString<"n">;
             /**
-             * 返信とメンション
+             * 返信・メンション・引用
              */
             "mentions": string;
             /**
@@ -28640,7 +28660,7 @@ export interface Locale extends ILocale {
              */
             "setting": string;
             /**
-             * 48 時間以上あいてから開いたときに、自分あての返信と、フォロー中の人のリアクションの多かったノートを、タイムラインの上に表示します。オンの間は、最後に使った時刻をアカウントに保存し、ほかの端末と、許可した外部アプリからも見えます。この設定は、この端末だけに保存します
+             * 48 時間以上あいてから開いたときに、自分あての返信・メンション・引用と、フォロー中の人のリアクションの多かったノートを、タイムラインの上に表示します。オンの間は、最後に使った時刻をアカウントに保存し、ほかの端末と、許可した外部アプリからも見えます。オフにすると、保存した時刻も消えます。この設定はこの端末だけのもので、オンのほかの端末を使うと、また保存されます
              */
             "settingCaption": string;
         };
@@ -28718,7 +28738,7 @@ export interface Locale extends ILocale {
              */
             "skipped": ParameterizedString<"n">;
             /**
-             * 結合は、共有結合半径の和 + 0.4 Å 以内の原子を結んだ目安です。図の外へ出る結合は描きません
+             * 結合は、共有結合半径の和 + 0.4 Å 以内の原子を結んだ目安です。非金属を含む構造では、金属どうしは結びません。図の外へ出る結合は描きません
              */
             "bondNote": string;
             /**

@@ -82,6 +82,17 @@ function readShape(raw: unknown): DynShape {
 	}
 }
 
+/** ファイルに書いて読み直せる形か。画面で形を作るときと寸法を変えるときも、これで確かめる */
+export function isReadableShape(shape: DynShape): boolean {
+	try {
+		readShape(shape);
+		return true;
+	} catch (err) {
+		if (err instanceof Broken) return false;
+		throw err;
+	}
+}
+
 function readAll(raw: Record<string, unknown>): DynDoc {
 	const L = DYN_LIMITS;
 	if (typeof raw.title !== 'string' || raw.title.length > L.title) throw new Broken();
@@ -210,6 +221,12 @@ export function serializeDyn(doc: DynDoc): string {
 		forces: doc.forces.map(v => ({ id: v.id, body: v.body, x: v.x, y: v.y, fx: v.fx, fy: v.fy, follow: v.follow })),
 	};
 	return JSON.stringify(out);
+}
+
+/** 保存・共有する文字列。読み直せない中身（大きすぎる・値が範囲の外）なら null */
+export function exportDyn(doc: DynDoc): string | null {
+	const json = serializeDyn(doc);
+	return parseDyn(json).ok ? json : null;
 }
 
 export function emptyDyn(): DynDoc {

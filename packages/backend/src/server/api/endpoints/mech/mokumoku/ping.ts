@@ -102,7 +102,7 @@ export const paramDef = {
 		phase: { type: 'string', enum: mokumokuPhases, default: 'work' },
 		// いまの段の残りの秒。省くと、段の頭から始める
 		remaining: { type: 'integer', minimum: 0, maximum: 3600, nullable: true },
-		// 部屋にい続けるだけの呼び出し。札とタイマーは変えない
+		// 部屋にい続けるだけの呼び出し。カテゴリとタイマーは変えない
 		keep: { type: 'boolean', default: false },
 	},
 	required: ['tag', 'timer'],

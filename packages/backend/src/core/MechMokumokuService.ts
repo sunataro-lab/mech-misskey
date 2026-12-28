@@ -25,8 +25,11 @@ export const MOKUMOKU_ROOM_MAX = 1000;
 
 // 人の ID を、最後に呼んだ時刻の順に並べた sorted set
 const ROOM_KEY = 'mechMokumoku:room';
-// 人ごとの札とタイマー
+// 人ごとのカテゴリとタイマー
 const memberKey = (userId: MiUser['id']) => `mechMokumoku:member:${userId}`;
+
+// 凍結された人と、消えたアカウントを外す
+const ACTIVE = { isSuspended: false, isDeleted: false };
 
 type MemberData = MokumokuTimerState & {
 	tag: MokumokuTag;
@@ -60,7 +63,7 @@ export class MechMokumokuService {
 	) {
 	}
 
-	/** 部屋に入る。もう入っていれば、札とタイマーだけを変える */
+	/** 部屋に入る。もう入っていれば、カテゴリとタイマーだけを変える */
 	@bindThis
 	public async enter(me: { id: MiUser['id'] }, params: {
 		tag: MokumokuTag;
@@ -114,36 +117,34 @@ export class MechMokumokuService {
 	}
 
 	/**
-	 * 人数と、札ごとの数
-	 * ブロックやミュートの相手がいることを、数の違いから知られないように、だれが見ても同じ数にする
+	 * 人数と、カテゴリごとの数
+	 * 一覧との差から、自分をブロックしている人がいると知られないように、一覧と同じ人だけを数える
 	 */
 	@bindThis
-	public async getSummary(): Promise<{ usersCount: number; tags: Record<MokumokuTag, number> }> {
-		const members = await this.getMembers(Date.now());
-		const users = await this.findActiveUsers([...members.keys()]);
+	public async getSummary(me: { id: MiUser['id'] }): Promise<{ usersCount: number; tags: Record<MokumokuTag, number> }> {
+		const members = await this.excludeHidden(me, await this.getMembers(Date.now()));
+		const ids = members.size === 0 ? [] : await this.usersRepository.find({
+			where: { id: In([...members.keys()]), ...ACTIVE },
+			select: { id: true },
+		});
 
 		const tags = Object.fromEntries(mokumokuTags.map(tag => [tag, 0])) as Record<MokumokuTag, number>;
-		for (const user of users) {
-			tags[members.get(user.id)!.tag]++;
+		for (const { id } of ids) {
+			tags[members.get(id)!.tag]++;
 		}
-		return { usersCount: users.length, tags };
+		return { usersCount: ids.length, tags };
 	}
 
 	/** いまいる人。自分が先頭で、あとは新しく入った順。自分がいなければ空 */
 	@bindThis
 	public async getList(me: { id: MiUser['id'] }): Promise<MokumokuMember[]> {
 		const now = Date.now();
-		const members = await this.getMembers(now);
-		if (!members.has(me.id)) return [];
+		const all = await this.getMembers(now);
+		if (!all.has(me.id)) return [];
 
-		const [muting, blocking, blocked] = await Promise.all([
-			this.cacheService.userMutingsCache.fetch(me.id),
-			this.cacheService.userBlockingCache.fetch(me.id),
-			this.cacheService.userBlockedCache.fetch(me.id),
-		]);
-
+		const members = await this.excludeHidden(me, all);
 		const ids = [...members]
-			.filter(([id]) => id !== me.id && !muting.has(id) && !blocking.has(id) && !blocked.has(id))
+			.filter(([id]) => id !== me.id)
 			.sort(([aId, a], [bId, b]) => b.startedAt - a.startedAt || (aId < bId ? 1 : -1))
 			.map(([id]) => id);
 		ids.unshift(me.id);
@@ -190,11 +191,22 @@ export class MechMokumokuService {
 		return members;
 	}
 
+	/** ブロックした人・された人と、ミュートした人を外す */
+	@bindThis
+	private async excludeHidden(me: { id: MiUser['id'] }, members: Map<MiUser['id'], MemberData>): Promise<Map<MiUser['id'], MemberData>> {
+		const [muting, blocking, blocked] = await Promise.all([
+			this.cacheService.userMutingsCache.fetch(me.id),
+			this.cacheService.userBlockingCache.fetch(me.id),
+			this.cacheService.userBlockedCache.fetch(me.id),
+		]);
+		return new Map([...members].filter(([id]) => !muting.has(id) && !blocking.has(id) && !blocked.has(id)));
+	}
+
 	/** 渡した順のまま、消えたアカウントと凍結された人を外す */
 	@bindThis
 	private async findActiveUsers(ids: MiUser['id'][]): Promise<MiUser[]> {
 		if (ids.length === 0) return [];
-		const users = new Map((await this.usersRepository.findBy({ id: In(ids), isSuspended: false, isDeleted: false })).map(user => [user.id, user]));
+		const users = new Map((await this.usersRepository.findBy({ id: In(ids), ...ACTIVE })).map(user => [user.id, user]));
 		return ids.flatMap(id => users.get(id) ?? []);
 	}
 

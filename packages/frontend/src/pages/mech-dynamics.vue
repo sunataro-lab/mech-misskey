@@ -193,7 +193,7 @@ import { drawDyn, dynTheme, fitView, followView, forceTip, fromScreen, gridStep,
 import type { DynView } from '@/utility/dyn-draw.js';
 import { addBody, addForce, addPin, addPolygon, addRod, addSpring, anchorWorld, findBody, findItem, hitEnd, hitTest, isEmptyDyn, moveItem, removeItem, setGravity, snap, snapAnchor } from '@/utility/dyn-edit.js';
 import type { DynEdit, DynEnd, DynRef } from '@/utility/dyn-edit.js';
-import { DYN_FILE_BYTES, DYN_HANDOFF_KEY, emptyDyn, parseDyn, serializeDyn } from '@/utility/dyn-file.js';
+import { DYN_FILE_BYTES, DYN_HANDOFF_KEY, emptyDyn, exportDyn, parseDyn, serializeDyn } from '@/utility/dyn-file.js';
 import { DYN_LIMITS } from '@/utility/dyn-model.js';
 import type { DynBody, DynDoc, DynForce, DynPin, DynShape, DynSpring, Vec } from '@/utility/dyn-model.js';
 import { DYN_SAMPLES } from '@/utility/dyn-samples.js';
@@ -237,14 +237,31 @@ const MERGE_MS = 1500;
 
 //#region 状態
 
+/** 最後に読んだか書いた、端末の保存（別の画面が書き換えたかの見分けに使う） */
+let saved: string | null = null;
+let notSavedShown = false;
+
+/** 保存できないことを知らせる（保存できるようになるまで 1 回だけ） */
+function warnNotSaved(): void {
+	if (!notSavedShown) os.toast(i18n.ts._mech._sandbox.notSaved);
+	notSavedShown = true;
+}
+
 function loadInitial(): DynDoc {
-	const saved = miLocalStorage.getItem(STORAGE_KEY);
-	if (saved == null) return emptyDyn();
-	const r = parseDyn(saved);
-	if (r.ok) return r.doc;
-	// 読めなければ、元の文を別のキーに移してから空で始める
-	miLocalStorage.setItem(UNREADABLE_KEY, saved);
-	return emptyDyn();
+	const text = miLocalStorage.getItem(STORAGE_KEY);
+	if (text == null) return emptyDyn();
+	const r = parseDyn(text);
+	if (!r.ok) {
+		// 読めなければ、元の文を別のキーに移してから空で始める。移せなければ、次に保存するときにもう一度
+		try {
+			miLocalStorage.setItem(UNREADABLE_KEY, text);
+		} catch {
+			warnNotSaved();
+			return emptyDyn();
+		}
+	}
+	saved = text;
+	return r.ok ? r.doc : emptyDyn();
 }
 
 /** 置いた形。変えるときは、中身を書き換えずに新しいものに入れ替える */
@@ -286,7 +303,6 @@ const canPlay = computed(() => doc.value.bodies.length > 0 && problems.value.len
 const selectedExists = computed(() => selected.value != null && findItem(doc.value, selected.value) != null);
 
 let lastChange = { key: '', at: 0 };
-let notSavedShown = false;
 
 /** 変える。key が前と同じ欄で、間が短ければ、元に戻す 1 回にまとめる */
 function change(next: DynDoc, key = ''): void {
@@ -304,16 +320,40 @@ function pushUndo(before: DynDoc): void {
 }
 
 function save(): void {
-	const json = serializeDyn(doc.value);
-	// 読み直せない形（範囲の外など）は保存しない。前の保存が残る（知らせは、保存できる形に戻るまで 1 回だけ）
-	let ok = parseDyn(json).ok;
-	try {
-		if (ok) miLocalStorage.setItem(STORAGE_KEY, json);
-	} catch {
-		ok = false;
+	// 読み直せない形（範囲の外など）は保存しない。前の保存が残る
+	const json = exportDyn(doc.value);
+	if (json == null) {
+		warnNotSaved();
+		return;
 	}
-	if (!ok && !notSavedShown) os.toast(i18n.ts._mech._sandbox.notSaved);
-	notSavedShown = !ok;
+	try {
+		// 移せていない、読めない保存は、移してから上書きする
+		const now = miLocalStorage.getItem(STORAGE_KEY);
+		if (now != null && now !== saved && !parseDyn(now).ok) miLocalStorage.setItem(UNREADABLE_KEY, now);
+		miLocalStorage.setItem(STORAGE_KEY, json);
+		saved = json;
+		notSavedShown = false;
+	} catch {
+		warnNotSaved();
+	}
+}
+
+/** 裏に回っているあいだや別のタブで、別の画面が保存していれば、それに合わせる（「元に戻す」で戻せる） */
+function syncSaved(): void {
+	const now = miLocalStorage.getItem(STORAGE_KEY);
+	if (now == null || now === saved) return;
+	const r = parseDyn(now);
+	if (!r.ok) return;
+	saved = now;
+	stopPointers();
+	// 別のタブで続けて直した分は、元に戻す 1 回にまとめる
+	if (lastChange.key !== 'sync') pushUndo(doc.value);
+	lastChange = { key: 'sync', at: 0 };
+	doc.value = r.doc;
+	selected.value = null;
+	lastBody.value = null;
+	setTool(tool.value);
+	fit();
 }
 
 function go(to: DynDoc): void {
@@ -566,6 +606,8 @@ type Drag =
 	| { kind: 'pan'; client: Vec; view: DynView }
 	| { kind: 'item'; base: DynDoc; ref: DynRef; end: DynEnd | null; start: Vec; origin: Vec; moved: boolean };
 let drag: Drag | null = null;
+/** 動かし始めるまでの遊び [px]。指とペンは、押しただけでもぶれるので広くする */
+let slack = 3;
 
 function pick(at: Vec): DynRef | null {
 	const d = shownDoc();
@@ -624,6 +666,15 @@ let pinchDistance: number | null = null;
 /** 置く道具で押している指。離したときに置く（2 本目の指が来たら、拡大とみなして置かない） */
 let placing: { id: number; client: Vec; at: Vec } | null = null;
 
+/** 押している途中の操作を取りやめる */
+function stopPointers(): void {
+	cancelDrag();
+	placing = null;
+	pullFrom.value = null;
+	pointers.clear();
+	pinchDistance = null;
+}
+
 function worldAt(ev: PointerEvent | WheelEvent): Vec {
 	const box = canvasEl.value?.getBoundingClientRect();
 	return box == null ? [0, 0] : fromScreen(view.value, ev.clientX - box.left, ev.clientY - box.top);
@@ -632,6 +683,8 @@ function worldAt(ev: PointerEvent | WheelEvent): Vec {
 const far = (a: Vec, b: Vec) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 function onPointerDown(ev: PointerEvent): void {
+	// 右や中のボタンでは、つかまない
+	if (ev.button !== 0) return;
 	// キーボードで掴んだままなら、そこに置いてから
 	if (cursor.value != null) commitDrag();
 	hideCursor();
@@ -650,12 +703,12 @@ function onPointerDown(ev: PointerEvent): void {
 	if (pointers.size > 2) return;
 	const at = worldAt(ev);
 	if (tool.value !== 'select' && !started.value) {
-		if (ev.button !== 0) return;
 		placing = { id: ev.pointerId, client: [ev.clientX, ev.clientY], at: snapFor(at) };
 		// 指でも、離す前に置く位置の影が見えるように
 		hover.value = at;
 		return;
 	}
+	slack = ev.pointerType === 'touch' || ev.pointerType === 'pen' ? 8 : 3;
 	if (!grab(at)) drag = { kind: 'pan', client: [ev.clientX, ev.clientY], view: view.value };
 }
 
@@ -683,12 +736,13 @@ function onPointerMove(ev: PointerEvent): void {
 		view.value = { ...view.value, cx: drag.view.cx - (client[0] - drag.client[0]) / view.value.scale, cy: drag.view.cy + (client[1] - drag.client[1]) / view.value.scale };
 		return;
 	}
-	if (!drag.moved && far(at, drag.start) * view.value.scale < 3) return;
+	if (!drag.moved && far(at, drag.start) * view.value.scale < slack) return;
 	dragTo(at);
 }
 
 function onPointerUp(ev: PointerEvent): void {
-	pointers.delete(ev.pointerId);
+	// 押したことになっていないもの（右ボタンなど）
+	if (!pointers.delete(ev.pointerId)) return;
 	if (pointers.size < 2) pinchDistance = null;
 	if (placing?.id === ev.pointerId) {
 		const from = pullFrom.value;
@@ -902,8 +956,17 @@ async function takeHandoff(): Promise<void> {
 	loadText(raw);
 }
 
+/** ファイルにする文。読み直せない形なら、知らせて null */
+function toFile(): string | null {
+	const json = exportDyn(doc.value);
+	if (json == null) os.alert({ type: 'error', text: i18n.ts._mech._dyn._file.notExportable });
+	return json;
+}
+
 function saveFile(): void {
-	const url = URL.createObjectURL(new Blob([serializeDyn(doc.value)], { type: 'application/json' }));
+	const json = toFile();
+	if (json == null) return;
+	const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
 	const a = window.document.createElement('a');
 	a.href = url;
 	a.download = dynFileName(doc.value.title);
@@ -956,10 +1019,12 @@ const sharing = ref(false);
 
 async function share(): Promise<void> {
 	if (sharing.value) return;
+	const json = toFile();
+	if (json == null) return;
 	sharing.value = true;
 	try {
 		const { title } = doc.value;
-		const blob = new Blob([serializeDyn(doc.value)], { type: 'application/json' });
+		const blob = new Blob([json], { type: 'application/json' });
 		const file = await uploadFile(blob, { name: dynFileName(title) }).filePromise;
 		const text = title.trim() !== '' ? i18n.tsx._mech._dyn.shareTextWithTitle({ title }) : i18n.ts._mech._dyn.shareText;
 		os.post({ initialText: `${text}\n#MechDynamics`, initialFiles: [file], instant: true });
@@ -972,14 +1037,23 @@ async function share(): Promise<void> {
 
 //#endregion
 
-/** キー操作を受けるか。ほかのページに移ってページが残っている間（KeepAlive）は受けない */
+function onStorage(ev: StorageEvent): void {
+	if (ev.key === STORAGE_KEY) syncSaved();
+}
+
+/** キー操作と、別のタブの保存の知らせを受けるか。ほかのページに移ってページが残っている間（KeepAlive）は受けない */
 let listening = false;
 
 function listen(on: boolean): void {
 	if (on === listening) return;
 	listening = on;
-	if (on) window.addEventListener('keydown', onKeydown);
-	else window.removeEventListener('keydown', onKeydown);
+	if (on) {
+		window.addEventListener('keydown', onKeydown);
+		window.addEventListener('storage', onStorage);
+	} else {
+		window.removeEventListener('keydown', onKeydown);
+		window.removeEventListener('storage', onStorage);
+	}
 }
 
 let resizeObserver: ResizeObserver | null = null;
@@ -1004,14 +1078,15 @@ onMounted(() => {
 
 onActivated(() => {
 	listen(true);
+	syncSaved();
 	schedule();
+	// 残っていたページを、もう一度「砂場で開く」で開いたとき
+	nextTick(takeHandoff);
 });
 
 function leave(): void {
 	listen(false);
-	cancelDrag();
-	placing = null;
-	pointers.clear();
+	stopPointers();
 	if (raf != null) window.cancelAnimationFrame(raf);
 	raf = null;
 }

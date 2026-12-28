@@ -12,6 +12,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="linkState === 'bad' ? $style.warn : null"><i class="ti ti-link"></i> {{ linkState === 'bad' ? i18n.ts._mech._wing.badLink : i18n.ts._mech._wing.sharedDesign }}</div>
 		<MkButton v-if="linkState === 'shared'" small rounded type="button" :disabled="busy" @keydown.enter.stop @click="backToMine"><i class="ti ti-arrow-back-up"></i> {{ i18n.ts._mech._wing.backToMine }}</MkButton>
 	</div>
+	<div v-if="keptShown" class="_panel" :class="[$style.panel, $style.linkNote]" data-kept>
+		<div><i class="ti ti-history"></i> {{ i18n.ts._mech._wing.keptNote }}</div>
+		<div :class="$style.linkButtons">
+			<MkButton small rounded type="button" :disabled="busy" data-act="restore-kept" @keydown.enter.stop @click="restoreKept"><i class="ti ti-arrow-back-up"></i> {{ i18n.ts._mech._wing.backToMine }}</MkButton>
+			<MkButton small rounded type="button" data-act="drop-kept" @keydown.enter.stop @click="askDropKept"><i class="ti ti-trash"></i> {{ i18n.ts._mech._wing.dropKept }}</MkButton>
+		</div>
+	</div>
 
 	<div ref="stageEl" :class="$style.stage">
 		<canvas ref="canvasEl" :class="$style.canvas" role="img" :aria-label="canvasLabel"></canvas>
@@ -173,7 +180,14 @@ const props = defineProps<{
 	link?: string;
 }>();
 
+const emit = defineEmits<{
+	/** リンクの設計を直したか、自分の翼に戻した（もうリンクのとおりではない） */
+	(ev: 'leaveLink'): void;
+}>();
+
 const DESIGN_KEY = 'miux:mechWing';
+/** リンクの設計を直して自分の翼にしたときの、その前の自分の翼 */
+const KEPT_KEY = 'miux:mechWingKept';
 const BEST_KEY = 'miux:mechWingBest';
 const UNDO_LIMIT = 50;
 /** 同じ値を続けて動かしたとき、元に戻す 1 回分にまとめる間隔 [ms] */
@@ -198,12 +212,21 @@ const mode = ref<WingMode>('far');
 const wind = ref(false);
 const undoStack = shallowRef<readonly WingDesign[]>([]);
 let lastChange = { key: '', at: 0 };
+/** 最後に読んだか書いた、端末の自分の設計（別の画面が書き換えたかの見分けに使う） */
+let saved: string | null = null;
+/** 開いた設計の出どころ。link は、リンクから開いて直している間 */
+let origin: 'mine' | 'link' = 'mine';
+/** リンクの設計を直したが、前の自分の翼をまだ控えていない */
+let keepPending = false;
 
 /** リンクの設計か、端末に残した自分の設計を開く */
 function load(link: string | undefined) {
 	const shared = link == null ? null : decodeWing(link);
-	const setup = shared ?? decodeWing(miLocalStorage.getItem(DESIGN_KEY));
+	saved = miLocalStorage.getItem(DESIGN_KEY);
+	const setup = shared ?? decodeWing(saved);
 	linkState.value = shared != null ? 'shared' : link == null ? 'none' : 'bad';
+	origin = shared != null ? 'link' : 'mine';
+	keepPending = false;
 	design.value = setup?.design ?? DEFAULT_WING;
 	mode.value = setup?.mode ?? 'far';
 	wind.value = setup?.wind ?? false;
@@ -220,24 +243,144 @@ watch(() => props.link, (v) => {
 	draw();
 });
 
+watch(linkState, (v) => {
+	if (v === 'none') emit('leaveLink');
+});
+
 function backToMine() {
 	stopFlight();
 	load(undefined);
 	draw();
 }
 
+const notStored = new Set<string>();
+
+/** 端末に書く。書けなければ知らせて false（書けるようになるまで 1 回だけ） */
+function store(key: typeof DESIGN_KEY | typeof BEST_KEY | typeof KEPT_KEY, value: string): boolean {
+	try {
+		miLocalStorage.setItem(key, value);
+		notStored.delete(key);
+		return true;
+	} catch {
+		if (notStored.size === 0) os.toast(i18n.ts._mech._sandbox.notSaved);
+		notStored.add(key);
+		return false;
+	}
+}
+
 /** 端末に残す。リンクで開いた設計は、直すまで残さない */
 function save() {
 	if (linkState.value === 'shared') return;
-	miLocalStorage.setItem(DESIGN_KEY, encodeWing({ design: design.value, mode: mode.value, wind: wind.value }));
+	// 前の自分の翼を控えられないうちは、上書きしない
+	if (keepPending && !keepMine()) return;
+	keepPending = false;
+	const text = encodeWing({ design: design.value, mode: mode.value, wind: wind.value });
+	if (store(DESIGN_KEY, text)) saved = text;
 }
+
+/** 裏に回っているあいだや別のタブで、別の画面が自分の設計を保存していれば、それに合わせる（「元に戻す」で戻せる） */
+function syncSaved() {
+	kept.value = readKept();
+	if (linkState.value === 'shared') return;
+	const now = miLocalStorage.getItem(DESIGN_KEY);
+	const setup = now === saved ? null : decodeWing(now);
+	if (setup == null) return;
+	saved = now;
+	origin = 'mine';
+	stopFlight();
+	if (!sameDesign(setup.design, design.value)) {
+		// 別のタブで続けて直した分は、元に戻す 1 回にまとめる
+		if (lastChange.key !== 'sync') pushUndo();
+		lastChange = { key: 'sync', at: 0 };
+	}
+	design.value = setup.design;
+	mode.value = setup.mode;
+	wind.value = setup.wind;
+	draw();
+}
+
+//#region 前の自分の翼の控え（端末に 1 つ）
+
+/** adopted は、控えたあとに開き直して、保存した翼を自分の翼として直したか。直していなければ、次のリンクでも控えを置き換えない */
+type Kept = { wing: string; adopted: boolean };
+
+function readKept(): Kept | null {
+	try {
+		const v = JSON.parse(miLocalStorage.getItem(KEPT_KEY) ?? 'null');
+		return decodeWing(v?.wing) == null ? null : { wing: v.wing, adopted: v.adopted === true };
+	} catch {
+		return null;
+	}
+}
+
+const kept = shallowRef(readKept());
+const keptSetup = computed(() => decodeWing(kept.value?.wing));
+const keptShown = computed(() => linkState.value !== 'shared' && keptSetup.value != null && !sameDesign(keptSetup.value.design, design.value));
+
+function sameDesign(a: WingDesign, b: WingDesign): boolean {
+	return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** 保存してある自分の翼を控える。端末に書けなければ false */
+function keepMine(): boolean {
+	const now = miLocalStorage.getItem(DESIGN_KEY);
+	const mine = decodeWing(now);
+	kept.value = readKept();
+	if (now == null || mine == null || sameDesign(mine.design, DEFAULT_WING) || (kept.value != null && !kept.value.adopted)) return true;
+	const next: Kept = { wing: now, adopted: false };
+	if (!store(KEPT_KEY, JSON.stringify(next))) return false;
+	kept.value = next;
+	return true;
+}
+
+/** 保存した翼を、自分の翼として直したとき */
+function adopt() {
+	if (kept.value == null) return;
+	// 控えに戻してから直したなら、控えは要らない
+	if (!keptShown.value) {
+		dropKept();
+	} else if (!kept.value.adopted) {
+		const next: Kept = { ...kept.value, adopted: true };
+		if (store(KEPT_KEY, JSON.stringify(next))) kept.value = next;
+	}
+}
+
+function dropKept() {
+	miLocalStorage.removeItem(KEPT_KEY);
+	kept.value = null;
+}
+
+function restoreKept() {
+	const setup = keptSetup.value;
+	if (setup == null || busy.value) return;
+	stopFlight();
+	pushUndo();
+	settle();
+	origin = 'mine';
+	mode.value = setup.mode;
+	wind.value = setup.wind;
+	replaceDesign(setup.design);
+	draw();
+}
+
+async function askDropKept() {
+	const { canceled } = await os.confirm({ type: 'warning', text: i18n.ts._mech._wing.dropKeptConfirm });
+	if (!canceled) dropKept();
+}
+
+//#endregion
 
 /** 続けて動かしている値の区切り */
 function settle() {
 	lastChange = { key: '', at: 0 };
 }
 
+function pushUndo() {
+	undoStack.value = [...undoStack.value.slice(1 - UNDO_LIMIT), design.value];
+}
+
 function replaceDesign(d: WingDesign) {
+	if (linkState.value === 'shared') keepPending = true;
 	design.value = d;
 	linkState.value = 'none';
 	save();
@@ -247,9 +390,10 @@ function replaceDesign(d: WingDesign) {
 function change(d: WingDesign, key: string) {
 	if (busy.value) return;
 	const next = snapDesign(d);
-	if (JSON.stringify(next) === JSON.stringify(design.value)) return;
+	if (sameDesign(next, design.value)) return;
+	if (origin === 'mine') adopt();
 	const at = Date.now();
-	if (key === '' || key !== lastChange.key || at - lastChange.at > MERGE_MS) undoStack.value = [...undoStack.value.slice(1 - UNDO_LIMIT), design.value];
+	if (key === '' || key !== lastChange.key || at - lastChange.at > MERGE_MS) pushUndo();
 	lastChange = { key, at };
 	replaceDesign(next);
 }
@@ -369,7 +513,7 @@ function keepBest(m: WingMode, w: boolean, value: number, wing: string): boolean
 	const before = latest[key];
 	if (before == null || betterScore(m, value, before.value)) {
 		latest[key] = { value, wing };
-		miLocalStorage.setItem(BEST_KEY, JSON.stringify(latest));
+		store(BEST_KEY, JSON.stringify(latest));
 	}
 	bests.value = latest;
 	return before != null && betterScore(m, value, before.value);
@@ -445,7 +589,7 @@ function compute() {
 		finish();
 	} else {
 		flying.value = true;
-		rafId = window.requestAnimationFrame(frame);
+		resumePlayback();
 	}
 }
 
@@ -646,8 +790,34 @@ watch(design, () => clearFlight());
 
 //#endregion
 
+/** 残っているだけのページやタブでは、再生も、別のタブの保存に合わせることもしない（戻ったときにする） */
+let active = true;
+
+function pausePlayback() {
+	if (rafId != null) window.cancelAnimationFrame(rafId);
+	rafId = null;
+	startedAt = null;
+}
+
+function resumePlayback() {
+	if (!active || window.document.hidden) return;
+	if (flying.value && rafId == null) rafId = window.requestAnimationFrame(frame);
+}
+
+// 画面が隠れている間は止め、戻ったら続きから
+function onVisibility() {
+	if (window.document.hidden) pausePlayback();
+	else resumePlayback();
+}
+
+function onStorage(ev: StorageEvent) {
+	if (active && (ev.key === DESIGN_KEY || ev.key === KEPT_KEY)) syncSaved();
+}
+
 let resizeObserver: ResizeObserver | null = null;
 onMounted(() => {
+	window.document.addEventListener('visibilitychange', onVisibility);
+	window.addEventListener('storage', onStorage);
 	draw();
 	if (canvasEl.value != null) {
 		resizeObserver = new ResizeObserver(() => {
@@ -659,19 +829,22 @@ onMounted(() => {
 
 // タブやページを移ったら（KeepAlive で残る）計算とコマ送りを止め、戻ったら続きから
 onDeactivated(() => {
-	if (rafId != null) window.cancelAnimationFrame(rafId);
+	active = false;
+	pausePlayback();
 	if (timerId != null) window.clearTimeout(timerId);
-	rafId = null;
 	timerId = null;
-	startedAt = null;
 });
 
 onActivated(() => {
+	active = true;
+	syncSaved();
 	if (computing.value && timerId == null) timerId = window.setTimeout(compute, 0);
-	if (flying.value && rafId == null) rafId = window.requestAnimationFrame(frame);
+	resumePlayback();
 });
 
 onUnmounted(() => {
+	window.document.removeEventListener('visibilitychange', onVisibility);
+	window.removeEventListener('storage', onStorage);
 	resizeObserver?.disconnect();
 	stopFlight();
 });
@@ -695,6 +868,12 @@ onUnmounted(() => {
 	align-items: center;
 	gap: 8px 16px;
 	font-size: 90%;
+}
+
+.linkButtons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
 }
 
 .stage {

@@ -86,7 +86,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<MkAvatar :class="$style.avatar" :user="m.user" link preview/>
 							<div :class="$style.memberMain">
 								<MkA :to="userPage(m.user)" :class="$style.name"><MkUserName :user="m.user" :nowrap="true"/></MkA>
-								<!-- 自分の行は、変えた札とタイマーをすぐに映す -->
+								<!-- 自分の行は、変えたカテゴリとタイマーをすぐに映す -->
 								<div :class="$style.memberSub">{{ i18n.ts._mech._mokumoku._tag[i === 0 ? myTag : m.tag] }}{{ i18n.ts._mech._punct.sep }}{{ i === 0 ? stateText(myTimer, startedAt) : stateText(m.timer, m.startedAt) }}</div>
 							</div>
 						</li>
@@ -109,7 +109,7 @@ import type * as Misskey from 'misskey-js';
 import type { MokumokuPhase, MokumokuTag, MokumokuTimer, TimerState } from '@/utility/mech-mokumoku.js';
 import {
 	MOKUMOKU_TAGS, MOKUMOKU_TIMERS, advanceTimer, announcement, changeRoom, disconnected, endReason, endReasonText,
-	enterRoom, entering, joined, leaveRoom, members, myTag, myTimer, remainingOf, workLog, workedMinutes,
+	dropAwayTime, enterRoom, entering, joined, leaveRoom, loggedTime, members, myTag, myTimer, remainingOf, workLog, workedMinutes,
 } from '@/utility/mech-mokumoku.js';
 import MkButton from '@/components/MkButton.vue';
 import MkInfo from '@/components/MkInfo.vue';
@@ -137,7 +137,8 @@ const worked = computed(() => workedMinutes(workLog.value, now.value));
 const workedText = computed(() => worked.value
 	.map(w => i18n.tsx._mech._mokumoku.worked({ tag: i18n.ts._mech._mokumoku._tag[w.tag], n: number(w.minutes) }))
 	.join(i18n.ts._mech._punct.sep));
-const startedAt = computed(() => workLog.value.at(0)?.from ?? now.value);
+// 端末が眠っていた間は数えない
+const startedAt = computed(() => now.value - loggedTime(workLog.value, now.value));
 
 const clockText = computed(() => {
 	if (current.value == null) return '';
@@ -189,7 +190,7 @@ async function enter(): Promise<void> {
 }
 
 async function leave(): Promise<void> {
-	// 次に入るときも、いまの札とタイマーから選べるようにする
+	// 次に入るときも、いまのカテゴリとタイマーから選べるようにする
 	tag.value = myTag.value ?? tag.value;
 	timer.value = myTimer.value?.timer ?? timer.value;
 	if (!await leaveRoom()) os.toast(i18n.ts._mech._mokumoku.leaveFailed);
@@ -209,7 +210,10 @@ let summaryId: number | null = null;
 function show(): void {
 	hide();
 	now.value = Date.now();
-	clockId = window.setInterval(() => { now.value = Date.now(); }, 500);
+	clockId = window.setInterval(() => {
+		dropAwayTime();
+		now.value = Date.now();
+	}, 500);
 	summaryId = window.setInterval(() => {
 		if (window.document.visibilityState !== 'hidden') loadSummary();
 	}, 60 * 1000);
@@ -229,9 +233,9 @@ onActivated(() => {
 });
 onDeactivated(hide);
 onUnmounted(hide);
-// 自分で押さずに外れたとき
+// 自分で押さずに外れたとき。押して出たときは、サーバーに伝えたあとに leave() で読む
 watch(joined, v => {
-	if (!v && clockId != null) loadSummary();
+	if (!v && endReason.value != null && clockId != null) loadSummary();
 });
 //#endregion
 

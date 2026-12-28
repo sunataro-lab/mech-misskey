@@ -6,13 +6,14 @@
 // 力学の砂場（Mech-Misskey で追加）の再生を、画面の部品につなぐ。編集のページと添付の帯で使う。
 // 画面が隠れたとき・ほかのページに移ったとき・部品が消えたときに止める（押すまで再び動かさない）
 
-import { onDeactivated, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
+import { onActivated, onDeactivated, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import type { Ref } from 'vue';
 import type { DynDoc } from '@/utility/dyn-model.js';
 import type { DynPose } from '@/utility/dyn-edit.js';
 import { DynPlayer, DynRecorder } from '@/utility/dyn-play.js';
 import { DynSim, dynProblems } from '@/utility/dyn-solver.js';
 import type { DynEnergy, DynStatus } from '@/utility/dyn-solver.js';
+import { themeManager } from '@/theme.js';
 
 /** 数とグラフを直す間隔 [ms]（図は毎コマ描く） */
 const READOUT_MS = 100;
@@ -119,10 +120,28 @@ export function useDynPlayer(doc: Readonly<Ref<DynDoc>>, draw: () => void) {
 		if (window.document.hidden) pause();
 	}
 
-	onMounted(() => window.document.addEventListener('visibilitychange', onVisibility));
-	onDeactivated(pause);
+	/** 残っているだけのページでは描かない（戻ったときに描く） */
+	let active = true;
+
+	/** 図の色はテーマから取るので、止まっている間も描き直す */
+	function onThemeChanged(): void {
+		if (active) draw();
+	}
+
+	onMounted(() => {
+		window.document.addEventListener('visibilitychange', onVisibility);
+		themeManager.on('themeChanged', onThemeChanged);
+	});
+	onActivated(() => {
+		active = true;
+	});
+	onDeactivated(() => {
+		active = false;
+		pause();
+	});
 	onUnmounted(() => {
 		window.document.removeEventListener('visibilitychange', onVisibility);
+		themeManager.off('themeChanged', onThemeChanged);
 		player?.pause();
 		player = null;
 	});

@@ -9,7 +9,7 @@
 
 import type { CifElement } from '@/utility/cif-elements.js';
 import type { FileSlicer } from '@/utility/preview-slicer.js';
-import { elementOf } from '@/utility/cif-elements.js';
+import { elementOf, isNonmetal } from '@/utility/cif-elements.js';
 import { CIF_MAX_ATOMS, CIF_MAX_BONDS, CIF_MAX_BYTES, CIF_MAX_SITES, CIF_MAX_SYMOPS, CifError, overCifLimit } from '@/utility/cif-limits.js';
 
 type Vec3 = [number, number, number];
@@ -30,6 +30,9 @@ const MAX_COORD = 100;
 /** 数や対称操作として読む文字の長さの上限 */
 const MAX_NUMBER_TEXT = 40;
 const MAX_SYMOP_TEXT = 100;
+/** 画面に出す文字の長さの上限（空間群の名前・化学式） */
+const MAX_GROUP_TEXT = 100;
+const MAX_FORMULA_TEXT = 200;
 
 export type CifAtom = {
 	element: CifElement;
@@ -42,9 +45,9 @@ export type CifAtom = {
 };
 
 export type CifCrystal = {
-	/** 化学式（書かれているまま） */
+	/** 化学式（書かれているまま。長いものは途中まで） */
 	formula: string | null;
-	/** 空間群の名前（書かれているまま） */
+	/** 空間群の名前（書かれているまま。長いものは途中まで） */
 	spaceGroup: string | null;
 	spaceGroupNumber: number | null;
 	/** a, b, c [Å]、α, β, γ [°]（書かれているまま） */
@@ -229,6 +232,12 @@ async function readBlock(text: string, slicer: FileSlicer): Promise<Columns> {
 
 const isBlank = (s: string) => s === '' || s === '?' || s === '.';
 
+/** 画面に出す文字。空白をまとめる前に、決まった長さで切る */
+const shorten = (s: string, max: number) => {
+	const t = s.trim();
+	return t.slice(0, max).replace(/\s+/g, ' ') + (t.length > max ? '…' : '');
+};
+
 /** 数を読む。5.6402(3) の括弧は最後の桁の誤差なので捨てる。数でなければ null */
 export function parseCifNumber(text: string): number | null {
 	if (text.length > MAX_NUMBER_TEXT) return null;
@@ -294,16 +303,28 @@ function readCell(columns: Columns): Pick<CifCrystal, 'cellText' | 'axes' | 'spa
 	return { cellText, axes: [[a, 0, 0], [b * cos[2], b * sinGamma, 0], [c * cos[1], c * cy, c * cz]], spacing };
 }
 
+/**
+ * 古いファイルにある、番号の付いた対称操作（引用符なしの `1 x,y,z` は 2 つの値に分かれる）から番号を除く。
+ * 番号が 1 から順に並んでいるときだけ除く（足した整数は並進として消えるので、番号でなかったとしても意味は変わらない）
+ */
+function dropNumbers(texts: string[]): string[] {
+	if (texts.length % 2 === 0 && texts.every((s, i) => i % 2 === 1 || s === `${i / 2 + 1}`)) return texts.filter((_, i) => i % 2 === 1);
+	return texts.map((s, i) => {
+		const m = /^\s*(\d{1,3})\s+(?=[-+.\dxyz])/i.exec(s.slice(0, MAX_SYMOP_TEXT));
+		return m != null && Number(m[1]) === i + 1 ? s.slice(m[0].length) : s;
+	});
+}
+
 function readSymmetry(columns: Columns): { ops: SymOp[] } & Pick<CifCrystal, 'spaceGroup' | 'spaceGroupNumber' | 'symmetry'> {
 	const first = (tags: string[]) => {
-		const text = tags.map(tag => columns.get(tag)?.[0]?.replace(/\s+/g, ' ').trim() ?? '').find(s => !isBlank(s));
+		const text = tags.map(tag => shorten(columns.get(tag)?.[0] ?? '', MAX_GROUP_TEXT)).find(s => !isBlank(s));
 		return text ?? null;
 	};
 	const spaceGroup = first(GROUP_NAME_TAGS) ?? first(HALL_TAGS);
 	const number = parseCifNumber(first(GROUP_NUMBER_TAGS) ?? '');
 	const spaceGroupNumber = number != null && Number.isInteger(number) && number >= 1 && number <= 230 ? number : null;
 
-	const texts = (SYMOP_TAGS.map(tag => columns.get(tag)).find(c => c != null && c.length > 0) ?? []).filter(s => !isBlank(s));
+	const texts = dropNumbers((SYMOP_TAGS.map(tag => columns.get(tag)).find(c => c != null && c.length > 0) ?? []).filter(s => !isBlank(s)));
 	if (texts.length > CIF_MAX_SYMOPS) throw overCifLimit('symops', CIF_MAX_SYMOPS);
 	const ops = texts.map(parseSymOp);
 	const isIdentity = (op: SymOp) => op.r.every((v, i) => v === (i % 4 === 0 ? 1 : 0)) && op.t.every(v => v === 0);
@@ -320,14 +341,14 @@ function readSymmetry(columns: Columns): { ops: SymOp[] } & Pick<CifCrystal, 'sp
 
 type Site = CifAtom;
 
-function readSites(columns: Columns, formula: string | null): { sites: Site[]; skipped: number } {
+function readSites(columns: Columns, formula: string): { sites: Site[]; skipped: number } {
 	const [xs, ys, zs] = FRACT_TAGS.map(tag => columns.get(tag) ?? []);
 	const n = xs.length;
 	const optional = ['_atom_site_label', '_atom_site_type_symbol', '_atom_site_occupancy', '_atom_site_disorder_group'].map(tag => columns.get(tag));
 	if (ys.length !== n || zs.length !== n || optional.some(c => c != null && c.length !== n)) throw new CifError('broken', 'atom sites');
 	if (n > CIF_MAX_SITES) throw overCifLimit('sites', CIF_MAX_SITES);
 	const [labels, types, occupancies, groups] = optional;
-	const inFormula = new Set((formula ?? '').slice(0, 1000).toLowerCase().match(/[a-z]+/g) ?? []);
+	const inFormula = new Set(formula.slice(0, 1000).toLowerCase().match(/[a-z]+/g) ?? []);
 	const sites: Site[] = [];
 	let skipped = 0;
 	for (let i = 0; i < n; i++) {
@@ -433,9 +454,10 @@ export async function readCif(buffer: ArrayBuffer, slicer: FileSlicer): Promise<
 	if (text.includes('\0')) throw new CifError('notCif');
 	const columns = await readBlock(text, slicer);
 	const cell = readCell(columns);
-	const formulaText = columns.get('_chemical_formula_sum')?.[0]?.slice(0, 1000).replace(/\s+/g, ' ').trim() ?? '';
-	const formula = isBlank(formulaText) ? null : formulaText;
-	const { sites, skipped } = readSites(columns, formula);
+	const formulaText = columns.get('_chemical_formula_sum')?.[0] ?? '';
+	const shown = shorten(formulaText, MAX_FORMULA_TEXT);
+	const formula = isBlank(shown) ? null : shown;
+	const { sites, skipped } = readSites(columns, formulaText);
 	const { ops, ...group } = readSymmetry(columns);
 	const atoms = await expand(sites, ops, cell, slicer);
 	return { formula, ...group, ...cell, atoms, ...await pickDrawn(atoms, cell, slicer), skipped };
@@ -443,10 +465,12 @@ export async function readCif(buffer: ArrayBuffer, slicer: FileSlicer): Promise<
 
 // ---- 繰り返しと結合 ----
 
-/** 結合の上限を超えたら null */
+/** 結合の上限を超えたら null。非金属のある構造では、金属どうしは結ばない（酸化物などで、大きい半径のために線が引かれてしまうため） */
 async function findBonds(positions: Float64Array, elementIndex: Uint8Array, disorder: Float64Array, elements: CifElement[], slicer: FileSlicer): Promise<number[] | null> {
 	const size = 2 * Math.max(0, ...elements.map(e => e.radius ?? 0)) + BOND_SLACK;
 	const n = elementIndex.length;
+	const nonmetal = elements.map(isNonmetal);
+	const alloy = !nonmetal.includes(true);
 	// 結合の最大の長さの升に分け、隣の升だけを見る
 	const boxes = new Map<string, number[]>();
 	const boxOf = (i: number, k: number) => Math.floor(positions[i * 3 + k] / size);
@@ -463,6 +487,7 @@ async function findBonds(positions: Float64Array, elementIndex: Uint8Array, diso
 				for (let z = bz - 1; z <= bz + 1; z++) {
 					for (const j of boxes.get(`${x},${y},${z}`) ?? []) {
 						const d2 = (positions[i * 3] - positions[j * 3]) ** 2 + (positions[i * 3 + 1] - positions[j * 3 + 1]) ** 2 + (positions[i * 3 + 2] - positions[j * 3 + 2]) ** 2;
+						if (!alloy && !nonmetal[elementIndex[i]] && !nonmetal[elementIndex[j]]) continue;
 						if (d2 < BOND_MIN ** 2 || d2 > (ri + elements[elementIndex[j]].radius! + BOND_SLACK) ** 2) continue;
 						if (disorder[i] !== disorder[j] && disorder[i] !== 0 && disorder[j] !== 0) continue;
 						if (bonds.length >= CIF_MAX_BONDS * 2) return null;

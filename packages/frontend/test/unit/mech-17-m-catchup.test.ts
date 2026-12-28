@@ -181,6 +181,8 @@ describe('見張り', () => {
 	let c: typeof Catchup;
 	let visibility: 'visible' | 'hidden' = 'visible';
 	let registry: number | null = null;
+	/** サーバーで消えたか、見えなくなったノート */
+	let gone: string[] = [];
 	const me = { ...user('me'), mutedWords: [['muted']], hardMutedWords: [['hard']] } as never;
 	const record = () => JSON.parse(localStorage.getItem('miux:mechLastSeen') ?? '{}').me;
 	const setSeen = (seen: number) => localStorage.setItem('miux:mechLastSeen', JSON.stringify({ me: { seen, saved: seen }, other: { seen: 1 } }));
@@ -196,8 +198,10 @@ describe('見張り', () => {
 		vi.useFakeTimers({ now: NOW });
 		vi.resetModules();
 		localStorage.clear();
+		sessionStorage.clear();
 		visibility = 'visible';
 		registry = null;
+		gone = [];
 		vi.spyOn(window.document, 'visibilityState', 'get').mockImplementation(() => visibility);
 		api.mockReset();
 		api.mockImplementation(async (endpoint: string, params: any) => {
@@ -206,8 +210,13 @@ describe('見張り', () => {
 					if (registry == null) throw Object.assign(new Error('No such key.'), { code: 'NO_SUCH_KEY' });
 					return registry;
 				case 'i/registry/set': registry = params.value; return undefined;
+				case 'i/registry/remove':
+					if (registry == null) throw Object.assign(new Error('No such key.'), { code: 'NO_SUCH_KEY' });
+					registry = null;
+					return undefined;
+				case 'notes/show-partial-bulk': return params.noteIds.filter((x: string) => !gone.includes(x)).map((x: string) => ({ id: x, reactions: {}, reactionEmojis: {} }));
 				case 'i/notifications': return [];
-				case 'notes/timeline': return params.untilId == null ? [note(Date.now() - HOUR), note(Date.now() - 2 * HOUR, { text: 'hard', reactions: { '👍': 9 } })] : [];
+				case 'notes/timeline': return params.untilId == null ? [note(params.untilDate - HOUR), note(params.untilDate - 2 * HOUR, { text: 'hard', reactions: { '👍': 9 } })] : [];
 				default: throw new Error(`unexpected: ${endpoint}`);
 			}
 		});
@@ -339,16 +348,197 @@ describe('見張り', () => {
 		expect(c.summary.value).toBeNull();
 	});
 
-	test('切ったら、出さず、時刻も書かない', async () => {
+	test('切ったら、アカウントの時刻も消し、出さず、時刻も書かない', async () => {
 		setSeen(NOW - 4 * DAY);
+		registry = NOW - 4 * DAY;
 		c.setCatchupEnabled(false);
 		expect(localStorage.getItem('miux:mechLastSeen')).toBeNull();
+		await settle();
+		expect(registry).toBeNull();
 		c.startCatchup(me);
 		await vi.advanceTimersByTimeAsync(DAY);
 		await setVisibility('hidden');
 		await setVisibility('visible');
-		expect(api).not.toHaveBeenCalled();
+		expect(api.mock.calls.map(x => x[0])).toEqual(['i/registry/remove']);
+		expect(api.mock.calls[0][1]).toEqual({ scope: ['client', 'mech'], key: 'lastSeen' });
 		expect(localStorage.getItem('miux:mechLastSeen')).toBeNull();
+	});
+
+	test('時刻を送っている途中に切っても、アカウントに残らない', async () => {
+		const works = api.getMockImplementation()!;
+		let release = () => {};
+		api.mockImplementation(async (endpoint: string, params: unknown) => {
+			if (endpoint === 'i/registry/set') await new Promise<void>(resolve => { release = resolve; });
+			return works(endpoint, params);
+		});
+		c.startCatchup(me);
+		await settle();
+		c.setCatchupEnabled(false);
+		await settle();
+		release();
+		await settle();
+		expect(calls('i/registry/remove')).toHaveLength(1);
+		expect(registry).toBeNull();
+	});
+
+	test('切ったら、この端末で使ったほかのアカウントの時刻も消す', async () => {
+		const { host } = await import('@@/js/config.js');
+		vi.doMock('@/i.js', () => ({ $i: { id: 'me' } }));
+		vi.doMock('@/accounts.js', () => ({
+			getAccounts: async () => [
+				{ host, id: 'me', token: 'T-me' }, { host, id: 'other', token: 'T-other' }, { host, id: 'unused', token: 'T-unused' },
+				{ host: 'elsewhere.example', id: 'other', token: 'T-elsewhere' }, { host, id: 'expired', token: null },
+			],
+		}));
+		vi.resetModules();
+		const m = await import('@/utility/mech-catchup.js');
+		localStorage.setItem('miux:mechLastSeen', JSON.stringify({ me: { seen: NOW }, other: { seen: NOW }, expired: { seen: NOW } }));
+		m.setCatchupEnabled(false);
+		await vi.waitFor(() => expect(calls('i/registry/remove')).toHaveLength(2));
+		await settle();
+		expect(calls('i/registry/remove').map(x => x[2])).toEqual([undefined, 'T-other']);
+		vi.doUnmock('@/i.js');
+		vi.doUnmock('@/accounts.js');
+	});
+
+	test('タイムラインを開かなければ、時刻だけを書いて集めない。あとで開くと出る', async () => {
+		setSeen(NOW - 4 * DAY);
+		c.recordLastSeen(me);
+		await settle();
+		expect(api.mock.calls.map(x => x[0])).toEqual(['i/registry/get', 'i/registry/set']);
+		expect(record()).toEqual({ seen: NOW, saved: NOW, absence: { from: NOW - 4 * DAY, until: NOW } });
+		await vi.advanceTimersByTimeAsync(3 * HOUR);
+		expect(calls('notes/timeline')).toHaveLength(0);
+		c.startCatchup(me);
+		await settle();
+		expect(c.summary.value?.days).toBe(4);
+	});
+
+	test('デッキの端末で毎日使っていれば、久しぶりの端末では出さない', async () => {
+		setSeen(NOW - 3 * DAY);
+		c.recordLastSeen(me);
+		await vi.advanceTimersByTimeAsync(3 * DAY);
+		expect(calls('i/registry/set').length).toBeLessThanOrEqual(13);
+		// 別の端末。最後に使ったのは 3 日前
+		vi.resetModules();
+		sessionStorage.clear();
+		localStorage.setItem('miux:mechLastSeen', JSON.stringify({ me: { seen: NOW, saved: NOW } }));
+		api.mockClear();
+		const phone = await import('@/utility/mech-catchup.js');
+		phone.startCatchup(me);
+		await settle();
+		expect(calls('i/registry/get')).toHaveLength(1);
+		expect(phone.summary.value).toBeNull();
+	});
+
+	test('時刻を見ている途中にタイムラインを開いても、見落とさない', async () => {
+		setSeen(NOW - 4 * DAY);
+		c.recordLastSeen(me);
+		c.startCatchup(me);
+		await settle();
+		expect(calls('i/registry/get')).toHaveLength(1);
+		expect(c.summary.value?.days).toBe(4);
+	});
+
+	test('2 つのタブが同時に戻っても、あとのタブが留守を消さない', async () => {
+		setSeen(NOW - 4 * DAY);
+		const works = api.getMockImplementation()!;
+		// 先のタブが時刻を書いてから、あとのタブの読み込みが返る
+		const waiting: (() => void)[] = [];
+		api.mockImplementation(async (endpoint: string, params: unknown) => {
+			if (endpoint === 'i/registry/get') await new Promise<void>(resolve => { waiting.push(resolve); });
+			return works(endpoint, params);
+		});
+		c.recordLastSeen(me);
+		vi.resetModules();
+		const second = await import('@/utility/mech-catchup.js');
+		await vi.advanceTimersByTimeAsync(5);
+		second.startCatchup(me);
+		waiting[0]();
+		await settle();
+		waiting[1]();
+		await settle();
+		expect(record().absence).toEqual({ from: NOW - 4 * DAY, until: NOW });
+		expect(second.summary.value?.days).toBe(4);
+		expect(calls('i/registry/set')).toHaveLength(1);
+	});
+
+	describe('読み込み直したとき', () => {
+		async function reload(user = me) {
+			vi.resetModules();
+			api.mockClear();
+			const m = await import('@/utility/mech-catchup.js');
+			m.startCatchup(user);
+			await settle();
+			return m;
+		}
+		const collects = () => calls('notes/timeline').length + calls('i/notifications').length;
+
+		beforeEach(async () => {
+			setSeen(NOW - 4 * DAY);
+			c.startCatchup(me);
+			await settle();
+		});
+
+		test('1 時間は集め直さず、まだ見えるかだけを 1 回で確かめる', async () => {
+			const first = c.summary.value;
+			expect((await reload()).summary.value).toEqual(first);
+			expect(api.mock.calls.map(x => x[0])).toEqual(['notes/show-partial-bulk']);
+			await vi.advanceTimersByTimeAsync(HOUR);
+			expect((await reload()).summary.value?.days).toBe(4);
+			expect(collects()).toBeGreaterThan(0);
+		});
+
+		test('消えたノートは出さない。残りが無ければ、留守も閉じる', async () => {
+			gone = c.summary.value!.notes.map(x => x.note.id);
+			expect((await reload()).summary.value).toBeNull();
+			expect(record().absence).toBeUndefined();
+			expect(sessionStorage.length).toBe(0);
+		});
+
+		test('あとからミュートした語のノートは出さない', async () => {
+			const muting = { ...(me as object), mutedWords: [['hello']] } as never;
+			expect((await reload(muting)).summary.value).toBeNull();
+		});
+
+		test('ほかのアカウントには出さず、残さない', async () => {
+			const other = { ...(me as object), id: 'other' } as never;
+			localStorage.setItem('miux:mechLastSeen', JSON.stringify({ other: { seen: NOW, saved: NOW, absence: { from: NOW - 4 * DAY, until: NOW } } }));
+			await reload(other);
+			expect(collects()).toBeGreaterThan(0);
+			expect(JSON.parse(sessionStorage.getItem('mechCatchup')!).userId).toBe('other');
+		});
+
+		test('閉じるか、設定を切ったら消す', async () => {
+			expect(sessionStorage.length).toBe(1);
+			c.closeCatchup();
+			expect(sessionStorage.length).toBe(0);
+			sessionStorage.setItem('mechCatchup', '{}');
+			c.setCatchupEnabled(false);
+			expect(sessionStorage.length).toBe(0);
+		});
+
+		test('壊れていたら集め直す', async () => {
+			sessionStorage.setItem('mechCatchup', '{');
+			expect((await reload()).summary.value?.days).toBe(4);
+			expect(collects()).toBeGreaterThan(0);
+		});
+	});
+
+	test.each([
+		['相手を選んだノートがある', { visibility: 'specified' }],
+		['フォロワーだけのノートがある', { visibility: 'followers' }],
+		['大きすぎる', { text: 'あ'.repeat(200_001) }],
+	])('%s ときは、使い回すために置かない', async (_, over) => {
+		setSeen(NOW - 4 * DAY);
+		const works = api.getMockImplementation()!;
+		api.mockImplementation(async (endpoint: string, params: any) => endpoint === 'notes/timeline'
+			? params.untilId == null ? [note(Date.now() - HOUR, over)] : []
+			: works(endpoint, params));
+		c.startCatchup(me);
+		await settle();
+		expect(c.summary.value?.notes).toHaveLength(1);
+		expect(sessionStorage.length).toBe(0);
 	});
 
 	test('壊れた記録は、初めての端末として扱う', async () => {

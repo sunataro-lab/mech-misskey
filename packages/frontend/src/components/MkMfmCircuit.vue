@@ -148,8 +148,10 @@ function linesOf(input: CircuitInput, r: CircuitResult): string[] {
 		else lines.push(i18n.tsx._mech._circuit.f0q(v));
 	}
 	if (filter) {
-		if (r.cutoffs.length === 0) lines.push(i18n.ts._mech._circuit.noCutoff);
-		else if (r.shape === 'band' || r.shape === 'notch') {
+		if (r.cutoffs.length === 0) {
+			// 低域は 0 Hz で通過域の利得なので、この文は当てはまらない
+			if (r.shape === 'high') lines.push(i18n.ts._mech._circuit.noCutoff);
+		} else if (r.shape === 'band' || r.shape === 'notch') {
 			lines.push(i18n.tsx._mech._circuit.cutoffs({ a: hz(r.cutoffs[0]), b: hz(r.cutoffs[1]) }));
 			lines.push(i18n.tsx._mech._circuit.bandwidth({ b: hz(r.bandwidth ?? 0) }));
 		} else {

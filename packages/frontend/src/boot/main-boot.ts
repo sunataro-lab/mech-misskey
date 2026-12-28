@@ -304,6 +304,9 @@ export async function mainBoot() {
 			});
 		}
 
+		// Mech-Misskey: 留守のあいだのまとめに使う、最後に使った時刻を書き始める。起動の邪魔をしないように、少し待つ
+		window.setTimeout(() => import('@/utility/mech-catchup.js').then(x => x.recordLastSeen($i!)).catch(() => {}), 5000);
+
 		if (store.s.realtimeMode) {
 			const stream = useStream();
 

@@ -10,7 +10,8 @@
 //    出典: J. C. Halpin Affdl, J. L. Kardos, "The Halpin-Tsai equations: A review", Polymer Engineering and Science, 16(5), 344–352, 1976,
 //    https://doi.org/10.1002/pen.760160512（書誌を出版社のページで確かめた。式は、教科書の標準の形）
 // 2. 向きの分布: 2θ がフォン・ミーゼス分布に従うと仮定する。f(θ) = exp(κ cos 2θ)/(π I0(κ))、−90° ≤ θ < 90°
-//    出典: R. Raghupathy, V. H. Barocas, "A Closed-Form Structural Model of Planar Fibrous Tissue Mechanics", 2009
+//    出典: R. Raghupathy, V. H. Barocas, "A Closed-Form Structural Model of Planar Fibrous Tissue Mechanics",
+//    Journal of Biomechanics, 42(10), 1424–1428, 2009, https://doi.org/10.1016/j.jbiomech.2009.04.005
 //    （https://pmc.ncbi.nlm.nih.gov/articles/PMC2707510/）の式（1）。⟨cos 2nθ⟩ = In(κ)/I0(κ) も同じ論文にある恒等式から
 // 3. 剛性 Q̄(θ) を f(θ) で平均する（どの向きの繊維も同じひずみ）。Q̄ は cos 2θ と cos 4θ の 1 次式なので、2 つの平均だけで決まる
 //    配向テンソルでの平均の考え方: S. G. Advani, C. L. Tucker III, "The Use of Tensors to Describe and Predict Fiber Orientation

@@ -55,14 +55,18 @@ describe('Mokumoku room', () => {
 		assert.strictEqual((await api('mech/mokumoku/show', {}, bob)).body.usersCount, 1);
 	});
 
-	test('ブロックすると、互いに見えない', async () => {
+	test('ブロックすると、互いに見えず、人数にも入らない', async () => {
 		await api('blocking/create', { userId: bob.id }, alice);
 		await api('mech/mokumoku/ping', { tag: 'paper', timer: 'none' }, alice);
 		const bobs = await api('mech/mokumoku/ping', { tag: 'paper', timer: 'none' }, bob);
 		const alices = await api('mech/mokumoku/ping', { tag: 'paper', timer: 'none', keep: true }, alice);
 		assert.deepStrictEqual(bobs.body.members.map(m => m.user.id), [bob.id]);
 		assert.deepStrictEqual(alices.body.members.map(m => m.user.id), [alice.id]);
-		assert.strictEqual((await api('mech/mokumoku/show', {}, alice)).body.usersCount, 2);
+		for (const user of [alice, bob]) {
+			const summary = await api('mech/mokumoku/show', {}, user);
+			assert.strictEqual(summary.body.usersCount, 1);
+			assert.strictEqual(summary.body.tags.paper, 1);
+		}
 		await api('blocking/delete', { userId: bob.id }, alice);
 	});
 
@@ -90,7 +94,7 @@ describe('Mokumoku room', () => {
 		assert.strictEqual((await api('mech/mokumoku/show', {}, bob)).body.usersCount, 0);
 	});
 
-	test('決まった札とタイマーのほかは断る', async () => {
+	test('決まったカテゴリとタイマーのほかは断る', async () => {
 		for (const parameters of [
 			{ tag: 'game', timer: 'none' },
 			{ tag: 'paper', timer: '10-1' },

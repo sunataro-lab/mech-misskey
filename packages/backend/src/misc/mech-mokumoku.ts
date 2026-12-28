@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-// Mech-Misskey で追加: もくもく部屋の札とタイマー
+// Mech-Misskey で追加: もくもく部屋のカテゴリとタイマー
 
 export const mokumokuTags = ['paper', 'design', 'analysis', 'experiment', 'programming', 'drafting', 'study', 'other'] as const;
 export const mokumokuTimers = ['25-5', '50-10', 'none'] as const;

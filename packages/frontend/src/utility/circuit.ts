@@ -233,6 +233,15 @@ function magnitude(tf: TransferFunction, w: number): number {
 	return Math.hypot(...n) / Math.hypot(...d);
 }
 
+/**
+ * |H| の形が変わりうる角周波数。分子と分母の項のうち、2 つの大きさが等しくなる所を全部取る
+ * （GBW がとても低いサレン・キーの 1/√(S/ωt) や 1/S も、ここに入る）
+ */
+function cornersOf(tf: TransferFunction): number[] {
+	const terms = [tf.num, tf.den].flatMap(p => p.map((c, i) => ({ c: Math.abs(c), i }))).filter(t => t.c > 0);
+	return terms.flatMap(a => terms.filter(b => b.i > a.i).map(b => (a.c / b.c) ** (1 / (b.i - a.i)))).filter(w => w > 0 && Number.isFinite(w));
+}
+
 /** 山として出す、通過域の利得を超える割合 */
 const PEAK_MIN = 1e-3;
 
@@ -328,8 +337,7 @@ export function solveCircuit(input: CircuitInput): CircuitResult | null {
 
 		if (gbw != null && (kind.startsWith('sk') || shape === 'integ' || shape === 'diff')) {
 			// 次数が上がって閉じた式にならないので、|H| そのものから探す
-			const wt = HZ * gbw / w0;
-			const corners = [1, wt, ...out.cutoffs.map(f => f * HZ / w0), ...(shape === 'integ' || shape === 'diff' ? [1 / (R * C * w0)] : [])];
+			const corners = [1, ...cornersOf(tf)];
 			const lo = Math.log10(Math.min(...corners)) - 3;
 			const hi = Math.log10(Math.max(...corners)) + 3;
 			const ws = bode(tf, [lo, hi], 1200).points.map(p => p.w);

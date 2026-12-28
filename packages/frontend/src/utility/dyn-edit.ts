@@ -6,7 +6,8 @@
 // 力学の砂場（/mech-dynamics。Mech-Misskey で追加）の編集の操作。どれも元の DynDoc を変えず、新しいものを返す
 // （元に戻す履歴に、そのまま積めるように）。ここは止まっているときだけ使うので、三角関数を使ってよい
 
-import { dynAngle, dynRotation, isConvexCcw, polygonProps, shapeArea, shapeContains, shapePoints, shapeRadius } from '@/utility/dyn-geometry.js';
+import { dynAngle, dynRotation, isConvexCcw, polygonProps, shapeArea, shapeContains, shapePoints } from '@/utility/dyn-geometry.js';
+import { isReadableShape } from '@/utility/dyn-file.js';
 import { DYN_LIMITS } from '@/utility/dyn-model.js';
 import type { DynAnchor, DynBody, DynDoc, DynForce, DynPin, DynRod, DynShape, DynSpring, Vec } from '@/utility/dyn-model.js';
 
@@ -227,21 +228,13 @@ export type DynNewBody = { m: number; fixed: boolean };
 
 export function addBody(doc: DynDoc, shape: DynShape, x: number, y: number, opts: DynNewBody): DynEdit {
 	if (doc.bodies.length >= DYN_LIMITS.bodies) return fail('tooMany');
-	if (!shapeOk(shape) || !inside(opts.m, ...DYN_LIMITS.mass)) return fail('range');
+	if (!isReadableShape(shape) || !inside(opts.m, ...DYN_LIMITS.mass)) return fail('range');
 	const id = newDynId(doc, 'body');
 	const body: DynBody = {
 		id, shape, x: clampCoord(x), y: clampCoord(y), c: 1, s: 0, vx: 0, vy: 0, w: 0,
 		m: opts.m, fixed: opts.fixed, mu: 0.3, e: 0.2, color: nextColor(doc),
 	};
 	return done({ ...doc, bodies: [...doc.bodies, body] }, { kind: 'body', id });
-}
-
-function shapeOk(shape: DynShape): boolean {
-	const [lo, hi] = DYN_LIMITS.size;
-	if (shape.kind === 'circle') return inside(shape.r, lo, hi);
-	if (shape.kind === 'box') return inside(shape.w, lo, hi) && inside(shape.h, lo, hi);
-	// 細すぎる形・小さすぎる形は、慣性モーメントと当たり判定が荒れる
-	return shape.pts.length >= 3 && shape.pts.length <= DYN_LIMITS.vertices && shapeRadius(shape) <= hi && shapeArea(shape) >= lo * lo;
 }
 
 /**
@@ -541,7 +534,7 @@ export function setBodySize(doc: DynDoc, id: string, key: 'r' | 'w' | 'h', v: nu
 	const b = findBody(doc, id);
 	if (b == null || !(key in b.shape)) return fail('range');
 	const shape = { ...b.shape, [key]: v } as DynShape;
-	if (!shapeOk(shape)) return fail('range');
+	if (!isReadableShape(shape)) return fail('range');
 	return done({ ...doc, bodies: patch(doc.bodies, id, { shape }) }, { kind: 'body', id });
 }
 

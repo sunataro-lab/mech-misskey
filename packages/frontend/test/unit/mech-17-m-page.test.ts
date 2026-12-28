@@ -57,7 +57,7 @@ afterEach(async () => {
 });
 
 describe('もくもく部屋の画面', () => {
-	test('入る前は、人数と札の内訳と説明だけを出す', async () => {
+	test('入る前は、人数とカテゴリの内訳と説明だけを出す', async () => {
 		const { container } = mount();
 		await vi.advanceTimersByTimeAsync(10);
 		expect(api.mock.calls.map(c => c[0])).toEqual(['mech/mokumoku/show']);
@@ -69,7 +69,7 @@ describe('もくもく部屋の画面', () => {
 		expect(text).not.toContain('bob');
 	});
 
-	test('入ると、残りの時間と、いる人の札と様子が出る。名前は文字のまま', async () => {
+	test('入ると、残りの時間と、いる人のカテゴリと様子が出る。名前は文字のまま', async () => {
 		const { container } = mount();
 		await fireEvent.click(button(container, i18n.ts._mech._mokumoku._tag.study));
 		await fireEvent.click(button(container, i18n.ts._mech._mokumoku.enter));
@@ -122,6 +122,43 @@ describe('もくもく部屋の画面', () => {
 		expect(api.mock.calls.some(c => c[0] === 'mech/mokumoku/leave')).toBe(true);
 		expect(container.textContent).toContain(i18n.ts._mech._mokumoku.lastWork);
 		expect(container.textContent).not.toContain('bob');
+	});
+
+	test('出るとき、人数は、サーバーに伝えたあとに 1 回だけ読む', async () => {
+		const { container } = mount();
+		await fireEvent.click(button(container, i18n.ts._mech._mokumoku.enter));
+		await vi.advanceTimersByTimeAsync(20 * 1000);
+		api.mockClear();
+		await fireEvent.click(button(container, i18n.ts._mech._mokumoku.leave));
+		await vi.advanceTimersByTimeAsync(10);
+		expect(api.mock.calls.map(c => c[0])).toEqual(['mech/mokumoku/leave', 'mech/mokumoku/show']);
+	});
+
+	test('自分で押さずに外れたときも、人数を 1 回読む', async () => {
+		const { container } = mount();
+		await fireEvent.click(button(container, i18n.ts._mech._mokumoku.enter));
+		await vi.advanceTimersByTimeAsync(50 * 1000);
+		api.mockClear();
+		api.mockResolvedValueOnce({ joined: false, serverTime: iso(Date.now()), members: [] });
+		await vi.advanceTimersByTimeAsync(9 * 1000 + 990);
+		expect(api).not.toHaveBeenCalled();
+		await vi.advanceTimersByTimeAsync(20);
+		expect(joined.value).toBe(false);
+		expect(api.mock.calls.filter(c => c[0] === 'mech/mokumoku/show')).toHaveLength(1);
+	});
+
+	test('8 時間眠っていたら、経過時間・自分の行・投稿の文に入れない', async () => {
+		const { container } = mount();
+		await fireEvent.click(button(container, i18n.ts._mech._mokumoku.timerNone));
+		await fireEvent.click(button(container, i18n.ts._mech._mokumoku.enter));
+		await vi.advanceTimersByTimeAsync(10 * MIN);
+		vi.setSystemTime(T0 + 490 * MIN);
+		// 呼び直すより先に、時計が動く
+		await vi.advanceTimersByTimeAsync(600);
+		expect(container.querySelector('[role=timer]')?.textContent).toMatch(/^10:0\d$/);
+		expect(container.querySelector('li')?.textContent).toContain(i18n.tsx._mech._mokumoku.workingFor({ n: '10' }));
+		await fireEvent.click(button(container, i18n.ts._mech._mokumoku.share));
+		expect(post.mock.calls[0][0].initialText).toContain(i18n.tsx._mech._mokumoku.worked({ tag: i18n.ts._mech._mokumoku._tag.paper, n: '10' }));
 	});
 
 	test('入れなかったら、わけを出して、入る前の画面のまま', async () => {

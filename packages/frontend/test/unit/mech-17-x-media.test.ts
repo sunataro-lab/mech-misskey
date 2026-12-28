@@ -76,7 +76,7 @@ describe('結晶構造の帯', () => {
 		await fireEvent.click(button(view, i18n.ts._mech._model.view3d));
 		await settle();
 		expect(views).toHaveLength(1);
-		for (const s of ['Cs Cl', 'P m -3 m', '4.123(1)', i18n.tsx._mech._cif.atoms({ n: '2' }), i18n.tsx._mech._cif.drawn({ atoms: '9', bonds: '20' })]) expect(text(view)).toContain(s);
+		for (const s of ['Cs Cl', 'P m -3 m', '4.123(1)', i18n.tsx._mech._cif.atoms({ n: '2' }), i18n.tsx._mech._cif.drawn({ atoms: '9', bonds: '8' })]) expect(text(view)).toContain(s);
 		expect([...view.container.querySelectorAll('li')].map(li => li.textContent!.trim())).toEqual(['Cs 1', 'Cl 1']);
 		expect(text(view)).not.toContain(i18n.ts._mech._cif.lacking);
 		await fireEvent.click(button(view, i18n.ts._mech._model.close));
