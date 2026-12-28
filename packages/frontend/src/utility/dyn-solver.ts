@@ -53,7 +53,7 @@ const SOLVE_TOL = 1e-9;
 const SOLVE_MAX = 60;
 /** 棒とピンの速さの目標を反復の中で求め直すのは、変化が前の回のこの割合までに縮む間だけ */
 const AIM_SHRINK = 0.5;
-/** 接触があるときは、この回数のあとは粗い条件で打ち切る */
+/** 接触があるときは、この回数のあとは粗い条件で打ち切る（多く分けたステップでは share 倍） */
 const CONTACT_ITER = 24;
 const CONTACT_TOL = 1e-4;
 /** 棒とピンの連立方程式の対角に足す割合 */
@@ -1072,7 +1072,7 @@ export class DynSim {
 			}
 			for (const g of this.groups) this.fixGroup(g, vx, vy, w, this.jt, this.jj);
 			for (let k = 0; k < this.nc; k++) this.fixContact(k, h);
-			if (this.gap < SOLVE_TOL || (it >= CONTACT_ITER && this.nc > 0 && this.gap < CONTACT_TOL)) break;
+			if (this.gap < SOLVE_TOL || (it >= CONTACT_ITER * this.share && this.nc > 0 && this.gap < CONTACT_TOL)) break;
 		}
 
 		this.oldId.fill(-1);

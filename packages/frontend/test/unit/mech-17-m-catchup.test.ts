@@ -427,6 +427,24 @@ describe('見張り', () => {
 		expect(api).not.toHaveBeenCalled();
 	});
 
+	test.each([
+		['AUTHENTICATION_FAILED', []], ['USER_IS_DELETED', []], ['YOUR_ACCOUNT_SUSPENDED', []],
+		['RATE_LIMIT_EXCEEDED', ['me']], ['INTERNAL_ERROR', ['me']],
+	])('%s で消せなかったとき、やり直すのは %j', async (code, rest) => {
+		localStorage.setItem('miux:mechLastSeen', JSON.stringify({ me: { seen: NOW, saved: NOW } }));
+		c.recordLastSeen(me);
+		await settle();
+		api.mockImplementation(async () => { throw Object.assign(new Error(code), { code }); });
+		c.setCatchupEnabled(false);
+		await settle();
+		expect(unremoved()).toEqual(rest);
+		api.mockClear();
+		await setVisibility('hidden');
+		await setVisibility('visible');
+		// 前の試験で読み込んだ見張りも動くので、送ったかどうかだけを見る
+		expect(calls('i/registry/remove').length > 0).toBe(rest.length > 0);
+	});
+
 	test('オンに戻したら、消し残しを忘れる', async () => {
 		const works = api.getMockImplementation()!;
 		api.mockImplementation(async () => { throw new TypeError('Failed to fetch'); });

@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- 力学の砂場（Mech-Misskey で追加）。計算は画面だけで、サーバーには送らない（共有はノートに JSON のファイルを添えて） -->
 <template>
-<PageWithHeader>
+<PageWithHeader @pointerdown.capture="claimKeys" @focusin.capture="claimKeys" @keydown.capture="claimKeys">
 	<div class="_spacer" style="--MI_SPACER-w: 1100px;">
 		<div class="_gaps">
 			<!-- サンプル -->
@@ -180,6 +180,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 </PageWithHeader>
 </template>
+
+<script lang="ts">
+/** キー操作を受けられる画面（本体とウィンドウなど）。最後に触ったものが末尾で、末尾の 1 つだけが受ける */
+const keyScreens: symbol[] = [];
+</script>
 
 <script lang="ts" setup>
 import { computed, nextTick, onActivated, onDeactivated, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
@@ -902,6 +907,7 @@ function isOnScreen([x, y]: Vec): boolean {
 }
 
 function onKeydown(ev: KeyboardEvent): void {
+	if (keyScreens.at(-1) !== keyScreen) return;
 	const target = ev.target as HTMLElement | null;
 	if (target != null && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
 	if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z') {
@@ -1050,13 +1056,30 @@ async function share(): Promise<void> {
 /** キー操作と、別の画面の保存の知らせを受けるか。ほかのページに移ってページが残っている間（KeepAlive）は受けない */
 let listening = false;
 
+const keyScreen = Symbol();
+
+function releaseKeys(): void {
+	const i = keyScreens.indexOf(keyScreen);
+	if (i >= 0) keyScreens.splice(i, 1);
+}
+
+/** 触ったか開いたので、キー操作をこの画面で受ける */
+function claimKeys(): void {
+	if (!listening || keyScreens.at(-1) === keyScreen) return;
+	releaseKeys();
+	keyScreens.push(keyScreen);
+}
+
 function listen(on: boolean): void {
 	if (on === listening) return;
 	listening = on;
 	if (on) {
+		claimKeys();
 		window.addEventListener('keydown', onKeydown);
 		stored.start();
 	} else {
+		// 残った画面のうち、最後に触ったものが受ける
+		releaseKeys();
 		window.removeEventListener('keydown', onKeydown);
 		stored.stop();
 	}

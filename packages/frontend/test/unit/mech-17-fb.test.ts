@@ -185,6 +185,92 @@ describe('力学の砂場', () => {
 		expect(saved().title).toBe('main');
 	});
 
+	const key = (init: KeyboardEventInit, on: EventTarget = window) => on.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
+	const g = () => saved().g[1];
+
+	test('2 つの画面で開いても、Ctrl+Z と Ctrl+Y は最後に触った画面だけが受ける', async () => {
+		window.localStorage.setItem(KEY, serializeDyn(ball('x')));
+		const a = render(XDynamics, { global });
+		const b = render(XDynamics, { global });
+		await fireEvent.click(b.container.querySelector('[data-gravity="moon"]')!);
+		await fireEvent.click(b.container.querySelector('[data-gravity="none"]')!);
+		const seen = [g()];
+		for (const init of [{ key: 'z' }, { key: 'z' }, { key: 'z' }, { key: 'y' }, { key: 'Z', shiftKey: true }]) {
+			key({ ctrlKey: true, ...init });
+			await nextTick();
+			seen.push(g());
+		}
+		expect(seen).toEqual([0, -1.62, -9.8, -9.8, -1.62, 0]);
+		// 触った画面に移る。相手から届いた分は、元に戻す 1 回
+		await fireEvent.pointerDown(a.container.querySelector('canvas')!, { button: 2 });
+		key({ key: 'z', ctrlKey: true });
+		await nextTick();
+		expect(g()).toBe(-9.8);
+	});
+
+	test('Delete と Esc は、最後に触った画面で選んだ物だけに効く', async () => {
+		const two = [-3, 3].reduce<DynDoc>((d, x) => {
+			const r = addBody(d, { kind: 'circle', r: 0.5 }, x, 2, { m: 1, fixed: false });
+			if (!r.ok) throw new Error(r.reason);
+			return r.doc;
+		}, emptyDyn());
+		window.localStorage.setItem(KEY, serializeDyn(two));
+		/** 図の十字を端まで動かしながら、当たったものを選ぶ */
+		const select = async (root: Element, dir: string) => {
+			const stage = root.querySelector('canvas')!.closest('[tabindex]') as HTMLElement;
+			stage.focus();
+			for (let i = 0; i < 200 && icon(root, 'ti-trash').length === 0; i++) {
+				await fireEvent.keyDown(stage, { key: dir });
+				await fireEvent.keyDown(stage, { key: 'Enter' });
+			}
+			stage.blur();
+			expect(icon(root, 'ti-trash')).toHaveLength(1);
+		};
+		const a = render(XDynamics, { global });
+		const b = render(XDynamics, { global });
+		await select(a.container, 'ArrowLeft');
+		await select(b.container, 'ArrowRight');
+		// フォーカスが入ると、その画面に移る
+		await fireEvent.focusIn(a.container.querySelector('[data-gravity="moon"]')!);
+		key({ key: 'Escape' });
+		await nextTick();
+		expect([a, b].map(r => icon(r.container, 'ti-trash').length)).toEqual([0, 1]);
+		key({ key: 'Delete' });
+		await nextTick();
+		expect(saved().bodies).toHaveLength(2);
+		await fireEvent.pointerDown(b.container.querySelector('[data-gravity="moon"]')!);
+		key({ key: 'Delete' });
+		await nextTick();
+		expect(saved().bodies.map(x => x.x)).toEqual([-3]);
+	});
+
+	test('最後に触った画面を閉じるか、裏に回ったら、残った画面がキーを受ける', async () => {
+		window.localStorage.setItem(KEY, serializeDyn(ball('x')));
+		const a = render(XDynamics, { global });
+		const b = render(XDynamics, { global });
+		await fireEvent.click(b.container.querySelector('[data-gravity="moon"]')!);
+		b.unmount();
+		key({ key: 'z', ctrlKey: true });
+		await nextTick();
+		expect(g()).toBe(-9.8);
+		key({ key: 'y', ctrlKey: true });
+		await nextTick();
+		expect(g()).toBe(-1.62);
+		const { at } = pages('own');
+		at.value = 'note';
+		await nextTick();
+		key({ key: 'z', ctrlKey: true });
+		await nextTick();
+		expect(g()).toBe(-9.8);
+		// 裏から戻ったら、戻った画面が受ける（届いた分を 1 回で戻す）
+		at.value = 'own';
+		await nextTick();
+		key({ key: 'z', ctrlKey: true });
+		await nextTick();
+		expect(g()).toBe(-1.62);
+		a.unmount();
+	});
+
 	test('知らせが届く前に上書きした別のタブの保存は、「元に戻す」で戻せる', async () => {
 		const { container } = open(ball('mine'));
 		window.localStorage.setItem(KEY, serializeDyn(ball('theirs')));
@@ -421,9 +507,67 @@ describe('自分の翼', () => {
 		await fireEvent.click(button(i18n.ts._mech._wing.openBest));
 		expect([span(), kept()]).toEqual([2, [2.5]]);
 		await fireEvent.click(button(i18n.ts._mech._wing.reset));
-		// 初めの設計は残さない
+		// 初めの設計は残さない。記録から開いただけの翼も、記録からまた開けるので残さない
 		await fireEvent.click(button(i18n.ts._mech._wing.openBest));
-		expect([span(), kept()]).toEqual([2, [2, 2.5]]);
+		expect([span(), kept()]).toEqual([2, [2.5]]);
+		// 直せば残る
+		await fireEvent.click(plus(container));
+		await fireEvent.click(button(i18n.ts._mech._wing.openBest));
+		expect([span(), kept()]).toEqual([2, [2.05, 2.5]]);
+	});
+
+	test('記録の翼を順に開いて見ても、自分の翼の控えが残る', async () => {
+		window.localStorage.setItem(KEY, code({ span: 2.5 }));
+		window.localStorage.setItem('miux:mechGliderTab', 'wing');
+		const spans = [1, 1.1, 1.2, 1.3, 1.4, 1.5];
+		const keys = ['far', 'far-wind', 'long', 'long-wind', 'aim', 'aim-wind'];
+		window.localStorage.setItem('miux:mechWingBest', JSON.stringify(Object.fromEntries(keys.map((k, i) => [k, { value: 5, wing: code({ span: spans[i] }) }]))));
+		const { container } = render(XGlider, { global });
+		const open = () => [...container.querySelectorAll('button')].filter(b => b.textContent!.trim() === i18n.ts._mech._wing.openBest);
+		expect(open()).toHaveLength(6);
+		for (let i = 0; i < 6; i++) await fireEvent.click(open()[i]);
+		expect([span(), kept()]).toEqual([1.5, [2.5]]);
+	});
+
+	test('自分の翼が最高の記録と同じでも、リンクの翼に替えるときは控える（記録は、あとで塗り替わる）', async () => {
+		window.localStorage.setItem(KEY, code({ span: 2.5 }));
+		window.localStorage.setItem('miux:mechWingBest', JSON.stringify({ far: { value: 50, wing: code({ span: 2.5 }) } }));
+		await edit(code({ span: 1 }));
+		expect([span(), kept()]).toEqual([1.05, [2.5]]);
+	});
+
+	test('控えが 5 個あるときに戻しても、ほかの控えは消えない。元に戻しても、戻した翼が残る', async () => {
+		window.localStorage.setItem(KEY, code({ span: 2.5 }));
+		window.localStorage.setItem('miux:mechGliderTab', 'wing');
+		window.localStorage.setItem(KEPT_KEY, JSON.stringify([1.1, 1.2, 1.3, 1.4, 1.5].map((s, i) => ({ wing: code({ span: s }), at: 1e12 - i }))));
+		const { container } = render(XGlider, { global });
+		await fireEvent.click(act(container, 'restore-kept'));
+		(popupMenu.mock.calls[0][0] as { action: () => void }[])[2].action();
+		await nextTick();
+		expect([span(), kept()]).toEqual([1.3, [2.5, 1.1, 1.2, 1.4, 1.5]]);
+		await fireEvent.click(undo(container));
+		expect([span(), kept()]).toEqual([2.5, [1.3, 1.1, 1.2, 1.4, 1.5]]);
+	});
+
+	test('読めない保存は、別のキーに移してから上書きする。移せなければ上書きしない', async () => {
+		const newer = '2' + code({ span: 2.5 }).slice(1);
+		expect(decodeWing(newer)).toBeNull();
+		window.localStorage.setItem(KEY, newer);
+		window.localStorage.setItem('miux:mechGliderTab', 'wing');
+		const full = fillStorage(k => k === 'miux:mechWingUnreadable');
+		const { container } = render(XGlider, { global });
+		await fireEvent.click(plus(container));
+		await fireEvent.click(plus(container));
+		expect(window.localStorage.getItem(KEY)).toBe(newer);
+		expect(toast.mock.calls).toEqual([[i18n.ts._mech._sandbox.notSaved]]);
+		full.mockRestore();
+		await fireEvent.click(plus(container));
+		expect(window.localStorage.getItem('miux:mechWingUnreadable')).toBe(newer);
+		expect(span()).toBe(Number((DEFAULT_WING.span + 0.15).toFixed(2)));
+		// 開いているあいだに、別のタブの新しい版が書いたとき
+		window.localStorage.setItem(KEY, newer + 'x');
+		await fireEvent.click(plus(container));
+		expect(window.localStorage.getItem('miux:mechWingUnreadable')).toBe(newer + 'x');
 	});
 
 	test('読めない控えは捨てる', async () => {

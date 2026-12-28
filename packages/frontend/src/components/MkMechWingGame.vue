@@ -193,6 +193,8 @@ const DESIGN_KEY = 'miux:mechWing';
 const KEPT_KEY = 'miux:mechWingKept';
 /** 控えの数。画面の文（sharedDesign と keptCount）にも書いてある */
 const KEPT_LIMIT = 5;
+/** 読めなかった保存の退避先（次に読めないものが来たら置き換わる） */
+const UNREADABLE_KEY = 'miux:mechWingUnreadable';
 const BEST_KEY = 'miux:mechWingBest';
 const UNDO_LIMIT = 50;
 /** 同じ値を続けて動かしたとき、元に戻す 1 回分にまとめる間隔 [ms] */
@@ -221,6 +223,10 @@ let lastChange = { key: '', at: 0 };
 let saved: string | null = null;
 /** 別の設計に置き換えたが、前の自分の翼をまだ控えていない */
 let keepPending = false;
+/** 最高の記録から開いた設計。直していなければ、記録からまた開けるので控えない */
+let fromRecord: WingDesign | null = null;
+/** 控えから戻した設計。それを「元に戻す」と、画面のどこにも残らなくなるので、また控える */
+let fromKept: WingDesign | null = null;
 
 const stored = watchStored(key => {
 	if (active && (key === DESIGN_KEY || key === KEPT_KEY)) syncSaved();
@@ -262,7 +268,7 @@ function backToMine() {
 const notStored = new Set<string>();
 
 /** 端末に書く。書けなければ知らせて false（書けるようになるまで 1 回だけ） */
-function store(key: typeof DESIGN_KEY | typeof BEST_KEY | typeof KEPT_KEY, value: string): boolean {
+function store(key: typeof DESIGN_KEY | typeof BEST_KEY | typeof KEPT_KEY | typeof UNREADABLE_KEY, value: string): boolean {
 	try {
 		miLocalStorage.setItem(key, value);
 		notStored.delete(key);
@@ -280,6 +286,8 @@ function save() {
 	// 前の自分の翼を控えられないうちは、上書きしない
 	if (keepPending && !keepMine()) return;
 	const now = miLocalStorage.getItem(DESIGN_KEY);
+	// 読めない保存（新しい版の形など）は、移してから上書きする
+	if (now != null && decodeWing(now) == null && !store(UNREADABLE_KEY, now)) return;
 	const other = keepPending || now === saved ? null : decodeWing(now);
 	keepPending = false;
 	const text = encodeWing({ design: design.value, mode: mode.value, wind: wind.value });
@@ -341,8 +349,11 @@ function keepMine(): boolean {
 	const now = miLocalStorage.getItem(DESIGN_KEY);
 	const mine = decodeWing(now)?.design;
 	if (now == null || mine == null || sameDesign(mine, DEFAULT_WING) || sameDesign(mine, design.value)) return true;
-	const rest = readKept().filter(k => !sameDesign(decodeWing(k.wing)!.design, mine));
-	const next = [{ wing: now, at: Date.now() }, ...rest].slice(0, KEPT_LIMIT);
+	if (fromRecord != null && sameDesign(mine, fromRecord) && Object.values(loadBests()).some(b => sameDesign(decodeWing(b.wing)!.design, mine))) return true;
+	const same = (k: Kept, d: WingDesign) => sameDesign(decodeWing(k.wing)!.design, d);
+	let next = [{ wing: now, at: Date.now() }, ...readKept().filter(k => !same(k, mine))];
+	// 多すぎれば、これから開く設計と同じ控えを先に外す
+	if (next.length > KEPT_LIMIT) next = next.filter(k => !same(k, design.value)).slice(0, KEPT_LIMIT);
 	if (!store(KEPT_KEY, JSON.stringify(next))) return false;
 	kept.value = next;
 	stored.notify(KEPT_KEY);
@@ -356,6 +367,7 @@ function restoreKept(setup: WingSetup) {
 	settle();
 	mode.value = setup.mode;
 	wind.value = setup.wind;
+	fromKept = setup.design;
 	replaceDesign(setup.design, true);
 	draw();
 }
@@ -418,7 +430,7 @@ function undo() {
 	if (prev == null || busy.value) return;
 	undoStack.value = undoStack.value.slice(0, -1);
 	settle();
-	replaceDesign(prev);
+	replaceDesign(prev, fromKept != null && sameDesign(fromKept, design.value));
 }
 
 function onFoil(side: 'upper' | 'lower', points: FourPoints, key: string) {
@@ -539,7 +551,10 @@ function openBest(wing: string) {
 	if (setup == null || busy.value) return;
 	mode.value = setup.mode;
 	wind.value = setup.wind;
-	change(setup.design, '', true);
+	if (!sameDesign(setup.design, design.value)) {
+		change(setup.design, '', true);
+		fromRecord = setup.design;
+	}
 	clearFlight();
 	save();
 }

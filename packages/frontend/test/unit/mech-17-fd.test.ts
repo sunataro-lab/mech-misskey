@@ -45,6 +45,34 @@ describe('先が重い二重振り子は、60 秒たってもエネルギーが�
 	});
 });
 
+test('速いモーターが同じ場面にあっても、積み箱の接触の反復は 1 コマ 2,000 回まで。箱はずれない', () => {
+	const d: DynDoc = {
+		...emptyDyn(), g: [0, -G],
+		bodies: [
+			body('floor', { shape: { kind: 'box', w: 60, h: 1 }, y: -0.5, fixed: true }),
+			...Array.from({ length: 12 }, (_, i) => body(`s${i}`, { shape: { kind: 'box', w: 0.4, h: 0.3 }, x: 1 + (i % 4) * 0.45, y: 0.15 + 0.3 * Math.floor(i / 4) })),
+			body('rotor', { shape: { kind: 'box', w: 1, h: 0.05 }, x: -6, y: 3 }),
+		],
+		pins: [{ id: 'm', a: { body: null, x: -6.5, y: 3 }, b: { body: 'rotor', x: -0.5, y: 0 }, motor: { w: 45, T: 100 } }],
+	};
+	expect(dynProblems(d)).toEqual([]);
+	const sim = new DynSim(d);
+	const fix = vi.spyOn(DynSim.prototype as unknown as { fixContact(k: number, h: number): void }, 'fixContact');
+	let most = 0;
+	for (let i = 0; i < 120; i++) {
+		fix.mockClear();
+		sim.step();
+		// 1 つ目の接触を何回直したか
+		most = Math.max(most, fix.mock.calls.filter(c => c[0] === 0).length);
+	}
+	fix.mockRestore();
+	expect(sim.status).toBe('ok');
+	expect(sim.body(13).w).toBeCloseTo(45, 1);
+	expect(most).toBeGreaterThan(0);
+	expect(most).toBeLessThanOrEqual(2000);
+	for (let i = 1; i <= 12; i++) expect(Math.hypot(sim.body(i).x - d.bodies[i].x, sim.body(i).y - d.bodies[i].y)).toBeLessThan(1e-5);
+});
+
 /** 床の上の箱と、先に重いおもりの付いた軽い鎖（水平から放すと、振り切れて棒がずれる） */
 function whip(): DynDoc {
 	const n = 10;

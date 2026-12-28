@@ -259,14 +259,17 @@ async function readRemote(): Promise<number | null> {
 		const value: unknown = await misskeyApi('i/registry/get', REGISTRY);
 		return typeof value === 'number' ? value : null;
 	} catch (err) {
-		if (isNoSuchKey(err)) return null;
+		if (errorCode(err) === 'NO_SUCH_KEY') return null;
 		throw err;
 	}
 }
 
-function isNoSuchKey(err: unknown): boolean {
-	return typeof err === 'object' && err != null && 'code' in err && err.code === 'NO_SUCH_KEY';
+function errorCode(err: unknown): string | null {
+	return typeof err === 'object' && err != null && 'code' in err && typeof err.code === 'string' ? err.code : null;
 }
+
+/** 消すのをやり直しても変わらない失敗: もう無いか、そのアカウントやトークンが使えなくなっている */
+const NOT_REMOVABLE = ['NO_SUCH_KEY', 'AUTHENTICATION_FAILED', 'CREDENTIAL_REQUIRED', 'PERMISSION_DENIED', 'USER_IS_DELETED', 'YOUR_ACCOUNT_SUSPENDED'];
 
 /** 送っている途中の時刻 */
 let saving: Promise<unknown> = Promise.resolve();
@@ -293,7 +296,8 @@ async function removeEach(userIds: string[]): Promise<void> {
 			await misskeyApi('i/registry/remove', { ...REGISTRY }, token);
 		} catch (err) {
 			// 通信が切れているときなどは覚えたままにして、次に見たときにやり直す
-			if (!isNoSuchKey(err)) return;
+			const code = errorCode(err);
+			if (code == null || !NOT_REMOVABLE.includes(code)) return;
 		}
 		writeUnremoved(readUnremoved().filter(id => id !== userId));
 	};
