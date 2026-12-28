@@ -596,10 +596,18 @@ export const ROUTE_DEF = [{
 	component: page(() => import('@/pages/drop-and-fusion.vue')),
 	loginRequired: true,
 }, {
-	// Mech-Misskey: グライダーの滑空のゲーム（計算は画面だけ。記録の共有はノートで、ログインしているときだけ）
+	// Mech-Misskey: グライダーの滑空のゲーム（?wing=… は共有された自分の翼の設計。計算は画面だけ。記録の共有はノートで、ログインしているときだけ）
 	path: '/mech-glider',
 	component: page(() => import('@/pages/mech-glider.vue')),
+	query: {
+		wing: 'wing',
+	},
 	loginRequired: false,
+}, {
+	// Mech-Misskey: もくもく部屋（作業中の人の一覧とタイマー。Redis だけに置く）
+	path: '/mech-mokumoku',
+	component: page(() => import('@/pages/mech-mokumoku.vue')),
+	loginRequired: true,
 }, {
 	// Mech-Misskey: 工房（機械の遊び場と、製図・計算の MFM の入口）
 	path: '/mech-lab',
@@ -619,6 +627,14 @@ export const ROUTE_DEF = [{
 	component: page(() => import('@/pages/mech-sandbox.vue')),
 	query: {
 		puzzle: 'puzzle',
+	},
+	loginRequired: false,
+}, {
+	// Mech-Misskey: 力学の砂場（?open=handoff は添付の帯から。計算は画面だけ。共有はノートで、ログインしているときだけ）
+	path: '/mech-dynamics',
+	component: page(() => import('@/pages/mech-dynamics.vue')),
+	query: {
+		open: 'open',
 	},
 	loginRequired: false,
 }, {

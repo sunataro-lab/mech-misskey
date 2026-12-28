@@ -16807,6 +16807,400 @@ export interface Locale extends ILocale {
              * プラントルの揚力線理論をフーリエ級数で解いています（後退角・ねじり・失速は入れていません）。楕円の分布に近いほど e が 1 に近く、誘導抗力が小さくなります。迎角が大きいと実際の翼は失速し、揚力はこの値より小さくなります
              */
             "note": string;
+            /**
+             * NACA で飛ばす
+             */
+            "tabNaca": string;
+            /**
+             * 自分の翼
+             */
+            "tabWing": string;
+            /**
+             * 翼型の線を引っ張って自分の翼を作り、丘の上から投げます。重心と尾翼が合っていないと、まっすぐ飛びません
+             */
+            "description": string;
+            /**
+             * リンクの翼を開いています。直すと自分の翼として保存し、前に保存した翼は置き換わります。直すまでは記録を残しません
+             */
+            "sharedDesign": string;
+            /**
+             * このリンクの翼は読めませんでした。自分の翼を表示しています
+             */
+            "badLink": string;
+            /**
+             * 自分の翼に戻す
+             */
+            "backToMine": string;
+            /**
+             * ゲームの種類
+             */
+            "mode": string;
+            "_mode": {
+                /**
+                 * 遠くへ
+                 */
+                "far": string;
+                /**
+                 * 長く
+                 */
+                "long": string;
+                /**
+                 * ねらった所へ
+                 */
+                "aim": string;
+            };
+            "_modeNote": {
+                /**
+                 * 丘の下の、できるだけ遠い所に着地させます
+                 */
+                "far": string;
+                /**
+                 * できるだけ長く飛ばします
+                 */
+                "long": string;
+                /**
+                 * {n} m の旗の、できるだけ近くに着地させます
+                 */
+                "aim": ParameterizedString<"n">;
+            };
+            /**
+             * 風
+             */
+            "wind": string;
+            /**
+             * 風なし
+             */
+            "windNone": string;
+            /**
+             * 向かい風 {n} m/s
+             */
+            "windHead": ParameterizedString<"n">;
+            /**
+             * 翼型
+             */
+            "airfoil": string;
+            /**
+             * 丸い点を上下に引っ張ると、線の形が変わります。点を選んで矢印キーでも動かせます
+             */
+            "airfoilNote": string;
+            /**
+             * 翼型の図。最大の厚み {t}%、最大のキャンバー {c}%
+             */
+            "airfoilFig": ParameterizedString<"t" | "c">;
+            /**
+             * 上面の点 {n}（前縁から {x}%）
+             */
+            "upperPoint": ParameterizedString<"n" | "x">;
+            /**
+             * 下面の点 {n}（前縁から {x}%）
+             */
+            "lowerPoint": ParameterizedString<"n" | "x">;
+            /**
+             * 翼弦の {v}%
+             */
+            "heightValue": ParameterizedString<"v">;
+            /**
+             * 最大の厚み
+             */
+            "thickness": string;
+            /**
+             * 最大のキャンバー
+             */
+            "camber": string;
+            /**
+             * {v}%（前縁から {x}%）
+             */
+            "atPosition": ParameterizedString<"v" | "x">;
+            /**
+             * 主翼
+             */
+            "wingSection": string;
+            /**
+             * 重心と尾翼
+             */
+            "balanceSection": string;
+            /**
+             * 投げ方
+             */
+            "launchSection": string;
+            "_param": {
+                /**
+                 * 翼幅
+                 */
+                "span": string;
+                /**
+                 * 翼の付け根の長さ
+                 */
+                "root": string;
+                /**
+                 * テーパー比（翼端 ÷ 付け根）
+                 */
+                "taper": string;
+                /**
+                 * 重心の位置（平均空力翼弦の前縁から）
+                 */
+                "cg": string;
+                /**
+                 * 水平尾翼の面積（主翼に対する比）
+                 */
+                "tailArea": string;
+                /**
+                 * 主翼から尾翼までの距離
+                 */
+                "tailArm": string;
+                /**
+                 * 水平尾翼の角度（主翼に対して）
+                 */
+                "tailAngle": string;
+                /**
+                 * 投げる速さ
+                 */
+                "speed": string;
+                /**
+                 * 投げる角度
+                 */
+                "angle": string;
+            };
+            "_paramNote": {
+                /**
+                 * 後ろにすると頭が上がりやすく、後ろすぎると宙返りして落ちます。前すぎると急降下します
+                 */
+                "cg": string;
+                /**
+                 * マイナスにすると頭が上がります
+                 */
+                "tailAngle": string;
+            };
+            /**
+             * 上から見た機体。翼幅 {b} m、アスペクト比 {ar}
+             */
+            "planFig": ParameterizedString<"b" | "ar">;
+            /**
+             * 重心
+             */
+            "legendCg": string;
+            /**
+             * 中立点
+             */
+            "legendNp": string;
+            /**
+             * 機体の値
+             */
+            "spec": string;
+            /**
+             * 静安定の余裕
+             */
+            "staticMargin": string;
+            "_stability": {
+                /**
+                 * 不安定（重心が中立点より後ろ）
+                 */
+                "unstable": string;
+                /**
+                 * 余裕が小さい
+                 */
+                "low": string;
+                /**
+                 * 安定
+                 */
+                "good": string;
+                /**
+                 * 頭が重く、曲がりにくい
+                 */
+                "high": string;
+            };
+            /**
+             * 重さ
+             */
+            "mass": string;
+            /**
+             * （うち、重心を合わせるおもり {n} g）
+             */
+            "ballast": ParameterizedString<"n">;
+            /**
+             * 翼面荷重
+             */
+            "loading": string;
+            /**
+             * アスペクト比
+             */
+            "aspect": string;
+            /**
+             * 滑空比（釣り合ったとき）
+             */
+            "glideRatio": string;
+            /**
+             * {r}（{v} m/s）
+             */
+            "glideAt": ParameterizedString<"r" | "v">;
+            /**
+             * 失速の手前で釣り合う迎角がありません
+             */
+            "noTrim": string;
+            /**
+             * 桁の曲げ応力（許容に対する比）
+             */
+            "spar": string;
+            /**
+             * この速さで投げると翼が折れます。翼幅を縮める、翼を厚くする、付け根を長くする、投げる速さを下げる、のどれかで直ります
+             */
+            "broken": string;
+            /**
+             * この形は飛ばせません
+             */
+            "cannotFly": string;
+            "_problem": {
+                /**
+                 * 上面と下面が交わっています
+                 */
+                "cross": string;
+                /**
+                 * 前縁がとがりすぎているか、裏返っています。いちばん前の点を上下に離してください
+                 */
+                "nose": string;
+                /**
+                 * 薄すぎます。最大の厚みを {min}% 以上にしてください
+                 */
+                "thin": ParameterizedString<"min">;
+                /**
+                 * 厚すぎます。最大の厚みを {max}% 以下にしてください
+                 */
+                "thick": ParameterizedString<"max">;
+                /**
+                 * 後縁の近くで、上面と下面が入れ替わっています
+                 */
+                "tail": string;
+                /**
+                 * この形のまわりの流れを計算できませんでした
+                 */
+                "unsolved": string;
+                /**
+                 * 揚力の傾きが、計算できる範囲の外です
+                 */
+                "slope": string;
+                /**
+                 * 反りが強すぎて、計算できる範囲の外です
+                 */
+                "zeroLift": string;
+                /**
+                 * アスペクト比を {min} 以上、{max} 以下にしてください
+                 */
+                "aspect": ParameterizedString<"min" | "max">;
+                /**
+                 * 尾翼が主翼に重なっています。尾翼までの距離を長くしてください
+                 */
+                "overlap": string;
+            };
+            /**
+             * 飛ばす
+             */
+            "launch": string;
+            /**
+             * もう一度
+             */
+            "again": string;
+            /**
+             * 結果を見る
+             */
+            "skip": string;
+            /**
+             * 最初の形に戻す
+             */
+            "reset": string;
+            /**
+             * 元に戻す
+             */
+            "undo": string;
+            /**
+             * ノートで共有
+             */
+            "share": string;
+            /**
+             * 丘の上のグライダー
+             */
+            "stageFig": string;
+            /**
+             * 飛んだ跡。距離 {d} m、{t} 秒
+             */
+            "flightFig": ParameterizedString<"d" | "t">;
+            /**
+             * 旗から {n} m
+             */
+            "missBy": ParameterizedString<"n">;
+            /**
+             * 目標
+             */
+            "targetFlag": string;
+            /**
+             * 最高
+             */
+            "bestFlag": string;
+            /**
+             * 最高記録！
+             */
+            "newBest": string;
+            /**
+             * 宙返り {n} 回
+             */
+            "loops": ParameterizedString<"n">;
+            /**
+             * 失速しました
+             */
+            "stalled": string;
+            /**
+             * {n} 秒で打ち切りました
+             */
+            "timedOut": ParameterizedString<"n">;
+            /**
+             * 最高の記録
+             */
+            "bests": string;
+            /**
+             * まだ記録がありません
+             */
+            "noRecord": string;
+            /**
+             * この翼を開く
+             */
+            "openBest": string;
+            /**
+             * 遊び方
+             */
+            "howToPlay": string;
+            /**
+             * 翼型の点を引っ張り、翼幅や重心をスライダーで決めます
+             */
+            "howToPlay1": string;
+            /**
+             * 静安定の余裕を見ます。5% から 25% くらいが素直に飛びます
+             */
+            "howToPlay2": string;
+            /**
+             * 上下に波打つときは、投げる速さを滑空の速さに近づけるか、重心を少し前にします
+             */
+            "howToPlay3": string;
+            /**
+             * 重すぎる翼は速く落ち、細長い翼はよく滑空しますが、折れやすくなります
+             */
+            "howToPlay4": string;
+            /**
+             * 翼型は渦パネル法、翼は揚力線理論、飛び方は前後・上下・縦の回転の 3 自由度で計算しています。失速と抗力は簡易のモデルで、材料の重さと桁の強さはこの遊びのための目安の値です。左右の傾きと、小さい翼で流れがはがれやすくなる効果は入っていません
+             */
+            "model": string;
+            "_shareText": {
+                /**
+                 * 自分の翼のグライダーで {n} m 飛びました（{wind}）
+                 */
+                "far": ParameterizedString<"n" | "wind">;
+                /**
+                 * 自分の翼のグライダーで {n} 秒飛びました（{wind}）
+                 */
+                "long": ParameterizedString<"n" | "wind">;
+                /**
+                 * 自分の翼のグライダーを {target} m の旗から {n} m の所に着地させました（{wind}）
+                 */
+                "aim": ParameterizedString<"target" | "n" | "wind">;
+            };
         };
         "_mixrule": {
             /**
@@ -20739,6 +21133,14 @@ export interface Locale extends ILocale {
                  * ポンプ・水車の比速度
                  */
                 "specspeed": string;
+                /**
+                 * フィルタ・オペアンプの回路
+                 */
+                "circuit": string;
+                /**
+                 * 不連続繊維の複合材料の弾性率
+                 */
+                "shortfiber": string;
             };
             /**
              * 名前でフィルタ
@@ -20869,6 +21271,10 @@ export interface Locale extends ILocale {
                  * 流体機械・エネルギー
                  */
                 "turbomachinery": string;
+                /**
+                 * 電気回路
+                 */
+                "electric": string;
             };
             /**
              * 数式の書き方
@@ -20928,6 +21334,14 @@ export interface Locale extends ILocale {
              * 文章・計算・グラフ・図を並べて、値を変えると全部が計算し直されるノートブックを作ります。ノートに添付できます
              */
             "notebookDesc": string;
+            /**
+             * 物体・ばね・ダンパ・棒・ピン・モーターを置いて動かし、位置・速さ・エネルギーのグラフを見ます。ノートに添付できます
+             */
+            "dynamicsDesc": string;
+            /**
+             * いま作業している人が集まる部屋。札とタイマーを選んで、それぞれの作業を進めます
+             */
+            "mokumokuDesc": string;
         };
         "_recap": {
             /**
@@ -27237,6 +27651,1120 @@ export interface Locale extends ILocale {
              * 圧縮してからアップロードします
              */
             "compressOnUpload": string;
+        };
+        "_dyn": {
+            /**
+             * 力学の砂場
+             */
+            "title": string;
+            /**
+             * サンプル
+             */
+            "samples": string;
+            "_sample": {
+                "mass": {
+                    /**
+                     * ばねと質量
+                     */
+                    "title": string;
+                    /**
+                     * ばねでつるしたおもりの振動
+                     */
+                    "description": string;
+                };
+                "coupled": {
+                    /**
+                     * 2 自由度の連成振動
+                     */
+                    "title": string;
+                    /**
+                     * ばねでつないだ 2 つのおもりの間で、振動が行き来します
+                     */
+                    "description": string;
+                };
+                "absorber": {
+                    /**
+                     * 動吸振器
+                     */
+                    "title": string;
+                    /**
+                     * 小さなおもりとばねを付けて、大きな物体の揺れを減らします
+                     */
+                    "description": string;
+                };
+                "pendulum": {
+                    /**
+                     * 二重振り子
+                     */
+                    "title": string;
+                    /**
+                     * 始めの角度をわずかに変えるだけで、動きが大きく変わります
+                     */
+                    "description": string;
+                };
+                "slope": {
+                    /**
+                     * 斜面と摩擦
+                     */
+                    "title": string;
+                    /**
+                     * 摩擦係数の違う物体を斜面に置き、滑り方を比べます
+                     */
+                    "description": string;
+                };
+                "cradle": {
+                    /**
+                     * ニュートンのゆりかご
+                     */
+                    "title": string;
+                    /**
+                     * 端の球を当てると、反対の端の球が飛び出します
+                     */
+                    "description": string;
+                };
+                "fourbar": {
+                    /**
+                     * モーターで回すリンク
+                     */
+                    "title": string;
+                    /**
+                     * モーターの回転を、4 節リンクで往復の揺れに変えます
+                     */
+                    "description": string;
+                };
+                "cart": {
+                    /**
+                     * サスペンションの付いた台車
+                     */
+                    "title": string;
+                    /**
+                     * ばねとダンパで車輪を支えた台車が、段差を越えます
+                     */
+                    "description": string;
+                };
+            };
+            "kind": {
+                /**
+                 * 円
+                 */
+                "circle": string;
+                /**
+                 * 長方形
+                 */
+                "box": string;
+                /**
+                 * 多角形
+                 */
+                "poly": string;
+                /**
+                 * ばね・ダンパ
+                 */
+                "spring": string;
+                /**
+                 * 棒
+                 */
+                "rod": string;
+                /**
+                 * ピン
+                 */
+                "pin": string;
+                /**
+                 * 力
+                 */
+                "force": string;
+            };
+            /**
+             * 半径
+             */
+            "radius": string;
+            /**
+             * 幅
+             */
+            "width": string;
+            /**
+             * 高さ
+             */
+            "height": string;
+            /**
+             * 質量
+             */
+            "mass": string;
+            /**
+             * 角度
+             */
+            "angle": string;
+            /**
+             * 初速度 x
+             */
+            "vx": string;
+            /**
+             * 初速度 y
+             */
+            "vy": string;
+            /**
+             * 初めの角速度
+             */
+            "spin": string;
+            /**
+             * 摩擦係数
+             */
+            "friction": string;
+            /**
+             * 反発係数
+             */
+            "restitution": string;
+            /**
+             * 固定する（床・壁・斜面）
+             */
+            "fixed": string;
+            /**
+             * 色
+             */
+            "color": string;
+            /**
+             * ばね定数 k
+             */
+            "stiffness": string;
+            /**
+             * 減衰係数 c
+             */
+            "damping": string;
+            /**
+             * 自然長
+             */
+            "naturalLength": string;
+            /**
+             * いまの長さ {length} m
+             */
+            "lengthNow": ParameterizedString<"length">;
+            /**
+             * 自然長をいまの長さにする
+             */
+            "relax": string;
+            /**
+             * モーターで回す
+             */
+            "motor": string;
+            /**
+             * 回転数（反時計回りが正）
+             */
+            "motorSpeed": string;
+            /**
+             * 最大トルク
+             */
+            "motorTorque": string;
+            /**
+             * 大きさ
+             */
+            "forceSize": string;
+            /**
+             * 力の向きを物体と一緒に回す
+             */
+            "follow": string;
+            /**
+             * 地面
+             */
+            "ground": string;
+            /**
+             * {a} と {b} をつないでいます
+             */
+            "connects": ParameterizedString<"a" | "b">;
+            /**
+             * {name} にかかります
+             */
+            "actsOn": ParameterizedString<"name">;
+            /**
+             * {name}は {min} から {max} までの値にしてください
+             */
+            "rangeOf": ParameterizedString<"name" | "min" | "max">;
+            /**
+             * 重力加速度
+             */
+            "gravity": string;
+            "_gravity": {
+                /**
+                 * 地球
+                 */
+                "earth": string;
+                /**
+                 * 月
+                 */
+                "moon": string;
+                /**
+                 * なし
+                 */
+                "none": string;
+            };
+            /**
+             * 再生
+             */
+            "play": string;
+            /**
+             * 停止
+             */
+            "pause": string;
+            /**
+             * 1 コマ進める
+             */
+            "step": string;
+            /**
+             * 最初に戻す
+             */
+            "toStart": string;
+            /**
+             * 0.25 倍の速さで再生
+             */
+            "slowMotion": string;
+            /**
+             * 物体を画面の中に追いかける
+             */
+            "follows": string;
+            /**
+             * 計算が追いつかないので、実際の時間よりゆっくり再生しています
+             */
+            "slow": string;
+            /**
+             * 「最初に戻す」を押すと、編集できます
+             */
+            "lockedHint": string;
+            "status": {
+                /**
+                 * 計算が発散したので止めました。ばね定数を小さくするか、質量を大きくしてください
+                 */
+                "nan": string;
+                /**
+                 * 速くなりすぎたので止めました（200 m/s か 300 rad/s 以上）
+                 */
+                "fast": string;
+                /**
+                 * 遠くへ行きすぎたので止めました（原点から 1 km 以上）
+                 */
+                "far": string;
+            };
+            "problem": {
+                /**
+                 * つながるばねが硬すぎます。ばね定数を小さくするか、質量を大きくしてください
+                 */
+                "stiff": string;
+                /**
+                 * 両端の距離が、棒の長さと合いません
+                 */
+                "rodGap": string;
+                /**
+                 * 棒が短すぎます
+                 */
+                "rodShort": string;
+                /**
+                 * つなぐ 2 点が離れています
+                 */
+                "pinGap": string;
+                /**
+                 * 両端とも動かないものにつながっています
+                 */
+                "fixedEnds": string;
+                /**
+                 * 両端が同じ物体につながっています
+                 */
+                "sameBody": string;
+            };
+            "edit": {
+                /**
+                 * 数の上限です（物体 40、ばね 60、棒とピン 40、モーター 8、力 20 まで）
+                 */
+                "tooMany": string;
+                /**
+                 * 大きさか値が範囲の外です
+                 */
+                "range": string;
+                /**
+                 * へこみや交わりのない多角形になるように、頂点を順に置いてください
+                 */
+                "concave": string;
+                /**
+                 * 両端は、別の物体か、物体と地面に付けてください（少なくとも片方は動く物体）
+                 */
+                "sameEnds": string;
+                /**
+                 * 動く物体の上を押してください
+                 */
+                "needBody": string;
+                /**
+                 * ピンでつながったリンクになっているので、この物体だけは回せません
+                 */
+                "loop": string;
+            };
+            "_hint": {
+                /**
+                 * 押した所に置きます。ドラッグすると、好きな大きさにできます
+                 */
+                "body": string;
+                /**
+                 * 頂点を順に押し、最初の頂点か「多角形を閉じる」を押すと置けます（8 点まで、凸の形だけ）
+                 */
+                "poly": string;
+                /**
+                 * つなぐ 1 つ目の点を押してください。物体の上なら物体に、何も無い所なら地面に付きます。2 点の間をドラッグしても置けます
+                 */
+                "link1": string;
+                /**
+                 * 2 つ目の点を押してください
+                 */
+                "link2": string;
+                /**
+                 * 物体が重なった所を押すと 2 つを、物体が 1 つだけの所を押すと地面とつなぎます
+                 */
+                "pin": string;
+                /**
+                 * 物体の上を押すと、そこに力がかかり続けます。大きさと向きはあとで変えられます
+                 */
+                "force": string;
+            };
+            /**
+             * 多角形を閉じる
+             */
+            "closePolygon": string;
+            /**
+             * 頂点は {n} 個までです
+             */
+            "maxVertices": ParameterizedString<"n">;
+            /**
+             * サンプルを開くか、上の道具を選んで、ここを押してください
+             */
+            "emptyHint": string;
+            /**
+             * グラフ
+             */
+            "graph": string;
+            /**
+             * グラフ {n} の物体
+             */
+            "graphBody": ParameterizedString<"n">;
+            /**
+             * グラフ {n} の量
+             */
+            "graphQuantity": ParameterizedString<"n">;
+            /**
+             * 選んだ物体
+             */
+            "selectedBody": string;
+            /**
+             * 再生すると、ここにグラフを描きます
+             */
+            "graphHint": string;
+            /**
+             * 記録は最初の {s} 秒までです
+             */
+            "recordFull": ParameterizedString<"s">;
+            /**
+             * CSV で保存
+             */
+            "csv": string;
+            "quantity": {
+                /**
+                 * 位置 x
+                 */
+                "x": string;
+                /**
+                 * 位置 y
+                 */
+                "y": string;
+                /**
+                 * 速さ
+                 */
+                "speed": string;
+                /**
+                 * 加速度の大きさ
+                 */
+                "accel": string;
+                /**
+                 * 角度
+                 */
+                "angle": string;
+                /**
+                 * 角速度
+                 */
+                "spin": string;
+            };
+            /**
+             * エネルギー
+             */
+            "energy": string;
+            "_energy": {
+                /**
+                 * 運動
+                 */
+                "kinetic": string;
+                /**
+                 * 位置（重力）
+                 */
+                "potential": string;
+                /**
+                 * ばね
+                 */
+                "spring": string;
+                /**
+                 * 合計
+                 */
+                "total": string;
+            };
+            /**
+             * 道具を選んで画面を押すと置きます。「選ぶ・動かす」で押すと選べ、ドラッグで動かせます。ピンでつながった物体は一緒に動きます。ばねと棒は、選んでから端をドラッグすると付け替えられます
+             */
+            "howTo1": string;
+            /**
+             * 何も無い所をドラッグすると画面が動き、ホイールか 2 本指で拡大します
+             */
+            "howTo2": string;
+            /**
+             * 物体を選ぶと、質量・初速度・摩擦係数などを数で変えられます。再生したあとは、「最初に戻す」を押すと編集に戻ります
+             */
+            "howTo3": string;
+            /**
+             * 2 次元の剛体として計算します。空気の抵抗と、物体の変形は考えません
+             */
+            "note1": string;
+            /**
+             * 棒・ばね・ダンパには重さがありません
+             */
+            "note2": string;
+            /**
+             * 接触と摩擦の計算は近似です
+             */
+            "note3": string;
+            /**
+             * 矢印キーで十字を動かし（Shift を押しながらで 10 倍）、Enter か Space で部品を置くか選びます。選んだものの上でもう一度押すとつかみ、矢印キーで動かして、もう一度押すと置きます。Delete で十字の位置にあるものを消し、Esc で取りやめます
+             */
+            "kbdHelp": string;
+            /**
+             * x {x} m、y {y} m
+             */
+            "kbdAt": ParameterizedString<"x" | "y">;
+            /**
+             * {n} 点目を置きました
+             */
+            "kbdPoint": ParameterizedString<"n">;
+            /**
+             * {name} をつかみました
+             */
+            "kbdGrabbed": ParameterizedString<"name">;
+            /**
+             * 置きました
+             */
+            "kbdDropped": string;
+            /**
+             * 取りやめました
+             */
+            "kbdCancelled": string;
+            /**
+             * いま置いてあるものと入れ替えますか？（「元に戻す」で戻せます）
+             */
+            "replaceConfirm": string;
+            /**
+             * 力学の砂場で組みました。添付のファイルを押すと再生できます
+             */
+            "shareText": string;
+            /**
+             * 力学の砂場: {title}（添付のファイルを押すと再生できます）
+             */
+            "shareTextWithTitle": ParameterizedString<"title">;
+            "_file": {
+                /**
+                 * 開いて再生する
+                 */
+                "view": string;
+                /**
+                 * 砂場で開く
+                 */
+                "openSandbox": string;
+                /**
+                 * 力学の砂場のファイルとして読めませんでした
+                 */
+                "loadFailed": string;
+                /**
+                 * 大きすぎるので開けません（{max} まで、物体 40、ばね 60、棒とピン 40、モーター 8、力 20 まで）
+                 */
+                "overLimit": ParameterizedString<"max">;
+                /**
+                 * 力学の砂場の絵（物体 {n} 個）
+                 */
+                "scene": ParameterizedString<"n">;
+            };
+        };
+        "_circuit": {
+            /**
+             * RC ローパスフィルタ
+             */
+            "rcLow": string;
+            /**
+             * RC ハイパスフィルタ
+             */
+            "rcHigh": string;
+            /**
+             * 直列 RLC ローパスフィルタ（出力は C の電圧）
+             */
+            "rlcLow": string;
+            /**
+             * 直列 RLC ハイパスフィルタ（出力は L の電圧）
+             */
+            "rlcHigh": string;
+            /**
+             * 直列 RLC バンドパスフィルタ（出力は R の電圧）
+             */
+            "rlcBand": string;
+            /**
+             * 直列 RLC ノッチフィルタ（出力は L と C の電圧の和）
+             */
+            "rlcNotch": string;
+            /**
+             * サレン・キー型ローパスフィルタ
+             */
+            "skLow": string;
+            /**
+             * サレン・キー型ハイパスフィルタ
+             */
+            "skHigh": string;
+            /**
+             * 反転増幅回路
+             */
+            "inverting": string;
+            /**
+             * 非反転増幅回路
+             */
+            "noninverting": string;
+            /**
+             * ボルテージフォロワ
+             */
+            "follower": string;
+            /**
+             * 差動増幅回路
+             */
+            "difference": string;
+            /**
+             * 積分回路
+             */
+            "integrator": string;
+            /**
+             * 微分回路
+             */
+            "differentiator": string;
+            /**
+             * 長すぎます（{max} 文字まで）
+             */
+            "tooLong": ParameterizedString<"max">;
+            /**
+             * 回路の種類が読めません（使える種類: {kinds}）
+             */
+            "kind": ParameterizedString<"kinds">;
+            /**
+             * {key} は使えない名前か、2 回書かれています（この回路で使える名前: {keys}）
+             */
+            "option": ParameterizedString<"key" | "keys">;
+            /**
+             * {key}= を書いてください（この回路に要る値: {keys}）
+             */
+            "missing": ParameterizedString<"key" | "keys">;
+            /**
+             * {key} の値が読めません（例: {example}）
+             */
+            "value": ParameterizedString<"key" | "example">;
+            /**
+             * {key} は {min}〜{max} の範囲で書いてください。m は 1/1000、M は 100 万倍です
+             */
+            "range": ParameterizedString<"key" | "min" | "max">;
+            /**
+             * この値の組では計算できません
+             */
+            "failed": string;
+            /**
+             * {name}の回路図
+             */
+            "diagram": ParameterizedString<"name">;
+            /**
+             * ゲインの周波数特性
+             */
+            "figGain": string;
+            /**
+             * 位相の周波数特性
+             */
+            "figPhase": string;
+            /**
+             * 通過域のゲイン = {g} 倍（{db} dB）
+             */
+            "gain": ParameterizedString<"g" | "db">;
+            /**
+             * 帯域（−3 dB）= {f}
+             */
+            "ampBand": ParameterizedString<"f">;
+            /**
+             * 固有周波数 f0 = {f}、Q = {q}
+             */
+            "f0q": ParameterizedString<"f" | "q">;
+            /**
+             * 固有周波数 f0 = {f}、Q = {q}（理想のオペアンプでの値）
+             */
+            "f0qIdeal": ParameterizedString<"f" | "q">;
+            /**
+             * 中心周波数 f0 = {f}、Q = {q}
+             */
+            "center": ParameterizedString<"f" | "q">;
+            /**
+             * 遮断周波数（−3 dB）fc = {f}
+             */
+            "cutoff": ParameterizedString<"f">;
+            /**
+             * 遮断周波数（−3 dB）fc = {f}（理想のオペアンプでは {g}）
+             */
+            "cutoffIdeal": ParameterizedString<"f" | "g">;
+            /**
+             * −3 dB の周波数 f1 = {a}、f2 = {b}
+             */
+            "cutoffs": ParameterizedString<"a" | "b">;
+            /**
+             * 帯域幅 f2 − f1 = {b}
+             */
+            "bandwidth": ParameterizedString<"b">;
+            /**
+             * {f} より上では、GBW の限界でゲインが下がります（−3 dB）
+             */
+            "highTop": ParameterizedString<"f">;
+            /**
+             * GBW が足りず、ゲインが −3 dB まで上がりません
+             */
+            "noCutoff": string;
+            /**
+             * ゲインが 1（0 dB）になる周波数 = {f}
+             */
+            "unity": ParameterizedString<"f">;
+            /**
+             * ゲインのピーク = {db} dB（{f}）
+             */
+            "peak": ParameterizedString<"db" | "f">;
+            /**
+             * 縦の破線は −3 dB の周波数です
+             */
+            "lineCutoff": string;
+            /**
+             * 縦の破線はゲインが 1（0 dB）になる周波数です
+             */
+            "lineUnity": string;
+            /**
+             * 信号源の抵抗は 0、出力には何もつながないとしています
+             */
+            "noteLoad": string;
+            /**
+             * オペアンプは理想（ゲインと入力抵抗は無限大、出力抵抗は 0）としています。GBW= を書くと、GB 積の影響を入れます
+             */
+            "noteIdeal": string;
+            /**
+             * オペアンプのゲインを GBW/f とし、入力抵抗は無限大、出力抵抗は 0 としています。スルーレートは考えていません
+             */
+            "noteGbw": string;
+            /**
+             * 2 つの R1 どうし、2 つの R2 どうしは同じ値とします。グラフは差 V2 − V1 に対するゲインです
+             */
+            "notePair": string;
+            /**
+             * f0 に近い周波数から上では、微分回路として働きません
+             */
+            "noteDiff": string;
+        };
+        "_shortfiber": {
+            /**
+             * 不連続繊維の書き方が読めません（例: Vf=0.3 l=3 d=0.007 a11=0.7 fiber=cf matrix=ep。長さ l と直径 d は mm で l ≧ d、a11 は 0〜1、Vf は 0〜0.8、fiber は cf・gf・af、値の上書きは Ef1= Ef2= Gf12= nuf12= Em= num=）
+             */
+            "invalid": string;
+            /**
+             * {fiber}/{matrix}・Vf {vf} の不連続繊維
+             */
+            "title": ParameterizedString<"fiber" | "matrix" | "vf">;
+            /**
+             * 向きごとの弾性率（濃い線）と、繊維の向きがばらばらのときの弾性率（薄い円）
+             */
+            "polar": string;
+            /**
+             * 向きごとの弾性率 [GPa]。薄い円は、面内でばらばら（a11 = 0.5）のときの値です
+             */
+            "polarNote": string;
+            /**
+             * a11 = {a} のときの繊維の向きのばらつき
+             */
+            "sketch": ParameterizedString<"a">;
+            /**
+             * 繊維の向きのばらつき（横が x 軸）。長さと太さは実際の比ではありません
+             */
+            "sketchNote": string;
+            /**
+             * 配向テンソルの成分 a11
+             */
+            "a11": string;
+            /**
+             * 繊維の長さ l
+             */
+            "length": string;
+            /**
+             * 繊維の向きがばらばらのとき（a11 = 0.5）: E = {e} GPa
+             */
+            "random": ParameterizedString<"e">;
+            /**
+             * Cox と Krenchel の係数による見積もり: Ex = {e} GPa（長さの係数 ηl = {l}、配向の係数 η0 = {o}）
+             */
+            "compare": ParameterizedString<"e" | "l" | "o">;
+            /**
+             * 繊維の向きをそろえた層（l/d = {ratio}）
+             */
+            "aligned": ParameterizedString<"ratio">;
+            /**
+             * 分布の集中度 κ = {k}
+             */
+            "spread": ParameterizedString<"k">;
+            /**
+             * 2θ がフォン・ミーゼス分布に従うと仮定し、Halpin-Tsai の式（E11 は ξ = 2l/d）で出した層の剛性を平均しています。どの向きの繊維も同じだけひずむとするので、弾性率は高めに出ます。面外を向いた繊維、長さのばらつき、繊維の束や曲がりは考えていません
+             */
+            "noteAssume": string;
+            /**
+             * 見積もりは E = ηl η0 Vf Ef + (1 − Vf) Em です。繊維は六方に並ぶとし、繊維の横の剛性は入れていません
+             */
+            "noteCompare": string;
+        };
+        "_mokumoku": {
+            /**
+             * もくもく部屋
+             */
+            "title": string;
+            /**
+             * いま作業している人が集まる部屋です。札とタイマーを選んで、それぞれの作業を進めます
+             */
+            "description": string;
+            /**
+             * いま {n} 人が作業しています
+             */
+            "usersCount": ParameterizedString<"n">;
+            /**
+             * 人数を読み込めませんでした
+             */
+            "usersCountFailed": string;
+            /**
+             * 札
+             */
+            "tag": string;
+            "_tag": {
+                /**
+                 * 論文
+                 */
+                "paper": string;
+                /**
+                 * 設計
+                 */
+                "design": string;
+                /**
+                 * 解析
+                 */
+                "analysis": string;
+                /**
+                 * 実験
+                 */
+                "experiment": string;
+                /**
+                 * プログラミング
+                 */
+                "programming": string;
+                /**
+                 * 製図
+                 */
+                "drafting": string;
+                /**
+                 * 勉強
+                 */
+                "study": string;
+                /**
+                 * その他
+                 */
+                "other": string;
+            };
+            /**
+             * タイマー
+             */
+            "timer": string;
+            /**
+             * {work} 分と休憩 {rest} 分
+             */
+            "timerCycle": ParameterizedString<"work" | "rest">;
+            /**
+             * 測るだけ
+             */
+            "timerNone": string;
+            /**
+             * 部屋にいる人どうしには、名前・札・始めた時刻・タイマーが見えます。入っていない人に見えるのは、人数と札の内訳だけです
+             */
+            "noteVisible": string;
+            /**
+             * 記録は残りません。タブを閉じると、3 分ほどで部屋から消えます
+             */
+            "noteRecord": string;
+            /**
+             * ほかのページを見ている間も続きます
+             */
+            "noteKeep": string;
+            /**
+             * スマホで画面を消している間は、音が鳴らず、3 分ほどで部屋から外れます。画面を戻すと自動で入り直します
+             */
+            "notePhone": string;
+            /**
+             * ほかのページを見ている間も続きます。作業と休憩の変わり目は、音と通知で知らせます
+             */
+            "noteOtherPages": string;
+            /**
+             * 入る
+             */
+            "enter": string;
+            /**
+             * 出る
+             */
+            "leave": string;
+            /**
+             * 部屋に入れませんでした。少し待ってから試してください
+             */
+            "enterFailed": string;
+            /**
+             * 通信できませんでした。3 分ほどで部屋から外れます
+             */
+            "leaveFailed": string;
+            /**
+             * もくもく部屋と通信できません。つながるまで自動で試します
+             */
+            "disconnected": string;
+            /**
+             * もくもく部屋に入り直しました
+             */
+            "rejoined": string;
+            /**
+             * ほかの端末で出たので、もくもく部屋から出ました
+             */
+            "endLeft": string;
+            /**
+             * もくもく部屋がいっぱいです
+             */
+            "endFull": string;
+            /**
+             * このアカウントでは、もくもく部屋に入れません
+             */
+            "endRefused": string;
+            /**
+             * 作業
+             */
+            "work": string;
+            /**
+             * 休憩
+             */
+            "break": string;
+            /**
+             * 経過時間
+             */
+            "elapsed": string;
+            /**
+             * 作業の時間です
+             */
+            "workStarts": string;
+            /**
+             * 休憩の時間です
+             */
+            "breakStarts": string;
+            /**
+             * {tag}を {n} 分
+             */
+            "worked": ParameterizedString<"tag" | "n">;
+            /**
+             * 作業した時間は、1 分から数えます
+             */
+            "notYet": string;
+            /**
+             * 今回の作業
+             */
+            "lastWork": string;
+            /**
+             * ここまでをノートにする
+             */
+            "share": string;
+            /**
+             * 部屋にいる人: {n} 人
+             */
+            "members": ParameterizedString<"n">;
+            /**
+             * 作業 {n} 分
+             */
+            "workingFor": ParameterizedString<"n">;
+            /**
+             * 作業中、残り {n} 分
+             */
+            "workRemaining": ParameterizedString<"n">;
+            /**
+             * 休憩中、残り {n} 分
+             */
+            "breakRemaining": ParameterizedString<"n">;
+        };
+        "_catchup": {
+            /**
+             * {n} 日ぶりです
+             */
+            "title": ParameterizedString<"n">;
+            /**
+             * 返信とメンション
+             */
+            "mentions": string;
+            /**
+             * 通知をすべて見る
+             */
+            "seeNotifications": string;
+            /**
+             * フォロー中の人のリアクションの多かったノート
+             */
+            "topNotes": string;
+            /**
+             * リアクション {n}
+             */
+            "reactions": ParameterizedString<"n">;
+            /**
+             * 新しいほうの {n} 件のノートから選びました
+             */
+            "capped": ParameterizedString<"n">;
+            /**
+             * 直近の 7 日間を集計しました
+             */
+            "lastDays": string;
+            /**
+             * 設定 > 環境設定からいつでも戻せます
+             */
+            "neverShowDone": string;
+            /**
+             * 留守のあいだのまとめを表示する
+             */
+            "setting": string;
+            /**
+             * 48 時間以上あいてから開いたときに、自分あての返信と、フォロー中の人のリアクションの多かったノートを、タイムラインの上に表示します。オンの間は、最後に使った時刻をアカウントに保存し、ほかの端末と、許可した外部アプリからも見えます。この設定は、この端末だけに保存します
+             */
+            "settingCaption": string;
+        };
+        "_cif": {
+            /**
+             * {name} の結晶構造の 3D の図。単位胞の原子 {n} 個。矢印キーで回転、+ と - で拡大と縮小、Home で視点を戻します
+             */
+            "view": ParameterizedString<"name" | "n">;
+            /**
+             * 化学式: {formula}
+             */
+            "formula": ParameterizedString<"formula">;
+            /**
+             * 空間群: {name}
+             */
+            "spaceGroup": ParameterizedString<"name">;
+            /**
+             * 格子定数: a = {a} Å、b = {b} Å、c = {c} Å
+             */
+            "lengths": ParameterizedString<"a" | "b" | "c">;
+            /**
+             * α = {alpha}°、β = {beta}°、γ = {gamma}°
+             */
+            "angles": ParameterizedString<"alpha" | "beta" | "gamma">;
+            /**
+             * 単位胞の原子 {n} 個
+             */
+            "atoms": ParameterizedString<"n">;
+            /**
+             * 図の原子 {atoms} 個、結合 {bonds} 本
+             */
+            "drawn": ParameterizedString<"atoms" | "bonds">;
+            /**
+             * 単位胞の元素と原子の数
+             */
+            "elements": string;
+            /**
+             * 繰り返し
+             */
+            "repeat": string;
+            /**
+             * 原子の表示
+             */
+            "style": string;
+            /**
+             * 球と棒
+             */
+            "ball": string;
+            /**
+             * 空間充填
+             */
+            "space": string;
+            /**
+             * 原子か結合が多すぎるので、{repeat} に減らして表示しています（上限は原子 {atoms} 個、結合 {bonds} 本）
+             */
+            "reduced": ParameterizedString<"repeat" | "atoms" | "bonds">;
+            /**
+             * 原子か結合が多すぎるので、単位胞の反対の端にくる同じ原子を省いています
+             */
+            "noEdges": string;
+            /**
+             * 対称の分が足りない図です。このファイルには対称操作が書かれていないので、書かれている原子だけを表示しています
+             */
+            "lacking": string;
+            /**
+             * 対称の分が足りない図かもしれません。このファイルには空間群も対称操作も書かれていません
+             */
+            "unknownSymmetry": string;
+            /**
+             * 占有率が 1 でない場所や、複数の元素が分け合う場所が {n} か所あります。分け合う場所は、占有率の最も高い元素だけを描いています
+             */
+            "partial": ParameterizedString<"n">;
+            /**
+             * 座標が書かれていない原子を {n} 行省きました
+             */
+            "skipped": ParameterizedString<"n">;
+            /**
+             * 結合は、共有結合半径の和 + 0.4 Å 以内の原子を結んだ目安です。図の外へ出る結合は描きません
+             */
+            "bondNote": string;
+            /**
+             * 球の半径は共有結合半径です
+             */
+            "spaceNote": string;
+            /**
+             * CIF として読めません。ダウンロードはできます
+             */
+            "notCif": string;
+            /**
+             * この CIF は途中で切れているか、形が崩れています。ダウンロードはできます
+             */
+            "broken": string;
+            /**
+             * 原子の座標が書かれていないので表示できません
+             */
+            "noAtoms": string;
+            /**
+             * 分率座標の無い CIF（タンパク質の mmCIF など）には対応していません。ダウンロードはできます
+             */
+            "noFract": string;
+            /**
+             * 格子定数が書かれていないか、値が正しくないので表示できません
+             */
+            "badCell": string;
+            /**
+             * 対称操作を読めないので表示できません: {op}
+             */
+            "badSymop": ParameterizedString<"op">;
+            /**
+             * 書かれている原子が多すぎるので表示しません（上限 {max}）。ダウンロードはできます
+             */
+            "limitSites": ParameterizedString<"max">;
+            /**
+             * 対称操作が多すぎるので表示しません（上限 {max}）。ダウンロードはできます
+             */
+            "limitSymops": ParameterizedString<"max">;
+            /**
+             * 単位胞の原子が多すぎるので表示しません（上限 {max}）。ダウンロードはできます
+             */
+            "limitAtoms": ParameterizedString<"max">;
+            /**
+             * 結合が多すぎるので表示しません（上限 {max}）。ダウンロードはできます
+             */
+            "limitBonds": ParameterizedString<"max">;
         };
     };
 }

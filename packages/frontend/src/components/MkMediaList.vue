@@ -6,15 +6,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div :class="$style.root">
 	<template v-for="media in medias.nonPreviewable" :key="media.id">
-		<!-- Mech-Misskey: STL と G コードは 3D で見られる帯、CAE のモデル（*.mechcae.json）は解ける帯、粒子法の条件（*.mechsph.json）は工房で開く帯、ノートブック・CSV・GLB・3MF・DXF・Gerber は中を見られる帯にする -->
+		<!-- Mech-Misskey: STL と G コードは 3D で見られる帯、CAE のモデル（*.mechcae.json）は解ける帯、粒子法の条件（*.mechsph.json）は工房で開く帯、ノートブック・力学の砂場・CSV・GLB・3MF・DXF・Gerber・CIF は中を見られる帯にする -->
 		<XModel v-if="isStlFile(media)" :media="media"/>
 		<XGcode v-else-if="isGcodeFile(media)" :media="media"/>
 		<XCae v-else-if="isCaeFile(media)" :media="media"/>
 		<XSph v-else-if="isSphFile(media)" :media="media"/>
 		<XNotebook v-else-if="isNotebookFile(media)" :media="media"/>
+		<XDynamics v-else-if="isDynFile(media)" :media="media"/>
 		<XCsv v-else-if="isCsvFile(media)" :media="media"/>
 		<X3dfile v-else-if="isGlbFile(media) || is3mfFile(media)" :media="media"/>
 		<XDrawing v-else-if="isDxfFile(media) || isGerberFile(media)" :media="media"/>
+		<XCif v-else-if="isCifFile(media)" :media="media"/>
 		<XBanner v-else :media="media"/>
 	</template>
 	<!-- Mech-Misskey: 本文の図と同じ中身の画像は、二重に出さず帯にたたむ -->
@@ -83,7 +85,7 @@ import { isStlFile } from '@/utility/stl.js';
 import { isCaeFile } from '@/utility/cae-file.js';
 import { isSphFile } from '@/utility/sph-file.js';
 import { isGcodeFile } from '@/utility/gcode-file.js';
-import { is3mfFile, isCsvFile, isDxfFile, isGerberFile, isGlbFile, isNotebookFile } from '@/utility/preview-kind.js';
+import { is3mfFile, isCifFile, isCsvFile, isDxfFile, isDynFile, isGerberFile, isGlbFile, isNotebookFile } from '@/utility/preview-kind.js';
 import { foldedFigureIds } from '@/utility/mech-figure-alt.js';
 
 // 粒子法の条件の帯は、計算の部品を引くので添付があるときだけ読み込む
@@ -95,6 +97,8 @@ const XNotebook = defineAsyncComponent(() => import('@/components/MkMediaNoteboo
 const XCsv = defineAsyncComponent(() => import('@/components/MkMediaCsv.vue'));
 const X3dfile = defineAsyncComponent(() => import('@/components/MkMedia3dfile.vue'));
 const XDrawing = defineAsyncComponent(() => import('@/components/MkMediaDrawing.vue'));
+const XCif = defineAsyncComponent(() => import('@/components/MkMediaCif.vue'));
+const XDynamics = defineAsyncComponent(() => import('@/components/MkMediaDynamics.vue'));
 const XFigureBand = defineAsyncComponent(() => import('@/components/MkMechFigureBand.vue'));
 
 const props = defineProps<{
