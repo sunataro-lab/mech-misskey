@@ -45,11 +45,12 @@ const TYPE_OCTET_STREAM = {
 	ext: null,
 };
 
-// Mech-Misskey: 中身が文字の図面・加工のファイル（DXF・Gerber・G コード）
+// Mech-Misskey: 中身が文字の図面・加工・結晶構造のファイル（DXF・Gerber・G コード・CIF）
 const MECH_TEXT_EXTS = new Set([
 	'dxf',
 	'gbr', 'ger', 'gtl', 'gbl', 'gts', 'gbs', 'gto', 'gbo', 'gko', 'gm1',
 	'nc', 'gcode', 'ngc', 'tap',
+	'cif',
 ]);
 
 const TYPE_SVG = {

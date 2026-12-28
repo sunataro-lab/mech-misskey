@@ -354,8 +354,8 @@ describe('FileInfoService', () => {
 		});
 	});
 
-	// Mech-Misskey: 中身が文字の図面・加工のファイル
-	describe('DXF・Gerber・G コード・CSV', () => {
+	// Mech-Misskey: 中身が文字の図面・加工・結晶構造のファイル
+	describe('DXF・Gerber・G コード・CIF・CSV', () => {
 		let dir: string;
 		const typeOf = async (fileName: string, body: string | Buffer) => {
 			const path = join(dir, 'file');
@@ -363,6 +363,7 @@ describe('FileInfoService', () => {
 			return (await fileInfoService.getFileInfo(path, { fileName, skipSensitiveDetection: true })).type;
 		};
 		const DXF = '  0\nSECTION\n  2\nENTITIES\n  0\nENDSEC\n  0\nEOF\n';
+		const CIF = 'data_nacl\n_cell_length_a 5.6402(3)\nloop_\n_atom_site_label\n_atom_site_fract_x\nNa1 0\nCl1 0.5\n';
 
 		beforeAll(async () => { dir = await mkdtemp(join(tmpdir(), 'mech-file-')); });
 		afterAll(async () => { await rm(dir, { recursive: true }); });
@@ -374,6 +375,9 @@ describe('FileInfoService', () => {
 			['board.GBR', '%FSLAX46Y46*%\nM02*\n'],
 			['o1000.nc', '%\nG21 G90\nG0 X0 Y0\nM30\n%\n'],
 			['print.gcode', 'G28\nG1 X10 F1200\n'],
+			['nacl.cif', CIF],
+			['NACL.CIF', CIF],
+			['comment.cif', `#\\#CIF_1.1\n${CIF}`],
 			['sjis.dxf', Buffer.concat([Buffer.from(DXF), Buffer.from([0x90, 0x7d, 0x96, 0xca])])],
 		])('%s は text/plain で、名前は変わらない', async (name, body) => {
 			const type = await typeOf(name, body);
@@ -390,6 +394,7 @@ describe('FileInfoService', () => {
 		test.each([
 			['binary.nc', Buffer.from([0x47, 0x00, 0x01, 0x02])],
 			['binary.dxf', Buffer.from('AutoCAD Binary DXF\r\n\x1a\0', 'latin1')],
+			['binary.cif', Buffer.concat([Buffer.from(CIF), Buffer.from([0x00])])],
 			['memo.xyz', 'text'],
 		])('%s は今までどおり octet-stream', async (name, body) => {
 			assert.deepStrictEqual(await typeOf(name, body), { mime: 'application/octet-stream', ext: null });
