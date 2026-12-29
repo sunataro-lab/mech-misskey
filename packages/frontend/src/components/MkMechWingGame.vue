@@ -274,7 +274,7 @@ function store(key: typeof DESIGN_KEY | typeof BEST_KEY | typeof KEPT_KEY | type
 		notStored.delete(key);
 		return true;
 	} catch {
-		if (notStored.size === 0) os.toast(i18n.ts._mech._sandbox.notSaved);
+		if (notStored.size === 0) os.toast(i18n.ts._mech._storage.notSaved);
 		notStored.add(key);
 		return false;
 	}

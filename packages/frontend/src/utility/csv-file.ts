@@ -226,23 +226,63 @@ type StyleHints = {
 	comma: boolean;
 	/** そのうち、1.234.567 のように , の無いものの数。部品番号や版の番号のこともあるので、, のある列の決め手にはしない */
 	dots: number;
+	/** そのうち、1.234.567 や 12.345.678 のように、先頭が 3 桁でないものがある（番号ではなく数らしい） */
+	uneven: boolean;
 	/** 1.234,50 や 0,07 のように、それだけで , が小数点と分かるセルの数 */
 	sure: number;
+	/** , を小数点とみなくても読めるセル（999 や 676.463）がある */
+	plain: boolean;
+	/** 数のセルが、どれも 0,25 や 25,50 のような範囲に見えるあいだの、範囲の始まりと終わり。見えないものが出たら null */
+	ranges: Map<number, number> | null;
 };
+
+/** 範囲の列とみるために覚えておく、違う範囲の数の上限 */
+const MAX_RANGES = 1000;
+
+function noteRange(cell: string, hints: StyleHints): void {
+	if (hints.ranges == null) return;
+	const m = /^(0|[1-9]\d{0,8}),([1-9]\d{0,8})$/.exec(halfWidth(cell.trim()));
+	const [from, to] = m == null ? [0, 0] : [Number(m[1]), Number(m[2])];
+	if (from >= to || (hints.ranges.get(from) ?? to) !== to || hints.ranges.size >= MAX_RANGES) hints.ranges = null;
+	else hints.ranges.set(from, to);
+}
+
+/** 範囲の列とみるのに要る、違う範囲の数と、範囲の幅（0,9・10,19 か 0,10・10,20） */
+const MIN_RANGES = 3;
+const MIN_RANGE_WIDTH = 9;
+
+/**
+ * 0,25・25,50・50,75（0,24・25,49 も）のような範囲の列か。0 から始まって同じ幅で続くものだけにする。
+ * 取り違えると隣の列が 1000 倍か 1000 分の 1 になるので、1,5・5,8 や 0,1・1,2・2,3 のような小数でもありうる列は、範囲とみない
+ */
+function isRangeColumn({ ranges }: StyleHints): boolean {
+	if (ranges == null || ranges.size < MIN_RANGES) return false;
+	const list = [...ranges].sort((a, b) => a[0] - b[0]);
+	const width = list[0][1] - list[0][0];
+	return list[0][0] === 0 && width >= MIN_RANGE_WIDTH && list.every(([from, to], i) =>
+		to - from === width && (i === 0 || from === list[i - 1][1] || from === list[i - 1][1] + 1));
+}
 
 /** セルを 2 通りに読んだ値を返し、読み方の手がかりを数える */
 function readCell(cell: string, hints: StyleHints): { group: number; decimal: number } {
 	const group = csvNumber(cell, 'group');
-	if (!/[,.\uff0c\uff0e]/.test(cell)) return { group, decimal: group };
+	if (Number.isFinite(group)) hints.plain = true;
+	if (!/[,.\uff0c\uff0e]/.test(cell)) {
+		if (Number.isFinite(group)) hints.ranges = null;
+		return { group, decimal: group };
+	}
 	const decimal = csvNumber(cell, 'decimal');
+	if (Number.isFinite(group) || Number.isFinite(decimal)) noteRange(cell, hints);
 	const comma = /[,\uff0c]/.test(cell);
 	if (comma && (Number.isFinite(group) || Number.isFinite(decimal))) hints.comma = true;
 	if (Number.isFinite(group)) {
 		if (!Number.isFinite(decimal) || decimal === group) hints.group++;
 	} else if (Number.isFinite(decimal)) {
 		hints.decimal++;
-		if (!comma) hints.dots++;
-		else if (/[.\uff0e]|^\s*[+\-\uff0b\uff0d\u2212]?[0\uff10][,\uff0c][0-9\uff10-\uff19]{2}/.test(cell)) {
+		if (!comma) {
+			hints.dots++;
+			if (/^\s*[+\-\uff0b\uff0d\u2212]?[0-9\uff10-\uff19]{1,2}[.\uff0e]/.test(cell)) hints.uneven = true;
+		} else if (/[.\uff0e]|^\s*[+\-\uff0b\uff0d\u2212]?[0\uff10][,\uff0c][0-9\uff10-\uff19]{2}/.test(cell)) {
 			hints.strong++;
 			hints.sure++;
 		} else if (/^\s*[+\-\uff0b\uff0d\u2212]?[0\uff10][,\uff0c]|[,\uff0c][0-9\uff10-\uff19]{4}/.test(cell)) {
@@ -272,25 +312,34 @@ function looksGrouped(group: Float64Array, decimal: Float64Array): boolean {
 
 /**
  * 列ごとに読み方を決める。その列の中に決め手が無ければ（1,234 だけの列など）、表の全体の決め手に合わせ、
- * それも無ければ区切りで決める（; の表では , を小数点とみる）。
+ * それも無ければ区切りで決める（; の表では , を小数点とみる）。範囲の列（0,25 と 25,50）は、ほかの列の決め手にしない。
  * , 区切りの表では、数の組（"1,2"）の列があることも多いので、ほかの列の決め手は、組に見えないものだけを使う。
- * 1.234 だけの列（, が無い）を桁の区切りと読むのは、ほかの列に 1.234,50 や 0,07 があるとき（; とタブの区切りでは、1,5 や 1.234.567 でもよい）
+ * 1.234 だけの列（, が無い）を桁の区切りと読むのは、ほかの列に 1.234,50 や 0,07 があるとき（; とタブの区切りでは、1,5 や 1.234.567 でもよい）。
+ * text は、数として読まない列
  */
-function decideStyles(hints: StyleHints[], delimiter: CsvDelimiter, groups: Float64Array[], decimals: (Float64Array | null)[]): CsvNumberStyle[] {
-	const decimal = hints.reduce((n, h) => n + (delimiter === ',' ? h.strong : h.decimal - h.dots), 0);
-	const dots = hints.reduce((n, h) => n + h.dots, 0);
-	const sure = hints.reduce((n, h) => n + h.sure, 0);
-	const group = hints.reduce((n, h) => n + h.group, 0);
-	return hints.map((h, j) => {
+function decideStyles(hints: StyleHints[], delimiter: CsvDelimiter, groups: Float64Array[], decimals: (Float64Array | null)[]): (CsvNumberStyle | 'text')[] {
+	const clues = hints.filter(h => !isRangeColumn(h));
+	const decimal = clues.reduce((n, h) => n + (delimiter === ',' ? h.strong : h.decimal - h.dots), 0);
+	const dots = clues.reduce((n, h) => n + h.dots, 0);
+	const sure = clues.reduce((n, h) => n + h.sure, 0);
+	const group = clues.reduce((n, h) => n + h.group, 0);
+	const styles = hints.map((h, j): CsvNumberStyle | 'text' => {
+		// , 区切りの表の 100.200.300 だけの列は、部品などの番号とみる。676.463 や 12.345.678 も混じっていれば数
+		if (delimiter === ',' && h.dots > 0 && !h.uneven && !h.comma && !h.plain && sure === 0) return 'text';
 		if (h.decimal > 0 || h.group > 0) return h.decimal > h.group ? 'decimal' : 'group';
 		if (delimiter === ',' && !h.comma) return sure > group ? 'decimal' : 'group';
 		// , の無い列どうしなら、1.234.567 も決め手にする
 		if (!h.comma) return decimal + dots > group ? 'decimal' : 'group';
 		if (decimal !== group) return decimal > group ? 'decimal' : 'group';
+		// 3.677.472 と 676.463 の混じった列があれば、. が桁の区切りの表
+		if (hints.some(k => k.dots > 0 && k.plain && !k.comma)) return 'decimal';
 		if (delimiter !== ';') return 'group';
 		const other = decimals[j];
 		return other != null && looksGrouped(groups[j], other) ? 'group' : 'decimal';
 	});
+	// 1 つの表で , と . の両方を桁の区切りにはしない。, を桁の区切りと読むなら、1.234.567 のある列は数にしない
+	const grouped = hints.some((h, j) => h.comma && styles[j] === 'group');
+	return grouped ? styles.map((style, j) => style !== 'decimal' || hints[j].comma ? style : hints[j].dots > 0 ? 'text' : 'group') : styles;
 }
 
 export type CsvTable = {
@@ -351,7 +400,7 @@ export async function readCsv(text: string, slicer: FileSlicer): Promise<CsvTabl
 		while (values.length < row.length) {
 			values.push(new Float64Array(capacity).fill(Number.NaN));
 			decimals.push(null);
-			hints.push({ decimal: 0, strong: 0, group: 0, comma: false, dots: 0, sure: 0 });
+			hints.push({ decimal: 0, strong: 0, group: 0, comma: false, dots: 0, uneven: false, sure: 0, plain: false, ranges: new Map() });
 		}
 		for (let j = 0; j < row.length; j++) {
 			const { group, decimal } = readCell(row[j], hints[j]);
@@ -374,12 +423,15 @@ export async function readCsv(text: string, slicer: FileSlicer): Promise<CsvTabl
 		}
 	}
 	const styles = decideStyles(hints, delimiter, values, decimals);
-	const trimmed = values.map((v, j) => (styles[j] === 'decimal' ? decimals[j] ?? v : v).subarray(0, rows));
+	const trimmed = values.map((v, j) => (styles[j] === 'text' ? v.fill(Number.NaN) : styles[j] === 'decimal' ? decimals[j] ?? v : v).subarray(0, rows));
 	return {
 		delimiter, head, rows,
 		columns: values.length,
 		values: trimmed,
-		commas: hints.map((h, j) => h.comma || (styles[j] === 'decimal' && decimals[j] != null) ? styles[j] : null),
+		commas: hints.map((h, j) => {
+			const style = styles[j];
+			return style !== 'text' && (h.comma || (style === 'decimal' && decimals[j] != null)) ? style : null;
+		}),
 		header: looksLikeHeader(head, trimmed),
 		rowsCut, timedOut,
 		columnsCut: reader.columnsCut,

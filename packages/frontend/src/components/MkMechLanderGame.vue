@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- 着陸のゲーム（/mech-lander。Mech-Misskey で追加）。計算は画面だけで、記録はノートで共有する（ログインしているときだけ） -->
 <template>
-<div ref="rootEl" class="_gaps">
+<div ref="rootEl" class="_gaps" @pointerdown.capture="keyScreen.claim" @focusin.capture="keyScreen.claim">
 	<div :class="$style.stage">
 		<canvas ref="canvasEl" :class="$style.canvas" role="img" :aria-label="canvasLabel"></canvas>
 		<div :class="$style.hud">
@@ -130,6 +130,7 @@ import { url } from '@@/js/config.js';
 import type { LanderBody, LanderState, Terrain } from '@/utility/lander-game.js';
 import MkButton from '@/components/MkButton.vue';
 import MkRange from '@/components/MkRange.vue';
+import { useKeyScreen } from '@/composables/use-key-screen.js';
 import {
 	LANDER, LANDER_BODIES, LANDER_GAME, LANDING,
 	advance, groundHeight, heightAboveGround, initialState, makeTerrain, normalizeSeed, remainingDv, score, thrustToWeight,
@@ -425,7 +426,11 @@ function onKey(ev: KeyboardEvent, down: boolean) {
 	if (t != null && ((t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'range') || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
 	// フォーカスがゲームの外（メニュー・ダイアログ・ほかのリンクなど）にあるときは受けない
 	const doc = window.document;
-	if (t != null && t !== doc.body && t !== doc.documentElement && !(rootEl.value?.contains(t) ?? false)) return;
+	if (t != null && t !== doc.body && t !== doc.documentElement) {
+		if (!(rootEl.value?.contains(t) ?? false)) return;
+		keyScreen.claim();
+	}
+	if (!keyScreen.isMine()) return;
 	// 修飾キーつきは押したときだけ見送る
 	if (down && (ev.ctrlKey || ev.metaKey || ev.altKey)) return;
 	if (isLeft) {
@@ -731,8 +736,11 @@ const onVisibility = () => {
 // キーの受け手は、ページが見えている間だけ付ける（ページは KeepAlive で残るので、外れたときだけでなく隠れたときにも外す）
 let keysAttached = false;
 
+const keyScreen = useKeyScreen();
+
 function attachKeys() {
 	if (keysAttached) return;
+	keyScreen.open();
 	window.addEventListener('keydown', onKeyDown, { capture: true });
 	window.addEventListener('keyup', onKeyUp, { capture: true });
 	window.addEventListener('blur', onBlur);
@@ -742,6 +750,7 @@ function attachKeys() {
 
 function detachKeys() {
 	if (!keysAttached) return;
+	keyScreen.close();
 	window.removeEventListener('keydown', onKeyDown, { capture: true });
 	window.removeEventListener('keyup', onKeyUp, { capture: true });
 	window.removeEventListener('blur', onBlur);

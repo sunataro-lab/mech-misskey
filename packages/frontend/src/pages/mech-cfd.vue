@@ -31,7 +31,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<template #label>{{ i18n.ts._mech._cfdLab.show }}</template>
 					</MkSelect>
 					<MkSwitch v-model="streamlines">{{ i18n.ts._mech._cfdLab.streamlines }}</MkSwitch>
-					<MkSwitch v-if="!reduceMotion" v-model="particles">{{ i18n.ts._mech._cfdLab.particles }}</MkSwitch>
+					<MkSwitch v-if="!reduceMotion" v-model="particles">
+						<template #label>{{ i18n.ts._mech._cfdLab.particles }}</template>
+						<template #caption>{{ i18n.ts._mech._cfdLab.particlesNote }}</template>
+					</MkSwitch>
 				</div>
 				<template v-if="plot != null">
 					<MkMfmPlot v-bind="plot.axes" :series="plot.series" :hlines="plot.hlines" :bands="plot.bands" :xLabel="plot.xLabel" :yLabel="plot.yLabel" :ariaLabel="plot.label"/>
@@ -125,7 +128,7 @@ import MkSelect from '@/components/MkSelect.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import { CFD_AOA_RANGE, CFD_KINDS, CFD_MAX_SOURCE, CFD_RANGES, CFD_THICKNESS_RANGE, cfdSource, nacaShape, parseCfd, planCfd } from '@/utility/cfd-cases.js';
 import type { CfdInput, CfdKind } from '@/utility/cfd-cases.js';
-import { GHIA_U, appendHistory, cavityCenterline, coefStats, emptyHistory, ghiaError, historyCsv, strouhal } from '@/utility/cfd-analysis.js';
+import { GHIA_U, appendHistory, cavityCenterline, coefStats, emptyHistory, ghiaError, historyCsv, strouhal, thin } from '@/utility/cfd-analysis.js';
 import type { CfdHistory } from '@/utility/cfd-analysis.js';
 import { useCfdRun } from '@/utility/cfd-run.js';
 import { sphStateText } from '@/utility/sph-text.js';
@@ -331,18 +334,6 @@ const cavityResult = computed(() => {
 	const hasTable = ghiaTable(i.re) != null;
 	return { hasTable, err: hasTable && s.step > 0 ? ghiaError(i.re, line) : null };
 });
-
-/** 力の係数の線を描く点の数の上限（多ければ間引く。MkMfmCfd.vue と同じ） */
-const PLOT_MAX_POINTS = 1000;
-
-/** 点が多ければ一定の間隔で間引く（最後の点は残す。MkMfmCfd.vue の thin と同じ） */
-function thin(t: number[], v: number[]): [number, number][] {
-	const stride = Math.max(1, Math.ceil(t.length / PLOT_MAX_POINTS));
-	const out: [number, number][] = [];
-	for (let k = 0; k < t.length; k += stride) out.push([t[k], v[k]]);
-	if (t.length > 0 && (t.length - 1) % stride !== 0) out.push([t[t.length - 1], v[v.length - 1]]);
-	return out;
-}
 
 type Plot = {
 	axes: ReturnType<typeof axesOf>;

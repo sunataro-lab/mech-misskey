@@ -99,7 +99,7 @@ import {
 	rotorAngle,
 	solveStepper,
 } from '@/utility/stepper.js';
-import type { StepperInput, StepperResult } from '@/utility/stepper.js';
+import type { StepperInput, StepperKey, StepperResult } from '@/utility/stepper.js';
 import { usePlayLoop } from '@/utility/mech-anim.js';
 import { fmt } from '@/utility/mech-expr.js';
 import { i18n } from '@/i18n.js';
@@ -110,6 +110,9 @@ const props = defineProps<{
 }>();
 
 const seen = ref(false);
+
+/** 引数の単位（範囲の理由の文に、値の後ろへ空白を付けて出す） */
+const UNITS: Record<StepperKey, string> = { steps: '', micro: '', pps: ' pulse/s', gear: '', lead: ' mm', J: ' kg·m²', JL: ' kg·m²', acc: ' ms' };
 
 // 読むのは 1 回だけ（解くのは見えてから）
 let input: StepperInput | null = null;
@@ -131,9 +134,8 @@ function errorText(err: unknown): string {
 		case 'range': {
 			if (!Object.hasOwn(STEPPER_RANGES, err.detail)) return t.invalid;
 			const r: { min: number; max: number; open?: boolean } = STEPPER_RANGES[err.detail as keyof typeof STEPPER_RANGES];
-			return r.open === true
-				? tsx.rangeOpen({ name: err.detail, min: fmt(r.min), max: fmt(r.max) })
-				: tsx.range({ name: err.detail, min: fmt(r.min), max: fmt(r.max) });
+			const range = { name: err.detail, min: fmt(r.min), max: fmt(r.max), unit: UNITS[err.detail as StepperKey] };
+			return r.open === true ? tsx.rangeOpen(range) : tsx.range(range);
 		}
 		case 'steps': return t.steps;
 		case 'micro': return t.micro;

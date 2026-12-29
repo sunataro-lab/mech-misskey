@@ -16,18 +16,22 @@ import MkMechNotebookPlot from '@/components/MkMechNotebookPlot.vue';
 import MkMediaCsv from '@/components/MkMediaCsv.vue';
 import MkMediaNotebook from '@/components/MkMediaNotebook.vue';
 import XNotebook from '@/pages/mech-notebook.vue';
+import { i18n } from '@/i18n.js';
 import { evaluateNotebook } from '@/utility/notebook-eval.js';
 import { NOTEBOOK_HANDOFF_KEY, serializeNotebook } from '@/utility/notebook-file.js';
 import type { Notebook, NotebookCell } from '@/utility/notebook-file.js';
 import { NOTEBOOK_KEPT_KEY, NOTEBOOK_KEPT_MAX, NOTEBOOK_STORAGE_KEY, readKept, saveNotebook } from '@/utility/notebook-store.js';
 import 'intersection-observer';
 
-const { uploadFile, confirm, post } = vi.hoisted(() => ({ uploadFile: vi.fn(), confirm: vi.fn(), post: vi.fn() }));
+const { uploadFile, confirm, post, alert } = vi.hoisted(() => ({ uploadFile: vi.fn(), confirm: vi.fn(), post: vi.fn(), alert: vi.fn() }));
 vi.mock('@/utility/drive.js', async importOriginal => ({ ...await importOriginal<object>(), uploadFile }));
-vi.mock('@/os.js', async importOriginal => ({ ...await importOriginal<object>(), confirm, post }));
+vi.mock('@/os.js', async importOriginal => ({ ...await importOriginal<object>(), confirm, post, alert }));
 vi.mock('@/i.js', async importOriginal => ({ ...await importOriginal<object>(), $i: { id: 'me', policies: {} } }));
+const renderNotebookImages = vi.hoisted(() => vi.fn());
+vi.mock('@/utility/notebook-image.js', () => ({ renderNotebookImages }));
 // ログインしていると、部品の読み込みで設定を取りに行く
-vi.mock('@/utility/misskey-api.js', async importOriginal => ({ ...await importOriginal<object>(), misskeyApi: async (endpoint: string) => endpoint === 'i/registry/keys' ? [] : {} }));
+const showFile = vi.hoisted(() => vi.fn());
+vi.mock('@/utility/misskey-api.js', async importOriginal => ({ ...await importOriginal<object>(), misskeyApi: async (endpoint: string, params: { fileId: string }) => endpoint === 'i/registry/keys' ? [] : endpoint === 'drive/files/show' ? showFile(params.fileId) : {} }));
 
 class FakeResizeObserver {
 	observe() { /* 試験では大きさは変わらない */ }
@@ -46,6 +50,8 @@ beforeEach(() => {
 	window.sessionStorage.clear();
 	uploadFile.mockReset();
 	post.mockReset();
+	alert.mockReset();
+	showFile.mockReset().mockResolvedValue({});
 	confirm.mockReset().mockResolvedValue({ canceled: false });
 });
 afterEach(() => {
@@ -219,6 +225,80 @@ describe('共有', () => {
 		await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
 		expect(post.mock.calls[0][0].initialFiles).toEqual([file]);
 		await waitFor(() => expect(share().disabled).toBe(false));
+	});
+
+	/** 画像つきで共有する。ok は、上げるたびの成否 */
+	async function press(...ok: boolean[]) {
+		uploadFile.mockReset().mockImplementation((_blob: Blob, o: { name: string }) => ({
+			filePromise: ok.shift() ? Promise.resolve(driveFile(o.name)) : Promise.reject(),
+			abort: () => {},
+		}));
+		await fireEvent.click(share());
+		await waitFor(() => expect(share().disabled).toBe(false));
+		return uploadFile.mock.calls.map(c => c[1].name);
+	}
+
+	const posted = () => post.mock.calls.map(c => c[0].initialFiles.map((f: Misskey.entities.DriveFile) => f.name));
+	const ALL = ['t.mechnote.json', 't-1.png', 't-2.png'];
+
+	function openWithImages() {
+		renderNotebookImages.mockReset().mockImplementation(async () => ({ blobs: [new Blob(['1']), new Blob(['2'])], omitted: 0 }));
+		window.localStorage.setItem(NOTEBOOK_STORAGE_KEY, json('t'));
+		const { container } = render(XNotebook, { global });
+		const images = container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+		return { container, toggle: () => fireEvent.click(images) };
+	}
+
+	test('途中で失敗したら、押し直したときは続きから上げる。済んだら、次は新しく上げる', async () => {
+		const { toggle } = openWithImages();
+		await toggle();
+		expect(await press(true, true, false)).toEqual(ALL);
+		expect(await press(false)).toEqual(['t-2.png']);
+		expect(post).not.toHaveBeenCalled();
+		expect(await press(true)).toEqual(['t-2.png']);
+		expect(renderNotebookImages).toHaveBeenCalledTimes(1);
+		expect(posted()).toEqual([ALL]);
+		expect(await press(true, true, true)).toEqual(ALL);
+		expect(posted()).toEqual([ALL, ALL]);
+	});
+
+	test('続きから上げる前に、上がった分がドライブから消えていれば、そのファイルだけ上げ直す', async () => {
+		const { toggle } = openWithImages();
+		await toggle();
+		await press(true, true, false);
+		expect(showFile).not.toHaveBeenCalled();
+		showFile.mockImplementation(async (id: string) => {
+			if (id === 't-1.png') throw Object.assign(new Error('No such file.'), { code: 'NO_SUCH_FILE' });
+			return {};
+		});
+		expect(await press(true, true)).toEqual(['t-1.png', 't-2.png']);
+		expect(showFile.mock.calls).toEqual([['t.mechnote.json'], ['t-1.png']]);
+		expect(posted()).toEqual([ALL]);
+		expect(alert).not.toHaveBeenCalled();
+	});
+
+	test('ドライブを確かめられないときは、知らせてやめ、覚えた分は残る', async () => {
+		const { toggle } = openWithImages();
+		await toggle();
+		await press(true, true, false);
+		showFile.mockRejectedValue(new TypeError('Failed to fetch'));
+		expect(await press()).toEqual([]);
+		expect(alert.mock.calls).toEqual([[{ type: 'error', title: i18n.ts.failedToUpload, text: i18n.ts.serverIsDead }]]);
+		expect(post).not.toHaveBeenCalled();
+		showFile.mockResolvedValue({});
+		expect(await press(true)).toEqual(['t-2.png']);
+		expect(posted()).toEqual([ALL]);
+	});
+
+	test('途中で失敗したあとに、内容か画像の有無を変えたら、はじめから上げる', async () => {
+		const { container, toggle } = openWithImages();
+		await toggle();
+		await press(true, false);
+		await fireEvent.update(container.querySelector('input')!, 'u');
+		expect(await press(true, false)).toEqual(['u.mechnote.json', 'u-1.png']);
+		await toggle();
+		expect(await press(true)).toEqual(['u.mechnote.json']);
+		expect(posted()).toEqual([['u.mechnote.json']]);
 	});
 });
 

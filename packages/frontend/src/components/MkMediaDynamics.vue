@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- 添付の力学の砂場のファイル（*.mechdyn.json）を、その場で再生したり、砂場に複製したりする帯（Mech-Misskey で追加）。押すまでファイルは読まない -->
 <template>
-<div :class="$style.root">
+<div ref="rootEl" :class="$style.root">
 	<button v-if="hide" class="_button" :class="$style.sensitive" type="button" @keydown.enter.stop @click="reveal">
 		<span style="font-size: 1.6em;"><i class="ti ti-alert-triangle"></i></span>
 		<b>{{ i18n.ts.sensitive }}</b>
@@ -53,6 +53,7 @@ import type { DynDoc } from '@/utility/dyn-model.js';
 import { dynReadErrorText } from '@/utility/dyn-text.js';
 import { fetchWithLimit } from '@/utility/stl.js';
 import { shouldHideFileByDefault, canRevealFile } from '@/utility/sensitive-file.js';
+import { holdBandFocus } from '@/utility/media-band-focus.js';
 import { useRouter } from '@/router.js';
 import { i18n } from '@/i18n.js';
 import bytes from '@/filters/bytes.js';
@@ -66,6 +67,7 @@ const props = defineProps<{
 
 const router = useRouter();
 const hide = ref(shouldHideFileByDefault(props.media));
+const rootEl = useTemplateRef('rootEl');
 const tooLarge = computed(() => props.media.size > DYN_FILE_BYTES);
 const state = ref<'idle' | 'loading' | 'ready' | 'error'>('idle');
 /** 読めなかった理由 */
@@ -76,8 +78,10 @@ const closeEl = useTemplateRef('closeEl');
 let abort: AbortController | null = null;
 
 async function reveal() {
+	const focusBand = holdBandFocus(rootEl.value);
 	if (!(await canRevealFile(props.media))) return;
 	hide.value = false;
+	focusBand();
 }
 
 /** 押したボタンが消えたあと、代わりのボタンへフォーカスを移す。その間にほかの所へ移っていれば、そのままにする */

@@ -57,7 +57,7 @@ import MkMfmPlot from '@/components/MkMfmPlot.vue';
 import MkCfdView from '@/components/MkCfdView.vue';
 import { CFD_AOA_RANGE, CFD_MAX_POINTS, CFD_RANGES, CFD_THICKNESS_RANGE, parseCfd, planCfd } from '@/utility/cfd-cases.js';
 import type { CfdSnapshot } from '@/utility/cfd-cases.js';
-import { appendHistory, cavityCenterline, coefStats, emptyHistory, GHIA_U, ghiaError, strouhal } from '@/utility/cfd-analysis.js';
+import { appendHistory, cavityCenterline, coefStats, emptyHistory, GHIA_U, ghiaError, strouhal, thin } from '@/utility/cfd-analysis.js';
 import type { CfdHistory } from '@/utility/cfd-analysis.js';
 import { useCfdRun } from '@/utility/cfd-run.js';
 import { sphStateText } from '@/utility/sph-text.js';
@@ -72,8 +72,6 @@ const props = defineProps<{
 
 /** 円柱の後ろに渦が出始めるレイノルズ数の目安（これより小さいと St を読まない理由を「渦が出ていない」にする） */
 const RE_SHEDDING = 47;
-/** 力の係数の線を描く点の数の上限（多ければ間引く） */
-const PLOT_MAX_POINTS = 1000;
 /** 流し始めの音の波で力の係数が大きく振れる時間（t*）。これより後の点で軸の範囲を決める */
 const T_SETTLE = 2;
 
@@ -175,15 +173,6 @@ const ghiaText = computed(() => {
 	const err = ghiaError(input.re, line);
 	return err != null ? i18n.tsx._mech._cfd.ghiaError({ err: fmt(err, 2) }) : null;
 });
-
-/** 点が多ければ一定の間隔で間引く（最後の点は残す） */
-function thin(t: number[], v: number[]): [number, number][] {
-	const stride = Math.max(1, Math.ceil(t.length / PLOT_MAX_POINTS));
-	const out: [number, number][] = [];
-	for (let k = 0; k < t.length; k += stride) out.push([t[k], v[k]]);
-	if (t.length > 0 && (t.length - 1) % stride !== 0) out.push([t[t.length - 1], v[v.length - 1]]);
-	return out;
-}
 
 const invalidText = computed(() => {
 	const r = CFD_RANGES;

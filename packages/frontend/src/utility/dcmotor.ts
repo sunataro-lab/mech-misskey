@@ -26,8 +26,8 @@
 //
 // 時定数:
 //   電気的時定数 τe = L / R
-//   機械的時定数 τm = J R / (Kt² + R b)（L → 0 としたときの 1 次遅れの時定数。b = 0 で J R / Kt²。
-//   maxon の資料は τm を「無負荷で無負荷回転数の 63% に達する時間」と説明するが、式は出典未確認）
+//   機械的時定数 τm = J R / (Kt² + R b)（1 次遅れの時定数。b = 0 で J R / Kt²。
+//   上の伝達関数で L → 0 とした導出。maxon の資料は τm を「無負荷で無負荷回転数の 63% に達する時間」と説明する）
 
 import type { Poly } from '@/utility/control.js';
 import { splitArgs } from '@/utility/mech-args.js';

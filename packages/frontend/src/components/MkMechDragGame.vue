@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- ギア比で加速を競うゲーム（/mech-drag。Mech-Misskey で追加。2026.12.0-mech.8）。計算は画面だけで、記録はノートで共有する（ログインしているときだけ） -->
 <template>
-<div ref="rootEl" class="_gaps">
+<div ref="rootEl" class="_gaps" @pointerdown.capture="keyScreen.claim" @focusin.capture="keyScreen.claim">
 	<div ref="stageEl" :class="$style.stage">
 		<svg :class="$style.scene" viewBox="0 24 400 100" preserveAspectRatio="xMidYMid slice" role="img" :aria-label="sceneLabel">
 			<rect x="0" y="0" width="400" height="130" :class="$style.sky"/>
@@ -186,6 +186,7 @@ import type { ShiftRule } from '@/utility/vehicle.js';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkMfmPlot from '@/components/MkMfmPlot.vue';
+import { useKeyScreen } from '@/composables/use-key-screen.js';
 import {
 	DRAG_CARS, DRAG_CAR_KEYS, DRAG_COURSES, DRAG_DISTANCE, DRAG_HILL, RUN_STEPS_MAX,
 	addGear, continueRun, defaultConfig, defaultSetup, dragLinkQuery, dragRunCar, forcePlot, formatResult, measure, parseDragLink, removeGear,
@@ -600,7 +601,11 @@ function onKeyDown(ev: KeyboardEvent) {
 	if (t != null && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
 	// フォーカスがゲームの外（メニュー・ダイアログ・ほかのリンクなど）にあるときは受けない
 	const doc = window.document;
-	if (t != null && t !== doc.body && t !== doc.documentElement && !(rootEl.value?.contains(t) ?? false)) return;
+	if (t != null && t !== doc.body && t !== doc.documentElement) {
+		if (!(rootEl.value?.contains(t) ?? false)) return;
+		keyScreen.claim();
+	}
+	if (!keyScreen.isMine()) return;
 	// ボタンにフォーカスがあるときのスペースは、そのボタンの操作に任せる
 	if (k === ' ' && t != null && t.tagName === 'BUTTON') return;
 	// 押しっぱなしの繰り返しでは変速しない
@@ -617,8 +622,11 @@ const onVisibility = () => {
 // キーの受け手は、ページが見えている間だけ付ける（ページは KeepAlive で残るので、外れたときだけでなく隠れたときにも外す）
 let keysAttached = false;
 
+const keyScreen = useKeyScreen();
+
 function attachKeys() {
 	if (keysAttached) return;
+	keyScreen.open();
 	window.addEventListener('keydown', onKeyDown, { capture: true });
 	window.document.addEventListener('visibilitychange', onVisibility);
 	keysAttached = true;
@@ -626,6 +634,7 @@ function attachKeys() {
 
 function detachKeys() {
 	if (!keysAttached) return;
+	keyScreen.close();
 	window.removeEventListener('keydown', onKeyDown, { capture: true });
 	window.document.removeEventListener('visibilitychange', onVisibility);
 	keysAttached = false;

@@ -63,8 +63,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div v-else :class="$style.note">{{ i18n.ts._mech._recap.topNone }}</div>
 				</div>
 
-				<div v-if="result.count > 0" :class="$style.center">
-					<MkButton primary rounded :wait="sharing" @click="share"><i class="ti ti-pencil"></i> {{ i18n.ts._mech._lab.builderNote }}</MkButton>
+				<div ref="actions" :class="$style.center">
+					<MkButton v-if="result.count > 0" primary rounded :wait="sharing" @click="share"><i class="ti ti-pencil"></i> {{ i18n.ts._mech._lab.builderNote }}</MkButton>
+					<MkButton rounded @click="restart"><i class="ti ti-refresh"></i> {{ i18n.ts._mech._recap.restart }}</MkButton>
 				</div>
 			</template>
 
@@ -113,6 +114,7 @@ const sharing = ref(false);
 const panel = useTemplateRef('panel');
 const heading = useTemplateRef('heading');
 const notice = useTemplateRef('notice');
+const actions = useTemplateRef('actions');
 
 let collector: RecapCollector | null = null;
 let startedAt = 0;
@@ -204,7 +206,8 @@ function stop(): void {
 	running.value = false;
 }
 
-watch(year, () => {
+/** 読んだ分も結果も捨てて、始める前に戻す */
+function clear(): void {
 	stop();
 	collector = null;
 	failed.value = false;
@@ -213,7 +216,18 @@ watch(year, () => {
 	result.value = null;
 	period.value = null;
 	sharing.value = false;
-});
+}
+
+watch(year, clear);
+
+/** 集計したあとのノートやリアクションも入るよう、始めから読み直す */
+function restart(): void {
+	// 押したボタンが消えるので、そこにあったフォーカスは代わりに出る中止のボタンに移す
+	const hadFocus = actions.value?.contains(window.document.activeElement) ?? false;
+	clear();
+	start();
+	if (hadFocus) nextTick(() => panel.value?.querySelector('button')?.focus());
+}
 
 function leave(): void {
 	stop();

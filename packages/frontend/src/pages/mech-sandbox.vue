@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- 歯車の砂場と歯車のパズル（Mech-Misskey で追加）。計算は画面だけで、サーバーには送らない（共有はノートに JSON のファイルを添えて） -->
 <template>
-<PageWithHeader>
+<PageWithHeader @pointerdown.capture="keyScreen.claim" @focusin.capture="keyScreen.claim" @keydown.capture="keyScreen.claim">
 	<div class="_spacer" style="--MI_SPACER-w: 1100px;">
 		<div class="_gaps">
 			<!-- パズルの課題 -->
@@ -322,6 +322,7 @@ import type { PuzzleStock } from '@/utility/gear-puzzles.js';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
+import { useKeyScreen } from '@/composables/use-key-screen.js';
 import { SANDBOX_LIMITS, clampCoord, emptyDoc, outputTorque, pitchRadius, ratioPath, snapShaftToMesh, snapToMesh, solveSandbox, validateDoc } from '@/utility/gear-sandbox.js';
 import { beltLines, meshPhases, outerRadius, rackPath, ringOutlinePath } from '@/utility/gear-sandbox-view.js';
 import { GEAR_PUZZLES, puzzleSolved, remainingStock, usedParts } from '@/utility/gear-puzzles.js';
@@ -366,6 +367,23 @@ const puzzleIndex = computed(() => GEAR_PUZZLES.findIndex(p => p.key === props.p
 // 指定が無い・知らない課題なら砂場（at(-1) で最後の課題にならないよう、番号を確かめる）
 const puzzleDef = computed(() => puzzleIndex.value >= 0 ? GEAR_PUZZLES[puzzleIndex.value] : null);
 
+/** 退避先にまだ移せていない、読めない保存 */
+let unmoved: string | null = null;
+/** 最後に知らせた、保存できない理由。保存できたら null */
+let notSavedShown: string | null = null;
+
+/** 保存できないことを知らせる（保存できるようになるまで、同じ理由は 1 回だけ） */
+function warnNotSaved(text = i18n.ts._mech._storage.notSaved) {
+	if (notSavedShown !== text) os.toast(text);
+	notSavedShown = text;
+}
+
+function moveUnreadable() {
+	if (unmoved == null) return;
+	miLocalStorage.setItem(UNREADABLE_KEY, unmoved);
+	unmoved = null;
+}
+
 function loadInitial(): SandboxDoc {
 	if (puzzleDef.value != null) return puzzleDef.value.start();
 	const saved = miLocalStorage.getItem(STORAGE_KEY);
@@ -377,8 +395,14 @@ function loadInitial(): SandboxDoc {
 		loaded = null;
 	}
 	if (loaded != null) return loaded;
-	// 読めなければ、元の文を別のキーに移してから空で始める
-	miLocalStorage.setItem(UNREADABLE_KEY, saved);
+	// 読めなければ、元の文を別のキーに移してから空で始める。移せなければ、次に保存するときにもう一度
+	unmoved = saved;
+	try {
+		moveUnreadable();
+	} catch {
+		// 編集したものを保存できないのは別のことなので、そのときはもう一度知らせる
+		os.toast(i18n.ts._mech._storage.notSaved);
+	}
 	return emptyDoc();
 }
 
@@ -405,20 +429,25 @@ function change(fn: (d: SandboxDoc) => void) {
 	afterChange();
 }
 
-let notSavedShown = false;
+function save() {
+	// 読み直せない形（範囲の外など）は保存しない。前の保存が残る
+	if (validateDoc(doc.value) == null) {
+		warnNotSaved(i18n.ts._mech._sandbox.notSaved);
+		return;
+	}
+	try {
+		moveUnreadable();
+		miLocalStorage.setItem(STORAGE_KEY, JSON.stringify(doc.value));
+	} catch {
+		warnNotSaved();
+		return;
+	}
+	notSavedShown = null;
+}
 
 function afterChange() {
 	time.value = 0;
-	// 読み直せない形（範囲の外など）は保存しない。前の保存が残る（知らせは、保存できる形に戻るまで 1 回だけ）
-	if (puzzleDef.value == null) {
-		if (validateDoc(doc.value) != null) {
-			miLocalStorage.setItem(STORAGE_KEY, JSON.stringify(doc.value));
-			notSavedShown = false;
-		} else if (!notSavedShown) {
-			notSavedShown = true;
-			os.toast(i18n.ts._mech._sandbox.notSaved);
-		}
-	}
+	if (puzzleDef.value == null) save();
 	if (selected.value != null && !exists(selected.value)) selected.value = null;
 }
 
@@ -469,7 +498,11 @@ function loadKeys(key: typeof SOLVED_KEY | typeof STAR_KEY): string[] {
 function rememberKey(storageKey: typeof SOLVED_KEY | typeof STAR_KEY, key: string) {
 	const keys = loadKeys(storageKey);
 	if (keys.includes(key)) return;
-	miLocalStorage.setItem(storageKey, JSON.stringify([...keys, key]));
+	try {
+		miLocalStorage.setItem(storageKey, JSON.stringify([...keys, key]));
+	} catch {
+		// 容量が足りなければ残せないが、結果は出す
+	}
 }
 
 const solved = computed(() => puzzleDef.value != null && puzzleSolved(puzzleDef.value, sol.value));
@@ -1537,8 +1570,9 @@ function onStageKeydown(ev: KeyboardEvent) {
 //#endregion
 
 function onKeydown(ev: KeyboardEvent) {
+	if (!keyScreen.isMine()) return;
 	const target = ev.target as HTMLElement | null;
-	if (target != null && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+	if (target != null && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return;
 	if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z') {
 		ev.preventDefault();
 		if (ev.shiftKey) redo(); else undo();
@@ -1673,11 +1707,18 @@ onMounted(() => {
 /** キー操作を受けるか。ほかのページに移ってページが残っている間（KeepAlive）は受けない */
 let listening = false;
 
+const keyScreen = useKeyScreen();
+
 function listen(on: boolean) {
 	if (on === listening) return;
 	listening = on;
-	if (on) window.addEventListener('keydown', onKeydown);
-	else window.removeEventListener('keydown', onKeydown);
+	if (on) {
+		keyScreen.open();
+		window.addEventListener('keydown', onKeydown);
+	} else {
+		keyScreen.close();
+		window.removeEventListener('keydown', onKeydown);
+	}
 }
 
 /** 描き直しを止める（動かしている状態は残し、戻ったら続きから動かす） */

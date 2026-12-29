@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <MkMfmMechCard v-model:seen="seen" :source="source" name="ode" :pendingHeight="input != null ? 210 : undefined" :error="seen ? view.error : null" :title="seen ? i18n.ts._mech._ode.title : ''">
 	<template v-if="input != null && view.axes != null">
-		<span v-if="input.names.length === 2" :class="$style.modes">
+		<span v-if="input.names.length === 2" :class="$style.modes" role="group" :aria-label="i18n.ts._mech._viewSwitch">
 			<button class="_button" :class="[$style.modeButton, mode === 'time' ? $style.active : null]" type="button" :aria-pressed="mode === 'time'" @keydown.enter.stop @click="mode = 'time'">{{ i18n.ts._mech._ode.time }}</button>
 			<button class="_button" :class="[$style.modeButton, mode === 'phase' ? $style.active : null]" type="button" :aria-pressed="mode === 'phase'" @keydown.enter.stop @click="mode = 'phase'">{{ i18n.ts._mech._ode.phase }}</button>
 		</span>
@@ -166,7 +166,12 @@ const view = computed(() => {
 	padding: 2px 10px;
 	border: solid 1px var(--MI_THEME-divider);
 	border-radius: 6px;
+	background: var(--MI_THEME-buttonBg);
 	font-size: 80%;
+
+	&:hover {
+		background: var(--MI_THEME-buttonHoverBg);
+	}
 }
 
 .active {

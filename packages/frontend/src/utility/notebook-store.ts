@@ -17,7 +17,7 @@ const WRITER_KEY = 'miux:mechNotebookWriter';
 export const NOTEBOOK_KEPT_KEY = 'miux:mechNotebookKept';
 /** 読めなかった保存の退避先（空のノートブックで上書きして消さないため） */
 const UNREADABLE_KEY = 'miux:mechNotebookUnreadable';
-/** 取り分ける数の上限（1 つ 64 KB まで）。超えると古いものから消えることは、画面の文（_mech._notebook.otherTab）に数を書いて知らせている */
+/** 取り分ける数の上限（1 つ 64 KB まで）。超えたときに消えるもの（trimKept）は、画面の文（_mech._notebook.otherTab）に数を書いて知らせている */
 export const NOTEBOOK_KEPT_MAX = 5;
 
 /** 取り分けた内容。id は編集の印、at は取り分けた時刻 */
@@ -33,9 +33,24 @@ export function readKept(): KeptNotebook[] {
 	}
 }
 
+function titleOf(json: string): string {
+	const read = parseNotebook(json);
+	return read.ok ? read.book.title.trim() : '';
+}
+
+/** 上限を超えた分を外す。同じ題の新しいものがある、いちばん古いものから。無ければ古い順（1 つのノートブックの古い版が並んで、ほかを追い出さないように） */
+function trimKept(list: readonly KeptNotebook[]): KeptNotebook[] {
+	const out = list.slice();
+	while (out.length > NOTEBOOK_KEPT_MAX) {
+		const titles = out.map(k => titleOf(k.json));
+		out.splice(Math.max(0, titles.findIndex((t, i) => t !== '' && titles.lastIndexOf(t) > i)), 1);
+	}
+	return out;
+}
+
 function writeKept(list: readonly KeptNotebook[]): void {
 	if (list.length === 0) miLocalStorage.removeItem(NOTEBOOK_KEPT_KEY);
-	else miLocalStorage.setItem(NOTEBOOK_KEPT_KEY, JSON.stringify(list.slice(-NOTEBOOK_KEPT_MAX)));
+	else miLocalStorage.setItem(NOTEBOOK_KEPT_KEY, JSON.stringify(trimKept(list)));
 }
 
 /** 同じ編集の前の内容と入れ替えて足す（続けて変えたものが、いくつも並ばないように） */

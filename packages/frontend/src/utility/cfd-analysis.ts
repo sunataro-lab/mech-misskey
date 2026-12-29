@@ -26,6 +26,18 @@ export function appendHistory(h: CfdHistory, add: CfdHistory): CfdHistory {
 	return drop > 0 ? { t: t.slice(drop), cd: cd.slice(drop), cl: cl.slice(drop) } : { t, cd, cl };
 }
 
+/** 力の係数の線を描く点の数の上限（多ければ間引く） */
+export const PLOT_MAX_POINTS = 1000;
+
+/** 記録を図の点 [t*, 値] にする。多ければ一定の間隔で間引く（最後の点は残す） */
+export function thin(t: number[], v: number[]): [number, number][] {
+	const stride = Math.max(1, Math.ceil(t.length / PLOT_MAX_POINTS));
+	const out: [number, number][] = [];
+	for (let k = 0; k < t.length; k += stride) out.push([t[k], v[k]]);
+	if (t.length > 0 && (t.length - 1) % stride !== 0) out.push([t[t.length - 1], v[v.length - 1]]);
+	return out;
+}
+
 /** 渦度 ω L/U（反時計回りが正）。固体と、固体に接する差分は 0 か片側の差分 */
 export function vorticity(info: CfdInfo, snap: CfdSnapshot): Float32Array {
 	const { nx, ny, solid, L } = info;

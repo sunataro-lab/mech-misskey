@@ -15515,6 +15515,14 @@ export interface Locale extends ILocale {
              * 面内の応力が出ないので、座屈しません
              */
             "bucklingStressFree": string;
+            /**
+             * 中心の穴の面に節点を増やしたメッシュ
+             */
+            "adaptBore": string;
+            /**
+             * ポアソン比が 0.5 に近い材料は体積がほとんど変わらないので、平面ひずみと軸対称では、節点の応力（向きごとの値）が場所によってばらつくことがあります。メッシュを細かくすると小さくなります
+             */
+            "poissonNote": string;
         };
         "_caeEditor": {
             /**
@@ -15967,6 +15975,22 @@ export interface Locale extends ILocale {
              * 厚肉円筒は軸対称で解くので、直交異方性の材料では使えません。等方の材料を選んでから作ってください
              */
             "presetAxisymOrtho": string;
+            /**
+             * 支えを付けられませんでした。支えは {max} 個までです
+             */
+            "supportLimit": ParameterizedString<"max">;
+            /**
+             * 熱の条件を付けられませんでした。熱の条件は {max} 個までです
+             */
+            "heatBcLimit": ParameterizedString<"max">;
+            /**
+             * 値が小さすぎるので、ファイルにすると開けなくなります。次の欄を {min} mm 以上にしてください: {names}
+             */
+            "saveTooSmall": ParameterizedString<"min" | "names">;
+            /**
+             * 範囲の外の値があるので、ファイルにすると開けなくなります。欄の値を確かめてください
+             */
+            "saveInvalid": string;
         };
         "_caeFile": {
             /**
@@ -18665,6 +18689,10 @@ export interface Locale extends ILocale {
              * {name}: 平均 {mean}、振幅 ±{amp}
              */
             "clAmp": ParameterizedString<"name" | "mean" | "amp">;
+            /**
+             * 流している間だけ描きます
+             */
+            "particlesNote": string;
         };
         "_sphFile": {
             /**
@@ -21456,6 +21484,10 @@ export interface Locale extends ILocale {
              * リアクションの多かったノート: {link}
              */
             "shareTop": ParameterizedString<"link">;
+            /**
+             * 集計し直す
+             */
+            "restart": string;
         };
         "_tutorial": {
             /**
@@ -21787,7 +21819,7 @@ export interface Locale extends ILocale {
              */
             "mechanism": string;
             /**
-             * 骨組みの 3D 図（節点 {nodes}、部材 {members}）。ドラッグか矢印のキーで回し、Home かダブルクリックで戻します。右上のボタンで視点を上下できます
+             * 骨組みの 3D 図（節点 {nodes}、部材 {members}）
              */
             "view": ParameterizedString<"nodes" | "members">;
             /**
@@ -21869,7 +21901,7 @@ export interface Locale extends ILocale {
              */
             "invalid": string;
             /**
-             * 6 軸のアームの立体図。ドラッグか矢印のキーで回し、Home かダブルクリックで戻します。右上のボタンで視点を上下できます
+             * 6 軸のアームの立体図
              */
             "viewLabel": string;
             /**
@@ -21936,6 +21968,10 @@ export interface Locale extends ILocale {
              * Denavit–Hartenberg の表で寸法を決め、Pieper の分け方（手首の中心から θ1〜θ3、残りの向きから θ4〜θ6）で解いています。肩・肘・手首のボタンで 8 つの解を切り替えます。関節の制限と干渉は入れていません。動きは関節の角を補間しています。図の座標軸は手先と目標の 2 組で、届けば重なります。赤い方が目標です
              */
             "legend": string;
+            /**
+             * 解の切り替え
+             */
+            "solutionSwitch": string;
         };
         "_chladni": {
             /**
@@ -22000,6 +22036,10 @@ export interface Locale extends ILocale {
              * 視点を下げる
              */
             "tiltDown": string;
+            /**
+             * {label}。ドラッグか矢印のキーで回し、Home かダブルクリックで戻します。右上のボタンで視点を上下できます
+             */
+            "label": ParameterizedString<"label">;
         };
         "_groundtrack": {
             /**
@@ -22083,7 +22123,7 @@ export interface Locale extends ILocale {
              */
             "sunSync": ParameterizedString<"i">;
             /**
-             * 開始 {date}、グリニッジ平均恒星時 {gmst} 時
+             * 開始 {date} UTC、グリニッジ平均恒星時 {gmst} 時
              */
             "start": ParameterizedString<"date" | "gmst">;
             /**
@@ -22103,7 +22143,7 @@ export interface Locale extends ILocale {
              */
             "periodNote": string;
             /**
-             * 2 体問題に J2 による Ω と ω の永年変化だけを加えた計算です。地球は球とし、緯度は地心緯度です
+             * 2 体問題に J2 による Ω・ω・M の永年変化だけを加えた計算です。a・e・i などは平均要素として扱います。地球は球とし、緯度は地心緯度です
              */
             "note": string;
             /**
@@ -22209,7 +22249,7 @@ export interface Locale extends ILocale {
              */
             "noteAnalytic": string;
             /**
-             * 数値解は点質量の 2 次元の運動方程式を RK4 で解いています。重力は g₀(R/(R+h))²（g₀ = 9.80665 m/s²、R = 6371 km）、大気は 1976 年の米国標準大気（86 km まで）で、その上は尺度高さ {H} km の指数の延長です
+             * 数値解は点質量の 2 次元の運動方程式を RK4 で解いています。重力は g₀(R/(R+h))²（g₀ = 9.80665 m/s²、R = 6371 km）、大気は 86 km まで 1976 年の米国標準大気、86 km より上は尺度高さ {H} km の指数で延ばした近似です
              */
             "noteNumeric": ParameterizedString<"H">;
             /**
@@ -22327,7 +22367,7 @@ export interface Locale extends ILocale {
              */
             "endDiverged": ParameterizedString<"t">;
             /**
-             * 1 軸の回転を J θ̈ = sat(−Kp e − Kd θ̇, u_max) として RK4（刻み 0.01 s）で解いています。ホイールの角運動量は機体との和が一定として求め、初めは 0 です
+             * 1 軸の回転を J θ̈ = sat(−Kp e − Kd θ̇, u_max) として RK4（刻み 0.01 s）で解いています。ホイールの角運動量は機体との和が一定として求め、初めは 0 です。目標角は ±180° に畳まないので、0° から th=350 にすると 350° 回ります
              */
             "noteSlew": string;
             /**
@@ -22983,7 +23023,7 @@ export interface Locale extends ILocale {
              */
             "failedSingular": string;
             /**
-             * {name} は {min} 以上 {max} 以下で書いてください
+             * {name} は {min}〜{max} の範囲で書いてください
              */
             "rangeClosed": ParameterizedString<"name" | "min" | "max">;
             /**
@@ -23305,13 +23345,13 @@ export interface Locale extends ILocale {
              */
             "option": ParameterizedString<"name">;
             /**
-             * {name} は {min} 以上 {max} 以下で書いてください
+             * {name} は {min}〜{max}{unit} の範囲で書いてください
              */
-            "range": ParameterizedString<"name" | "min" | "max">;
+            "range": ParameterizedString<"name" | "min" | "max" | "unit">;
             /**
-             * {name} は {min} より大きく {max} 以下で書いてください
+             * {name} は {min} より大きく {max}{unit} 以下で書いてください
              */
-            "rangeOpen": ParameterizedString<"name" | "min" | "max">;
+            "rangeOpen": ParameterizedString<"name" | "min" | "max" | "unit">;
             /**
              * steps は 4〜1000 の 4 の倍数の整数で書いてください。2 相のモーターとして励磁の順番を描くためです
              */
@@ -23431,13 +23471,17 @@ export interface Locale extends ILocale {
              */
             "positive": ParameterizedString<"name">;
             /**
-             * {name} は {min}〜{max} の範囲で書いてください
+             * {name} は {min}〜{max}{unit} の範囲で書いてください
              */
-            "range": ParameterizedString<"name" | "min" | "max">;
+            "range": ParameterizedString<"name" | "min" | "max" | "unit">;
             /**
              * TL はモーターのトルク Tm と一緒に書いてください
              */
             "tlNeedsTm": string;
+            /**
+             * {name} は図の範囲の外です
+             */
+            "outside": ParameterizedString<"name">;
         };
         "_gcode": {
             /**
@@ -23851,7 +23895,7 @@ export interface Locale extends ILocale {
              */
             "rLimits": ParameterizedString<"ucl" | "lcl">;
             /**
-             * σ の推定 R̄/d2
+             * σ の推定 R̄/d₂
              */
             "sigma": string;
             /**
@@ -23859,7 +23903,7 @@ export interface Locale extends ILocale {
              */
             "size": ParameterizedString<"n" | "k">;
             /**
-             * 係数（n = {n}）: A2 = {a2}、D3 = {d3}、D4 = {d4}、d2 = {d2}
+             * 係数（n = {n}）: A₂ = {a2}、D₃ = {d3}、D₄ = {d4}、d₂ = {d2}
              */
             "constants": ParameterizedString<"n" | "a2" | "d3" | "d4" | "d2">;
             /**
@@ -23941,7 +23985,7 @@ export interface Locale extends ILocale {
              */
             "legend": string;
             /**
-             * 群内の σ_w = R̄/d2 = {v}（群の大きさ {n}、群の数 {k}）
+             * 群内の σ_w = R̄/d₂ = {v}（群の大きさ {n}、群の数 {k}）
              */
             "sigmaW": ParameterizedString<"v" | "n" | "k">;
             /**
@@ -24190,6 +24234,10 @@ export interface Locale extends ILocale {
              * 解析する値がすべて同じなので、効果を求められません
              */
             "constant": string;
+            /**
+             * 0 でない値の大きさは {min} 以上にしてください
+             */
+            "small": ParameterizedString<"min">;
         };
         "_landerGame": {
             /**
@@ -24337,7 +24385,7 @@ export interface Locale extends ILocale {
              */
             "fuelLeft": ParameterizedString<"fuel">;
             /**
-             * 下向き {v} m/s で降りて壊れました（上限 {max} m/s）
+             * 降下速度 {v} m/s で降りて壊れました（上限 {max} m/s）
              */
             "crashTooFast": ParameterizedString<"v" | "max">;
             /**
@@ -24381,7 +24429,7 @@ export interface Locale extends ILocale {
              */
             "howToPlay2": string;
             /**
-             * 下向きの垂直速度 {vy} m/s・水平速度 {vx} m/s・傾き {tilt}° 以内で、脚の両端が着地点に入れば着地です。計器の緑は上限の内、赤は上限の外です
+             * 降下速度 {vy} m/s・水平速度 {vx} m/s・傾き {tilt}° 以内で、脚の両端が着地点に入れば着地です。計器の緑は上限の内、赤は上限の外です
              */
             "howToPlay3": ParameterizedString<"vy" | "vx" | "tilt">;
             /**
@@ -24394,7 +24442,7 @@ export interface Locale extends ILocale {
             "model": ParameterizedString<"moon" | "mars" | "isp">;
             /**
              * {body}に着地 {stars}
-             * 燃料の残り {fuel}%・下向き {vy} m/s（{time}）
+             * 燃料の残り {fuel}%・降下速度 {vy} m/s（{time}）
              * 同じ地形: {link}
              */
             "shareText": ParameterizedString<"body" | "stars" | "fuel" | "vy" | "time" | "link">;
@@ -25450,6 +25498,10 @@ export interface Locale extends ILocale {
              * 翼型の揚力はパネル法、抗力と失速は簡易のモデルです。レイノルズ数の影響と、回転で失速が遅れる効果は入りません。失速は実際より遅めに出ます
              */
             "noteStall": string;
+            /**
+             * 半径位置に対する図の切り替え
+             */
+            "spanSwitch": string;
         };
         "_prop": {
             /**
@@ -27658,7 +27710,7 @@ export interface Locale extends ILocale {
              */
             "tempOffset": string;
             /**
-             * 別のタブで保存した内容があります。開くと入れ替わり、いま編集している内容は代わりにここに残ります。残るのは 5 件までで、超えると古いものから消えます
+             * 別のタブで保存した内容があります。開くと入れ替わり、いま編集している内容は代わりにここに残ります。残るのは 5 件までで、超えると、同じタイトルの古い版から先に消えます。無ければ、いちばん古いものが消えます
              */
             "otherTab": string;
         };
@@ -27667,6 +27719,10 @@ export interface Locale extends ILocale {
              * 圧縮してからアップロードします
              */
             "compressOnUpload": string;
+            /**
+             * この動画は、撮影場所の位置情報が残ったままアップロードされます
+             */
+            "locationKept": string;
         };
         "_dyn": {
             /**
@@ -28789,6 +28845,16 @@ export interface Locale extends ILocale {
              * 結合が多すぎるので表示しません（上限 {max}）。ダウンロードはできます
              */
             "limitBonds": ParameterizedString<"max">;
+        };
+        /**
+         * 表示の切り替え
+         */
+        "_viewSwitch": string;
+        "_storage": {
+            /**
+             * この端末に保存できませんでした。端末の空き容量やブラウザの設定を確認してください
+             */
+            "notSaved": string;
         };
     };
 }

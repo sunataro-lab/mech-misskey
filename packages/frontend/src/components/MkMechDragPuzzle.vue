@@ -68,7 +68,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div class="_panel _gaps_m" :class="$style.panel">
 		<!-- aria-live は常にある要素に付ける -->
 		<div aria-live="polite">
-			<div v-if="result != null && result.outcome != null" :class="$style.result">
+			<!-- 同じ結果が続いても読み上げられるよう、走らせるたびに作り直す -->
+			<div v-if="result != null && result.outcome != null" :key="runs" :class="$style.result">
 				<div :class="result.solved ? $style.good : $style.bad">
 					<i :class="result.solved ? 'ti ti-circle-check' : 'ti ti-alert-triangle'"></i> {{ verdict }}
 				</div>
@@ -130,6 +131,8 @@ const answer = computed<DragAnswer>(() => roundAnswer({
 }));
 const problem = computed(() => answerProblem(puzzle.value, answer.value));
 const result = shallowRef<DragPuzzleResult | null>(null);
+/** 走らせた回数 */
+const runs = ref(0);
 
 function resetInputs() {
 	inputs.value = startAnswer(puzzle.value);
@@ -249,6 +252,7 @@ function drive() {
 	inputs.value = { ...a, ig: [...a.ig] };
 	const r = runDragPuzzle(p, a);
 	result.value = r;
+	runs.value++;
 	const run = finishRun(puzzleCar(p, a), p.course, shiftAt(a.shift));
 	speed.value = run.trace.length > 1 ? speedPlot(run.trace) : null;
 	if (r.solved) remember(SOLVED_KEY);

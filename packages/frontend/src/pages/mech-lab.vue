@@ -25,70 +25,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 			<div :class="$style.cards">
 				<!-- 年末のふりかえり。12 月と 1 月だけ、ログインしているときに出す -->
-				<MkA v-if="showRecap" to="/mech-recap" class="_panel" :class="$style.card">
-					<div :class="$style.cardIcon"><i class="ti ti-calendar-stats"></i></div>
-					<div>
-						<div :class="$style.cardTitle">{{ i18n.tsx._mech._recap.title({ year: recapYear(undefined, now).toString() }) }}</div>
-						<div :class="$style.cardDesc">{{ i18n.ts._mech._recap.description }}</div>
-					</div>
-				</MkA>
-				<MkA to="/mech-sandbox" class="_panel" :class="$style.card">
-					<div :class="$style.cardIcon"><i class="ti ti-settings"></i></div>
-					<div>
-						<div :class="$style.cardTitle">{{ i18n.ts._mech._sandbox.title }}</div>
-						<div :class="$style.cardDesc">{{ i18n.ts._mech._lab.sandboxDesc }}</div>
-					</div>
-				</MkA>
-				<MkA to="/mech-dynamics" class="_panel" :class="$style.card">
-					<div :class="$style.cardIcon"><i class="ti ti-atom"></i></div>
-					<div>
-						<div :class="$style.cardTitle">{{ i18n.ts._mech._dyn.title }}</div>
-						<div :class="$style.cardDesc">{{ i18n.ts._mech._lab.dynamicsDesc }}</div>
-					</div>
-				</MkA>
-				<MkA to="/mech-notebook" class="_panel" :class="$style.card">
-					<div :class="$style.cardIcon"><i class="ti ti-notebook"></i></div>
-					<div>
-						<div :class="$style.cardTitle">{{ i18n.ts._mech._notebook.title }}</div>
-						<div :class="$style.cardDesc">{{ i18n.ts._mech._lab.notebookDesc }}</div>
-					</div>
-				</MkA>
-				<MkA v-if="$i" to="/mech-mokumoku" class="_panel" :class="$style.card">
-					<div :class="$style.cardIcon"><i class="ti ti-coffee"></i></div>
-					<div>
-						<div :class="$style.cardTitle">{{ i18n.ts._mech._mokumoku.title }}</div>
-						<div :class="$style.cardDesc">{{ i18n.ts._mech._lab.mokumokuDesc }}</div>
-					</div>
-				</MkA>
-				<MkA to="/mech-cae" class="_panel" :class="$style.card">
-					<div :class="$style.cardIcon"><i class="ti ti-chart-dots-3"></i></div>
-					<div>
-						<div :class="$style.cardTitle">{{ i18n.ts._mech._caeEditor.title }}</div>
-						<div :class="$style.cardDesc">{{ i18n.ts._mech._lab.caeDesc }}</div>
-					</div>
-				</MkA>
-				<MkA to="/mech-sph" class="_panel" :class="$style.card">
-					<div :class="$style.cardIcon"><i class="ti ti-feather"></i></div>
-					<div>
-						<div :class="$style.cardTitle">{{ i18n.ts._mech._sphLab.title }}</div>
-						<div :class="$style.cardDesc">{{ i18n.ts._mech._lab.sphDesc }}</div>
-					</div>
-				</MkA>
-				<MkA to="/mech-cfd" class="_panel" :class="$style.card">
-					<div :class="$style.cardIcon"><i class="ti ti-wind"></i></div>
-					<div>
-						<div :class="$style.cardTitle">{{ i18n.ts._mech._cfdLab.title }}</div>
-						<div :class="$style.cardDesc">{{ i18n.ts._mech._lab.cfdDesc }}</div>
-					</div>
-				</MkA>
+				<MkMechLinkCard v-if="showRecap" to="/mech-recap" icon="ti ti-calendar-stats" :title="i18n.tsx._mech._recap.title({ year: recapYear(undefined, now).toString() })" :description="i18n.ts._mech._recap.description"/>
+				<MkMechLinkCard to="/mech-sandbox" icon="ti ti-settings" :title="i18n.ts._mech._sandbox.title" :description="i18n.ts._mech._lab.sandboxDesc"/>
+				<MkMechLinkCard to="/mech-dynamics" icon="ti ti-atom" :title="i18n.ts._mech._dyn.title" :description="i18n.ts._mech._lab.dynamicsDesc"/>
+				<MkMechLinkCard to="/mech-notebook" icon="ti ti-notebook" :title="i18n.ts._mech._notebook.title" :description="i18n.ts._mech._lab.notebookDesc"/>
+				<MkMechLinkCard v-if="$i" to="/mech-mokumoku" icon="ti ti-coffee" :title="i18n.ts._mech._mokumoku.title" :description="i18n.ts._mech._lab.mokumokuDesc"/>
+				<MkMechLinkCard to="/mech-cae" icon="ti ti-chart-dots-3" :title="i18n.ts._mech._caeEditor.title" :description="i18n.ts._mech._lab.caeDesc"/>
+				<MkMechLinkCard to="/mech-sph" icon="ti ti-feather" :title="i18n.ts._mech._sphLab.title" :description="i18n.ts._mech._lab.sphDesc"/>
+				<MkMechLinkCard to="/mech-cfd" icon="ti ti-wind" :title="i18n.ts._mech._cfdLab.title" :description="i18n.ts._mech._lab.cfdDesc"/>
 				<!-- ゲームとパズルは /mech-games にまとめた -->
-				<MkA to="/mech-games" class="_panel" :class="$style.card">
-					<div :class="$style.cardIcon"><i class="ti ti-device-gamepad"></i></div>
-					<div>
-						<div :class="$style.cardTitle">{{ i18n.ts._mech._lab.gameHubTitle }}</div>
-						<div :class="$style.cardDesc">{{ i18n.ts._mech._lab.gameHubDesc }}</div>
-					</div>
-				</MkA>
+				<MkMechLinkCard to="/mech-games" icon="ti ti-device-gamepad" :title="i18n.ts._mech._lab.gameHubTitle" :description="i18n.ts._mech._lab.gameHubDesc"/>
 			</div>
 
 			<div class="_panel" :class="$style.panel">
@@ -137,6 +83,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
 import MkInput from '@/components/MkInput.vue';
+import MkMechLinkCard from '@/components/MkMechLinkCard.vue';
 import MkMechMfmBuilder from '@/components/MkMechMfmBuilder.vue';
 import { MFM_CATALOG, MFM_FIELDS, filterCatalog, todaysSample } from '@/utility/mech-mfm-catalog.js';
 import { isRecapSeason, recapYear } from '@/utility/mech-recap.js';
@@ -215,40 +162,6 @@ definePage(() => ({
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
 	gap: var(--MI-margin);
-}
-
-.card {
-	display: flex;
-	gap: 14px;
-	align-items: center;
-	padding: 16px;
-
-	&:hover {
-		text-decoration: none;
-		background: var(--MI_THEME-panelHighlight);
-	}
-}
-
-.cardIcon {
-	flex-shrink: 0;
-	display: grid;
-	place-items: center;
-	width: 52px;
-	height: 52px;
-	border-radius: 14px;
-	background: var(--MI_THEME-accentedBg);
-	color: var(--MI_THEME-accent);
-	font-size: 26px;
-}
-
-.cardTitle {
-	font-weight: bold;
-}
-
-.cardDesc {
-	margin-top: 2px;
-	font-size: 0.9em;
-	opacity: 0.8;
 }
 
 .panel {

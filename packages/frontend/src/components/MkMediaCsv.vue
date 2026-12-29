@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- 添付の .csv を表とグラフで見る（Mech-Misskey で追加。mech.16）。最初は帯だけで、押したときにファイルを読む。本文に書く表のグラフは MkMfmCsv.vue -->
 <template>
-<div :class="$style.root">
+<div ref="rootEl" :class="$style.root">
 	<button v-if="hide" class="_button" :class="$style.sensitive" type="button" @keydown.enter.stop @click="reveal">
 		<span style="font-size: 1.6em;"><i class="ti ti-alert-triangle"></i></span>
 		<b>{{ i18n.ts.sensitive }}</b>
@@ -112,6 +112,7 @@ import bytes from '@/filters/bytes.js';
 import number from '@/filters/number.js';
 import { genId } from '@/utility/id.js';
 import { shouldHideFileByDefault, canRevealFile } from '@/utility/sensitive-file.js';
+import { holdBandFocus } from '@/utility/media-band-focus.js';
 import { StlTooLargeError, fetchWithLimit } from '@/utility/stl.js';
 import { CSV_FILE_MAX_BYTES } from '@/utility/preview-kind.js';
 import { FileSlicer } from '@/utility/preview-slicer.js';
@@ -126,6 +127,7 @@ const props = defineProps<{
 
 const yLabelId = `mk-media-csv-${genId()}`;
 const hide = ref(shouldHideFileByDefault(props.media));
+const rootEl = useTemplateRef('rootEl');
 const tooLarge = computed(() => props.media.size > CSV_FILE_MAX_BYTES);
 
 const state = ref<'idle' | 'loading' | 'ready' | 'error'>('idle');
@@ -152,8 +154,10 @@ function setState(next: typeof state.value) {
 }
 
 async function reveal() {
+	const focusBand = holdBandFocus(rootEl.value);
 	if (!(await canRevealFile(props.media))) return;
 	hide.value = false;
+	focusBand();
 }
 
 class EmptyTableError extends Error {}

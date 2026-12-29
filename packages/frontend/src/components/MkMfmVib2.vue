@@ -18,7 +18,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<text :class="$style.label" :x="pos2 + BOX2 / 2" :y="SCENE_H - 10 - BOX2 / 2 + 3" text-anchor="middle">m2</text>
 		</svg>
 		<MkMfmPlayBar :playing="playing" :disabled="elapsed >= MAX_TIME" @toggle="toggle" @reset="reset">
-			<button v-for="(_, i) in view.modes" :key="i" class="_button" :class="[$style.modeButton, mode === i ? $style.active : null]" type="button" :aria-pressed="mode === i" @keydown.enter.stop @click="mode = i">{{ i18n.tsx._mech._vib2.modeLabel({ n: i + 1 }) }}</button>
+			<span :class="$style.group" role="group" :aria-label="i18n.ts._mech._viewSwitch">
+				<button v-for="(_, i) in view.modes" :key="i" class="_button" :class="[$style.modeButton, mode === i ? $style.active : null]" type="button" :aria-pressed="mode === i" @keydown.enter.stop @click="mode = i">{{ i18n.tsx._mech._vib2.modeLabel({ n: i + 1 }) }}</button>
+			</span>
 		</MkMfmPlayBar>
 		<MkMfmPlot
 			:xRange="view.xRange"
@@ -167,11 +169,21 @@ function reset() {
 	font-size: 8px;
 }
 
+// 折り返しは再生のボタンと同じ並びのまま
+.group {
+	display: contents;
+}
+
 .modeButton {
 	padding: 2px 10px;
 	border: solid 1px var(--MI_THEME-divider);
 	border-radius: 6px;
+	background: var(--MI_THEME-buttonBg);
 	font-size: 80%;
+
+	&:hover {
+		background: var(--MI_THEME-buttonHoverBg);
+	}
 }
 
 .active {

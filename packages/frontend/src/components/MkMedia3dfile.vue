@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- 添付の GLB・3MF を 3D で見る（Mech-Misskey で追加。mech.16）。最初は帯だけで、押したときに three.js とファイルを読む。形は MkMediaModel.vue（STL）に合わせる -->
 <template>
-<div :class="$style.root">
+<div ref="rootEl" :class="$style.root">
 	<button v-if="hide" class="_button" :class="$style.sensitive" type="button" @keydown.enter.stop @click="reveal">
 		<span style="font-size: 1.6em;"><i class="ti ti-alert-triangle"></i></span>
 		<b>{{ i18n.ts.sensitive }}</b>
@@ -72,6 +72,7 @@ import { i18n } from '@/i18n.js';
 import bytes from '@/filters/bytes.js';
 import number from '@/filters/number.js';
 import { shouldHideFileByDefault, canRevealFile } from '@/utility/sensitive-file.js';
+import { holdBandFocus } from '@/utility/media-band-focus.js';
 import { StlTooLargeError, fetchWithLimit, formatDimensions } from '@/utility/stl.js';
 import { MeshFileError } from '@/utility/mesh-file.js';
 import { GLB_MAX_BYTES, THREEMF_MAX_BYTES, isGlbFile } from '@/utility/preview-kind.js';
@@ -88,6 +89,7 @@ const KEY_ZOOM = 1.2;
 const isGlb = computed(() => isGlbFile(props.media));
 const maxBytes = computed(() => isGlb.value ? GLB_MAX_BYTES : THREEMF_MAX_BYTES);
 const hide = ref(shouldHideFileByDefault(props.media));
+const rootEl = useTemplateRef('rootEl');
 const tooLarge = computed(() => props.media.size > maxBytes.value);
 
 const state = ref<'idle' | 'loading' | 'ready' | 'error'>('idle');
@@ -115,8 +117,10 @@ function setState(next: typeof state.value) {
 }
 
 async function reveal() {
+	const focusBand = holdBandFocus(rootEl.value);
 	if (!(await canRevealFile(props.media))) return;
 	hide.value = false;
+	focusBand();
 }
 
 class NoWebglError extends Error {}

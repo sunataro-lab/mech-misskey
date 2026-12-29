@@ -56,7 +56,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<div v-if="user.roles.length > 0" class="roles">
 							<span v-for="role in user.roles" :key="role.id" v-tooltip="role.description" class="role" :style="{ '--color': role.color ?? '' }">
 								<MkA v-adaptive-bg :to="`/roles/${role.id}`">
-									<img v-if="role.iconUrl" style="height: 1.3em; vertical-align: -22%;" :src="role.iconUrl"/>
+									<img v-if="role.iconUrl" style="height: 1.3em; vertical-align: -22%;" :src="getSmallIconUrl(role.iconUrl, 'emoji')"/>
 									{{ role.name }}
 								</MkA>
 							</span>
@@ -183,6 +183,7 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { isFollowingVisibleForMe, isFollowersVisibleForMe } from '@/utility/isFfVisibleForMe.js';
 import { useRouter } from '@/router.js';
 import { getStaticImageUrl } from '@/utility/media-proxy.js';
+import { getSmallIconUrl } from '@/utility/small-icon.js';
 import MkSparkle from '@/components/MkSparkle.vue';
 import { prefer } from '@/preferences.js';
 import MkPullToRefresh from '@/components/MkPullToRefresh.vue';

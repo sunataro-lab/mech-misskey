@@ -282,13 +282,13 @@ describe('力学の砂場', () => {
 		expect([saved().title, saved().g[1]]).toEqual(['mine', -9.8]);
 	});
 
-	test('読めない保存を移せない端末でも開き、知らせは 1 回。移せるまで上書きしない', async () => {
+	test('読めない保存を移せない端末でも開き、知らせは開いたときと最初の編集の 2 回。移せるまで上書きしない', async () => {
 		window.localStorage.setItem(KEY, '{"broken');
 		const full = fillStorage(key => key === 'miux:mechDynamicsUnreadable');
 		const { container } = render(XDynamics, { global });
 		await fireEvent.click(container.querySelector('[data-gravity="moon"]')!);
 		await fireEvent.click(container.querySelector('[data-gravity="none"]')!);
-		expect(toast.mock.calls).toEqual([[i18n.ts._mech._sandbox.notSaved]]);
+		expect(toast.mock.calls).toEqual([[i18n.ts._mech._storage.notSaved], [i18n.ts._mech._storage.notSaved]]);
 		expect(window.localStorage.getItem(KEY)).toBe('{"broken');
 		full.mockRestore();
 		await fireEvent.click(container.querySelector('[data-gravity="moon"]')!);
@@ -326,6 +326,22 @@ describe('力学の砂場', () => {
 		uploadFile.mockReturnValue({ filePromise: Promise.resolve({ id: 'f' }) });
 		await fireEvent.click(act(container, 'share'));
 		await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+	});
+
+	test('読み直せない形は、容量ではなく形のこととして知らせ、保存しない', async () => {
+		const { container } = open(ball('t'));
+		exportable.on = false;
+		const before = window.localStorage.getItem(KEY);
+		await fireEvent.click(container.querySelector('[data-gravity="moon"]')!);
+		expect(toast.mock.calls).toEqual([[i18n.ts._mech._sandbox.notSaved]]);
+		expect(window.localStorage.getItem(KEY)).toBe(before);
+		// 形を直したあと、こんどは端末に書けなければ、理由を変えてもう一度知らせる
+		exportable.on = true;
+		const full = fillStorage(key => key === KEY);
+		await fireEvent.click(container.querySelector('[data-gravity="none"]')!);
+		await fireEvent.click(container.querySelector('[data-gravity="moon"]')!);
+		expect(toast.mock.calls).toEqual([[i18n.ts._mech._sandbox.notSaved], [i18n.ts._mech._storage.notSaved]]);
+		full.mockRestore();
 	});
 
 	test('テーマが替わると、止まっている図も描き直す。残っているだけのページでは描かない', async () => {
@@ -559,7 +575,7 @@ describe('自分の翼', () => {
 		await fireEvent.click(plus(container));
 		await fireEvent.click(plus(container));
 		expect(window.localStorage.getItem(KEY)).toBe(newer);
-		expect(toast.mock.calls).toEqual([[i18n.ts._mech._sandbox.notSaved]]);
+		expect(toast.mock.calls).toEqual([[i18n.ts._mech._storage.notSaved]]);
 		full.mockRestore();
 		await fireEvent.click(plus(container));
 		expect(window.localStorage.getItem('miux:mechWingUnreadable')).toBe(newer);
@@ -667,7 +683,7 @@ describe('自分の翼', () => {
 		await fireEvent.click(plus(container));
 		await fireEvent.click(icon(container, 'ti-send').at(-1)!);
 		await waitFor(() => expect(container.querySelector('[role="status"]')!.children.length).toBe(1), { timeout: 10000 });
-		expect(toast.mock.calls).toEqual([[i18n.ts._mech._sandbox.notSaved]]);
+		expect(toast.mock.calls).toEqual([[i18n.ts._mech._storage.notSaved]]);
 	});
 
 	test('前の自分の翼を控えられないうちは、上書きしない', async () => {

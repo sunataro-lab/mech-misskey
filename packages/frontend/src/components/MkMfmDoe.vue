@@ -139,6 +139,7 @@ function errorText(e: DoeError): string {
 		case 'sn': return t.sn;
 		case 'data': return t.data;
 		case 'big': return tsx.big({ max: e.max.toExponential(0) });
+		case 'small': return tsx.small({ min: e.min.toExponential(0) });
 		case 'rows': return tsx.rows({ expected: e.expected, got: e.got });
 		case 'reps': return tsx.reps({ row: e.row, expected: e.expected, got: e.got });
 		case 'repRange': return tsx.repRange({ max: e.max });
@@ -219,11 +220,11 @@ const view = computed(() => {
 	const tsx = i18n.tsx._mech._doe;
 	const title = tsx.title({ table: input.table, k: input.k, r: r.reps });
 	const named = input.names.some((n, i) => n !== letter(i));
-	const legend = named ? tsx.legend({ list: input.names.map((n, i) => `${letter(i)}: ${n}`).join(', ') }) : null;
+	const legend = named ? tsx.legend({ list: input.names.map((n, i) => `${letter(i)}: ${n}`).join(i18n.ts._mech._punct.sep) }) : null;
 	const pickList = r.effects.map((e, f) => `${letter(f)}${e.pick + 1}`).join(' ');
 	const pick = r.pickKind === 'snMax' ? tsx.pickSn({ list: pickList }) : tsx.pickValue({ list: pickList });
 	const err = r.anova.error;
-	const cols = err.columns.map(c => String(c + 1)).join(', ');
+	const cols = err.columns.map(c => String(c + 1)).join(i18n.ts._mech._punct.sep);
 	let errorNote: string | null = null;
 	if (err.columns.length > 0 && err.pureDof > 0) errorNote = tsx.errorBoth({ cols, dof: err.pureDof });
 	else if (err.columns.length > 0) errorNote = tsx.errorCols({ cols });

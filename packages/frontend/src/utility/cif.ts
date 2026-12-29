@@ -305,14 +305,18 @@ function readCell(columns: Columns): Pick<CifCrystal, 'cellText' | 'axes' | 'spa
 
 /**
  * 古いファイルにある、番号の付いた対称操作（引用符なしの `1 x,y,z` は 2 つの値に分かれる）から番号を除く。
- * 番号が 1 から順に並んでいるときだけ除く（足した整数は並進として消えるので、番号でなかったとしても意味は変わらない）
+ * 番号が 0 か 1 から最後まで順に並んでいるときだけ除く（足した整数は並進として消えるので、番号でなかったとしても意味は変わらない）
  */
 function dropNumbers(texts: string[]): string[] {
-	if (texts.length % 2 === 0 && texts.every((s, i) => i % 2 === 1 || s === `${i / 2 + 1}`)) return texts.filter((_, i) => i % 2 === 1);
-	return texts.map((s, i) => {
-		const m = /^\s*(\d{1,3})\s+(?=[-+.\dxyz])/i.exec(s.slice(0, MAX_SYMOP_TEXT));
-		return m != null && Number(m[1]) === i + 1 ? s.slice(m[0].length) : s;
-	});
+	const split = texts.length % 2 === 0 && texts.every((s, i) => i % 2 === 1 || /^\d{1,3}$/.test(s));
+	const pairs = split
+		? texts.flatMap((s, i) => i % 2 === 0 ? [[s, texts[i + 1]]] : [])
+		: texts.map((s) => {
+			const m = /^\s*(\d{1,3})\s+(?=[-+.\dxyz])/i.exec(s.slice(0, MAX_SYMOP_TEXT));
+			return m == null ? ['', s] : [m[1], s.slice(m[0].length)];
+		});
+	const numbered = [0, 1].some(from => pairs.every(([n], i) => n === `${from + i}`));
+	return numbered ? pairs.map(([, op]) => op) : texts;
 }
 
 function readSymmetry(columns: Columns): { ops: SymOp[] } & Pick<CifCrystal, 'spaceGroup' | 'spaceGroupNumber' | 'symmetry'> {

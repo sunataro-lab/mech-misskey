@@ -331,6 +331,8 @@ export type AdaptRound = {
 	nodes: number;
 	/** 最大のミーゼス応力 [MPa]。直交異方性の材料なら、最大の Tsai-Wu の強度比の逆数 */
 	peak: { kind: 'mises' | 'strength'; value: number; node: number };
+	/** 細分化の回ではなく、中心の穴の面に節点を多く回して作り直したメッシュの結果か */
+	bore?: true;
 };
 
 /**
@@ -345,6 +347,8 @@ export type AdaptResult = { rounds: AdaptRound[]; stop: AdaptStop };
  * 自動の細分化つきの静解析（一様な温度差まで。熱伝導の温度の分布は、メッシュが変わると合わないので使えない）。
  * 初めのメッシュで解いたあと、細かくして解き直すのを rounds 回まで。onRound は、初めの結果も含めて 1 回解くたびに呼ぶ。
  * 誤差の目安が前の回より減らなかった結果は捨てるので、最後の回がいちばん良い。
+ * 軸対称の細長い管では、初めのメッシュで穴の面の節点を抑えたぶん、終わっても抑えないメッシュに届かないことがある。
+ * そのときは抑えないメッシュも解き、誤差の目安が小さければ最後に足す
  * 初めのメッシュが作れない・解けないときは、buildMesh と solveStatic の例外をそのまま投げる
  */
 export function refineStatic(model: CaeModel, opts: { maxNodes: number; rounds?: number; onRound?: (r: AdaptRound) => void }): AdaptResult {
@@ -370,14 +374,34 @@ export function refineStatic(model: CaeModel, opts: { maxNodes: number; rounds?:
 	// 中心の穴の面を細かくするのに節点を使い切ると、次の回で細かくできないので、半分までにする
 	let last = solve(buildMesh(model, { maxNodes, boreNodes: Math.floor(maxNodes / 2) }));
 	accept(last);
+	/** 穴の面の節点を抑えないメッシュの結果。初めのメッシュと同じになるときと、最後の回より良くならないときは null */
+	const solveFullBore = (): AdaptRound | null => {
+		if (boreLength(model, last.mesh) === 0) return null;
+		try {
+			const mesh = buildMesh(model, { maxNodes });
+			if (mesh.xy.length === done[0].mesh.xy.length || boreLength(model, mesh) > boreLength(model, last.mesh) * 1.05) return null;
+			const r = solve(mesh);
+			return r.error.eta < last.error.eta ? { ...r, bore: true } : null;
+		} catch (err) {
+			if (err instanceof MeshError || err instanceof CaeSolveError) return null;
+			throw err;
+		}
+	};
+	const finish = (stop: AdaptStop): AdaptResult => {
+		if (stop !== 'target') {
+			const r = solveFullBore();
+			if (r != null) accept(r);
+		}
+		return { rounds: done, stop };
+	};
 	// 節点の数は、最後の回で上限に届くように、同じ倍率で増やす
 	const growth = Math.max(1, maxNodes / last.nodes) ** (1 / Math.max(1, rounds));
 	const first = last.nodes;
 	for (let i = 1; ; i++) {
 		// 軸対称の細い中心の穴の粗さは、誤差の目安には出ない
 		const coarse = boreTooCoarse(model, last.mesh);
-		if (last.error.eta <= ETA_TARGET && !coarse) return { rounds: done, stop: 'target' };
-		if (i > rounds) return { rounds: done, stop: 'rounds' };
+		if (last.error.eta <= ETA_TARGET && !coarse) return finish('target');
+		if (i > rounds) return finish('rounds');
 		// なめらかな所では誤差は節点の数に反比例するので、足りる数が分かれば、それ以上は増やさない
 		const want = Math.min(maxNodes, first * growth ** i, coarse ? Infinity : last.nodes * Math.max(1, last.error.eta / ETA_TARGET) * 1.2);
 		let next: AdaptRound;
@@ -386,17 +410,17 @@ export function refineStatic(model: CaeModel, opts: { maxNodes: number; rounds?:
 			const size = targetSizes(model, last.mesh, last.error.element, want * 1.1);
 			next = solve(buildMesh(model, { maxNodes: Math.floor(Math.min(maxNodes, want * 1.05)), target: { mesh: last.mesh, size } }));
 		} catch (err) {
-			if (err instanceof MeshError || err instanceof CaeSolveError) return { rounds: done, stop: 'failed' };
+			if (err instanceof MeshError || err instanceof CaeSolveError) return finish('failed');
 			throw err;
 		}
 		const full: AdaptStop = next.nodes >= maxNodes * NODES_USED ? 'maxNodes' : 'stalled';
 		const ratio = next.error.eta / last.error.eta;
-		if (!(ratio < 1) && !(coarse && next.error.eta <= ETA_TARGET)) return { rounds: done, stop: full };
+		if (!(ratio < 1) && !(coarse && next.error.eta <= ETA_TARGET)) return finish(full);
 		// 穴の面が前の回より粗くなった結果は使わない
-		if (coarse && boreLength(model, next.mesh) > boreLength(model, last.mesh) * 1.05) return { rounds: done, stop: full };
+		if (coarse && boreLength(model, next.mesh) > boreLength(model, last.mesh) * 1.05) return finish(full);
 		accept(next);
 		last = next;
 		// 1 割も減らなければ、続けても変わらない
-		if (ratio > 0.9 && next.error.eta > ETA_TARGET && i < rounds) return { rounds: done, stop: full };
+		if (ratio > 0.9 && next.error.eta > ETA_TARGET && i < rounds) return finish(full);
 	}
 }

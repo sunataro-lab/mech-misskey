@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <MkMfmMechCard v-model:seen="seen" :source="source" name="frame3d" :pendingHeight="model != null ? 450 : undefined" :error="seen ? view.error : null" :title="seen ? i18n.ts._mech._frame3d.title : ''">
 	<template v-if="model != null && view.res != null">
-		<span :class="$style.modes">
+		<span :class="$style.modes" role="group" :aria-label="i18n.ts._mech._viewSwitch">
 			<button v-if="hasStress" class="_button" :class="[$style.modeButton, mode === 'stress' ? $style.active : null]" type="button" :aria-pressed="mode === 'stress'" @keydown.enter.stop @click="mode = 'stress'">{{ i18n.ts._mech._frame3d.modeStress }}</button>
 			<button class="_button" :class="[$style.modeButton, mode === 'axial' ? $style.active : null]" type="button" :aria-pressed="mode === 'axial'" @keydown.enter.stop @click="mode = 'axial'">{{ i18n.ts._mech._frame3d.modeAxial }}</button>
 			<button class="_button" :class="[$style.modeButton, mode === 'bending' ? $style.active : null]" type="button" :aria-pressed="mode === 'bending'" @keydown.enter.stop @click="mode = 'bending'">{{ i18n.ts._mech._frame3d.modeBending }}</button>
@@ -218,7 +218,12 @@ const ariaLabel = model != null ? i18n.tsx._mech._frame3d.view({ nodes: model.no
 	padding: 2px 10px;
 	border: solid 1px var(--MI_THEME-divider);
 	border-radius: 6px;
+	background: var(--MI_THEME-buttonBg);
 	font-size: 80%;
+
+	&:hover {
+		background: var(--MI_THEME-buttonHoverBg);
+	}
 }
 
 .active {

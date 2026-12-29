@@ -11,91 +11,25 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkMechPuzzleLogo :label="i18n.ts._mech._lab.puzzleHubTitle"/>
 			<div :class="$style.lead">{{ i18n.ts._mech._lab.puzzleHubDesc }}</div>
 
-			<div class="_panel" :class="$style.panel">
-				<div :class="$style.subtitle" role="heading" aria-level="2"><i class="ti ti-puzzle"></i> {{ i18n.ts._mech._gearPuzzle.title }}</div>
-				<div :class="$style.note">{{ i18n.ts._mech._lab.puzzleDesc }}</div>
+			<div v-for="(k, i) in KINDS" :key="k.to" class="_panel" :class="$style.panel">
+				<div :class="$style.subtitle" role="heading" aria-level="2"><i :class="k.icon"></i> {{ k.title }}</div>
+				<div :class="$style.note">{{ k.description }}</div>
 				<div :class="$style.puzzles">
-					<MkA v-for="(p, i) in GEAR_PUZZLES" :key="p.key" :to="`/mech-sandbox?puzzle=${p.key}`" :class="$style.puzzle">
-						<span :class="$style.puzzleNo">{{ i + 1 }}</span>
-						<span>{{ puzzleTitle(p.key) }}</span>
-						<span v-if="starKeys.includes(p.key)" :class="$style.starDone" :title="i18n.ts._mech._lab.starred">★</span>
-						<i v-else-if="solvedKeys.includes(p.key)" class="ti ti-circle-check" :class="$style.done" :aria-label="i18n.ts._mech._lab.done"></i>
+					<MkA v-for="(p, n) in k.puzzles" :key="p.key" :to="`${k.to}?puzzle=${p.key}`" :class="$style.puzzle">
+						<span :class="$style.puzzleNo">{{ n + 1 }}</span>
+						<span>{{ k.texts[p.key]?.title ?? p.key }}</span>
+						<span v-if="records[i].stars.includes(p.key)" :class="$style.starDone" :title="i18n.ts._mech._lab.starred">★</span>
+						<i v-else-if="records[i].solved.includes(p.key)" class="ti ti-circle-check" :class="$style.done" :aria-label="i18n.ts._mech._lab.done"></i>
 					</MkA>
 				</div>
 			</div>
-
-			<div class="_panel" :class="$style.panel">
-				<div :class="$style.subtitle" role="heading" aria-level="2"><i class="ti ti-planet"></i> {{ i18n.ts._mech._orbitPuzzle.title }}</div>
-				<div :class="$style.note">{{ i18n.ts._mech._lab.orbitPuzzleDesc }}</div>
-				<div :class="$style.puzzles">
-					<MkA v-for="(p, i) in ORBIT_PUZZLES" :key="p.key" :to="`/mech-orbit?puzzle=${p.key}`" :class="$style.puzzle">
-						<span :class="$style.puzzleNo">{{ i + 1 }}</span>
-						<span>{{ orbitPuzzleTitle(p.key) }}</span>
-						<span v-if="orbitStarKeys.includes(p.key)" :class="$style.starDone" :title="i18n.ts._mech._lab.starred">★</span>
-						<i v-else-if="orbitSolvedKeys.includes(p.key)" class="ti ti-circle-check" :class="$style.done" :aria-label="i18n.ts._mech._lab.done"></i>
-					</MkA>
-				</div>
-			</div>
-
-			<div class="_panel" :class="$style.panel">
-				<div :class="$style.subtitle" role="heading" aria-level="2"><i class="ti ti-stack-2"></i> {{ i18n.ts._mech._laminatePuzzle.title }}</div>
-				<div :class="$style.note">{{ i18n.ts._mech._lab.laminatePuzzleDesc }}</div>
-				<div :class="$style.puzzles">
-					<MkA v-for="(p, i) in LAMINATE_PUZZLES" :key="p.key" :to="`/mech-laminate?puzzle=${p.key}`" :class="$style.puzzle">
-						<span :class="$style.puzzleNo">{{ i + 1 }}</span>
-						<span>{{ laminatePuzzleTitle(p.key) }}</span>
-						<span v-if="laminateStarKeys.includes(p.key)" :class="$style.starDone" :title="i18n.ts._mech._lab.starred">★</span>
-						<i v-else-if="laminateSolvedKeys.includes(p.key)" class="ti ti-circle-check" :class="$style.done" :aria-label="i18n.ts._mech._lab.done"></i>
-					</MkA>
-				</div>
-			</div>
-
-			<div class="_panel" :class="$style.panel">
-				<div :class="$style.subtitle" role="heading" aria-level="2"><i class="ti ti-building-bridge"></i> {{ i18n.ts._mech._bridgePuzzle.title }}</div>
-				<div :class="$style.note">{{ i18n.ts._mech._lab.bridgePuzzleDesc }}</div>
-				<div :class="$style.puzzles">
-					<MkA v-for="(p, i) in BRIDGE_PUZZLES" :key="p.key" :to="`/mech-bridge?puzzle=${p.key}`" :class="$style.puzzle">
-						<span :class="$style.puzzleNo">{{ i + 1 }}</span>
-						<span>{{ bridgePuzzleTitle(p.key) }}</span>
-						<span v-if="bridgeStarKeys.includes(p.key)" :class="$style.starDone" :title="i18n.ts._mech._lab.starred">★</span>
-						<i v-else-if="bridgeSolvedKeys.includes(p.key)" class="ti ti-circle-check" :class="$style.done" :aria-label="i18n.ts._mech._lab.done"></i>
-					</MkA>
-				</div>
-			</div>
-
-			<div class="_panel" :class="$style.panel">
-				<div :class="$style.subtitle" role="heading" aria-level="2"><i class="ti ti-rocket"></i> {{ i18n.ts._mech._landerPuzzle.title }}</div>
-				<div :class="$style.note">{{ i18n.ts._mech._lab.landerPuzzleDesc }}</div>
-				<div :class="$style.puzzles">
-					<MkA v-for="(p, i) in LANDER_PUZZLES" :key="p.key" :to="`/mech-lander?puzzle=${p.key}`" :class="$style.puzzle">
-						<span :class="$style.puzzleNo">{{ i + 1 }}</span>
-						<span>{{ landerPuzzleTitle(p.key) }}</span>
-						<span v-if="landerStarKeys.includes(p.key)" :class="$style.starDone" :title="i18n.ts._mech._lab.starred">★</span>
-						<i v-else-if="landerSolvedKeys.includes(p.key)" class="ti ti-circle-check" :class="$style.done" :aria-label="i18n.ts._mech._lab.done"></i>
-					</MkA>
-				</div>
-			</div>
-
-			<div class="_panel" :class="$style.panel">
-				<div :class="$style.subtitle" role="heading" aria-level="2"><i class="ti ti-manual-gearbox"></i> {{ i18n.ts._mech._drag._puzzle.title }}</div>
-				<div :class="$style.note">{{ i18n.ts._mech._lab.dragPuzzleDesc }}</div>
-				<div :class="$style.puzzles">
-					<MkA v-for="(p, i) in DRAG_PUZZLES" :key="p.key" :to="`/mech-drag?puzzle=${p.key}`" :class="$style.puzzle">
-						<span :class="$style.puzzleNo">{{ i + 1 }}</span>
-						<span>{{ dragPuzzleTitle(p.key) }}</span>
-						<span v-if="dragStarKeys.includes(p.key)" :class="$style.starDone" :title="i18n.ts._mech._lab.starred">★</span>
-						<i v-else-if="dragSolvedKeys.includes(p.key)" class="ti ti-circle-check" :class="$style.done" :aria-label="i18n.ts._mech._lab.done"></i>
-					</MkA>
-				</div>
-			</div>
-
 		</div>
 	</div>
 </PageWithHeader>
 </template>
 
 <script lang="ts" setup>
-import { onActivated, ref } from 'vue';
+import { onActivated, onDeactivated, shallowRef } from 'vue';
 import MkMechPuzzleLogo from '@/components/MkMechPuzzleLogo.vue';
 import { GEAR_PUZZLES } from '@/utility/gear-puzzles.js';
 import { ORBIT_PUZZLES } from '@/utility/orbit-puzzles.js';
@@ -107,7 +41,79 @@ import { miLocalStorage } from '@/local-storage.js';
 import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
 
-function loadKeys(key: 'miux:mechGearPuzzle' | 'miux:mechGearPuzzleStar' | 'miux:mechOrbitPuzzle' | 'miux:mechOrbitPuzzleStar' | 'miux:mechLaminatePuzzle' | 'miux:mechLaminatePuzzleStar' | 'miux:mechBridgePuzzle' | 'miux:mechBridgePuzzleStar' | 'miux:mechLanderPuzzle' | 'miux:mechLanderPuzzleStar' | 'miux:mechDragPuzzle' | 'miux:mechDragPuzzleStar'): string[] {
+type PuzzleTexts = Record<string, { title: string } | undefined>;
+
+type PuzzleKind = {
+	/** 解くページ */
+	to: string;
+	icon: string;
+	title: string;
+	description: string;
+	puzzles: readonly { key: string }[];
+	/** 問題ごとの文 */
+	texts: PuzzleTexts;
+	/** 端末に残した、解いた問題の鍵の保存先。★ を取ったものは、末尾に Star を付けたところ */
+	storageKey: `miux:mech${string}Puzzle`;
+};
+
+const KINDS: PuzzleKind[] = [
+	{
+		to: '/mech-sandbox',
+		icon: 'ti ti-puzzle',
+		title: i18n.ts._mech._gearPuzzle.title,
+		description: i18n.ts._mech._lab.puzzleDesc,
+		puzzles: GEAR_PUZZLES,
+		texts: i18n.ts._mech._gearPuzzle as unknown as PuzzleTexts,
+		storageKey: 'miux:mechGearPuzzle',
+	},
+	{
+		to: '/mech-orbit',
+		icon: 'ti ti-planet',
+		title: i18n.ts._mech._orbitPuzzle.title,
+		description: i18n.ts._mech._lab.orbitPuzzleDesc,
+		puzzles: ORBIT_PUZZLES,
+		texts: i18n.ts._mech._orbitPuzzle as unknown as PuzzleTexts,
+		storageKey: 'miux:mechOrbitPuzzle',
+	},
+	{
+		to: '/mech-laminate',
+		icon: 'ti ti-stack-2',
+		title: i18n.ts._mech._laminatePuzzle.title,
+		description: i18n.ts._mech._lab.laminatePuzzleDesc,
+		puzzles: LAMINATE_PUZZLES,
+		texts: i18n.ts._mech._laminatePuzzle as unknown as PuzzleTexts,
+		storageKey: 'miux:mechLaminatePuzzle',
+	},
+	{
+		to: '/mech-bridge',
+		icon: 'ti ti-building-bridge',
+		title: i18n.ts._mech._bridgePuzzle.title,
+		description: i18n.ts._mech._lab.bridgePuzzleDesc,
+		puzzles: BRIDGE_PUZZLES,
+		texts: i18n.ts._mech._bridgePuzzle as unknown as PuzzleTexts,
+		storageKey: 'miux:mechBridgePuzzle',
+	},
+	{
+		to: '/mech-lander',
+		icon: 'ti ti-rocket',
+		title: i18n.ts._mech._landerPuzzle.title,
+		description: i18n.ts._mech._lab.landerPuzzleDesc,
+		puzzles: LANDER_PUZZLES,
+		texts: i18n.ts._mech._landerPuzzle as unknown as PuzzleTexts,
+		storageKey: 'miux:mechLanderPuzzle',
+	},
+	{
+		to: '/mech-drag',
+		icon: 'ti ti-manual-gearbox',
+		title: i18n.ts._mech._drag._puzzle.title,
+		description: i18n.ts._mech._lab.dragPuzzleDesc,
+		puzzles: DRAG_PUZZLES,
+		texts: i18n.ts._mech._drag._puzzles as unknown as PuzzleTexts,
+		storageKey: 'miux:mechDragPuzzle',
+	},
+];
+
+function loadKeys(key: `miux:${string}`): string[] {
 	try {
 		const v = JSON.parse(miLocalStorage.getItem(key) ?? '[]');
 		return Array.isArray(v) ? v.filter((k): k is string => typeof k === 'string') : [];
@@ -116,58 +122,24 @@ function loadKeys(key: 'miux:mechGearPuzzle' | 'miux:mechGearPuzzleStar' | 'miux
 	}
 }
 
-const solvedKeys = ref(loadKeys('miux:mechGearPuzzle'));
-const starKeys = ref(loadKeys('miux:mechGearPuzzleStar'));
-const orbitSolvedKeys = ref(loadKeys('miux:mechOrbitPuzzle'));
-const orbitStarKeys = ref(loadKeys('miux:mechOrbitPuzzleStar'));
-const laminateSolvedKeys = ref(loadKeys('miux:mechLaminatePuzzle'));
-const laminateStarKeys = ref(loadKeys('miux:mechLaminatePuzzleStar'));
-const bridgeSolvedKeys = ref(loadKeys('miux:mechBridgePuzzle'));
-const bridgeStarKeys = ref(loadKeys('miux:mechBridgePuzzleStar'));
-const landerSolvedKeys = ref(loadKeys('miux:mechLanderPuzzle'));
-const landerStarKeys = ref(loadKeys('miux:mechLanderPuzzleStar'));
-const dragSolvedKeys = ref(loadKeys('miux:mechDragPuzzle'));
-const dragStarKeys = ref(loadKeys('miux:mechDragPuzzleStar'));
+function loadRecords() {
+	return KINDS.map(k => ({ solved: loadKeys(k.storageKey), stars: loadKeys(`${k.storageKey}Star`) }));
+}
 
-// 課題を解いて戻ってきたとき（KeepAlive でページが残っている）にも、解いた印と ★ を読み直す
-onActivated(() => {
-	solvedKeys.value = loadKeys('miux:mechGearPuzzle');
-	starKeys.value = loadKeys('miux:mechGearPuzzleStar');
-	orbitSolvedKeys.value = loadKeys('miux:mechOrbitPuzzle');
-	orbitStarKeys.value = loadKeys('miux:mechOrbitPuzzleStar');
-	laminateSolvedKeys.value = loadKeys('miux:mechLaminatePuzzle');
-	laminateStarKeys.value = loadKeys('miux:mechLaminatePuzzleStar');
-	bridgeSolvedKeys.value = loadKeys('miux:mechBridgePuzzle');
-	bridgeStarKeys.value = loadKeys('miux:mechBridgePuzzleStar');
-	landerSolvedKeys.value = loadKeys('miux:mechLanderPuzzle');
-	landerStarKeys.value = loadKeys('miux:mechLanderPuzzleStar');
-	dragSolvedKeys.value = loadKeys('miux:mechDragPuzzle');
-	dragStarKeys.value = loadKeys('miux:mechDragPuzzleStar');
+const records = shallowRef(loadRecords());
+
+// 課題を解いて戻ってきたとき（KeepAlive でページが残っている）にも、解いた印と ★ を読み直す。
+// 初めて開いたときにも onActivated は呼ばれるが、もう読んであるので、一度隠れたあとだけにする
+let hidden = false;
+
+onDeactivated(() => {
+	hidden = true;
 });
 
-function puzzleTitle(key: string): string {
-	return (i18n.ts._mech._gearPuzzle as unknown as Record<string, { title: string } | undefined>)[key]?.title ?? key;
-}
-
-function orbitPuzzleTitle(key: string): string {
-	return (i18n.ts._mech._orbitPuzzle as unknown as Record<string, { title: string } | undefined>)[key]?.title ?? key;
-}
-
-function laminatePuzzleTitle(key: string): string {
-	return (i18n.ts._mech._laminatePuzzle as unknown as Record<string, { title: string } | undefined>)[key]?.title ?? key;
-}
-
-function bridgePuzzleTitle(key: string): string {
-	return (i18n.ts._mech._bridgePuzzle as unknown as Record<string, { title: string } | undefined>)[key]?.title ?? key;
-}
-
-function landerPuzzleTitle(key: string): string {
-	return (i18n.ts._mech._landerPuzzle as unknown as Record<string, { title: string } | undefined>)[key]?.title ?? key;
-}
-
-function dragPuzzleTitle(key: string): string {
-	return (i18n.ts._mech._drag._puzzles as unknown as Record<string, { title: string } | undefined>)[key]?.title ?? key;
-}
+onActivated(() => {
+	if (hidden) records.value = loadRecords();
+	hidden = false;
+});
 
 definePage(() => ({
 	title: i18n.ts._mech._lab.puzzleHubTitle,

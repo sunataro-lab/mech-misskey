@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <MkMfmMechCard v-model:seen="seen" :source="source" name="reentry" :pendingHeight="input != null ? 250 : undefined" :error="seen ? view.error : null" :title="seen ? view.title : ''">
 	<template v-if="input != null && view.axes != null && view.r != null">
-		<span :class="$style.modes">
+		<span :class="$style.modes" role="group" :aria-label="i18n.ts._mech._viewSwitch">
 			<button v-for="m in MODES" :key="m" class="_button" :class="[$style.modeButton, mode === m ? $style.active : null]" type="button" :aria-pressed="mode === m" @keydown.enter.stop @click="mode = m">{{ modeLabel(m) }}</button>
 		</span>
 		<MkMfmPlot v-bind="view.axes" :series="view.series" :markers="view.markers" :xLabel="view.xLabel" yLabel="h km" :ariaLabel="i18n.ts._mech._reentry.plot"/>
@@ -202,7 +202,12 @@ const view = computed(() => {
 	padding: 2px 10px;
 	border: solid 1px var(--MI_THEME-divider);
 	border-radius: 6px;
+	background: var(--MI_THEME-buttonBg);
 	font-size: 80%;
+
+	&:hover {
+		background: var(--MI_THEME-buttonHoverBg);
+	}
 }
 
 .active {

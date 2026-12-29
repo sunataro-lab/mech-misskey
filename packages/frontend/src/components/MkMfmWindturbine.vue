@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <MkMfmMechCard v-model:seen="seen" :source="source" name="windturbine" :pendingHeight="parsed.kind === 'ok' ? 670 : undefined" :error="seen ? view.error : null" :title="seen ? view.title : ''">
 	<template v-if="view.input != null && view.result != null && performancePlot != null && spanPlot != null">
-		<span :class="$style.modes">
+		<span :class="$style.modes" role="group" :aria-label="i18n.ts._mech._viewSwitch">
 			<button class="_button" :class="[$style.modeButton, performance === 'cp' ? $style.active : null]" type="button" :aria-pressed="performance === 'cp'" @keydown.enter.stop @click="performance = 'cp'">{{ i18n.ts._mech._windturbine.cp }}</button>
 			<button class="_button" :class="[$style.modeButton, performance === 'ct' ? $style.active : null]" type="button" :aria-pressed="performance === 'ct'" @keydown.enter.stop @click="performance = 'ct'">{{ i18n.ts._mech._windturbine.ct }}</button>
 		</span>
@@ -32,7 +32,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<span v-if="view.result.tooWide" :class="$style.warn"><i class="ti ti-alert-triangle"></i> {{ i18n.ts._mech._windturbine.tooWide }}</span>
 		<span v-else-if="view.result.overlap" :class="$style.warn"><i class="ti ti-alert-triangle"></i> {{ i18n.ts._mech._windturbine.overlap }}</span>
 		<span v-if="view.result.wind != null && view.result.wind.mach > 0.7" :class="$style.warn"><i class="ti ti-alert-triangle"></i> {{ i18n.tsx._mech._windturbine.mach({ m: fmt(view.result.wind.mach, 2) }) }}</span>
-		<span :class="$style.modes">
+		<span :class="$style.modes" role="group" :aria-label="i18n.ts._mech._windturbine.spanSwitch">
 			<button class="_button" :class="[$style.modeButton, span === 'a' ? $style.active : null]" type="button" :aria-pressed="span === 'a'" @keydown.enter.stop @click="span = 'a'">{{ i18n.ts._mech._windturbine.induction }}</button>
 			<button class="_button" :class="[$style.modeButton, span === 'alpha' ? $style.active : null]" type="button" :aria-pressed="span === 'alpha'" @keydown.enter.stop @click="span = 'alpha'">{{ i18n.ts._mech._windturbine.alpha }}</button>
 		</span>
@@ -224,7 +224,12 @@ const spanPlot = computed<Plot | null>(() => {
 	padding: 2px 10px;
 	border: solid 1px var(--MI_THEME-divider);
 	border-radius: 6px;
+	background: var(--MI_THEME-buttonBg);
 	font-size: 80%;
+
+	&:hover {
+		background: var(--MI_THEME-buttonHoverBg);
+	}
 }
 
 .active {

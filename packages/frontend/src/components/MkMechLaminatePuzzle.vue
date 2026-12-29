@@ -123,7 +123,11 @@ function remember(key: typeof SOLVED_KEY | typeof STAR_KEY) {
 		// 読めなければ空から
 	}
 	if (keys.includes(puzzle.value.key)) return;
-	miLocalStorage.setItem(key, JSON.stringify([...keys, puzzle.value.key]));
+	try {
+		miLocalStorage.setItem(key, JSON.stringify([...keys, puzzle.value.key]));
+	} catch {
+		// 容量が足りなければ残せないが、結果は出す
+	}
 }
 
 watch([() => verdict.value.solved, star], ([solved, starred]) => {

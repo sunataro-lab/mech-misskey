@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div v-if="note.user.isBot" :class="$style.isBot">bot</div>
 	<div :class="$style.username"><EmAcct :user="note.user"/></div>
 	<div v-if="note.user.badgeRoles" :class="$style.badgeRoles">
-		<img v-for="(role, i) in note.user.badgeRoles" :key="i" :class="$style.badgeRole" :src="role.iconUrl!"/>
+		<img v-for="(role, i) in note.user.badgeRoles" :key="i" :class="$style.badgeRole" :src="role.iconUrl ? getSmallIconUrl(role.iconUrl, 'emoji', serverMetadata) : undefined"/>
 	</div>
 	<div :class="$style.info">
 		<EmA :to="notePage(note)">
@@ -29,7 +29,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { } from 'vue';
+import { inject } from 'vue';
 import * as Misskey from 'misskey-js';
 import { notePage } from '@@/js/note.js';
 import { userPage } from '@@/js/user.js';
@@ -37,10 +37,14 @@ import EmA from '@/components/EmA.vue';
 import EmUserName from '@/components/EmUserName.vue';
 import EmAcct from '@/components/EmAcct.vue';
 import EmTime from '@/components/EmTime.vue';
+import { DI } from '@/di.js';
+import { getSmallIconUrl } from '@/small-icon.js';
 
 defineProps<{
 	note: Misskey.entities.Note;
 }>();
+
+const serverMetadata = inject(DI.serverMetadata)!;
 </script>
 
 <style lang="scss" module>

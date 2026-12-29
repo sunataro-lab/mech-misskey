@@ -217,6 +217,9 @@ const animT = ref<number | null>(null);
 let rafId: number | null = null;
 let lastNow: number | null = null;
 
+/** 下書きを保存できないことを知らせたか（保存できるようになるまで 1 回だけ） */
+let notSavedShown = false;
+
 function draftKey(): `miux:${string}` {
 	return `${DRAFT_PREFIX}${puzzle.value.key}`;
 }
@@ -246,7 +249,13 @@ function afterChange() {
 	stopAnim();
 	result.value = null;
 	problems.value = [];
-	miLocalStorage.setItem(draftKey(), bridgeToSave(design.value));
+	try {
+		miLocalStorage.setItem(draftKey(), bridgeToSave(design.value));
+		notSavedShown = false;
+	} catch {
+		if (!notSavedShown) os.toast(i18n.ts._mech._storage.notSaved);
+		notSavedShown = true;
+	}
 }
 
 function undo() {
@@ -620,7 +629,11 @@ function remember(key: typeof SOLVED_KEY | typeof STAR_KEY) {
 		// 読めなければ空から
 	}
 	if (keys.includes(puzzle.value.key)) return;
-	miLocalStorage.setItem(key, JSON.stringify([...keys, puzzle.value.key]));
+	try {
+		miLocalStorage.setItem(key, JSON.stringify([...keys, puzzle.value.key]));
+	} catch {
+		// 容量が足りなければ残せないが、結果は出す
+	}
 }
 
 //#endregion

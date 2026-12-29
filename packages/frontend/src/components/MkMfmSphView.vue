@@ -24,6 +24,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, onMounted, onUnmounted, useTemplateRef, watch } from 'vue';
 import type { SphInfo, SphSnapshot } from '@/utility/sph-cases.js';
 import { fmt } from '@/utility/mech-expr.js';
+import { themeManager } from '@/theme.js';
 import { i18n } from '@/i18n.js';
 
 const props = withDefaults(defineProps<{
@@ -121,6 +122,8 @@ function schedule() {
 }
 
 watch(() => [props.info, props.snapshot, props.colorMax], schedule);
+// 壁の色はテーマの色
+themeManager.on('themeChanged', schedule);
 
 onMounted(() => {
 	schedule();
@@ -131,6 +134,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+	themeManager.off('themeChanged', schedule);
 	if (raf != null) window.cancelAnimationFrame(raf);
 	raf = null;
 	resizeObserver?.disconnect();

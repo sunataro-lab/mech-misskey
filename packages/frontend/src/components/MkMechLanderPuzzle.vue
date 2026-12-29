@@ -85,7 +85,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 
 		<div aria-live="polite">
-			<div v-if="result != null" :class="$style.result">
+			<!-- 同じ結果が続いても読み上げられるよう、飛ばすたびに作り直す -->
+			<div v-if="result != null" :key="flights" :class="$style.result">
 				<div v-if="result.landed" :class="$style.good"><i class="ti ti-circle-check"></i> {{ i18n.ts._mech._landerPuzzle.landed }}</div>
 				<div v-else :class="$style.bad"><i class="ti ti-alert-triangle"></i> {{ outcomeText }}</div>
 				<template v-if="result.touchdown != null">
@@ -150,6 +151,8 @@ const tiltLimitDeg = Math.round(LANDING.tilt / DEG);
 type PlanInput = { height: number | null; throttle: number | null; angle: number | null };
 const plan = ref<PlanInput[]>([]);
 const result = shallowRef<LanderPuzzleResult | null>(null);
+/** 飛ばした回数 */
+const flights = ref(0);
 
 function resetInputs() {
 	plan.value = emptyPlan(puzzle.value).map(s => ({ ...s }));
@@ -193,6 +196,7 @@ function fly() {
 	if (problem.value != null) return;
 	const r = flyLanderPuzzle(puzzle.value, planNumbers());
 	result.value = r;
+	flights.value++;
 	if (r.landed) remember(SOLVED_KEY);
 	if (landerPuzzleStar(puzzle.value, r)) remember(STAR_KEY);
 	startAnim();
@@ -237,7 +241,11 @@ function remember(key: typeof SOLVED_KEY | typeof STAR_KEY) {
 		// 読めなければ空から
 	}
 	if (keys.includes(puzzle.value.key)) return;
-	miLocalStorage.setItem(key, JSON.stringify([...keys, puzzle.value.key]));
+	try {
+		miLocalStorage.setItem(key, JSON.stringify([...keys, puzzle.value.key]));
+	} catch {
+		// 容量が足りなければ残せないが、結果は出す
+	}
 }
 
 //#endregion

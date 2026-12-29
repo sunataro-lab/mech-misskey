@@ -57,10 +57,10 @@ export function Layout(props: PropsWithChildren<CommonProps<{
 
 					{props.frontendViteFiles == null ? <script type="module" src="/vite/@vite/client"></script> : null}
 
-					{/* 先読み（Mech-Misskey で追加）。stylesheet より前に置く。理由は preload.js */}
+					{/* 先読み（Mech-Misskey で追加）。stylesheet より前に置く。理由は preload.js。それが読めなければ一覧も渡さず、boot.js の先読みに任せる */}
 					<script>
 						const LANGS = {JSON.stringify(props.langs)};
-						const PRELOADS = {JSON.stringify(props.frontendPreloads ?? null)};
+						const PRELOADS = {JSON.stringify(props.frontendPreloaderJs == null ? null : props.frontendPreloads ?? null)};
 						{props.frontendPreloaderJs ?? ''}
 					</script>
 

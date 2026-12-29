@@ -145,57 +145,99 @@ describe('絞り込み', () => {
 	});
 });
 
-describe('部品の文言のキー', () => {
+describe('文言のキー', () => {
 	// mech.14 で、下書きの文言に同じキーが 2 つあり、取りまとめで {n} の無い文が残って部品が落ちた。
-	// i18n.tsx は {…} の無い文を作らないので、部品が tsx で呼ぶ _mech のキーは ja-JP でも en-US でも {…} を持つこと
-	const linesOf = Object.fromEntries(['ja-JP', 'en-US'].map(lang => [lang, readFileSync(resolve(import.meta.dirname, `../../../../locales/${lang}.yml`), 'utf8').split('\n')]));
+	// i18n.tsx は {…} の無い文を作らず、i18n.ts は {…} をそのまま画面に出すので、どちらも ja-JP と en-US の両方で確かめる
+	const LANGS = ['ja-JP', 'en-US'];
 
-	function localeValue(lang: string, path: string[]): string | null {
-		const lines = linesOf[lang];
-		// 親の節の中（字下げが親より深い行のあいだ）だけを探す
-		let from = lines.indexOf('_mech:');
-		let to = lines.findIndex((l, j) => j > from && /^\S/.test(l));
-		if (to < 0) to = lines.length;
-		let indent = 2;
-		for (let i = 0; i < path.length; i++) {
-			const key = path[i];
-			const pre = ' '.repeat(indent) + key;
-			let k = -1;
-			for (let j = from + 1; j < to; j++) {
-				if (lines[j] === pre + ':' || lines[j].startsWith(pre + ': ')) { k = j; break; }
-			}
-			if (k < 0) return null;
-			if (i === path.length - 1) return lines[k].slice(pre.length + 2);
-			let end = to;
-			for (let j = k + 1; j < to; j++) {
-				const l = lines[j];
-				if (l.trim() !== '' && l.length - l.trimStart().length <= indent) { end = j; break; }
-			}
-			from = k;
-			to = end;
-			indent += 2;
+	/** _mech の下の「a.b.c → 文」。親の節は null */
+	function mechStrings(lang: string): Map<string, string | null> {
+		const lines = readFileSync(resolve(import.meta.dirname, `../../../../locales/${lang}.yml`), 'utf8').split('\n');
+		const out = new Map<string, string | null>();
+		const path: string[] = [];
+		for (let i = lines.indexOf('_mech:') + 1; i < lines.length && !/^\S/.test(lines[i]); i++) {
+			const m = /^( +)([^\s:#]+):(?: (.*))?$/.exec(lines[i]);
+			if (m == null) continue;
+			const depth = m[1].length / 2 - 1;
+			path.length = depth;
+			path[depth] = m[2].replace(/^"(.*)"$/, '$1');
+			out.set(path.join('.'), m[3] == null || m[3] === '' ? null : m[3]);
 		}
-		return null;
+		return out;
 	}
 
-	test('tsx で呼ぶ _mech のキーは引数を持つ', () => {
-		const dir = resolve(import.meta.dirname, '../../src/components');
+	const strings = LANGS.map(mechStrings);
+
+	/** 文（葉）のキーを返す。.length などが後ろに付いていれば落とす。節なら null、どこにも無ければ undefined */
+	function leafOf(path: string): string | null | undefined {
+		const keys = path.split('.');
+		for (let n = keys.length; n > 0; n--) {
+			const key = keys.slice(0, n).join('.');
+			const v = strings[0].get(key);
+			if (v === undefined) continue;
+			return v != null ? key : n === keys.length ? null : undefined;
+		}
+		return undefined;
+	}
+
+	/** ソースの中の _mech の文の使い方の誤り */
+	function problemsOf(source: string): string[] {
 		const bad: string[] = [];
-		for (const f of readdirSync(dir).filter(n => n.startsWith('MkMfm') && n.endsWith('.vue'))) {
-			const src = readFileSync(resolve(dir, f), 'utf8');
-			// const tsx = i18n.tsx._mech._stepper; のような別名も追う
-			const calls = [...src.matchAll(/i18n\.tsx\._mech\.([A-Za-z0-9_.]+)\(/g)].map(m => m[1]);
-			for (const a of src.matchAll(/(?:const|let)\s+(\w+)\s*=\s*i18n\.tsx\._mech((?:\.\w+)+)\s*;/g)) {
-				for (const m of src.matchAll(new RegExp(`(?<![\\w.])${a[1]}\\.([A-Za-z0-9_.]+)\\(`, 'g'))) calls.push(a[2].slice(1) + '.' + m[1]);
+		// <I18n :src="…"> は {…} のある文をそのまま受け取る
+		const src = source.replace(/:src="i18n\.ts\.[\w.]+"/g, '');
+		const check = (kind: string, path: string, direct: boolean) => {
+			const leaf = leafOf(path);
+			if (leaf === null) return;
+			if (leaf === undefined) {
+				// 別名のほうは、同じ名前のほかの変数かもしれないので見ない
+				if (direct) bad.push(`${path}: 無いキー`);
+				return;
 			}
-			for (const call of calls) {
-				const path = call.split('.');
-				for (const lang of ['ja-JP', 'en-US']) {
-					const v = localeValue(lang, path);
-					if (v == null || !/\{\w+\}/.test(v)) bad.push(`${f} ${lang} ${call}`);
-				}
+			strings.forEach((s, k) => {
+				const v = s.get(leaf);
+				if (v == null) bad.push(`${leaf}: ${LANGS[k]} に無い`);
+				else if (/\{\w+\}/.test(v) !== (kind === 'tsx')) bad.push(`${leaf}: ${LANGS[k]} の文と i18n.${kind} が合わない`);
+			});
+		};
+		for (const m of src.matchAll(/i18n\.(tsx?)\._mech\.(\w+(?:\.\w+)*)/g)) check(m[1], m[2], true);
+		// const tsx = i18n.tsx._mech._stepper; のような別名も追う。同じ名前が何度も出たら、手前のいちばん近い宣言で読む
+		const names = new Set([...src.matchAll(/(?:const|let)\s+(\w+)\s*=\s*i18n\.tsx?\._mech\b/g)].map(m => m[1]));
+		for (const name of names) {
+			const decls = [...src.matchAll(new RegExp(`(?:const|let)\\s+${name}\\s*=\\s*(?:i18n\\.(tsx?)\\._mech((?:\\.\\w+)*)\\s*;)?`, 'g'))];
+			for (const m of src.matchAll(new RegExp(`(?<![\\w.$])${name}\\??\\.(\\w+(?:\\.\\w+)*)`, 'g'))) {
+				const d = decls.findLast(x => x.index < m.index);
+				if (d?.[1] == null) continue;
+				check(d[1], [...d[2].split('.').slice(1), m[1]].join('.'), false);
 			}
 		}
-		expect(bad).toEqual([]);
+		return bad;
+	}
+
+	test('誤った使い方を見つける', () => {
+		const [arg, plain] = ['_stepper.range', '_stepper.noAcc'];
+		expect(problemsOf(`i18n.tsx._mech.${arg}({}); i18n.ts._mech.${plain}; i18n.ts._mech._stepper[k]; i18n.ts._mech.${plain}.length`)).toEqual([]);
+		expect(problemsOf(`i18n.ts._mech.${arg}`)).toHaveLength(2);
+		expect(problemsOf(`i18n.tsx._mech.${plain}({})`)).toHaveLength(2);
+		expect(problemsOf('i18n.ts._mech._stepper.noSuchKey')).toHaveLength(1);
+		expect(problemsOf(`<I18n :src="i18n.ts._mech.${arg}">`)).toEqual([]);
+		// 別名
+		expect(problemsOf('const t = i18n.ts._mech._stepper; t.range')).toHaveLength(2);
+		expect(problemsOf('const t = i18n.ts._mech._stepper; t.noAcc; function f() { const t = i18n.tsx._mech._stepper; t.range({}); }')).toEqual([]);
+		expect(problemsOf('const t = i18n.tsx._mech._stepper; (open ? t.rangeOpen : t.noAcc)({})')).toHaveLength(2);
+	});
+
+	test('src のどこでも、引数のある文は i18n.tsx、無い文は i18n.ts で呼び、キーがある', () => {
+		const root = resolve(import.meta.dirname, '../../src');
+		const files = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter(f => /\.(?:vue|ts)$/.test(f));
+		const bad: string[] = [];
+		let used = 0;
+		for (const f of files) {
+			const src = readFileSync(resolve(root, f), 'utf8');
+			if (!src.includes('._mech')) continue;
+			used++;
+			bad.push(...problemsOf(src).map(p => `${f} ${p}`));
+		}
+		expect(used).toBeGreaterThan(100);
+		expect([...new Set(bad)]).toEqual([]);
 	});
 });

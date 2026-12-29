@@ -38,6 +38,8 @@ export const DOE_REP_MAX = 10;
 export const DOE_NAME_MAX = 20;
 /** 値の大きさの上限（2 乗の和があふれないように） */
 export const DOE_VALUE_MAX = 1e12;
+/** 0 でない値の大きさの下限（SN 比と変動で使う 2 乗が 0 にならないように） */
+export const DOE_VALUE_MIN = 1e-100;
 
 export type DoeError =
 	| { code: 'tooLong'; max: number }
@@ -50,6 +52,7 @@ export type DoeError =
 	| { code: 'sn' }
 	| { code: 'data' }
 	| { code: 'big'; max: number }
+	| { code: 'small'; min: number }
 	| { code: 'rows'; expected: number; got: number }
 	| { code: 'reps'; row: number; expected: number; got: number }
 	| { code: 'repRange'; max: number }
@@ -164,6 +167,7 @@ export function parseDoe(src: string): DoeInput | DoeError {
 	if (groups == null) return { code: 'data' };
 	if (groups.length === 0) return { code: 'empty' };
 	if (groups.some(g => g.some(v => Math.abs(v) > DOE_VALUE_MAX))) return { code: 'big', max: DOE_VALUE_MAX };
+	if (groups.some(g => g.some(v => v !== 0 && Math.abs(v) < DOE_VALUE_MIN))) return { code: 'small', min: DOE_VALUE_MIN };
 	if (groups.length !== tbl.rows.length) return { code: 'rows', expected: tbl.rows.length, got: groups.length };
 	const reps = groups[0].length;
 	if (reps < DOE_REP_MIN || reps > DOE_REP_MAX) return { code: 'repRange', max: DOE_REP_MAX };

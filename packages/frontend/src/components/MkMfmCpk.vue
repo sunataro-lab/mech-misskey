@@ -17,7 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span :class="$style.note">{{ i18n.ts._mech._cpk.legend }}</span>
 		</template>
 		<span :class="$style.info">
-			<span>N = {{ view.result.count }}{{ i18n.ts._mech._punct.sep }}μ = {{ num(view.result.mu) }}{{ i18n.ts._mech._punct.sep }}s = {{ num(view.result.s) }}</span>
+			<span>N = {{ view.result.count }}{{ i18n.ts._mech._punct.sep }}x̄ = {{ num(view.result.mu) }}{{ i18n.ts._mech._punct.sep }}s = {{ num(view.result.s) }}</span>
 			<span v-if="view.result.sigmaW != null && view.result.n != null">{{ i18n.tsx._mech._cpk.sigmaW({ v: num(view.result.sigmaW), n: view.result.n, k: view.groups }) }}</span>
 		</span>
 		<span v-if="view.result.overall == null" :class="$style.warn"><i class="ti ti-alert-triangle"></i> {{ i18n.ts._mech._cpk.sigmaZero }}</span>

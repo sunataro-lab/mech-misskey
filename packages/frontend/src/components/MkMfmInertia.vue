@@ -33,6 +33,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</span>
 		<span v-if="view.r.accel != null && !view.r.accel.accelerates" :class="$style.warn"><i class="ti ti-alert-triangle"></i> {{ i18n.tsx._mech._inertia.noAccel({ drive: fmt(view.r.accel.drive), tl: fmt(input.TL) }) }}</span>
 		<span :class="$style.note">{{ view.r.accel != null ? i18n.ts._mech._inertia.legendAccel : i18n.ts._mech._inertia.legendRatio }}</span>
+		<span v-if="view.outside != null" :class="$style.note">{{ i18n.tsx._mech._inertia.outside({ name: view.outside }) }}</span>
 		<span v-if="view.r.accel != null" :class="$style.note">{{ input.TL > 0 || input.eff < 1 ? i18n.ts._mech._inertia.noteOpt : i18n.ts._mech._inertia.noteOptSame }}</span>
 		<span :class="$style.note">{{ i18n.ts._mech._inertia.noteEff }}</span>
 		<span :class="$style.note">{{ i18n.ts._mech._inertia.noteModel }}</span>
@@ -52,7 +53,7 @@ import {
 	parseInertia,
 	solveInertia,
 } from '@/utility/inertia.js';
-import type { InertiaInput, InertiaResult } from '@/utility/inertia.js';
+import type { InertiaInput, InertiaKey, InertiaResult } from '@/utility/inertia.js';
 import { decadeTicks, niceRange, niceTicks } from '@/utility/control-plot.js';
 import type { Tick } from '@/utility/control-plot.js';
 import { fmt } from '@/utility/mech-expr.js';
@@ -64,6 +65,9 @@ const props = defineProps<{
 }>();
 
 const seen = ref(false);
+
+/** 引数の単位（範囲の理由の文に、値の後ろへ空白を付けて出す） */
+const UNITS: Record<InertiaKey, string> = { Jm: ' kg·m²', JL: ' kg·m²', N: '', eff: '', Tm: ' N·m', TL: ' N·m' };
 
 // 読むのは 1 回だけ（解くのは見えてから）
 let input: InertiaInput | null = null;
@@ -88,7 +92,7 @@ function errorText(err: unknown): string {
 		case 'range': {
 			if (!Object.hasOwn(INERTIA_RANGES, err.detail)) return t.invalid;
 			const r: { min: number; max: number } = INERTIA_RANGES[err.detail as keyof typeof INERTIA_RANGES];
-			return tsx.range({ name: err.detail, min: fmt(r.min), max: fmt(r.max) });
+			return tsx.range({ name: err.detail, min: fmt(r.min), max: fmt(r.max), unit: UNITS[err.detail as InertiaKey] });
 		}
 		default: return t.invalid;
 	}
@@ -149,13 +153,18 @@ function plotOf(inp: InertiaInput, r: InertiaResult): Plot {
 }
 
 const view = computed(() => {
-	const none = { title: '', r: null as InertiaResult | null, plot: null as Plot | null };
+	const none = { title: '', r: null as InertiaResult | null, plot: null as Plot | null, outside: null as string | null };
 	if (input == null) return { ...none, error: parseError ?? i18n.ts._mech._inertia.invalid };
 	// 計算は見えてから
 	if (!seen.value) return { ...none, error: null };
 	const r = solveInertia(input);
 	const title = i18n.tsx._mech._inertia.title({ jm: fmt(input.Jm), jl: fmt(input.JL), n: fmt(input.N) });
-	return { error: null, title, r, plot: plotOf(input, r) };
+	const plot = plotOf(input, r);
+	// 今の N から離れすぎると、N* か N_opt の点と点線が図に入らない（inertiaCurve が今の N を中心に切るため）
+	const [name, best] = r.accel != null ? ['N_opt', r.accel.nOpt] : ['N*', r.nStar];
+	const x = Math.log10(best);
+	const outside = x < plot.xRange[0] || x > plot.xRange[1] ? name : null;
+	return { error: null, title, r, plot, outside };
 });
 </script>
 

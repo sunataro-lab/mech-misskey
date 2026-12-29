@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- 添付の STL を 3D で見る（Mech-Misskey で追加）。最初は帯だけで、押したときに three.js とファイルを読む -->
 <template>
-<div :class="$style.root">
+<div ref="rootEl" :class="$style.root">
 	<button v-if="hide" class="_button" :class="$style.sensitive" type="button" @keydown.enter.stop @click="reveal">
 		<span style="font-size: 1.6em;"><i class="ti ti-alert-triangle"></i></span>
 		<b>{{ i18n.ts.sensitive }}</b>
@@ -58,6 +58,7 @@ import { i18n } from '@/i18n.js';
 import bytes from '@/filters/bytes.js';
 import number from '@/filters/number.js';
 import { shouldHideFileByDefault, canRevealFile } from '@/utility/sensitive-file.js';
+import { holdBandFocus } from '@/utility/media-band-focus.js';
 import { STL_MAX_BYTES, StlFormatError, StlTooLargeError, fetchWithLimit, formatDimensions } from '@/utility/stl.js';
 
 const props = defineProps<{
@@ -65,6 +66,7 @@ const props = defineProps<{
 }>();
 
 const hide = ref(shouldHideFileByDefault(props.media));
+const rootEl = useTemplateRef('rootEl');
 const tooLarge = computed(() => props.media.size > STL_MAX_BYTES);
 
 const state = ref<'idle' | 'loading' | 'ready' | 'error'>('idle');
@@ -78,8 +80,10 @@ const canvasEl = useTemplateRef('canvasEl');
 let abort: AbortController | null = null;
 
 async function reveal() {
+	const focusBand = holdBandFocus(rootEl.value);
 	if (!(await canRevealFile(props.media))) return;
 	hide.value = false;
+	focusBand();
 }
 
 async function open() {

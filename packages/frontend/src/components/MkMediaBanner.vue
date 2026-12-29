@@ -4,12 +4,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div :class="$style.root">
-	<div v-if="hide" :class="$style.sensitive" @click="reveal">
+<div ref="rootEl" :class="$style.root">
+	<button v-if="hide" class="_button" :class="$style.sensitive" type="button" @keydown.enter.stop @click="reveal">
 		<span style="font-size: 1.6em;"><i class="ti ti-alert-triangle"></i></span>
 		<b>{{ i18n.ts.sensitive }}</b>
 		<span>{{ i18n.ts.clickToShow }}</span>
-	</div>
+	</button>
 	<a
 		v-else :class="$style.download"
 		:href="media.url"
@@ -23,23 +23,27 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref } from 'vue';
+import { ref, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
 import { i18n } from '@/i18n.js';
 import { shouldHideFileByDefault, canRevealFile } from '@/utility/sensitive-file.js';
+import { holdBandFocus } from '@/utility/media-band-focus.js';
 
 const props = defineProps<{
 	media: Misskey.entities.DriveFile;
 }>();
 
 const hide = ref(shouldHideFileByDefault(props.media));
+const rootEl = useTemplateRef('rootEl');
 
 async function reveal() {
+	const focusBand = holdBandFocus(rootEl.value);
 	if (!(await canRevealFile(props.media))) {
 		return;
 	}
 
 	hide.value = false;
+	focusBand();
 }
 </script>
 
@@ -64,6 +68,7 @@ async function reveal() {
 }
 
 .sensitive {
+	width: 100%;
 	background: #111;
 	color: #fff;
 }

@@ -50,7 +50,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 									</MkInput>
 								</template>
 							</div>
-							<div v-for="e in errorsOf('T', 'q', 'h', 'Tinf')" :key="e" role="alert" :class="$style.error">{{ e }}</div>
+							<div v-for="e in errorsOf('heatLimit', 'T', 'q', 'h', 'Tinf')" :key="e" role="alert" :class="$style.error">{{ e }}</div>
 							<div :class="$style.note">{{ i18n.ts._mech._caeEditor.heatNote }}</div>
 						</template>
 						<template v-else>
@@ -58,6 +58,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<span :class="$style.label">{{ i18n.ts._mech._caeEditor.support }}</span>
 								<button v-for="f in FIXES" :key="f ?? 'none'" class="_button" :class="[$style.chip, supportOf(model, selected) === f ? $style.active : null]" :aria-pressed="supportOf(model, selected) === f" type="button" @click="setFix(f)">{{ f == null ? i18n.ts._mech._caeEditor.free : axisym ? i18n.ts._mech._caeEditor.fixAxisym[f] : i18n.ts._mech._caeEditor.fix[f] }}</button>
 							</div>
+							<div v-for="e in errorsOf('supportLimit')" :key="e" role="alert" :class="$style.error">{{ e }}</div>
 							<!-- 軸対称では、穴に荷重はかけられない（残っている荷重は、0 にして外せるように欄を出す。2026.12.0-mech.8） -->
 							<div v-if="!axisym || selected.kind !== 'hole' || leftover.load || loadOf(model, selected).fx !== 0 || loadOf(model, selected).fy !== 0" :class="$style.row">
 								<MkInput :modelValue="loadOf(model, selected).fx" type="number" small :class="$style.num" @update:modelValue="v => setLoadPart('fx', v)">
@@ -317,13 +318,13 @@ import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkSelect from '@/components/MkSelect.vue';
 import MkCaePanel from '@/components/MkCaePanel.vue';
-import { CAE_FILE_SUFFIX, CAE_HANDOFF_KEY, CAE_LENGTH_MIN, CAE_LIMITS, CAE_MATERIAL_EDITED, CAE_MATERIAL_INPUT_SCALE, CAE_MATERIAL_RANGE, CAE_MATERIALS, axisymProblem, checkGeometry, draftToMaterial, finalizeModel, heatDefaults, isAxisym, isNewerCaeModel, materialProblem, materialToDraft, modelVersion, orthoLaminate, orthoPreset, validateCaeModel, withOrtho, withPlane } from '@/utility/cae-model.js';
+import { CAE_FILE_SUFFIX, CAE_HANDOFF_KEY, CAE_LENGTH_MIN, CAE_LIMITS, CAE_MATERIAL_EDITED, CAE_MATERIAL_INPUT_SCALE, CAE_MATERIAL_RANGE, CAE_MATERIALS, axisymProblem, checkGeometry, draftToMaterial, finalizeModel, heatDefaults, isAxisym, isNewerCaeModel, materialProblem, materialToDraft, modelVersion, orthoLaminate, orthoPreset, tooSmallLengths, validateCaeModel, withOrtho, withPlane } from '@/utility/cae-model.js';
 import { LAMINA_PRESETS, isSymmetric } from '@/utility/composite.js';
 import type { LaminaKey } from '@/utility/composite.js';
 import type { CaeHeat, CaeHeatBc, CaeHeatBcSpec, CaeMaterial, CaeMaterialKey, CaeModel, CaeOrtho, CaePlane, CaeTarget } from '@/utility/cae-model.js';
 import { CAE_ANALYSES, CAE_PRESETS, EDITOR_LOAD, PRESET_ANALYSES, PRESET_LOADS, analysisProblem, parseCaeMfm, presetDefaults, presetOrthoProblem, presetSource } from '@/utility/cae-presets.js';
 import type { CaeAnalysis, CaePreset } from '@/utility/cae-presets.js';
-import { addHole, bodyOf, heatBcOf, heatOf, insertVertex, loadCount, loadOf, nearestTarget, pressureOf, removeHole, removeVertex, setBody, setHeatBc, setLoad, setPressure, setSupport, supportOf, thermalKey } from '@/utility/cae-edit.js';
+import { addHole, bodyOf, canHeatBc, canSupport, heatBcOf, heatOf, insertVertex, loadCount, loadOf, nearestTarget, pressureOf, removeHole, removeVertex, setBody, setHeatBc, setLoad, setPressure, setSupport, supportOf, thermalKey } from '@/utility/cae-edit.js';
 import { fmt } from '@/utility/mech-expr.js';
 import { fetchWithLimit } from '@/utility/stl.js';
 import { chooseDriveFile, uploadFile } from '@/utility/drive.js';
@@ -400,7 +401,7 @@ function setPlane(plane: CaePlane): void {
 	if (isAxisym({ plane }) !== axisym.value) {
 		// 出なくなる欄と、向きの名前が替わる欄の理由を消す（欄も作り直すので、はねた値も消える）。
 		// パネルごと作り直すと、押したボタンの焦点が消えるので、formKey は使わない
-		clearErrors('thickness', 'fx', 'fxLimit', 'fy', 'fyLimit', 'pressure', 'pressureLimit', 'x', 'y', 'r', 'T', 'q', 'h', 'Tinf', 'ax', 'ay', 'cx', 'cy');
+		clearErrors('supportLimit', 'heatLimit', 'thickness', 'fx', 'fxLimit', 'fy', 'fyLimit', 'pressure', 'pressureLimit', 'x', 'y', 'r', 'T', 'q', 'h', 'Tinf', 'ax', 'ay', 'cx', 'cy');
 		gravityKey.value++;
 	}
 	change(m => withPlane(m, plane));
@@ -482,13 +483,18 @@ function setVolFrac(v: unknown): void {
 
 watch(analysis, resetFields);
 // 選んだところの欄だけ作り直すので、その理由だけを消す
-watch(selectedKey, () => clearErrors('fx', 'fxLimit', 'fy', 'fyLimit', 'pressure', 'pressureLimit', 'x', 'y', 'r', 'T', 'q', 'h', 'Tinf'));
+watch(selectedKey, () => clearErrors('supportLimit', 'heatLimit', 'fx', 'fxLimit', 'fy', 'fyLimit', 'pressure', 'pressureLimit', 'x', 'y', 'r', 'T', 'q', 'h', 'Tinf'));
 
 //#endregion
 
 function setFix(f: 'x' | 'y' | 'xy' | null): void {
 	const t = selected.value;
 	if (t == null) return;
+	if (f != null && !canSupport(model.value, t)) {
+		fieldErrors.value = { ...fieldErrors.value, supportLimit: i18n.tsx._mech._caeEditor.supportLimit({ max: CAE_LIMITS.supports }) };
+		return;
+	}
+	clearErrors('supportLimit');
 	change(m => setSupport(m, t, f));
 }
 
@@ -648,7 +654,11 @@ function setHeatKind(kind: CaeHeatBc['kind'] | null): void {
 	if (t == null) return;
 	const cur = heatBcOf(model.value, t);
 	if (cur != null && cur.kind === kind) return;
-	clearErrors('T', 'q', 'h', 'Tinf');
+	if (kind != null && !canHeatBc(model.value, t)) {
+		fieldErrors.value = { ...fieldErrors.value, heatLimit: i18n.tsx._mech._caeEditor.heatBcLimit({ max: CAE_LIMITS.heatBcs }) };
+		return;
+	}
+	clearErrors('heatLimit', 'T', 'q', 'h', 'Tinf');
 	const bc = kind === 'temp' ? { kind, T: 100 } : kind === 'flux' ? { kind, q: 1000 } : kind === 'conv' ? { kind, h: 25, Tinf: 20 } : null;
 	change(m => setHeatBc(m, t, bc));
 }
@@ -877,14 +887,25 @@ async function buildPreset(): Promise<void> {
 
 //#region 保存と共有
 
-function saveFile(): void {
-	// 成り立たない形は、保存しても開けないので、理由を出して止める
+/** 保存・共有するモデル。保存しても開けないもの（成り立たない形や、範囲の外の値）は、理由を出して null */
+function modelForFile(): CaeModel | null {
 	const shape = checkGeometry(model.value);
-	if (shape !== 'ok') {
-		os.alert({ type: 'error', text: i18n.ts._mech._cae.geometry[shape] });
-		return;
-	}
-	const blob = new Blob([JSON.stringify(finalizeModel(model.value), null, '\t')], { type: 'application/json' });
+	const m = finalizeModel(model.value);
+	if (shape === 'ok' && validateCaeModel(m) != null) return m;
+	const small = tooSmallLengths(m);
+	os.alert({
+		type: 'error',
+		text: shape !== 'ok' ? i18n.ts._mech._cae.geometry[shape]
+			: small.length > 0 ? i18n.tsx._mech._caeEditor.saveTooSmall({ names: small.map(k => i18n.ts._mech._caeEditor[k]).join(i18n.ts._mech._punct.sep), min: CAE_LENGTH_MIN })
+			: i18n.ts._mech._caeEditor.saveInvalid,
+	});
+	return null;
+}
+
+function saveFile(): void {
+	const m = modelForFile();
+	if (m == null) return;
+	const blob = new Blob([JSON.stringify(m, null, '\t')], { type: 'application/json' });
 	const url = URL.createObjectURL(blob);
 	const a = window.document.createElement('a');
 	a.href = url;
@@ -946,9 +967,11 @@ function loadText(text: string): void {
 const sharing = ref(false);
 
 async function share(): Promise<void> {
+	const m = modelForFile();
+	if (m == null) return;
 	sharing.value = true;
 	try {
-		const blob = new Blob([JSON.stringify(finalizeModel(model.value))], { type: 'application/json' });
+		const blob = new Blob([JSON.stringify(m)], { type: 'application/json' });
 		const file = await uploadFile(blob, { name: `model${CAE_FILE_SUFFIX}` }).filePromise;
 		os.post({ initialText: `${i18n.ts._mech._caeEditor.shareText}\n#MechCAE`, initialFiles: [file], instant: true });
 	} catch {

@@ -494,6 +494,43 @@ describe('ページ', () => {
 		button(r, t.start);
 	});
 
+	test('集計し直すと、始めから読み直す。フォーカスは中止のボタンを経て、新しい結果に移る', async () => {
+		serve([note(1)]);
+		const r = await open();
+		const status = r.container.querySelector('[role="status"]')!;
+		await fireEvent.click(button(r, t.start));
+		await vi.waitFor(() => expect(status.textContent).toBe('Notes posted: 1'));
+
+		let release = () => {};
+		const s = server([note(1), note(2)]);
+		apiMock.mockReset().mockImplementation(async (_endpoint: string, params: RecapPageParams) => {
+			await new Promise<void>(resolve => { release = resolve; });
+			return s.fetchPage(params);
+		});
+		const again = r.container.querySelector<HTMLButtonElement>('button:has(.ti-refresh)')!;
+		again.focus();
+		await fireEvent.click(again);
+		await vi.waitFor(() => expect(window.document.activeElement).toBe(button(r, i18n.ts.abort)));
+		expect(r.container.textContent).not.toContain(t.notes);
+		await vi.waitFor(() => {
+			release();
+			expect(status.textContent).toBe('Notes posted: 2');
+		});
+		expect(s.calls[0].untilId).toBeUndefined();
+		await vi.waitFor(() => expect(window.document.activeElement?.textContent).toBe(t.notes));
+	});
+
+	test('ノートが 0 件でも、集計し直せる', async () => {
+		serve([]);
+		const r = await open();
+		await fireEvent.click(button(r, t.start));
+		await vi.waitFor(() => expect(r.container.textContent).toContain(t.notes));
+		expect(r.container.querySelector('button:has(.ti-pencil)')).toBeNull();
+		serve([note(1)]);
+		await fireEvent.click(r.container.querySelector('button:has(.ti-refresh)')!);
+		await vi.waitFor(() => expect(r.container.querySelector('button:has(.ti-pencil)')).not.toBeNull());
+	});
+
 	test('Mech Lab.: ふりかえりのカードは 12 月と 1 月だけ、MECH GAMES はいつも出る', async () => {
 		const { default: XLab } = await import('@/pages/mech-lab.vue');
 		for (const [date, shown] of [[new Date(2026, 11, 1), 1], [new Date(2027, 0, 31), 1], [new Date(2027, 1, 1), 0]] as const) {

@@ -17,7 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	:viewBox="`0 0 ${W} ${H}`"
 	role="application"
 	tabindex="0"
-	:aria-label="ariaLabel"
+	:aria-label="i18n.tsx._mech._view3d.label({ label: ariaLabel })"
 	:aria-roledescription="i18n.ts._mech._view3d.roleDescription"
 	aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home"
 	@pointerdown="onDown"
@@ -52,7 +52,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, onDeactivated, onUnmounted, ref, useTemplateRef } from 'vue';
-import { boundingSphere, clampAngles, rotateView, VIEW3D_PITCH_MAX as PITCH_MAX } from '@/utility/mech-view3d.js';
+import { boundingSphere, clampAngles, drawOrder, rotateView, VIEW3D_PITCH_MAX as PITCH_MAX } from '@/utility/mech-view3d.js';
 import type { Vec3, View3dArrow, View3dLine, View3dPoint } from '@/utility/mech-view3d.js';
 import { i18n } from '@/i18n.js';
 
@@ -62,6 +62,7 @@ const props = defineProps<{
 	lines: View3dLine[];
 	points?: View3dPoint[];
 	arrows?: View3dArrow[];
+	/** 何の図か。回し方の説明はこの部品が付ける */
 	ariaLabel: string;
 }>();
 
@@ -94,16 +95,16 @@ function rotate(v: Vec3): Vec3 {
 function project(p: Vec3): Vec3 {
 	const { c, s } = fit.value;
 	const [x, up, depth] = rotate([p[0] - c[0], p[1] - c[1], p[2] - c[2]]);
-	return [W / 2 + s * x, H / 2 - s * up, depth];
+	return [W / 2 + s * x, H / 2 - s * up, s * depth];
 }
 
 const drawn = computed(() => {
 	// 奥の線から先に描く
-	const lines = props.lines.map((l) => {
-		const q = l.pts.map(project);
-		const depth = q.reduce((a, b) => a + b[2], 0) / Math.max(1, q.length);
-		return { cls: l.cls, width: l.width, depth, points: q.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ') };
-	}).sort((a, b) => b.depth - a.depth);
+	const projected = props.lines.map(l => l.pts.map(project));
+	const lines = drawOrder(projected).map((i) => {
+		const { cls, width } = props.lines[i];
+		return { cls, width, points: projected[i].map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ') };
+	});
 	const points = (props.points ?? []).map((pt) => {
 		const [x, y] = project(pt.p);
 		return { kind: pt.kind, x, y };

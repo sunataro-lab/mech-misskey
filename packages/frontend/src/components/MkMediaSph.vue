@@ -5,12 +5,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- 添付の粒子法の条件（*.mechsph.json）の帯（Mech-Misskey で追加。mech.9）。押すまでファイルは読まず、ここでは計算しない（工房で開いて、押してから計算する） -->
 <template>
-<div :class="$style.root">
-	<div v-if="hide" :class="$style.sensitive" @click="reveal">
+<div ref="rootEl" :class="$style.root">
+	<button v-if="hide" class="_button" :class="$style.sensitive" type="button" @keydown.enter.stop @click="reveal">
 		<span style="font-size: 1.6em;"><i class="ti ti-alert-triangle"></i></span>
 		<b>{{ i18n.ts.sensitive }}</b>
 		<span>{{ i18n.ts.clickToShow }}</span>
-	</div>
+	</button>
 	<template v-else>
 		<div :class="$style.bar">
 			<span :class="$style.icon"><i class="ti ti-feather"></i></span>
@@ -45,13 +45,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, onUnmounted, ref, shallowRef } from 'vue';
+import { computed, onUnmounted, ref, shallowRef, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
 import { SPH_FILE_BYTES, SPH_HANDOFF_KEY } from '@/utility/sph-file.js';
 import { impactToFile, validateSphFile } from '@/utility/sph-impact.js';
 import type { ImpactInput } from '@/utility/sph-impact.js';
 import { fetchWithLimit } from '@/utility/stl.js';
 import { shouldHideFileByDefault, canRevealFile } from '@/utility/sensitive-file.js';
+import { holdBandFocus } from '@/utility/media-band-focus.js';
 import { useRouter } from '@/router.js';
 import { i18n } from '@/i18n.js';
 import bytes from '@/filters/bytes.js';
@@ -62,14 +63,17 @@ const props = defineProps<{
 
 const router = useRouter();
 const hide = ref(shouldHideFileByDefault(props.media));
+const rootEl = useTemplateRef('rootEl');
 const tooLarge = computed(() => props.media.size > SPH_FILE_BYTES);
 const state = ref<'idle' | 'loading' | 'ready' | 'error'>('idle');
 const input = shallowRef<ImpactInput | null>(null);
 let abort: AbortController | null = null;
 
 async function reveal() {
+	const focusBand = holdBandFocus(rootEl.value);
 	if (!(await canRevealFile(props.media))) return;
 	hide.value = false;
+	focusBand();
 }
 
 async function open() {
@@ -125,6 +129,7 @@ onUnmounted(() => {
 
 .sensitive {
 	display: flex;
+	width: 100%;
 	align-items: center;
 	gap: 4px;
 	font-size: 12px;

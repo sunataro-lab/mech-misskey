@@ -261,6 +261,7 @@ onUnmounted(() => {
 .toggle {
 	padding: 2px 4px;
 	border-radius: 4px;
+	background: var(--MI_THEME-buttonBg);
 
 	&:hover {
 		background: var(--MI_THEME-buttonHoverBg);

@@ -8,6 +8,7 @@ import { readAndCompressImage } from '@misskey-dev/browser-image-resizer';
 import isAnimated from 'is-file-animated';
 import { EventEmitter } from 'eventemitter3';
 import { computed, markRaw, onMounted, onUnmounted, ref, triggerRef } from 'vue';
+import type { Conversion, MetadataTags } from 'mediabunny';
 import type { MenuItem } from '@/types/menu.js';
 import type { WatermarkLayers, WatermarkPreset } from '@/utility/watermark/WatermarkRenderer.js';
 import type { ImageFrameParams, ImageFramePreset } from '@/utility/image-frame-renderer/ImageFrameRenderer.js';
@@ -772,6 +773,16 @@ export function useUploader(options: {
 		item.preprocessedFile = markRaw(preprocessedFile);
 	}
 
+	const locationWarned = new WeakSet<File>();
+
+	/** 元のファイルのまま上げる動画に撮影場所が残ることを、1 つのファイルにつき 1 回だけ知らせる */
+	function warnLocationKept(item: UploaderItem): void {
+		// 画面を閉じたときと、止めたあと上げるときに圧縮し直すものは、そのまま上がらない
+		if (item.aborted || (item.compressionAborted && !UNCOMPRESSED_UPLOAD_ENABLED) || locationWarned.has(item.file)) return;
+		locationWarned.add(item.file);
+		os.alert({ type: 'warning', title: item.name, text: i18n.ts._mech._upload.locationKept });
+	}
+
 	async function preprocessForVideo(item: UploaderItem): Promise<void> {
 		let preprocessedFile: Blob | File = item.file;
 		item.compressionAborted = false;
@@ -799,6 +810,28 @@ export function useUploader(options: {
 			const resizeOption = videoTrack == null ? {} : videoResizeOption(await videoTrack.getDisplayWidth(), await videoTrack.getDisplayHeight());
 
 			let hasLocation = false;
+			// もとのタグをそのまま写すと、撮影場所や端末の名前が残る。題名などのふつうの項目だけを写す
+			const withoutRawTags = ({ raw, ...tags }: MetadataTags): MetadataTags => {
+				hasLocation = hasLocationTag(raw);
+				return tags;
+			};
+			const isConvertible = (conversion: Conversion) => !conversion.discardedTracks.some(x => x.track === videoTrack || x.track === audioTrack);
+			const execute = async (conversion: Conversion) => {
+				conversion.onProgress = newProgress => item.preprocessProgress = newProgress;
+
+				item.abortPreprocess = () => {
+					item.abortPreprocess = null;
+					item.compressionAborted = true;
+					conversion.cancel();
+					item.preprocessing = false;
+					item.preprocessProgress = null;
+				};
+
+				await conversion.execute();
+
+				item.abortPreprocess = null;
+			};
+
 			const currentConversion = await mediabunny.Conversion.init({
 				input,
 				output,
@@ -811,44 +844,59 @@ export function useUploader(options: {
 					// without re-encoding to avoid WebCodecs limitations on iOS Safari
 					discard: false,
 				},
-				// もとのタグをそのまま写すと、撮影場所や端末の名前が残る。題名などのふつうの項目だけを写す
-				tags: ({ raw, ...tags }) => {
-					hasLocation = hasLocationTag(raw);
-					return tags;
-				},
+				tags: withoutRawTags,
 			});
 
-			// このブラウザで読めない・書き出せない映像や音声は、変換すると消えてしまうので、元のファイルのまま上げる
-			if (currentConversion.discardedTracks.some(x => x.track === videoTrack || x.track === audioTrack)) {
-				throw new Error('The video or audio track cannot be converted in this browser');
+			let made = output;
+			try {
+				// このブラウザで読めない・書き出せない映像や音声は、変換すると消えてしまうので、元のファイルのまま上げる
+				if (!isConvertible(currentConversion)) {
+					throw new Error('The video or audio track cannot be converted in this browser');
+				}
+				await execute(currentConversion);
+			} catch (err) {
+				if (!hasLocation) throw err;
+				if (item.compressionAborted) {
+					warnLocationKept(item);
+					throw err;
+				}
+
+				// 元のファイルのままでは撮影場所が残るので、映像と音声は変換せずに写し、もとのタグだけを除く
+				try {
+					made = new mediabunny.Output({
+						target: new mediabunny.BufferTarget(),
+						format: new mediabunny.Mp4OutputFormat(),
+					});
+					const copying = await mediabunny.Conversion.init({ input, output: made, copy: { mode: 'forced' }, tags: withoutRawTags });
+					if (!isConvertible(copying) || item.compressionAborted) throw err;
+					await execute(copying);
+				} catch (copyErr) {
+					warnLocationKept(item);
+					throw copyErr;
+				}
 			}
 
-			currentConversion.onProgress = newProgress => item.preprocessProgress = newProgress;
-
-			item.abortPreprocess = () => {
-				item.abortPreprocess = null;
-				item.compressionAborted = true;
-				currentConversion.cancel();
-				item.preprocessing = false;
-				item.preprocessProgress = null;
-			};
-
-			await currentConversion.execute();
-
-			item.abortPreprocess = null;
-
-			const convertedSize = output.target.buffer!.byteLength;
+			const convertedSize = made.target.buffer!.byteLength;
 			if (!hasLocation && keepsOriginalVideo(item.file.type, await videoTrack?.getCodec() ?? null, Object.keys(resizeOption).length > 0, item.file.size, convertedSize)) {
 				item.compressedSize = null;
 				item.suffix = '';
 			} else {
-				preprocessedFile = new Blob([output.target.buffer!], { type: output.format.mimeType });
-				item.compressedSize = convertedSize;
+				preprocessedFile = new Blob([made.target.buffer!], { type: made.format.mimeType });
+				item.compressedSize = made === output ? convertedSize : null;
 				item.suffix = '.mp4';
 			}
 		} else {
 			item.compressedSize = null;
 			item.suffix = '';
+
+			try {
+				const mediabunny = await import('mediabunny');
+				const input = new mediabunny.Input({ source: new mediabunny.BlobSource(preprocessedFile), formats: mediabunny.ALL_FORMATS });
+				if (hasLocationTag((await input.getMetadataTags()).raw)) warnLocationKept(item);
+			} catch (err) {
+				// タグを読めない動画も、そのまま上げる
+				console.error('Failed to read video tags', err);
+			}
 		}
 
 		updateItemObjectUrls(item, preprocessedFile);

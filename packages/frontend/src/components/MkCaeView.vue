@@ -31,6 +31,7 @@ import type { CaeQuantity } from '@/utility/cae-presets.js';
 import { SAFETY_MAX, nearestNode, safetyFactor } from '@/utility/cae-export.js';
 import { fmt } from '@/utility/mech-expr.js';
 import { niceLength, rangeTicks } from '@/utility/scale-bar.js';
+import { themeManager } from '@/theme.js';
 
 const props = defineProps<{
 	model: CaeModel;
@@ -656,6 +657,9 @@ watch(() => [props.model, props.mesh, props.field, props.show, props.scale, prop
 	draw();
 }, { deep: true });
 
+// 色は描くときに読むので、テーマが替わったら描き直す
+themeManager.on('themeChanged', draw);
+
 let resize: ResizeObserver | null = null;
 let observer: IntersectionObserver | null = null;
 onMounted(() => {
@@ -672,6 +676,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+	themeManager.off('themeChanged', draw);
 	resize?.disconnect();
 	observer?.disconnect();
 	if (raf != null) window.cancelAnimationFrame(raf);

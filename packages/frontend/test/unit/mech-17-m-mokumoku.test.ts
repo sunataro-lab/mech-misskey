@@ -282,6 +282,7 @@ describe('呼び出し', () => {
 		server = null;
 		vi.setSystemTime(T0 + (10 + min) * MIN);
 	}
+
 	const minutes = () => m.workedMinutes(m.workLog.value, Date.now());
 
 	test('60 分までの途切れは、伏せて作業していたとみなして数える', async () => {

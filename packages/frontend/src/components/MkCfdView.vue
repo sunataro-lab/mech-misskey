@@ -37,6 +37,7 @@ import {
 } from '@/utility/cfd-draw.js';
 import type { CfdParticles, Rgb } from '@/utility/cfd-draw.js';
 import { prefer } from '@/preferences.js';
+import { themeManager } from '@/theme.js';
 import { i18n } from '@/i18n.js';
 
 const props = withDefaults(defineProps<{
@@ -89,6 +90,8 @@ let parts: CfdParticles | null = null;
 let partsInfo: CfdInfo | null = null;
 /** 線と粒子の色（下絵を作るときにテーマから読んで控え、粒子を動かす毎フレームではスタイルを読まない） */
 let fgColor = '#888';
+/** 速さで塗るときに線と粒子の下に敷く縁の色（パネルの色。文字の色と必ず見分けられる） */
+let haloColor = '#fff';
 
 let raf: number | null = null;
 let lastTime: number | null = null;
@@ -124,7 +127,8 @@ function themeRgb(ctx: CanvasRenderingContext2D, el: Element, name: string, fall
 function layout(): boolean {
 	const canvas = canvasEl.value;
 	const box = boxEl.value;
-	if (canvas == null || box == null) return false;
+	// 画面から外れている間（ほかのページに移って残っているとき）はテーマの色も幅も読めないので描かない。戻ると ResizeObserver が描き直す
+	if (canvas == null || box == null || !canvas.isConnected) return false;
 	const { nx, ny } = props.info;
 	const boxW = Math.max(1, box.clientWidth);
 	let scale = boxW / nx;
@@ -167,6 +171,7 @@ function buildBase(): void {
 	}
 	const ctx = baseCanvas.getContext('2d');
 	if (ctx == null) return;
+	haloColor = `rgb(${themeRgb(ctx, canvas, '--MI_THEME-panel', DIVERGING_MID).join(',')})`;
 
 	// 場の絵（snapshot・show・info が変わったときだけ塗り直す）
 	if (fieldCanvas == null) fieldCanvas = window.document.createElement('canvas');
@@ -199,9 +204,6 @@ function buildBase(): void {
 			lineKey = { info, snap };
 		}
 		ctx.save();
-		ctx.strokeStyle = fg;
-		ctx.globalAlpha = 0.45;
-		ctx.lineWidth = 0.8;
 		ctx.lineJoin = 'round';
 		ctx.beginPath();
 		for (const ln of lines) {
@@ -212,6 +214,16 @@ function buildBase(): void {
 				ctx.lineTo(x, y);
 			}
 		}
+		// 速さの色は暗い紫から明るい黄まで変わり、文字の色だけではどこかで紛れるので、縁を先に引く
+		if (props.show === 'speed') {
+			ctx.strokeStyle = haloColor;
+			ctx.globalAlpha = 0.75;
+			ctx.lineWidth = 2.4;
+			ctx.stroke();
+		}
+		ctx.strokeStyle = fg;
+		ctx.globalAlpha = props.show === 'speed' ? 0.9 : 0.45;
+		ctx.lineWidth = 0.8;
 		ctx.stroke();
 		ctx.restore();
 	}
@@ -263,8 +275,6 @@ function frame(now: number): void {
 			stepParticles(props.info, snap, parts, dt);
 		}
 		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-		ctx.fillStyle = fgColor;
-		ctx.globalAlpha = 0.85;
 		const r = 1.1;
 		ctx.beginPath();
 		for (let k = 0; k < parts.count; k++) {
@@ -272,6 +282,13 @@ function frame(now: number): void {
 			ctx.moveTo(x + r, y);
 			ctx.arc(x, y, r, 0, Math.PI * 2);
 		}
+		ctx.globalAlpha = 0.85;
+		if (props.show === 'speed') {
+			ctx.strokeStyle = haloColor;
+			ctx.lineWidth = 1.6;
+			ctx.stroke();
+		}
+		ctx.fillStyle = fgColor;
 		ctx.fill();
 		ctx.globalAlpha = 1;
 	}
@@ -299,6 +316,14 @@ watch(() => props.info, () => {
 });
 watch(() => [props.particles, props.running], schedule);
 
+/** テーマが変わったら、色を読み直して塗り直す（渦度の中間の色もテーマの色） */
+function themeChanged(): void {
+	fieldKey = null;
+	redrawAll();
+}
+
+themeManager.on('themeChanged', themeChanged);
+
 onMounted(() => {
 	schedule();
 	if (typeof ResizeObserver !== 'undefined' && boxEl.value != null) {
@@ -308,6 +333,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+	themeManager.off('themeChanged', themeChanged);
 	if (raf != null) window.cancelAnimationFrame(raf);
 	raf = null;
 	resizeObserver?.disconnect();

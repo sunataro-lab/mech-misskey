@@ -10,13 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div class="_gaps">
 			<div :class="$style.lead">{{ i18n.ts._mech._lab.gameHubDesc }}</div>
 			<div :class="$style.cards">
-				<MkA v-for="g in GAMES" :key="g.to" :to="g.to" class="_panel" :class="$style.card">
-					<div :class="$style.cardIcon"><i :class="g.icon"></i></div>
-					<div>
-						<div :class="$style.cardTitle">{{ g.title }}</div>
-						<div :class="$style.cardDesc">{{ g.description }}</div>
-					</div>
-				</MkA>
+				<MkMechLinkCard v-for="g in GAMES" :key="g.to" v-bind="g"/>
 			</div>
 		</div>
 	</div>
@@ -24,6 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import MkMechLinkCard from '@/components/MkMechLinkCard.vue';
 import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
 
@@ -48,44 +43,9 @@ definePage(() => ({
 	opacity: 0.85;
 }
 
-/* カードの見た目は Mech Lab.（mech-lab.vue）とそろえる */
 .cards {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
 	gap: var(--MI-margin);
-}
-
-.card {
-	display: flex;
-	gap: 14px;
-	align-items: center;
-	padding: 16px;
-
-	&:hover {
-		text-decoration: none;
-		background: var(--MI_THEME-panelHighlight);
-	}
-}
-
-.cardIcon {
-	flex-shrink: 0;
-	display: grid;
-	place-items: center;
-	width: 52px;
-	height: 52px;
-	border-radius: 14px;
-	background: var(--MI_THEME-accentedBg);
-	color: var(--MI_THEME-accent);
-	font-size: 26px;
-}
-
-.cardTitle {
-	font-weight: bold;
-}
-
-.cardDesc {
-	margin-top: 2px;
-	font-size: 0.9em;
-	opacity: 0.8;
 }
 </style>

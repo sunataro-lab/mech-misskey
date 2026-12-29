@@ -99,6 +99,7 @@ import { useNotebookResults } from '@/utility/notebook-view.js';
 import type { NotebookItem } from '@/utility/notebook-view.js';
 import { fetchWithLimit } from '@/utility/stl.js';
 import { chooseDriveFile, uploadFile } from '@/utility/drive.js';
+import { misskeyApi } from '@/utility/misskey-api.js';
 import { genId } from '@/utility/id.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { definePage } from '@/page.js';
@@ -524,22 +525,49 @@ async function makeImages(book: Notebook): Promise<Blob[] | null> {
 	return canceled ? null : made?.blobs ?? [];
 }
 
+/** 途中で上げられなかった共有。押し直したら、同じ内容なら続きから上げる（上がった分がドライブに 2 組できないように） */
+let pendingShare: { key: string; images: Blob[]; files: Misskey.entities.DriveFile[] } | null = null;
+
+/** 上げたファイルが、まだドライブにあるか。確かめられなければ、知らせて投げる */
+async function isInDrive(file: Misskey.entities.DriveFile): Promise<boolean> {
+	try {
+		await misskeyApi('drive/files/show', { fileId: file.id });
+		return true;
+	} catch (err) {
+		const { code, message } = err as Partial<Misskey.api.APIError>;
+		if (code === 'NO_SUCH_FILE') return false;
+		os.alert({ type: 'error', title: i18n.ts.failedToUpload, text: code == null ? i18n.ts.serverIsDead : `${message}\n${code}` });
+		throw err;
+	}
+}
+
 async function share(): Promise<void> {
 	sharing.value = true;
 	try {
 		const book = toBook(state.value);
 		const text = json.value;
 		const title = book.title.trim() !== '' ? book.title : i18n.ts.untitled;
-		const images = withImages.value ? await makeImages(book) : [];
-		if (images == null) return;
+		const key = JSON.stringify([withImages.value, text]);
+		if (pendingShare?.key !== key) {
+			const made = withImages.value ? await makeImages(book) : [];
+			if (made == null) return;
+			pendingShare = { key, images: made, files: [] };
+		}
+		const { images, files } = pendingShare;
 		const name = notebookFileName(book.title);
-		const files: Misskey.entities.DriveFile[] = [await uploadFile(new Blob([text], { type: 'application/json' }), { name }).filePromise];
-		for (const [i, blob] of images.entries()) {
-			files.push(await uploadFile(blob, {
+		const uploads = [
+			() => uploadFile(new Blob([text], { type: 'application/json' }), { name }),
+			...images.map((blob, i) => () => uploadFile(blob, {
 				name: `${name.slice(0, -NOTEBOOK_FILE_SUFFIX.length)}-${i + 1}.png`,
 				caption: i18n.tsx._mech._notebook.imageCaption({ title, n: i + 1, total: images.length }),
-			}).filePromise);
+			})),
+		];
+		for (const [i, upload] of uploads.entries()) {
+			// 前に上がった分は、そのあとドライブから消していたときだけ上げ直す
+			if (i < files.length && await isInDrive(files[i])) continue;
+			files[i] = await upload().filePromise;
 		}
+		pendingShare = null;
 		os.post({ initialText: `${i18n.ts._mech._notebook.shareText}\n#MechNotebook`, initialFiles: files, instant: true });
 	} catch {
 		// 取りやめたとき・上げられなかったとき（アップロードの側で知らせる）

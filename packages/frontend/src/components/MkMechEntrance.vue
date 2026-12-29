@@ -44,6 +44,11 @@ import { cssRgb, localSun, skyColors, skyGradient, stars, sunPlace } from '@/uti
 import { ENTRANCE_MODULE, GEAR_DAY, GEAR_NIGHT, cssDataUri, entranceOrbits, flatGear, gearSize, gearTrain, orbitLines } from '@/utility/mech-entrance-art.js';
 import { drawRocket, orbitAt, orbitLayer } from '@/utility/mech-rocket.js';
 
+const emit = defineEmits<{
+	/** 描いている途中で例外が出た */
+	(ev: 'fail'): void;
+}>();
+
 /** 停止・再生のボタンで選んだほう。'on' か 'off'。押していなければ無い */
 const CHOICE_KEY = 'miux:mechEntranceMotion';
 const STARS = stars(80);
@@ -58,10 +63,12 @@ const rocketEl = useTemplateRef('rocketEl');
 //#region 動かすか
 const reduceQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 const reduce = ref(reduceQuery.matches);
+/** 設定のままで動くか */
+const movesByDefault = computed(() => prefer.r.animation.value && !reduce.value);
 const saved = miLocalStorage.getItem(CHOICE_KEY);
 const choice = ref<boolean | null>(saved === 'on' ? true : saved === 'off' ? false : null);
 /** 動かす設定になっているか。押して選んだほうを、設定より優先する */
-const moving = computed(() => choice.value ?? (prefer.r.animation.value && !reduce.value));
+const moving = computed(() => choice.value ?? movesByDefault.value);
 
 const pageVisible = ref(window.document.visibilityState !== 'hidden');
 const activated = ref(true);
@@ -76,6 +83,12 @@ const label = computed(() => moving.value ? i18n.ts._mech._entrance.pause : i18n
 
 function toggle(): void {
 	const next = !moving.value;
+	if (next && movesByDefault.value) {
+		// 設定のままで動くなら、選択を残さない。残すと、あとで動きを減らす設定にしても動き続ける
+		choice.value = null;
+		miLocalStorage.removeItem(CHOICE_KEY);
+		return;
+	}
 	choice.value = next;
 	miLocalStorage.setItem(CHOICE_KEY, next ? 'on' : 'off');
 }
@@ -197,7 +210,15 @@ function onFrame(time: number): void {
 	// 間が空いたとき（タブの切り替えなど）に飛ばないようにする
 	if (lastFrame != null) clock += Math.min(0.1, (time - lastFrame) / 1000);
 	lastFrame = time;
-	draw();
+	try {
+		draw();
+	} catch (err) {
+		// Vue の外で呼ばれるので、親の onErrorCaptured には届かない
+		stopFrames();
+		console.error(err);
+		emit('fail');
+		return;
+	}
 	raf = window.requestAnimationFrame(onFrame);
 }
 
@@ -263,6 +284,7 @@ onUnmounted(() => {
 
 .sky {
 	position: fixed;
+	z-index: -1; // DOM ではカードの後にあるので、うしろへ回す
 	inset: 0;
 	overflow: clip;
 	pointer-events: none; // 装飾レイヤ。ホイール操作を透過させる (issue #17680)
@@ -286,6 +308,7 @@ onUnmounted(() => {
 }
 
 .stage {
+	z-index: -1;
 	pointer-events: none;
 	container-type: size;
 }

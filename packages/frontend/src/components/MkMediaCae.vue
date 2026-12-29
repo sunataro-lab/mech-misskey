@@ -5,12 +5,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- 添付の CAE のモデル（*.mechcae.json）を、その場で解いたり編集ページで開いたりする帯（Mech-Misskey で追加。mech.5）。押すまでファイルは読まない -->
 <template>
-<div :class="$style.root">
-	<div v-if="hide" :class="$style.sensitive" @click="reveal">
+<div ref="rootEl" :class="$style.root">
+	<button v-if="hide" class="_button" :class="$style.sensitive" type="button" @keydown.enter.stop @click="reveal">
 		<span style="font-size: 1.6em;"><i class="ti ti-alert-triangle"></i></span>
 		<b>{{ i18n.ts.sensitive }}</b>
 		<span>{{ i18n.ts.clickToShow }}</span>
-	</div>
+	</button>
 	<template v-else>
 		<div :class="$style.bar">
 			<span :class="$style.icon"><i class="ti ti-chart-dots-3"></i></span>
@@ -36,8 +36,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-if="state === 'loading'" :class="$style.note"><MkLoading :em="true"/></div>
 		<div v-if="state === 'error'" :class="$style.note"><i class="ti ti-alert-triangle"></i> {{ newer ? i18n.ts._mech._caeFile.newer : i18n.ts._mech._caeFile.loadFailed }}</div>
 		<div v-if="state === 'ready' && model != null" :class="$style.stage" @click.stop>
-			<div :class="$style.tabs">
-				<button v-for="a in ANALYSES" :key="a" class="_button" :class="[$style.tab, analysis === a ? $style.active : null]" type="button" :aria-pressed="analysis === a" @keydown.enter.stop @click="analysis = a">{{ i18n.ts._mech._cae.analysis[a] }}</button>
+			<div :class="$style.tabs" role="group" :aria-label="i18n.ts._mech._viewSwitch">
+				<button v-for="a in ANALYSES" :key="a" class="_button" :class="[$style.tab, analysis === a ? $style.on : null]" type="button" :aria-pressed="analysis === a" @keydown.enter.stop @click="analysis = a">{{ i18n.ts._mech._cae.analysis[a] }}</button>
 			</div>
 			<MkCaePanel :model="model" :analysis="analysis" :ariaLabel="media.name"/>
 		</div>
@@ -46,7 +46,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, onUnmounted, ref, shallowRef } from 'vue';
+import { computed, onUnmounted, ref, shallowRef, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkCaePanel from '@/components/MkCaePanel.vue';
 import { CAE_HANDOFF_KEY, CAE_LIMITS, finalizeModel, isNewerCaeModel, validateCaeModel } from '@/utility/cae-model.js';
@@ -55,6 +55,7 @@ import { CAE_ANALYSES, analysisProblem } from '@/utility/cae-presets.js';
 import type { CaeAnalysis } from '@/utility/cae-presets.js';
 import { fetchWithLimit } from '@/utility/stl.js';
 import { shouldHideFileByDefault, canRevealFile } from '@/utility/sensitive-file.js';
+import { holdBandFocus } from '@/utility/media-band-focus.js';
 import { useRouter } from '@/router.js';
 import { i18n } from '@/i18n.js';
 import bytes from '@/filters/bytes.js';
@@ -65,6 +66,7 @@ const props = defineProps<{
 
 const router = useRouter();
 const hide = ref(shouldHideFileByDefault(props.media));
+const rootEl = useTemplateRef('rootEl');
 const tooLarge = computed(() => props.media.size > CAE_LIMITS.fileBytes);
 const state = ref<'idle' | 'loading' | 'ready' | 'error'>('idle');
 /** 新しい版で作られたファイルか（壊れたファイルと分けて知らせる。2026.12.0-mech.8） */
@@ -81,8 +83,10 @@ const ANALYSES = computed((): CaeAnalysis[] => {
 let abort: AbortController | null = null;
 
 async function reveal() {
+	const focusBand = holdBandFocus(rootEl.value);
 	if (!(await canRevealFile(props.media))) return;
 	hide.value = false;
+	focusBand();
 }
 
 async function open() {
@@ -141,6 +145,7 @@ onUnmounted(() => {
 
 .sensitive {
 	display: flex;
+	width: 100%;
 	align-items: center;
 	gap: 4px;
 	font-size: 12px;
@@ -212,11 +217,16 @@ onUnmounted(() => {
 	padding: 2px 10px;
 	border: solid 1px var(--MI_THEME-divider);
 	border-radius: 6px;
+	background: var(--MI_THEME-buttonBg);
 	font-size: 80%;
+
+	&:hover {
+		background: var(--MI_THEME-buttonHoverBg);
+	}
 }
 
-.active {
-	background: var(--MI_THEME-accentedBg);
+.on {
 	border-color: var(--MI_THEME-accent);
+	color: var(--MI_THEME-accent);
 }
 </style>

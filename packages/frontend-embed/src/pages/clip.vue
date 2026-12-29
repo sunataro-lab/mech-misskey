@@ -18,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<a :href="url" :class="$style.instanceIconLink" target="_blank" rel="noopener noreferrer">
 					<img
 						:class="$style.instanceIcon"
-						:src="serverMetadata.iconUrl || '/favicon.ico'"
+						:src="getInstanceIconUrl(serverMetadata)"
 					/>
 				</a>
 			</div>
@@ -52,6 +52,7 @@ import { misskeyApi } from '@/misskey-api.js';
 import { i18n } from '@/i18n.js';
 import { assertServerContext } from '@/server-context.js';
 import { DI } from '@/di.js';
+import { getInstanceIconUrl } from '@/small-icon.js';
 
 const props = defineProps<{
 	clipId: string;

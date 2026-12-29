@@ -169,8 +169,9 @@ function perDay(v: number): number {
 	return v * 180 / Math.PI * 86400;
 }
 
+/** UTC の日時（「UTC」は文言の側で付ける） */
 function utcText(ms: number): string {
-	return `${new Date(ms).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+	return new Date(ms).toISOString().slice(0, 16).replace('T', ' ');
 }
 
 // 海岸線は見えてから別のファイルを読む（読むのと path を作るのはモジュールで 1 回だけ）。読めなければ格子だけ描く

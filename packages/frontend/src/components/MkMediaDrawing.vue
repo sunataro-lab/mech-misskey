@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- 添付の図面（.dxf と Gerber）を見る（Mech-Misskey で追加。mech.16）。最初は帯だけで、押したときに読み取りの処理とファイルを読む -->
 <template>
-<div :class="$style.root">
+<div ref="rootEl" :class="$style.root">
 	<button v-if="hide" class="_button" :class="$style.sensitive" type="button" @keydown.enter.stop @click="reveal">
 		<span style="font-size: 1.6em;"><i class="ti ti-alert-triangle"></i></span>
 		<b>{{ i18n.ts.sensitive }}</b>
@@ -104,6 +104,7 @@ import bytes from '@/filters/bytes.js';
 import number from '@/filters/number.js';
 import { themeManager } from '@/theme.js';
 import { shouldHideFileByDefault, canRevealFile } from '@/utility/sensitive-file.js';
+import { holdBandFocus } from '@/utility/media-band-focus.js';
 import { StlTooLargeError, fetchWithLimit } from '@/utility/stl.js';
 import { DXF_MAX_BYTES, GERBER_MAX_BYTES, checkDrawingText, runStepper } from '@/utility/drawing-file.js';
 import { DRAWING_ZOOM_STEP, blendCssColors, createDrawingView, readableColor } from '@/utility/drawing-view.js';
@@ -123,6 +124,7 @@ const uid = useId();
 const isDxf = computed(() => isDxfFile(props.media));
 const maxBytes = computed(() => isDxf.value ? DXF_MAX_BYTES : GERBER_MAX_BYTES);
 const hide = ref(shouldHideFileByDefault(props.media));
+const rootEl = useTemplateRef('rootEl');
 const tooLarge = computed(() => props.media.size > maxBytes.value);
 
 const state = ref<'idle' | 'loading' | 'ready' | 'error'>('idle');
@@ -163,8 +165,10 @@ function setState(next: typeof state.value) {
 }
 
 async function reveal() {
+	const focusBand = holdBandFocus(rootEl.value);
 	if (!(await canRevealFile(props.media))) return;
 	hide.value = false;
+	focusBand();
 }
 
 const rgbCss = (c: Rgb) => `rgb(${c.join(' ')})`;

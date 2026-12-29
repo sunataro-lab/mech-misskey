@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: syuilo and misskey-project
 SPDX-License-Identifier: AGPL-3.0-only
 -->
 
-<!-- 制御の図（$[nyquist] / $[pzmap] / $[place] / $[c2d]）の、複素平面のグラフ。実軸と虚軸の縮尺をそろえる。mech.14 で z 平面の単位円（unitCircle）と四角の印（shape 's'）を足した（Mech-Misskey で追加） -->
+<!-- 制御の図（$[nyquist] / $[pzmap] / $[place] / $[c2d]）の、複素平面のグラフ。実軸と虚軸の縮尺をそろえる（Mech-Misskey で追加） -->
 <template>
 <svg :class="$style.svg" :viewBox="`0 0 ${W} ${H}`" role="img" :aria-label="ariaLabel">
 	<defs>

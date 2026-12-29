@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <MkMfmMechCard v-model:seen="seen" :source="source" name="attitude" :pendingHeight="input == null ? undefined : input.mode === 'free' ? 460 : 290" :error="seen ? view.error : null" :title="seen ? view.title : ''">
 	<template v-if="input != null && input.mode === 'slew' && slewView != null">
-		<span :class="$style.modes">
+		<span :class="$style.modes" role="group" :aria-label="i18n.ts._mech._viewSwitch">
 			<button v-for="m in SLEW_MODES" :key="m" class="_button" :class="[$style.modeButton, plotMode === m ? $style.active : null]" type="button" :aria-pressed="plotMode === m" @keydown.enter.stop @click="plotMode = m">{{ i18n.ts._mech._attitude[m] }}</button>
 		</span>
 		<MkMfmPlot v-bind="slewView.axes" :series="slewView.series" :hlines="slewView.hlines" xLabel="t s" :yLabel="slewView.yLabel" :ariaLabel="i18n.ts._mech._attitude.plot"/>
@@ -312,7 +312,12 @@ function reset() {
 	padding: 2px 10px;
 	border: solid 1px var(--MI_THEME-divider);
 	border-radius: 6px;
+	background: var(--MI_THEME-buttonBg);
 	font-size: 80%;
+
+	&:hover {
+		background: var(--MI_THEME-buttonHoverBg);
+	}
 }
 
 .active {

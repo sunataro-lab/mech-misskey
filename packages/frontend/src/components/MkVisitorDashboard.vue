@@ -209,5 +209,6 @@ function showMenu(ev: PointerEvent) {
 .tlBody {
 	height: 350px;
 	overflow: auto;
+	isolation: isolate; // 「新しいノート」の帯の z-index を、入口の停止のボタンと比べさせない
 }
 </style>

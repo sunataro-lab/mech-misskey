@@ -36,22 +36,30 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<!-- 自動の細分化（2026.12.0-mech.8）。熱伝導の温度を使っている間は、メッシュが変わると合わないので出さない。
 				計算中も消さない（隣のボタンがずれて押し間違える。disabled にすると焦点が外れる） -->
 			<button v-if="temperature == null" class="_button" :class="[$style.button, running || refined ? $style.busy : null]" type="button" :aria-disabled="running || refined" @keydown.enter.stop @click="running || refined || run(true)"><i class="ti ti-grid-dots"></i> {{ i18n.ts._mech._cae.refine }}</button>
-			<button v-for="q in quantities" :key="q" class="_button" :class="[$style.button, show === q ? $style.active : null]" type="button" :aria-pressed="show === q" @keydown.enter.stop @click="show = q">{{ quantityLabel(q) }}</button>
+			<span :class="$style.toggles" role="group" :aria-label="i18n.ts._mech._viewSwitch">
+				<button v-for="q in quantities" :key="q" class="_button" :class="[$style.button, show === q ? $style.active : null]" type="button" :aria-pressed="show === q" @keydown.enter.stop @click="show = q">{{ quantityLabel(q) }}</button>
+			</span>
 		</template>
 		<template v-if="result?.ok && result.analysis === 'modal'">
-			<button v-for="(m, i) in result.modes" :key="i" class="_button" :class="[$style.button, modeIndex === i ? $style.active : null]" type="button" :aria-pressed="modeIndex === i" @keydown.enter.stop @click="modeIndex = i; playing = false">f{{ i + 1 }}</button>
+			<span :class="$style.toggles" role="group" :aria-label="i18n.ts._mech._viewSwitch">
+				<button v-for="(m, i) in result.modes" :key="i" class="_button" :class="[$style.button, modeIndex === i ? $style.active : null]" type="button" :aria-pressed="modeIndex === i" @keydown.enter.stop @click="modeIndex = i; playing = false">f{{ i + 1 }}</button>
+			</span>
 			<button class="_button" :class="$style.button" type="button" @keydown.enter.stop @click="playing = !playing">
 				<i :class="playing ? 'ti ti-player-pause' : 'ti ti-player-play'"></i> {{ playing ? i18n.ts._mech._cae.stop : i18n.ts._mech._cae.play }}
 			</button>
 		</template>
 		<template v-if="buckling != null && buckling.modes.length > 0">
-			<button v-for="(m, i) in buckling.modes" :key="i" class="_button" :class="[$style.button, modeIndex === i ? $style.active : null]" type="button" :aria-pressed="modeIndex === i" @keydown.enter.stop @click="modeIndex = i; playing = false">λ{{ i + 1 }}</button>
+			<span :class="$style.toggles" role="group" :aria-label="i18n.ts._mech._viewSwitch">
+				<button v-for="(m, i) in buckling.modes" :key="i" class="_button" :class="[$style.button, modeIndex === i ? $style.active : null]" type="button" :aria-pressed="modeIndex === i" @keydown.enter.stop @click="modeIndex = i; playing = false">λ{{ i + 1 }}</button>
+			</span>
 			<button class="_button" :class="$style.button" type="button" @keydown.enter.stop @click="playing = !playing">
 				<i :class="playing ? 'ti ti-player-pause' : 'ti ti-player-play'"></i> {{ playing ? i18n.ts._mech._cae.stop : i18n.ts._mech._cae.playBuckling }}
 			</button>
 		</template>
 		<template v-if="heatResult != null">
-			<button v-for="q in HEAT_QUANTITIES" :key="q" class="_button" :class="[$style.button, show === q ? $style.active : null]" type="button" :aria-pressed="show === q" @keydown.enter.stop @click="show = q">{{ i18n.ts._mech._cae.quantity[q] }}</button>
+			<span :class="$style.toggles" role="group" :aria-label="i18n.ts._mech._viewSwitch">
+				<button v-for="q in HEAT_QUANTITIES" :key="q" class="_button" :class="[$style.button, show === q ? $style.active : null]" type="button" :aria-pressed="show === q" @keydown.enter.stop @click="show = q">{{ i18n.ts._mech._cae.quantity[q] }}</button>
+			</span>
 			<button v-if="heatResult.frames != null" class="_button" :class="$style.button" type="button" @keydown.enter.stop @click="toggleHeatPlay">
 				<i :class="heatPlaying ? 'ti ti-player-pause' : 'ti ti-player-play'"></i> {{ heatPlaying ? i18n.ts._mech._cae.stop : i18n.ts._mech._cae.playHeat }}
 			</button>
@@ -95,7 +103,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span>{{ i18n.tsx._mech._cae.errorInfo({ eta: fmt(result.error.eta * 100, 2) }) }}</span>
 			<details v-if="adapt != null">
 				<summary @keydown.enter.stop>{{ i18n.ts._mech._cae.adaptLog }}</summary>
-				<div v-for="(a, i) in adapt.rounds" :key="i">{{ i === 0 ? i18n.ts._mech._cae.adaptFirst : i18n.tsx._mech._cae.adaptRound({ i }) }}: {{ i18n.tsx._mech._cae.adaptValues({ nodes: a.nodes, eta: fmt(a.eta * 100, 2) }) }}{{ i18n.ts._mech._punct.sep }}{{ adaptPeak(a.peak) }}</div>
+				<div v-for="(a, i) in adapt.rounds" :key="i">{{ i === 0 ? i18n.ts._mech._cae.adaptFirst : a.bore ? i18n.ts._mech._cae.adaptBore : i18n.tsx._mech._cae.adaptRound({ i }) }}: {{ i18n.tsx._mech._cae.adaptValues({ nodes: a.nodes, eta: fmt(a.eta * 100, 2) }) }}{{ i18n.ts._mech._punct.sep }}{{ adaptPeak(a.peak) }}</div>
 			</details>
 		</template>
 		<template v-if="result.analysis === 'buckling'">
@@ -116,6 +124,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</template>
 	</div>
 	<div v-if="thinBore" :class="$style.note"><i class="ti ti-info-circle"></i> {{ analysis === 'heat' ? i18n.ts._mech._cae.thinBoreHeat : i18n.ts._mech._cae.thinBore }}</div>
+	<div v-if="nearIncompressible" :class="$style.note"><i class="ti ti-info-circle"></i> {{ i18n.ts._mech._cae.poissonNote }}</div>
 	<div v-if="peakRising" :class="$style.note"><i class="ti ti-info-circle"></i> {{ i18n.ts._mech._cae.risingNote }}</div>
 	<div v-if="adapt != null && adapt.sharp.length > 0" :class="$style.note"><i class="ti ti-info-circle"></i> {{ i18n.tsx._mech._cae.sharpNote({ points: sharpPoints }) }}</div>
 	<div v-if="temperature != null && result?.ok && result.analysis === 'static'" :class="$style.note">{{ i18n.ts._mech._cae.errors.refineTemp }}</div>
@@ -325,7 +334,8 @@ const sharpPoints = computed(() => {
 const peakRising = computed(() => {
 	const a = adapt.value;
 	if (a == null || a.stop == null || a.singular !== 'edge') return false;
-	const r = a.rounds;
+	// 中心の穴の面に節点を回して解き直したものは、同じ所を細かくしたとは限らないので比べない
+	const r = a.rounds.filter(q => !q.bore);
 	if (r.length < ((a.stop === 'cancelled' || a.stop === 'timeout') ? 3 : 2)) return false;
 	return r[r.length - 1].peak > r[r.length - 2].peak * RISING;
 });
@@ -338,6 +348,14 @@ const refined = computed(() => {
 const thinBore = computed(() => {
 	const r = result.value;
 	return r?.ok === true && axisym.value && boreTooCoarse(props.model, r.mesh);
+});
+
+/** 応力の粗さを知らせるポアソン比。10 MPa の圧力を受ける厚肉円筒の σr のずれは、0.3 で 0.07 MPa、0.45 で 0.2 MPa、0.49 で 0.9 MPa */
+const NU_NOTE = 0.45;
+/** 体積がほとんど変わらない材料を、平面ひずみか軸対称で解いたか（平面応力では、厚さの向きに縮めるので粗くならない） */
+const nearIncompressible = computed(() => {
+	const r = result.value;
+	return r?.ok === true && r.analysis === 'static' && props.model.plane !== 'stress' && props.model.material.nu >= NU_NOTE;
 });
 
 function adaptPeak(peak: number): string {
@@ -385,9 +403,9 @@ watch(() => [props.analysis, props.model.ortho != null, axisym.value] as const, 
 	show.value = defaultShow(a, props.model, show.value);
 });
 
-/** 細分化した a が、同じ細分化の b より節点が少ないか */
+/** 細分化した a が、同じ細分化の b より節点が少ないか（節点が少なくても、誤差の目安が小さければ粗いとはみなさない） */
 function coarser(a: CaeResult, b: CaeResult): boolean {
-	return a.ok && b.ok && a.analysis === 'static' && b.analysis === 'static' && b.adapt != null && a.mesh.xy.length < b.mesh.xy.length;
+	return a.ok && b.ok && a.analysis === 'static' && b.analysis === 'static' && b.adapt != null && a.mesh.xy.length < b.mesh.xy.length && a.error.eta >= b.error.eta;
 }
 
 async function run(refine: boolean): Promise<void> {
@@ -600,13 +618,19 @@ defineExpose({ run, result });
 	}
 }
 
+.toggles {
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: 2px;
+}
+
 .primary {
 	border-color: var(--MI_THEME-accent);
 }
 
 .active {
-	background: var(--MI_THEME-accentedBg);
 	border-color: var(--MI_THEME-accent);
+	color: var(--MI_THEME-accent);
 }
 
 .check {

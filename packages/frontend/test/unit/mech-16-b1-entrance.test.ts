@@ -305,6 +305,32 @@ describe('入口の場面', () => {
 		expect(isMoving(mount().container)).toBe(false);
 	});
 
+	test('設定のままで動くときに停止して再生し直したら、選択を端末に残さない', async () => {
+		const { container, getByRole } = mount();
+		await fireEvent.click(getByRole('button', { name: 'pause' }));
+		expect(isMoving(container)).toBe(false);
+		expect(window.localStorage.getItem('miux:mechEntranceMotion')).toBe('off');
+		await fireEvent.click(getByRole('button', { name: 'play' }));
+		expect(isMoving(container)).toBe(true);
+		expect(window.localStorage.getItem('miux:mechEntranceMotion')).toBeNull();
+		cleanup();
+		// あとで動きを減らす設定にしたら、止まる
+		reduced = true;
+		expect(isMoving(mount().container)).toBe(false);
+	});
+
+	test('コマの途中で例外が出たら、止めて親に知らせる', () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { container, emitted } = mount();
+		runFrame(1000);
+		expect(emitted('fail')).toBeUndefined();
+		vi.mocked(HTMLCanvasElement.prototype.getContext).mockImplementation(() => { throw new Error('canvas'); });
+		expect(() => runFrame(1016)).not.toThrow();
+		expect(emitted('fail')).toHaveLength(1);
+		expect(frames.size).toBe(0);
+		expect(container.querySelector('canvas')).not.toBeNull();
+	});
+
 	test('端末の設定が変わったら動き出し、戻したら止まる', async () => {
 		reduced = true;
 		let change = () => {};

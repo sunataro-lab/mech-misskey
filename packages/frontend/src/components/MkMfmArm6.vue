@@ -11,9 +11,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkMech3dView :frame="frame" :lines="lines" :points="points" :ariaLabel="i18n.ts._mech._arm6.viewLabel"/>
 		</span>
 		<span :class="$style.buttons">
-			<button class="_button" :class="[$style.button, branch.shoulder === 1 ? $style.active : null]" type="button" :aria-pressed="branch.shoulder === 1" @keydown.enter.stop @click="flip('shoulder')">{{ i18n.ts._mech._arm6.flipShoulder }}</button>
-			<button class="_button" :class="[$style.button, branch.elbow === 1 ? $style.active : null]" type="button" :aria-pressed="branch.elbow === 1" @keydown.enter.stop @click="flip('elbow')">{{ i18n.ts._mech._arm6.flipElbow }}</button>
-			<button class="_button" :class="[$style.button, branch.wrist === 1 ? $style.active : null]" type="button" :aria-pressed="branch.wrist === 1" @keydown.enter.stop @click="flip('wrist')">{{ i18n.ts._mech._arm6.flipWrist }}</button>
+			<span :class="$style.group" role="group" :aria-label="i18n.ts._mech._arm6.solutionSwitch">
+				<button class="_button" :class="[$style.button, branch.shoulder === 1 ? $style.active : null]" type="button" :aria-pressed="branch.shoulder === 1" @keydown.enter.stop @click="flip('shoulder')">{{ i18n.ts._mech._arm6.flipShoulder }}</button>
+				<button class="_button" :class="[$style.button, branch.elbow === 1 ? $style.active : null]" type="button" :aria-pressed="branch.elbow === 1" @keydown.enter.stop @click="flip('elbow')">{{ i18n.ts._mech._arm6.flipElbow }}</button>
+				<button class="_button" :class="[$style.button, branch.wrist === 1 ? $style.active : null]" type="button" :aria-pressed="branch.wrist === 1" @keydown.enter.stop @click="flip('wrist')">{{ i18n.ts._mech._arm6.flipWrist }}</button>
+			</span>
 			<button class="_button" :class="$style.button" type="button" @keydown.enter.stop @click="resetTarget">
 				<i class="ti ti-refresh"></i> {{ i18n.ts._mech._play.reset }}
 			</button>
@@ -228,6 +230,11 @@ const warnings = computed(() => {
 	flex-wrap: wrap;
 	gap: 4px;
 	margin-top: 2px;
+}
+
+// 折り返しは「初めから」のボタンと同じ並びのまま
+.group {
+	display: contents;
 }
 
 .button {

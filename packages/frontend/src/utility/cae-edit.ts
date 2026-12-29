@@ -96,6 +96,11 @@ export function setSupport(model: CaeModel, target: CaeTarget, fix: 'x' | 'y' | 
 	return m;
 }
 
+/** その所に支えを足せるか（付いている支えの付け替えは、上限でもできる） */
+export function canSupport(model: CaeModel, target: CaeTarget): boolean {
+	return supportOf(model, target) != null || model.supports.length < CAE_LIMITS.supports;
+}
+
 /** 荷重と圧力を合わせた数 */
 export function loadCount(m: CaeModel): number {
 	return m.loads.length + (m.pressures?.length ?? 0);
@@ -194,6 +199,11 @@ export function setHeatBc(model: CaeModel, target: CaeTarget, bc: CaeHeatBcSpec 
 	if (bc != null && heat.bcs.length < CAE_LIMITS.heatBcs && (target.kind !== 'vertex' || bc.kind === 'temp')) heat.bcs.push({ ...bc, target } as CaeHeatBc);
 	m.heat = heat;
 	return m;
+}
+
+/** その所に熱の条件を足せるか（付いている条件の付け替えは、上限でもできる） */
+export function canHeatBc(model: CaeModel, target: CaeTarget): boolean {
+	return heatBcOf(model, target) != null || heatOf(model).bcs.length < CAE_LIMITS.heatBcs;
 }
 
 /**

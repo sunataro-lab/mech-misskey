@@ -328,6 +328,15 @@ export function draftToMaterial(cur: CaeMaterial, draft: Record<CaeMaterialKey, 
 /** 長さ（穴の半径・板の厚さ・要素の大きさ）の下限 [mm]。編集ページの欄とファイルを読むときとで同じ値を使う */
 export const CAE_LENGTH_MIN = 1e-3;
 
+/** 長さの下限より小さい欄（$[cae] からはもっと小さい値も入る。ファイルにすると validateCaeModel で読めない） */
+export function tooSmallLengths(m: Pick<CaeModel, 'thickness' | 'holes' | 'meshSize'>): ('thickness' | 'holeRadius' | 'meshSize')[] {
+	return [
+		...(m.thickness < CAE_LENGTH_MIN ? ['thickness' as const] : []),
+		...(m.holes.some(h => h.r < CAE_LENGTH_MIN) ? ['holeRadius' as const] : []),
+		...(m.meshSize != null && m.meshSize < CAE_LENGTH_MIN ? ['meshSize' as const] : []),
+	];
+}
+
 /** 上限（端末が固まらないように） */
 export const CAE_LIMITS = {
 	outlineVertices: 64,

@@ -89,7 +89,7 @@ function errorText(e: XbarError): string {
 
 /** 管理限界の外の群の番号（1 から）を並べる */
 function outText(chart: 'x' | 'r', out: readonly number[]): string {
-	const list = out.map(i => String(i + 1)).join(', ');
+	const list = out.map(i => String(i + 1)).join(i18n.ts._mech._punct.sep);
 	const tsx = i18n.tsx._mech._xbar;
 	return chart === 'x' ? tsx.outX({ count: out.length, list }) : tsx.outR({ count: out.length, list });
 }

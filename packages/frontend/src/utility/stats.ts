@@ -5,9 +5,10 @@
 
 // 品質工学の MFM（xbar・cpk・doe）が使う統計の芯（Mech-Misskey で追加。mech.14）。
 // erfc は係数表を使わず、DLMF の級数と連分数で求める。
-//   - 0 ≤ x < 2: DLMF 7.6.2 erf x = (2/√π) e^{−x²} Σ 2ⁿ x^{2n+1} / (1·3·…·(2n+1))（項はすべて正）から erfc = 1 − erf
-//   - x ≥ 2: DLMF 7.9.2 √π e^{x²} erfc x = 2x / (2x² + 1 − 1·2 / (2x² + 5 − 3·4 / (2x² + 9 − …)))（修正 Lentz 法）
-// どちらも項の大きさで収束を見て打ち切るので、相対誤差は倍精度の丸めの数倍（試験で 2 つの式を重なる範囲で照らす）。
+//   - 0 ≤ x < 1.5: DLMF 7.6.2 erf x = (2/√π) e^{−x²} Σ 2ⁿ x^{2n+1} / (1·3·…·(2n+1))（項はすべて正）から erfc = 1 − erf
+//   - x ≥ 1.5: DLMF 7.9.2 √π e^{x²} erfc x = 2x / (2x² + 1 − 1·2 / (2x² + 5 − 3·4 / (2x² + 9 − …)))（修正 Lentz 法）
+// どちらも項の大きさで収束を見て打ち切る。級数の側は 1 − erf の桁落ちが x とともに増えるので、1.5 で連分数に替える。
+// 相対誤差は 2e-14 ほど（試験で、60 桁で計算した値と、2 つの式の重なる範囲で照らす）。
 // e^{−x²} は x を 1/16 の倍数と残りに分けて x² の丸めを抑える。
 
 const SQRT_PI = Math.sqrt(Math.PI);
@@ -63,7 +64,7 @@ export function erfc(x: number): number {
 	if (Number.isNaN(x)) return NaN;
 	if (x < 0) return 2 - erfc(-x);
 	if (x === 0) return 1;
-	if (x < 2) return 1 - erfSeries(x);
+	if (x < 1.5) return 1 - erfSeries(x);
 	if (x > 27.3) return 0; // e^{−x²} が倍精度で 0 になる
 	return (erfcxContinuedFraction(x) / SQRT_PI) * expMinusSquare(x);
 }

@@ -42,8 +42,11 @@ export type CaeRequest = {
 
 /** 自動の細分化の記録（2026.12.0-mech.8） */
 export type CaeAdaptInfo = {
-	/** 回ごとの節点の数、誤差の目安（0〜1）、最大のミーゼス応力 [MPa]（直交異方性の材料なら強度比の逆数） */
-	rounds: { nodes: number; eta: number; peak: number }[];
+	/**
+	 * 回ごとの節点の数、誤差の目安（0〜1）、最大のミーゼス応力 [MPa]（直交異方性の材料なら強度比の逆数）。
+	 * bore は、細分化のあとに、中心の穴の面に節点を多く回して解き直したもの
+	 */
+	rounds: { nodes: number; eta: number; peak: number; bore?: true }[];
 	/** 止めた理由。null はまだ途中。timeout・cancelled・failed では、そこまでの結果が残る */
 	stop: AdaptStop | 'timeout' | 'cancelled' | null;
 	/** 鋭い入り隅の頂点の番号（細かくするほど応力が上がり続ける所） */
@@ -86,7 +89,7 @@ function runRefine(req: CaeRequest, onProgress?: (p: CaeProgress) => void): CaeR
 			maxNodes: CAE_MAX_NODES.static,
 			rounds: REFINE_ROUNDS,
 			onRound: r => {
-				rounds.push({ nodes: r.nodes, eta: r.error.eta, peak: r.peak.value });
+				rounds.push({ nodes: r.nodes, eta: r.error.eta, peak: r.peak.value, ...(r.bore ? { bore: true as const } : {}) });
 				// 後の回ほど節点が多く、長くかかる
 				onProgress?.({ p: [0.1, 0.25, 0.5, 1][Math.min(3, r.round)], partial: toResult(r, null) });
 			},

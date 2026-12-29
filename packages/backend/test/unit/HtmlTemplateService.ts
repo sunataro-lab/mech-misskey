@@ -60,6 +60,8 @@ describe('page HTML', () => {
 			const at = ['const PRELOADS = {', '/* preload.js */', '<link rel="stylesheet" href="/vite/assets/a.css"', '/* boot.js */'].map(x => html.indexOf(x));
 			expect(at.every(x => x >= 0)).toBe(true);
 			expect(at).toEqual(at.toSorted((x, y) => x - y));
+			// preload.js が読めなければ一覧も渡さない。渡すと、本家の先読み（boot.js）も動かない
+			expect(String(await BasePage({ ...data, frontendPreloaderJs: null }))).toContain('const PRELOADS = null;');
 		} finally {
 			fs.rmSync(rootDir, { recursive: true, force: true });
 		}

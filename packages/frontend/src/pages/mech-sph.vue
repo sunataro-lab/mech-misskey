@@ -234,6 +234,7 @@ import { startImpact } from '@/utility/sph-client.js';
 import type { SphEnd, SphJob } from '@/utility/sph-client.js';
 import { axesOf } from '@/utility/mech-plot.js';
 import { fmt } from '@/utility/mech-expr.js';
+import { themeManager } from '@/theme.js';
 import { fetchWithLimit } from '@/utility/stl.js';
 import { chooseDriveFile, uploadFile } from '@/utility/drive.js';
 import bytes from '@/filters/bytes.js';
@@ -563,6 +564,8 @@ function schedule(): void {
 }
 
 watch([info, snapshot, colorBy], schedule);
+// 固定した粒子と文字の色はテーマの色
+themeManager.on('themeChanged', schedule);
 
 onMounted(() => {
 	schedule();
@@ -573,6 +576,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+	themeManager.off('themeChanged', schedule);
 	if (raf != null) window.cancelAnimationFrame(raf);
 	raf = null;
 	resizeObserver?.disconnect();

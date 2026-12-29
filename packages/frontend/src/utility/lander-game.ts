@@ -328,6 +328,48 @@ function firstCrossing(terrain: Terrain, p0: [number, number], p1: [number, numb
 	return null;
 }
 
+/** a·u² + b·u + c = 0 の実数の根（無ければ空） */
+function quadraticRoots(a: number, b: number, c: number): number[] {
+	const disc = b * b - 4 * a * c;
+	if (!(disc >= 0)) return [];
+	// 桁落ちしない形。a が 0 のときは c/q が 1 次式の根になる
+	const q = -(b + (b < 0 ? -1 : 1) * Math.sqrt(disc)) / 2;
+	return [q / a, c / q];
+}
+
+/**
+ * 脚の両端を結ぶ線が before から after へ動くとき、地形の頂点に最初に触れる割合 [0, 1]（触れなければ null）。
+ * 両端が線分で動くとすると、線と頂点の上下を決める式（外積）は割合の 2 次式になる
+ */
+function firstVertexHit(terrain: Terrain, before: [number, number][], after: [number, number][]): number | null {
+	const [, [xl0, yl0], [xr0, yr0]] = before;
+	const [, [xl1, yl1], [xr1, yr1]] = after;
+	const last = terrain.heights.length - 1;
+	const from = Math.max(0, Math.ceil(Math.min(xl0, xl1) / terrain.dx));
+	const to = Math.min(last, Math.floor(Math.max(xr0, xr1) / terrain.dx));
+	let first: number | null = null;
+	for (let i = from; i <= to; i++) {
+		const x = i * terrain.dx;
+		const y = terrain.heights[i];
+		const touches = (u: number) => {
+			const xl = xl0 + (xl1 - xl0) * u;
+			const xr = xr0 + (xr1 - xr0) * u;
+			const low = Math.min(yl0 + (yl1 - yl0) * u, yr0 + (yr1 - yr0) * u);
+			// 両端とも頂点より高ければ触れていない（横倒しで線が縦になり、2 次式が 0 に近いときのため。余裕は丸めの分）
+			return xl <= x && x <= xr && low <= y + 1e-6;
+		};
+		// 線が頂点より上なら正
+		const c = (yl0 - y) * (xr0 - x) + (yr0 - y) * (x - xl0);
+		if (c <= 0 && touches(0)) return 0;
+		const a = (yl1 - yl0) * (xr1 - xr0) - (yr1 - yr0) * (xl1 - xl0);
+		const b = (yl0 - y) * (xr1 - xr0) + (yl1 - yl0) * (xr0 - x) - (yr0 - y) * (xl1 - xl0) + (yr1 - yr0) * (x - xl0);
+		for (const u of quadraticRoots(a, b, c)) {
+			if (u >= 0 && u <= 1 && touches(u) && (first == null || u < first)) first = u;
+		}
+	}
+	return first;
+}
+
 /** 地面に触れたときの判定 */
 function judge(terrain: Terrain, x: number, vx: number, vy: number, angle: number): { status: 'landed' | 'crashed'; reason: LanderReason | null } {
 	const hw = LANDER.width / 2 * Math.abs(Math.cos(angle));
@@ -360,7 +402,8 @@ function turned(angle: number, input: LanderInput, dt: number): number {
 /**
  * 刻み dt [s] だけ進める（RK4。刻みの間は推力と姿勢を一定とし、姿勢は刻みの始めに回す）。
  * 燃料が刻みの途中で尽きたら、そこで刻みを分けて残りを推力 0 で積む。
- * 地面との当たりは、脚の両端と真ん中が刻みの間に動く線分が地形と交わるかで見て、交わった所の状態で判定する
+ * 地面との当たりは、脚の両端と真ん中が刻みの間に動く線分が地形と交わるかと、脚の間の線が地形の頂点に触れるかで見て、
+ * 最初に触れた所の状態で判定する
  */
 export function step(s0: LanderState, input: LanderInput, terrain: Terrain, dt: number = LANDER_GAME.dt): LanderState {
 	if (s0.status !== 'flying') return s0;
@@ -380,10 +423,10 @@ export function step(s0: LanderState, input: LanderInput, terrain: Terrain, dt: 
 	const fuel = burnTime < h && rate > 0 ? 0 : Math.max(0, s0.fuel - rate * burnTime);
 	const s: LanderState = { ...s0, t: s0.t + h, x: p[0], y: p[1], vx: p[2], vy: p[3], angle, fuel };
 
-	// 地面に触れたか（3 点のうち一番早いもの）
+	// 地面に触れたか（脚の 3 点と、脚の間に入る地形の頂点のうち一番早いもの）
 	const before = feet(s0.x, s0.y, s0.angle);
 	const after = feet(s.x, s.y, angle);
-	let hit: number | null = null;
+	let hit = firstVertexHit(terrain, before, after);
 	for (let k = 0; k < 3; k++) {
 		const u = firstCrossing(terrain, before[k], after[k]);
 		if (u != null && (hit == null || u < hit)) hit = u;

@@ -5,8 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div v-if="meta" :class="$style.root">
-	<MkMechEntrance v-if="!sceneFailed"/>
-	<template v-else>
+	<template v-if="sceneFailed">
 		<MkFeaturedPhotos :class="$style.bg"/>
 		<div :class="$style.bgShade"></div>
 	</template>
@@ -17,6 +16,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div :class="$style.contents">
 		<MkVisitorDashboard/>
 	</div>
+	<!-- 停止のボタンが Tab で最初にならないように、カードの後に置く -->
+	<MkMechEntrance v-if="!sceneFailed" @fail="sceneFailed = true"/>
 	<div v-if="instances && instances.length > 0" :class="$style.federation">
 		<MkMarqueeText :duration="40">
 			<MkA v-for="instance in instances" :key="instance.id" :class="$style.federationInstance" :to="`/instance-info/${instance.host}`" behavior="window">
@@ -30,7 +31,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { defineAsyncComponent, ref } from 'vue';
+import { defineAsyncComponent, onErrorCaptured, ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkMarqueeText from '@/components/MkMarqueeText.vue';
 import MkFeaturedPhotos from '@/components/MkFeaturedPhotos.vue';
@@ -40,7 +41,9 @@ import MkVisitorDashboard from '@/components/MkVisitorDashboard.vue';
 import { getProxiedImageUrl } from '@/utility/media-proxy.js';
 import { instance as meta } from '@/instance.js';
 
-// 歯車の場面（Mech-Misskey で追加）。読み込めなかったときだけ、背景の画像を出す
+// welcome.timeline.vue と welcome.timeline.note.vue は使っていないが、本家の変更を取り込みやすいように残している（Mech-Misskey）
+
+// 歯車の場面（Mech-Misskey で追加）。読み込めなかったときと、途中で例外が出たときだけ、背景の画像を出す
 const sceneFailed = ref(false);
 const MkMechEntrance = defineAsyncComponent({
 	loader: () => import('@/components/MkMechEntrance.vue'),
@@ -49,6 +52,16 @@ const MkMechEntrance = defineAsyncComponent({
 		sceneFailed.value = true;
 		fail();
 	},
+});
+
+onErrorCaptured((err, target) => {
+	for (let i = target?.$ ?? null; i != null; i = i.parent) {
+		if (i.type !== MkMechEntrance) continue;
+		console.error(err);
+		sceneFailed.value = true;
+		return false;
+	}
+	return true; // 場面の外（カードなど）の例外は、いつもどおりに扱う
 });
 
 const instances = ref<Misskey.entities.FederationInstance[]>();
@@ -73,6 +86,7 @@ misskeyApiGet('federation/instances', {
 <style lang="scss" module>
 .root {
 	position: relative; // 歯車の帯（狭い画面）を、カードと一緒にスクロールさせる
+	isolation: isolate; // 場面（z-index: -1）を、この地の色より手前に出す
 	height: 100cqh;
 	overflow: auto;
 	overscroll-behavior: contain;

@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- 力学の砂場（Mech-Misskey で追加）。計算は画面だけで、サーバーには送らない（共有はノートに JSON のファイルを添えて） -->
 <template>
-<PageWithHeader @pointerdown.capture="claimKeys" @focusin.capture="claimKeys" @keydown.capture="claimKeys">
+<PageWithHeader @pointerdown.capture="keyScreen.claim" @focusin.capture="keyScreen.claim" @keydown.capture="keyScreen.claim">
 	<div class="_spacer" style="--MI_SPACER-w: 1100px;">
 		<div class="_gaps">
 			<!-- サンプル -->
@@ -181,11 +181,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 </PageWithHeader>
 </template>
 
-<script lang="ts">
-/** キー操作を受けられる画面（本体とウィンドウなど）。最後に触ったものが末尾で、末尾の 1 つだけが受ける */
-const keyScreens: symbol[] = [];
-</script>
-
 <script lang="ts" setup>
 import { computed, nextTick, onActivated, onDeactivated, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import MkButton from '@/components/MkButton.vue';
@@ -194,6 +189,7 @@ import MkMechDynamicsGraph from '@/components/MkMechDynamicsGraph.vue';
 import MkMechDynamicsPanel from '@/components/MkMechDynamicsPanel.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import { useDynPlayer } from '@/composables/use-dyn-player.js';
+import { useKeyScreen } from '@/composables/use-key-screen.js';
 import { drawDyn, dynTheme, fitView, followView, forceTip, fromScreen, gridStep, prepareCanvas, zoomView } from '@/utility/dyn-draw.js';
 import type { DynView } from '@/utility/dyn-draw.js';
 import { addBody, addForce, addPin, addPolygon, addRod, addSpring, anchorWorld, findBody, findItem, hitEnd, hitTest, isEmptyDyn, moveItem, removeItem, setGravity, snap, snapAnchor } from '@/utility/dyn-edit.js';
@@ -245,16 +241,17 @@ const MERGE_MS = 1500;
 
 /** 最後に読んだか書いた、端末の保存（別の画面が書き換えたかの見分けに使う） */
 let saved: string | null = null;
-let notSavedShown = false;
+/** 最後に知らせた、保存できない理由。保存できたら null */
+let notSavedShown: string | null = null;
 
 const stored = watchStored(key => {
 	if (key === STORAGE_KEY) syncSaved();
 });
 
-/** 保存できないことを知らせる（保存できるようになるまで 1 回だけ） */
-function warnNotSaved(): void {
-	if (!notSavedShown) os.toast(i18n.ts._mech._sandbox.notSaved);
-	notSavedShown = true;
+/** 保存できないことを知らせる（保存できるようになるまで、同じ理由は 1 回だけ） */
+function warnNotSaved(text = i18n.ts._mech._storage.notSaved): void {
+	if (notSavedShown !== text) os.toast(text);
+	notSavedShown = text;
 }
 
 function loadInitial(): DynDoc {
@@ -266,7 +263,8 @@ function loadInitial(): DynDoc {
 		try {
 			miLocalStorage.setItem(UNREADABLE_KEY, text);
 		} catch {
-			warnNotSaved();
+			// 印は立てない。次の編集も保存できなければ、もう一度知らせる
+			os.toast(i18n.ts._mech._storage.notSaved);
 			return emptyDyn();
 		}
 	}
@@ -333,7 +331,7 @@ function save(): void {
 	// 読み直せない形（範囲の外など）は保存しない。前の保存が残る
 	const json = exportDyn(doc.value);
 	if (json == null) {
-		warnNotSaved();
+		warnNotSaved(i18n.ts._mech._sandbox.notSaved);
 		return;
 	}
 	const now = miLocalStorage.getItem(STORAGE_KEY);
@@ -347,7 +345,7 @@ function save(): void {
 		return;
 	}
 	saved = json;
-	notSavedShown = false;
+	notSavedShown = null;
 	// 知らせが届く前に別の画面の保存を上書きしたら、「元に戻す」で戻せるようにする
 	if (other?.ok === true) undoStack.value = [...undoStack.value.slice(1 - UNDO_LIMIT), other.doc];
 	stored.notify(STORAGE_KEY);
@@ -907,7 +905,7 @@ function isOnScreen([x, y]: Vec): boolean {
 }
 
 function onKeydown(ev: KeyboardEvent): void {
-	if (keyScreens.at(-1) !== keyScreen) return;
+	if (!keyScreen.isMine()) return;
 	const target = ev.target as HTMLElement | null;
 	if (target != null && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
 	if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z') {
@@ -1056,30 +1054,17 @@ async function share(): Promise<void> {
 /** キー操作と、別の画面の保存の知らせを受けるか。ほかのページに移ってページが残っている間（KeepAlive）は受けない */
 let listening = false;
 
-const keyScreen = Symbol();
-
-function releaseKeys(): void {
-	const i = keyScreens.indexOf(keyScreen);
-	if (i >= 0) keyScreens.splice(i, 1);
-}
-
-/** 触ったか開いたので、キー操作をこの画面で受ける */
-function claimKeys(): void {
-	if (!listening || keyScreens.at(-1) === keyScreen) return;
-	releaseKeys();
-	keyScreens.push(keyScreen);
-}
+const keyScreen = useKeyScreen();
 
 function listen(on: boolean): void {
 	if (on === listening) return;
 	listening = on;
 	if (on) {
-		claimKeys();
+		keyScreen.open();
 		window.addEventListener('keydown', onKeydown);
 		stored.start();
 	} else {
-		// 残った画面のうち、最後に触ったものが受ける
-		releaseKeys();
+		keyScreen.close();
 		window.removeEventListener('keydown', onKeydown);
 		stored.stop();
 	}

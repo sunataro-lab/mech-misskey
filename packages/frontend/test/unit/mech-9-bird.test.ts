@@ -10,6 +10,7 @@ import { axialMomentum, createAxiSystem, linearLiquid, linearSolid, stepAxi, von
 import type { AxiMaterial, AxiParticles } from '@/utility/sph-axi.js';
 import { BIRD_DEFAULTS, BIRD_MAX_PARTICLES, BIRD_MAX_WORK, birdInputProblem, birdToFile, capsuleVolume, createBird, hugoniot, planBird, stagnation } from '@/utility/sph-bird.js';
 import { validateSphFile } from '@/utility/sph-impact.js';
+import { KIND_TARGET } from '@/utility/sph-impact-common.js';
 import { SPH_FILE_BYTES, isSphFile } from '@/utility/sph-file.js';
 
 const al = linearSolid(68.9e9, 0.33, 2700, 276e6, 0);
@@ -164,6 +165,44 @@ describe('バードストライクの題材', () => {
 		expect(snap.pos.length).toBe(snap.kind.length * 2);
 		for (const ch of [snap.spd, snap.seq, snap.prs]) expect(ch.length).toBe(snap.kind.length);
 	}, 30_000);
+
+	test('真ん中が割れると、たわみは割れる前の最後の値で止まり、飛んだ破片は追わない', () => {
+		// 降伏応力の小さい厚い板。はじめの圧力の波で、真ん中の裏の粒子が割れる
+		const a = { ...BIRD_DEFAULTS, v: 400, L: 100, rhoB: 2000, t: 25, span: 200, rhoP: 1000, sy: 5, res: 10, plateFailure: 'jc' as const };
+		const run = createBird(a)!;
+		const { sys } = run;
+		// 軸のすぐ外で、いちばん下の板の粒子
+		const { kind } = run.snapshot();
+		const plate = Array.from({ length: sys.n }, (_, i) => i).filter(i => kind[i] === KIND_TARGET && sys.x[i] < run.info.dx);
+		const center = plate.reduce((m, i) => sys.y[i] < sys.y[m] ? i : m);
+		const z0 = sys.y[center];
+		let brokenAt: number | null = null;
+		let atBreak = 0;
+		let r: string = 'running';
+		while (r === 'running') {
+			r = run.advance(0, () => 0);
+			run.takeFrames();
+			if (brokenAt == null && sys.dmg[center] !== 0) {
+				brokenAt = sys.t;
+				atBreak = z0 - sys.y[center];
+			}
+		}
+		expect(r).toBe('end');
+		// 初めの半分のうちに割れ、そのあとも破片は下へ飛び続ける
+		expect(brokenAt).not.toBeNull();
+		expect(brokenAt!).toBeLessThan(sys.t / 2);
+		expect(z0 - sys.y[center]).toBeGreaterThan(5 * atBreak);
+		const { t, defl, maxDefl } = run.history;
+		expect(defl.every(Number.isFinite)).toBe(true);
+		const after = defl.filter((_, k) => t[k] > brokenAt!);
+		expect(after.length).toBeGreaterThan(defl.length / 2);
+		expect(new Set(after).size).toBe(1);
+		expect(after[0]).toBeGreaterThan(0);
+		expect(after[0]).toBeLessThanOrEqual(atBreak);
+		expect(maxDefl).toBe(after[0]);
+		expect(run.snapshot().defl).toBe(after[0]);
+	}, 30_000);
+
 	test('先の平らな鳥の真ん中では、当たった瞬間の圧力が P_H の 0.5〜1 倍に入り、丸い先よりはっきり大きい', () => {
 		// P_H は平らな面が剛い壁に当たったときの値。板（アルミ）の音響インピーダンスは鳥の約 11 倍なので、
 		// 境界の圧力は Z_板 / (Z_板 + Z_鳥) ≈ 0.92 倍になる。この計算では粗い格子で 0.6 ほど、粒子を細かくしても 0.68 ほどで止まる（理由は確かめていない）

@@ -50,7 +50,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 					<div :class="$style.noteHeaderInfo">
 						<a :href="url" :class="$style.noteHeaderInstanceIconLink" target="_blank" rel="noopener noreferrer">
-							<img :src="serverMetadata.iconUrl || '/favicon.ico'" alt="" :class="$style.noteHeaderInstanceIcon"/>
+							<img :src="getInstanceIconUrl(serverMetadata)" alt="" :class="$style.noteHeaderInstanceIcon"/>
 						</a>
 					</div>
 				</div>
@@ -145,6 +145,7 @@ import { userPage } from '@@/js/user.js';
 import { notePage } from '@@/js/note.js';
 import { i18n } from '@/i18n.js';
 import { DI } from '@/di.js';
+import { getInstanceIconUrl } from '@/small-icon.js';
 import { shouldCollapsed } from '@@/js/collapsed.js';
 import { url } from '@@/js/config.js';
 import EmMfm from '@/components/EmMfm.js';

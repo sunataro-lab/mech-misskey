@@ -27,7 +27,7 @@ vi.mock('@misskey-dev/browser-image-resizer', () => ({
 }));
 
 // 変換の部品は、渡した設定と、映像と音声を読めるかどうかだけを見る作り物にする
-const video = vi.hoisted(() => ({ width: 3840, height: 2160, codec: 'avc', resultSize: 10, discarded: [] as ('video' | 'audio' | 'audio2')[], audio: true, hang: false, options: [] as Record<string, unknown>[], raw: {} as Record<string, unknown>, tags: null as Record<string, unknown> | null }));
+const video = vi.hoisted(() => ({ width: 3840, height: 2160, codec: 'avc', resultSize: 10, discarded: [] as ('video' | 'audio' | 'audio2')[], audio: true, hang: false, fail: 0, options: [] as (Record<string, unknown> | undefined)[], raw: {} as Record<string, unknown>, tags: null as Record<string, unknown> | null }));
 vi.mock('mediabunny', () => {
 	const tracks = {
 		video: { id: 1, type: 'video', getDisplayWidth: async () => video.width, getDisplayHeight: async () => video.height, getCodec: async () => video.codec },
@@ -44,13 +44,13 @@ vi.mock('mediabunny', () => {
 			constructor(o: { format: unknown }) { this.format = o.format; }
 		},
 		Conversion: {
-			init: async (o: { video: Record<string, unknown>; tags: (t: Record<string, unknown>) => Record<string, unknown> }) => {
+			init: async (o: { video?: Record<string, unknown>; tags: (t: Record<string, unknown>) => Record<string, unknown> }) => {
 				video.options.push(o.video);
 				video.tags = o.tags({ title: '題', raw: video.raw });
 				let stop: (e: Error) => void = () => {};
 				return {
 					discardedTracks: video.discarded.map(x => ({ track: tracks[x], reason: 'undecodable_source_codec' })),
-					execute: () => video.hang ? new Promise<void>((_, reject) => { stop = reject; }) : Promise.resolve(),
+					execute: () => video.fail-- > 0 ? Promise.reject(new Error('encoder')) : video.hang ? new Promise<void>((_, reject) => { stop = reject; }) : Promise.resolve(),
 					cancel: async () => { stop(new Error('canceled')); },
 				};
 			},
@@ -111,7 +111,7 @@ describe('圧縮の決まり', () => {
 
 describe('アップローダー', () => {
 	beforeEach(() => {
-		Object.assign(video, { width: 3840, height: 2160, codec: 'avc', resultSize: 10, discarded: [], audio: true, hang: false, options: [], raw: {}, tags: null });
+		Object.assign(video, { width: 3840, height: 2160, codec: 'avc', resultSize: 10, discarded: [], audio: true, hang: false, fail: 0, options: [], raw: {}, tags: null });
 		Object.assign(image, { webp: true, resultSize: 10, alpha: 255, configs: [] });
 		uploadFile.mockReset().mockImplementation(() => ({ filePromise: Promise.resolve({ id: 'f' }), abort: () => {} }));
 		vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -188,6 +188,30 @@ describe('アップローダー', () => {
 		Object.assign(video, { width: 1920, height: 1080, resultSize: 400, raw: { '©xyz': 'x' } });
 		expect((await prepared(movie())).sent.size).toBe(400);
 		expect(video.tags).toEqual({ title: '題' });
+	});
+
+	test('変換の途中で失敗しても、撮影場所があれば、映像を変えずに写し直す。無ければ元のファイルを上げる', async () => {
+		Object.assign(video, { fail: 1, resultSize: 90, raw: { '©xyz': 'x' } });
+		const copied = await prepared(movie('a.mov', 'video/quicktime'));
+		expect([copied.sent.size, copied.sent.type, copied.name]).toEqual([90, 'video/mp4', 'a.mov.mp4']);
+		expect(video.options).toEqual([{ width: 1920, bitrate: 'm' }, undefined]);
+		Object.assign(video, { fail: 1, raw: {} });
+		expect((await prepared(movie())).sent.size).toBe(100);
+	});
+
+	test('写し直しも止められる。止めたら、上げるときに圧縮し直す', async () => {
+		Object.assign(video, { fail: 1, hang: true, raw: { '©xyz': 'x' } });
+		const u = useUploader();
+		u.addFiles([movie()]);
+		await settle();
+		expect(video.options).toHaveLength(2);
+		u.items.value[0].abortPreprocess!();
+		await settle();
+		expect(u.items.value[0].compressionAborted).toBe(true);
+		video.hang = false;
+		await u.upload();
+		expect(video.options).toHaveLength(3);
+		expect(uploadFile.mock.calls[0][0].size).toBe(10);
 	});
 
 	test('縦横の長いほうが 1,920 px を超える動画と、MOV・MKV は、大きくなっても変換後を上げる', async () => {

@@ -68,7 +68,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, markRaw, onMounted, onUnmounted, useTemplateRef } from 'vue';
+import { computed, defineAsyncComponent, h, markRaw, onMounted, onUnmounted, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
 import type { Content } from '@/components/MkLightbox.item.vue';
 import type { MediaComponentExposes } from '@/types/media-component.js';
@@ -88,18 +88,22 @@ import { isGcodeFile } from '@/utility/gcode-file.js';
 import { is3mfFile, isCifFile, isCsvFile, isDxfFile, isDynFile, isGerberFile, isGlbFile, isNotebookFile } from '@/utility/preview-kind.js';
 import { foldedFigureIds } from '@/utility/mech-figure-alt.js';
 
+// Mech-Misskey: 帯の部品を読めなかったときも、ふつうの添付と同じ帯でダウンロードできるようにする
+const XFailed = (p: { media: Misskey.entities.DriveFile }) => h(XBanner, { media: p.media });
+const XFailedFigures = (p: { files: Misskey.entities.DriveFile[] }) => p.files.map(media => h(XBanner, { key: media.id, media }));
+
 // 粒子法の条件の帯は、計算の部品を引くので添付があるときだけ読み込む
-const XSph = defineAsyncComponent(() => import('@/components/MkMediaSph.vue'));
-const XCae = defineAsyncComponent(() => import('@/components/MkMediaCae.vue'));
+const XSph = defineAsyncComponent({ loader: () => import('@/components/MkMediaSph.vue'), errorComponent: XFailed });
+const XCae = defineAsyncComponent({ loader: () => import('@/components/MkMediaCae.vue'), errorComponent: XFailed });
 // G コードの帯（three.js は「3D で見る」を押したときに読む）
-const XGcode = defineAsyncComponent(() => import('@/components/MkMediaGcode.vue'));
-const XNotebook = defineAsyncComponent(() => import('@/components/MkMediaNotebook.vue'));
-const XCsv = defineAsyncComponent(() => import('@/components/MkMediaCsv.vue'));
-const X3dfile = defineAsyncComponent(() => import('@/components/MkMedia3dfile.vue'));
-const XDrawing = defineAsyncComponent(() => import('@/components/MkMediaDrawing.vue'));
-const XCif = defineAsyncComponent(() => import('@/components/MkMediaCif.vue'));
-const XDynamics = defineAsyncComponent(() => import('@/components/MkMediaDynamics.vue'));
-const XFigureBand = defineAsyncComponent(() => import('@/components/MkMechFigureBand.vue'));
+const XGcode = defineAsyncComponent({ loader: () => import('@/components/MkMediaGcode.vue'), errorComponent: XFailed });
+const XNotebook = defineAsyncComponent({ loader: () => import('@/components/MkMediaNotebook.vue'), errorComponent: XFailed });
+const XCsv = defineAsyncComponent({ loader: () => import('@/components/MkMediaCsv.vue'), errorComponent: XFailed });
+const X3dfile = defineAsyncComponent({ loader: () => import('@/components/MkMedia3dfile.vue'), errorComponent: XFailed });
+const XDrawing = defineAsyncComponent({ loader: () => import('@/components/MkMediaDrawing.vue'), errorComponent: XFailed });
+const XCif = defineAsyncComponent({ loader: () => import('@/components/MkMediaCif.vue'), errorComponent: XFailed });
+const XDynamics = defineAsyncComponent({ loader: () => import('@/components/MkMediaDynamics.vue'), errorComponent: XFailed });
+const XFigureBand = defineAsyncComponent({ loader: () => import('@/components/MkMechFigureBand.vue'), errorComponent: XFailedFigures });
 
 const props = defineProps<{
 	mediaList: Misskey.entities.DriveFile[];
