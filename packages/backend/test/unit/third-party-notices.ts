@@ -102,4 +102,18 @@ describe('thirdPartyNoticesPlugin', () => {
 		expect(text).toContain('Copyright Bob\nLicense text');
 		expect(text).not.toMatch(/Usage|Bugs/);
 	});
+
+	test('リポジトリに取り込んだmfm-jsのライセンスを含め、自分のパッケージは含めない', async () => {
+		const { text } = await bundle({
+			'entry.js': 'import { parse } from "./packages/mfm-js/built/index.js"; import { own } from "./packages/own/index.js"; console.log(parse(), own());',
+			'packages/mfm-js/package.json': '{"name":"mfm-js","version":"0.1.0","license":"MIT"}',
+			'packages/mfm-js/LICENSE': 'Copyright (c) Example Author\nPermission is hereby granted',
+			'packages/mfm-js/built/index.js': 'export function parse() { return Date.now(); }',
+			'packages/own/package.json': '{"name":"own","version":"1.0.0"}',
+			'packages/own/index.js': 'export function own() { return Date.now(); }',
+		});
+
+		expect(text).toContain('mfm-js@0.1.0 (MIT)\n\nCopyright (c) Example Author\nPermission is hereby granted');
+		expect(text).not.toContain('own@');
+	});
 });

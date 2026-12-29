@@ -16,10 +16,10 @@ function getPackageDir(id: string): string | undefined {
 	if (id === '\0rolldown/runtime.js') return dirname(require.resolve('rolldown/package.json'));
 	if (id.startsWith('\0@oxc-project+runtime@')) return dirname(require.resolve('@oxc-project/runtime/package.json'));
 
-	// pnpmの入れ子のnode_modulesでは最後のパッケージを使う。misskey-jsは独自にMITで配布される
+	// pnpmの入れ子のnode_modulesでは最後のパッケージを使う。misskey-jsと、取り込んだmfm-jsは独自にMITで配布される
 	const path = id.replaceAll('\\', '/');
 	return path.match(/^(.+\/node_modules\/(?:@[^/]+\/)?[^/]+)\//)?.[1]
-		?? path.match(/^(.+\/packages\/misskey-js)\//)?.[1];
+		?? path.match(/^(.+\/packages\/(?:misskey-js|mfm-js))\//)?.[1];
 }
 
 function readNotices(dir: string, author?: string): string[] {
