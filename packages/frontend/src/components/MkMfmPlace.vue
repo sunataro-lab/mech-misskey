@@ -37,7 +37,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<template v-else> {{ i18n.ts._mech._control.none }}</template>
 				</span>
 				<span :class="$style.head">{{ i18n.ts._mech._place.closedPoles }}</span>
-				<span v-for="(e, i) in groupRoots(view.r.closed)" :key="`c${i}`" :class="$style.entry">
+				<span v-if="view.r.closed == null" :class="$style.entry">{{ i18n.ts._mech._place.notConverged }}</span>
+				<span v-for="(e, i) in groupRoots(view.r.closed ?? [])" :key="`c${i}`" :class="$style.entry">
 					<span :class="$style.num">{{ formatRoot(e) }}</span>
 					<span v-if="multiplicity(e) > 1" :class="$style.sub">{{ i18n.ts._mech._punct.open }}{{ i18n.tsx._mech._pzmap.multiple({ n: multiplicity(e) }) }}{{ i18n.ts._mech._punct.close }}</span>
 				</span>
@@ -46,10 +47,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span :class="$style.num">{{ formatRoot(e) }}</span>
 					<span v-if="multiplicity(e) > 1" :class="$style.sub">{{ i18n.ts._mech._punct.open }}{{ i18n.tsx._mech._pzmap.multiple({ n: multiplicity(e) }) }}{{ i18n.ts._mech._punct.close }}</span>
 				</span>
-				<span><span :class="$style.head">{{ i18n.ts._mech._place.mismatch }}</span> <span :class="$style.num">{{ num(view.r.mismatch) }}</span></span>
+				<span><span :class="$style.head">{{ i18n.ts._mech._place.mismatch }}</span> <span :class="$style.num">{{ num(view.r.mismatch ?? NaN) }}</span></span>
 				<span><span :class="$style.head">{{ i18n.ts._mech._place.cond }}</span> <span :class="$style.num">{{ num(view.r.cond) }}</span></span>
 			</span>
-			<span v-if="view.r.warn" :class="$style.warn"><i class="ti ti-alert-triangle"></i> {{ i18n.tsx._mech._place.inaccurate({ e: num(view.r.mismatch), cond: num(view.r.cond) }) }}</span>
+			<span v-if="view.r.mismatch == null" :class="$style.warn"><i class="ti ti-alert-triangle"></i> {{ i18n.ts._mech._place.closedNoConverge }}</span>
+			<span v-if="view.r.warn" :class="$style.warn"><i class="ti ti-alert-triangle"></i> {{ i18n.tsx._mech._place.inaccurate({ e: num(view.r.mismatch ?? NaN), cond: num(view.r.cond) }) }}</span>
 			<span v-if="view.r.warn && view.r.repeated" :class="$style.note">{{ i18n.ts._mech._place.repeated }}</span>
 			<span v-if="view.stability === 'marginal'" :class="$style.warn">{{ i18n.ts._mech._place.marginal }}</span>
 			<span v-else-if="view.stability === 'unstable'" :class="$style.ng">{{ i18n.ts._mech._place.unstable }}</span>
@@ -180,7 +182,7 @@ const view = computed<View>(() => {
 	if (!seen.value) return none;
 	const r = solvePlace(input);
 	const title = i18n.tsx._mech._place.title({ n: input.n });
-	const closed = r.kind === 'ok' ? r.closed : [];
+	const closed = r.kind === 'ok' ? r.closed ?? [] : [];
 	const markers = [
 		...r.open.map(p => ({ p, shape: 'x' as const })),
 		...closed.map(p => ({ p, shape: 's' as const })),

@@ -271,6 +271,11 @@ function camOutline(points: CamPoint[], corners: CamCorner[], rr: number): [numb
 		face.push(p.surface);
 	});
 	for (; k < corners.length; k++) pushArc(corners[k].arc, corners[k].convex);
+	// 1 周の継ぎ目（最後の点から最初の点）。等速の曲線は 0° がいつも角なので、上で入れてある
+	if (corners.length === 0 && rr > 0) {
+		const { arc, convex } = rollerArc(points[points.length - 1], points[0], rr);
+		pushArc(arc, convex);
+	}
 	if (rr <= 0) return face;
 	centers.push(...corners.map(q => q.pitch));
 

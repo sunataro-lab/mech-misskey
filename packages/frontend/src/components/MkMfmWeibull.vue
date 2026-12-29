@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span><b>β = {{ fmt(view.params.beta, 3) }}{{ i18n.ts._mech._punct.sep }}η = {{ fmt(view.params.eta) }}</b></span>
 			<span v-if="view.fit != null">{{ i18n.tsx._mech._weibull.data({ failures: view.fit.failures, suspensions: view.fit.suspensions, r: fmt(view.fit.r, 4) }) }}</span>
 			<span>MTTF = {{ fmt(view.params.mttf) }}{{ i18n.ts._mech._punct.sep }}B10 = {{ fmt(view.params.b10) }}</span>
-			<span v-if="input.t != null"><b>R({{ fmt(input.t) }}) = {{ fmt(view.params.Rt!, 4) }}</b></span>
+			<span v-if="input.t != null"><b>R({{ fmt(input.t) }}) = {{ formatReliability(view.params.Rt!, view.params.Qt!, 4) }}</b></span>
 			<span>{{ i18n.ts._mech._weibull[view.params.regime] }}</span>
 			<span :class="$style.note">{{ i18n.ts._mech._weibull[input.mode === 'data' ? 'noteData' : 'noteDist'] }}</span>
 		</span>
@@ -31,7 +31,7 @@ import MkMfmPlot from '@/components/MkMfmPlot.vue';
 import { decadeTicks, niceTicks } from '@/utility/control-plot.js';
 import { linspace } from '@/utility/mech-args.js';
 import { fmt } from '@/utility/mech-expr.js';
-import { WEIBULL_PAPER_F, fitWeibull, parseWeibull, weibullDistRange, weibullHazard, weibullLife, weibullMttf, weibullPaper, weibullR, weibullRegime, weibullY } from '@/utility/reliability.js';
+import { WEIBULL_PAPER_F, fitWeibull, formatReliability, parseWeibull, weibullDistRange, weibullHazard, weibullLife, weibullMttf, weibullPaper, weibullQ, weibullR, weibullRegime, weibullY } from '@/utility/reliability.js';
 import { i18n } from '@/i18n.js';
 
 const props = defineProps<{
@@ -59,6 +59,7 @@ const view = computed(() => {
 		mttf: weibullMttf(beta, eta),
 		b10: weibullLife(beta, eta, 0.1),
 		Rt: input.t == null ? null : weibullR(beta, eta, input.t),
+		Qt: input.t == null ? null : weibullQ(beta, eta, input.t),
 		regime: weibullRegime(beta),
 	};
 	let paper = null;

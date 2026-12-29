@@ -10,9 +10,9 @@
 import type { Complex, Poly, TransferFunction } from '@/utility/control.js';
 import type { PlaneBounds, PoleZeroEntry } from '@/utility/control-complex.js';
 import type { StateSpace } from '@/utility/lti.js';
-import { ControlError, MAX_SOURCE_LENGTH, degree, evalPolyComplex, formatPoly, parseTransferFunction, splitControlSource, trimPoly } from '@/utility/control.js';
-import { groupRoots, hasRepeatedAxisRoot, rootSide } from '@/utility/control-complex.js';
-import { MAX_ORDER, c2dTustin, c2dZoh, scaledRoots, simulateContinuous, simulateDiscrete, tfToSs, zoh } from '@/utility/lti.js';
+import { ControlError, MAX_SOURCE_LENGTH, degree, evalPolyComplex, expandRootGroups, formatPoly, parseTransferFunction, splitControlSource, stabilityOf, trimPoly } from '@/utility/control.js';
+import { groupRoots, rootSide } from '@/utility/control-complex.js';
+import { MAX_ORDER, c2dTustin, c2dZoh, polyFromRoots, scaledRoots, simulateContinuous, simulateDiscrete, tfToSs, zoh } from '@/utility/lti.js';
 import { eigen } from '@/utility/mech-matrix.js';
 
 export type C2dMethod = 'zoh' | 'tustin';
@@ -44,6 +44,11 @@ const POLE_CHECK = 1e-2;
 const POLE_CHECK_ABS = 1e-3;
 const POLE_COEF = 1e-6;
 /**
+ * 解いたあとの確かめ: 単位円の外の極があるとき、G(z) の分母と Π(z − e^{pT}) の食い違い、連続と離散の直流ゲインの食い違いの上限（相対）。
+ * 速い不安定な極と安定な極が混ざると、e^{pT} の大きい項どうしの引き算で小さい係数が桁落ちする
+ */
+const COEF_CHECK = 1e-3;
+/**
  * e^{max Re(p) T} がこれより小さいときは、z の極が全部これより小さいことだけを確かめる
  * （係数が 0 に丸められて根の位置が当てにならない。図では原点と同じ）
  */
@@ -52,6 +57,8 @@ const POLE_CHECK_FLOOR = 1e-30;
 const UNIT_POLE_TOL = 1e-9;
 /** 虚軸の上の極 ±jω で ωT が 2π の整数倍とみなす幅（相対）。ZOH ではその極が z = 1 に写る */
 const ALIAS_TOL = 1e-6;
+/** 双一次で写した零点が z = ∞ に行く（s = 2/T の零点）とみなす、|1 − sT/2| の上限 */
+const INFINITE_ZERO_TOL = 1e-12;
 /** 写した z の極が、実軸の上か、ほかの群と同じ所とみなす幅（相対） */
 const MERGE_TOL = 1e-9;
 /** 双一次で写した極を z = 0 とみなす大きさの下限 */
@@ -265,7 +272,10 @@ function solve({ tf, t, method }: C2dInput): C2dSolve {
 	if (![...gz.num, ...gz.den].every(Number.isFinite)) return { kind: 'none', reason: 'overflow' };
 
 	const poles = rootsOf(gz.den);
-	const zeros = gz.num.every(c => c === 0) ? [] : rootsOf(gz.num);
+	const poleGroupsS = groupRoots(sPoles, tf.den);
+	// ZOH の零点は G(z) の分子から求める。離散化の計算の誤差が係数に入るので、係数では重根かどうかを決めない
+	const zeroGroups = gz.num.every(c => c === 0) ? [] : method === 'tustin' ? tustinZeroGroups(tf, t) : groupRoots(rootsOf(gz.num));
+	const zeros = expandRootGroups(zeroGroups);
 	if (![...poles, ...zeros].every(([re, im]) => Number.isFinite(re) && Number.isFinite(im))) return { kind: 'none', reason: 'failed' };
 
 	// 解いたあとの確かめ（ZOH）: z の極の大きさの最大は e^{max Re(p) T} のはず。食い違えば係数が桁落ちしている
@@ -278,23 +288,23 @@ function solve({ tf, t, method }: C2dInput): C2dSolve {
 			? Math.abs(Math.log(got / expected)) <= tol || Math.abs(got - expected) <= POLE_CHECK_ABS
 			: got <= POLE_CHECK_FLOOR;
 		if (!agrees) return { kind: 'none', reason: 'precision' };
+		if (expected > 1 && !unstableAgrees(tf, gz, sPoles, t)) return { kind: 'none', reason: 'precision' };
 	}
 
 	// 安定性: ZOH（z = e^{pT}）も Tustin（z = (1 + pT/2)/(1 − pT/2)）も、左半面を単位円の中に、虚軸を単位円の上に写す。
 	// 単位円のそばの根の数値の揺れで判定が変わらないように、連続の極の位置で決める（重根の扱いも pzmap と同じ）
-	const sides = sPoles.map(rootSide);
-	const stability = sides.includes('right') || hasRepeatedAxisRoot(sPoles) ? 'unstable' : sides.includes('axis') ? 'marginal' : 'stable';
+	const stability = stabilityOf(poleGroupsS);
 
 	// 直流ゲイン。原点に極があれば（分母の定数項が 0）、離散も z = 1 に極があるので出さない。
 	// 離散の極が z = 1 に重なるとき（ZOH で ωT が 2π の整数倍の極）も、G(1) は桁はずれになるので出さない
 	const dcContinuous = tf.den[0] !== 0 ? tf.num[0] / tf.den[0] : null;
 	const unitPole = poles.some(([re, im]) => Math.hypot(re - 1, im) <= UNIT_POLE_TOL * Math.max(1, Math.hypot(re, im)))
-		|| (method === 'zoh' && sPoles.some(p => rootSide(p) === 'axis' && aliasesToOne(p[1] * t)));
+		|| (method === 'zoh' && poleGroupsS.some(g => g.side === 'axis' && aliasesToOne(g.im * t)));
 	const dDen = sum(gz.den);
 	const dcD = sum(gz.num) / dDen;
 	const dcDiscrete = dcContinuous != null && !unitPole && dDen !== 0 && Number.isFinite(dcD) ? dcD : null;
 
-	const poleGroups = mapPoleGroups(groupRoots(sPoles), t, method);
+	const poleGroups = mapPoleGroups(poleGroupsS, t, method);
 	const { bounds, outside } = planeBounds([...groupPoints(poleGroups), ...zeros]);
 
 	// ステップ応答
@@ -317,7 +327,7 @@ function solve({ tf, t, method }: C2dInput): C2dSolve {
 			poles,
 			zeros,
 			poleGroups,
-			zeroGroups: groupRoots(zeros),
+			zeroGroups,
 			stability,
 			dcContinuous,
 			dcDiscrete,
@@ -327,6 +337,30 @@ function solve({ tf, t, method }: C2dInput): C2dSolve {
 			stepSkipped,
 		},
 	};
+}
+
+/**
+ * 双一次変換の零点の群。極と同じく、s 平面で集めた群を写す。分子の次数が分母より低い分は z = −1 の零点になる。
+ * s = 2/T の零点は z = ∞ に行くので数えない
+ */
+function tustinZeroGroups(tf: TransferFunction, t: number): PoleZeroEntry[] {
+	const finite = groupRoots(rootsOf(tf.num), tf.num).filter(g => !(Math.hypot(1 - g.re * t / 2, g.im * t / 2) <= INFINITE_ZERO_TOL));
+	const groups = mapPoleGroups(finite, t, 'tustin');
+	const extra = degree(tf.den) - degree(tf.num);
+	return extra > 0 ? [...groups, { re: -1, im: 0, count: extra, side: rootSide([-1, 0]), zeta: null, wn: null }].sort((a, b) => b.re - a.re || a.im - b.im) : groups;
+}
+
+/** 単位円の外に極がある ZOH の G(z) が、桁落ちせずに求まっているか。分母は Π(z − e^{pT}) と、直流ゲインは G(0) と比べる */
+function unstableAgrees(tf: TransferFunction, gz: TransferFunction, sPoles: Complex[], t: number): boolean {
+	const exact = polyFromRoots(sPoles.map(([re, im]): Complex => [Math.exp(re * t) * Math.cos(im * t), Math.exp(re * t) * Math.sin(im * t)]));
+	// 単位円の上での分母の大きさは Π max(1, |z の極|) ほど。食い違いはそれと比べる（0 に近い極の、小さい係数の誤差は効かない）
+	const size = sPoles.reduce((s, [re]) => s * Math.max(1, Math.exp(re * t)), 1);
+	if (!(exact.reduce((s, c, i) => s + Math.abs(c - (gz.den[i] ?? 0)), 0) <= COEF_CHECK * size)) return false;
+	// z = 1 に極が重なるときは直流ゲインが決まらない
+	const dc = tf.num[0] / tf.den[0];
+	const dcZ = sum(gz.num) / sum(gz.den);
+	if (!Number.isFinite(dc) || dc === 0 || sPoles.some(([re, im]) => re === 0 && aliasesToOne(im * t))) return true;
+	return Math.abs(dcZ / dc - 1) <= COEF_CHECK;
 }
 
 /**

@@ -63,6 +63,9 @@ export function inverseArm2(L1: number, L2: number, x: number, y: number): Arm2S
 		return { kind: 'out', a: L1 >= L2 ? { t1: dir, t2: Math.PI } : { t1: dir + Math.PI, t2: Math.PI }, tooFar: false };
 	}
 	if (r <= tol) return { kind: 'origin', a: { t1: 0, t2: Math.PI } };
+	// 円の上なら、伸ばしきるか畳みきる姿勢。acos は ±1 のそばで丸めの誤差の平方根だけずれるので、角を決めて返す
+	if (Math.abs(r - outer) <= tol) return { kind: 'edge', a: { t1: dir, t2: 0 } };
+	if (Math.abs(r - inner) <= tol) return { kind: 'edge', a: { t1: L1 >= L2 ? dir : dir - Math.PI, t2: Math.PI } };
 	// 丸めで ±1 を少し越えることがあるので切り詰める
 	const c2 = Math.min(1, Math.max(-1, (r * r - L1 * L1 - L2 * L2) / (2 * L1 * L2)));
 	const t2 = Math.acos(c2);
@@ -70,7 +73,6 @@ export function inverseArm2(L1: number, L2: number, x: number, y: number): Arm2S
 		const q2 = s * t2;
 		return { t1: dir - Math.atan2(L2 * Math.sin(q2), L1 + L2 * Math.cos(q2)), t2: q2 };
 	};
-	if (Math.abs(r - outer) <= tol || Math.abs(r - inner) <= tol) return { kind: 'edge', a: pose(1) };
 	return { kind: 'two', a: pose(1), b: pose(-1) };
 }
 

@@ -78,24 +78,26 @@ function forceGain(p: PendulumPlant): number {
 }
 
 /**
- * dt [s] だけ進める。力は短い間隔ごとに計算し直し、そのあいだは一定とする。
- * 角速度は Kd の項で 1/(Kd·forceGain) 秒ほどで静まる。間隔がこの 2 倍を超えると、力が一定のあいだに行き過ぎて
- * 振れが広がる（実際の PID には無い振動）ので、この半分までに分ける。返す force は、最後にかけた力
+ * dt [s] だけ進める。角速度は Kd の項で 1/(Kd·forceGain) 秒ほどで静まる。刻みがこの 2 倍を大きく超えると
+ * 計算の振れが広がる（実際の PID には無い振動）ので、この半分までに分ける。返す force は、最後の刻みの初めの力
  */
 export function stepPendulum(s: PendulumState, gains: PendulumGains, fmax: number, dt: number, p: PendulumPlant = DEFAULT_PLANT): { state: PendulumState; force: number } {
 	const n = Math.max(1, Math.ceil(2 * gains.kd * forceGain(p) * dt));
-	let r = holdPendulum(s, gains, fmax, dt / n, p);
-	for (let i = 1; i < n; i++) r = holdPendulum(r.state, gains, fmax, dt / n, p);
+	let r = integratePendulum(s, gains, fmax, dt / n, p);
+	for (let i = 1; i < n; i++) r = integratePendulum(r.state, gains, fmax, dt / n, p);
 	return r;
 }
 
-/** 力を初めの値で一定にして dt [s] 進める（4 次のルンゲ・クッタ） */
-function holdPendulum(s: PendulumState, gains: PendulumGains, fmax: number, dt: number, p: PendulumPlant): { state: PendulumState; force: number } {
-	const force = controlForce(s, gains, fmax);
-	const k1 = derivative(s, force, p);
-	const k2 = derivative(add(s, k1, dt / 2), force, p);
-	const k3 = derivative(add(s, k2, dt / 2), force, p);
-	const k4 = derivative(add(s, k3, dt), force, p);
+/**
+ * dt [s] 進める（4 次のルンゲ・クッタ）。力は各段の状態から計算する。
+ * 刻みのあいだ一定にすると、力が半刻みほど遅れて効くのと同じになり、Kd が小さいと実際には無い発散が出る
+ */
+function integratePendulum(s: PendulumState, gains: PendulumGains, fmax: number, dt: number, p: PendulumPlant): { state: PendulumState; force: number } {
+	const slope = (at: PendulumState) => derivative(at, controlForce(at, gains, fmax), p);
+	const k1 = slope(s);
+	const k2 = slope(add(s, k1, dt / 2));
+	const k3 = slope(add(s, k2, dt / 2));
+	const k4 = slope(add(s, k3, dt));
 	const sum = (key: keyof Deriv) => (k1[key] + 2 * k2[key] + 2 * k3[key] + k4[key]) / 6;
 	return {
 		state: {
@@ -106,7 +108,7 @@ function holdPendulum(s: PendulumState, gains: PendulumGains, fmax: number, dt: 
 			integral: s.integral + sum('dintegral') * dt,
 			t: s.t + dt,
 		},
-		force,
+		force: controlForce(s, gains, fmax),
 	};
 }
 

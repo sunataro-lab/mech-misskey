@@ -95,6 +95,7 @@ function errorText(e: CpkError): string {
 		case 'specValue': return tsx.specValue({ name: e.name });
 		case 'args': return tsx.args({ name: e.name });
 		case 'value': return tsx.value({ max: e.max.toExponential(0) });
+		case 'small': return tsx.small({ min: e.min.toExponential(0) });
 		case 'count': return tsx.count({ count: e.count, min: e.min, max: e.max });
 		default: return t.invalid;
 	}

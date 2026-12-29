@@ -53,6 +53,18 @@ export function addPoly(a: Poly, b: Poly): Poly {
 	return trimPoly(out);
 }
 
+/** 引き算で消えたはずの係数に残る丸めの誤差とみなす幅（足す前の大きさに対する割合） */
+const CANCEL_TOL = 32 * Number.EPSILON;
+
+/** 足し算。0.1·0.2 − 0.02 のように、打ち消し合って丸めの誤差だけが残った係数は 0 にする（原点の極が左右にずれないように） */
+function addPolyClean(a: Poly, b: Poly): Poly {
+	return trimPoly(Array.from({ length: Math.max(a.length, b.length) }, (_, i) => {
+		const x = a[i] ?? 0;
+		const y = b[i] ?? 0;
+		return Math.abs(x + y) <= CANCEL_TOL * Math.max(Math.abs(x), Math.abs(y)) ? 0 : x + y;
+	}));
+}
+
 export function scalePoly(a: Poly, k: number): Poly {
 	return trimPoly(a.map(c => c * k));
 }
@@ -139,13 +151,188 @@ export function polyRoots(p: Poly): Complex[] {
 		if (maxDelta < 1e-15 || (bestDelta < 1e-2 && iter - bestIter > 100)) break;
 	}
 	z = best.map(([re, im]) => [re * radius, im * radius]);
-	// 虚部がごく小さいものは実数の根にそろえる
+	// 虚部がごく小さいものは実数の根にそろえる。幅は根の大きさとの比で決める（小さい根の実部・虚部まで 0 にしないように）
 	for (const r of z) {
-		const scale = Math.max(1, Math.hypot(r[0], r[1]));
+		const scale = Math.hypot(r[0], r[1]);
 		if (Math.abs(r[1]) < 1e-7 * scale) r[1] = 0;
 		if (Math.abs(r[0]) < 1e-12 * scale) r[0] = 0;
 	}
 	return roots.concat(z);
+}
+
+//#endregion
+
+//#region 根の群
+
+export type RootSide = 'left' | 'axis' | 'right';
+
+/** 重根と共役の組をまとめた根。im は 0 以上で、共役の組なら count は両方を合わせた数 */
+export type RootGroup = { re: number; im: number; count: number; side: RootSide };
+
+export type Stability = 'stable' | 'marginal' | 'unstable';
+
+/** 係数の丸めの誤差の幅（ε の何倍まで、同じ多項式とみなすか） */
+const COEF_TOL = 300 * Number.EPSILON;
+/**
+ * 根を虚軸・実軸の上に寄せるときの幅。ほんとうに軸の上にある根では、掛け算で展開した係数の誤差は ε ほどなので、狭く取る
+ * （広いと、弱い減衰の共振が近くに並ぶ系まで虚軸の上になる）
+ */
+const AXIS_TOL = 16 * Number.EPSILON;
+
+/** tol は re・im の誤差の幅（共役の組を探すときに使う） */
+type RootCluster = { re: number; im: number; count: number; tol: number };
+
+/** 二項係数の表（途中の計算の次数の上限まで） */
+const BINOMIAL: number[][] = [];
+for (let i = 0; i <= MAX_WORK_DEGREE; i++) {
+	BINOMIAL.push(Array.from({ length: i + 1 }, (_, k) => k === 0 || k === i ? 1 : BINOMIAL[i - 1][k - 1] + BINOMIAL[i - 1][k]));
+}
+
+/** p を c のまわりで展開したときの (s − c)^k の係数と、その計算に出てくる項の大きさの和（size は係数の大きさ） */
+function taylorAt(p: Poly, size: Poly, c: Complex, k: number): { value: Complex; scale: number } {
+	const r = Math.hypot(c[0], c[1]);
+	let re = 0;
+	let im = 0;
+	let scale = 0;
+	for (let i = p.length - 1; i >= k; i--) {
+		const nr = re * c[0] - im * c[1] + BINOMIAL[i][k] * p[i];
+		im = re * c[1] + im * c[0];
+		re = nr;
+		scale = scale * r + BINOMIAL[i][k] * size[i];
+	}
+	return { value: [re, im], scale };
+}
+
+/**
+ * m 重根 c が、係数の丸めの誤差で動く幅。(m − 1) 階微分の根としての動きを、c での展開の m 次から先の係数のどれか 1 つだけで見積もり、いちばん小さいものを取る
+ * （近い根が集まると m 次の係数が 0 に近づき、1 次の見積もり（誤差 ÷ 傾き）だけでは実際の動きよりずっと大きくなる）
+ */
+function centerTolerance(p: Poly, size: Poly, c: Complex, m: number): number {
+	const error = COEF_TOL * taylorAt(p, size, c, m - 1).scale;
+	let tol = Infinity;
+	for (let k = m; k < p.length; k++) {
+		const t = Math.hypot(...taylorAt(p, size, c, k).value);
+		if (t > 0) tol = Math.min(tol, (error / (BINOMIAL[k][m - 1] * t)) ** (1 / (k - m + 1)));
+	}
+	return Number.isFinite(tol) ? tol : 0;
+}
+
+/** p は c に m 重根を持つとみなせるか。c での展開の 0〜m−1 次の係数が、どれも項の大きさの和の tol 倍に入るかを見る */
+function isRootAt(p: Poly, size: Poly, c: Complex, m: number, tol: number): boolean {
+	for (let k = 0; k < m; k++) {
+		const { value, scale } = taylorAt(p, size, c, k);
+		if (!(Math.hypot(...value) <= tol * scale)) return false;
+	}
+	return true;
+}
+
+/**
+ * start のそばに p の m 重根があれば、その位置を返す。
+ * (m − 1) 階微分の根までニュートン法で動かし、そこでの展開の 0〜m−1 次の係数がどれも丸めの誤差の幅に入るかを見る
+ */
+function multipleRootNear(p: Poly, size: Poly, start: Complex, m: number, reach: number): Complex | null {
+	let c = start;
+	for (let iter = 0; iter < 8; iter++) {
+		const [fr, fi] = taylorAt(p, size, c, m - 1).value;
+		const [gr, gi] = taylorAt(p, size, c, m).value;
+		const d = m * (gr * gr + gi * gi);
+		if (!(d > 0)) return null;
+		const step: Complex = [(fr * gr + fi * gi) / d, (fi * gr - fr * gi) / d];
+		c = [c[0] - step[0], c[1] - step[1]];
+		if (Math.hypot(...step) < 1e-15 * Math.hypot(...c)) break;
+	}
+	if (!(Math.hypot(c[0] - start[0], c[1] - start[1]) <= reach)) return null;
+	return isRootAt(p, size, c, m, COEF_TOL) ? c : null;
+}
+
+/**
+ * 多項式 p の根を、重根と共役の組にまとめる（実部の大きい順）。
+ * 重根は数値の計算で少しずれた根に割れるので、近い根の集まりごとに、p が本当にそこで重根を持つかを係数から確かめる。
+ * 虚軸・実軸の上かどうかは、係数の丸めの誤差で動く幅のうちに軸があり、軸の上へ動かした点も p の根と言えるかで決める
+ * （幅を見ないと、(s + 1)(s² + 2s + 10) のように実部が同じ別の根がある所へ寄せてしまう）。
+ * size は係数の大きさ。2 つの多項式の和で、打ち消し合いのある p なら、足す前の大きさの和を渡す
+ */
+export function groupPolyRoots(p: Poly, roots: Complex[] = polyRoots(p), size: Poly = p.map(Math.abs)): RootGroup[] {
+	const clusters: RootCluster[] = [];
+	// 原点の根は、係数の低い次数が 0 なので正確に分かる
+	const zeros = roots.length > 0 ? Math.max(0, p.findIndex(c => c !== 0)) : 0;
+	if (zeros > 0) clusters.push({ re: 0, im: 0, count: zeros, tol: 0 });
+	const q = p.slice(zeros);
+	const qSize = size.slice(zeros);
+	let rest = [...roots].sort((a, b) => Math.hypot(...a) - Math.hypot(...b)).slice(zeros);
+
+	// p は実係数なので、正しく求まった根なら共役の相手がある。相手の無い根は、丸めの誤差で散ったもの
+	const scattered = (r: Complex) => !roots.some(o => Math.hypot(o[0] - r[0], o[1] + r[1]) <= 1e-9 * Math.hypot(...r));
+	for (let m = rest.length; m > 1; m--) {
+		for (let i = 0; i < rest.length && rest.length >= m;) {
+			const [x, y] = rest[i];
+			const near = [...rest].sort((a, b) => Math.hypot(a[0] - x, a[1] - y) - Math.hypot(b[0] - x, b[1] - y));
+			const members = near.slice(0, m);
+			const mean: Complex = [members.reduce((s, r) => s + r[0], 0) / m, members.reduce((s, r) => s + r[1], 0) / m];
+			const dist = Math.hypot(...mean);
+			const radius = Math.max(...members.map(r => Math.hypot(r[0] - mean[0], r[1] - mean[1])));
+			// m 重根は丸めの誤差 ε で ε^(1/m) ほどの幅に割れる
+			const width = Number.EPSILON ** (1 / m) * dist;
+			let found: RootCluster | null = null;
+			const reach = Math.max(1e-5 * dist, 30 * width);
+			if (radius <= reach) {
+				const onReal = Math.abs(mean[1]) <= radius;
+				const c = (onReal ? multipleRootNear(q, qSize, [mean[0], 0], m, reach) : null) ?? multipleRootNear(q, qSize, mean, m, reach);
+				if (c != null) {
+					found = { re: c[0], im: c[1], count: m, tol: centerTolerance(q, qSize, c, m) };
+				} else if (radius <= Math.max(1e-6 * dist, 5 * width) && members.some(scattered)) {
+					// 重根ではないが、近すぎて倍精度では 1 つずつに分けられないもの
+					found = { re: mean[0], im: onReal ? 0 : mean[1], count: m, tol: radius / 2 };
+				}
+			}
+			if (found != null) {
+				clusters.push(found);
+				rest = near.slice(m);
+				i = 0;
+			} else {
+				i++;
+			}
+		}
+	}
+	for (const r of rest) clusters.push({ re: r[0], im: r[1], count: 1, tol: centerTolerance(q, qSize, r, 1) });
+	for (const c of clusters) {
+		if (c.re !== 0 && Math.abs(c.re) <= c.tol && isRootAt(q, qSize, [0, c.im], c.count, AXIS_TOL)) c.re = 0;
+		if (c.im !== 0 && Math.abs(c.im) <= c.tol && isRootAt(q, qSize, [c.re, 0], c.count, AXIS_TOL)) c.im = 0;
+	}
+
+	// 共役の負の側の群は、いちばん近い正の側の群に足す。写しの無いものは捨てずに残す
+	const list = clusters.filter(c => c.im >= 0);
+	for (const c of clusters.filter(k => k.im < 0)) {
+		const dist = (k: RootCluster) => Math.hypot(k.re - c.re, k.im + c.im);
+		const pair = list.filter(k => k.im > 0 && dist(k) <= 1e-6 * Math.hypot(c.re, c.im) + 2 * (k.tol + c.tol)).sort((a, b) => dist(a) - dist(b)).at(0);
+		if (pair == null) list.push({ ...c, im: -c.im });
+		else pair.count += c.count;
+	}
+	return list
+		.map(({ re, im, count }): RootGroup => ({ re, im, count, side: re === 0 ? 'axis' : re < 0 ? 'left' : 'right' }))
+		.sort((a, b) => b.re - a.re || a.im - b.im);
+}
+
+/** 群を、重複度の数だけ並べた根に戻す */
+export function expandRootGroups(groups: { re: number; im: number; count: number }[]): Complex[] {
+	return groups.flatMap(({ re, im, count }) => Array.from({ length: count }, (_, i): Complex => [re, i % 2 === 0 ? im : -im]));
+}
+
+/** 虚軸の上の重根か。実数の根の群は count が重複度、複素の組の群は count / 2 が重複度 */
+export function isRepeatedAxis(g: RootGroup): boolean {
+	return g.side === 'axis' && g.count > (g.im === 0 ? 1 : 2);
+}
+
+/** 極の位置で決まる安定性。虚軸の上の極は、単根なら安定限界、重根なら応答が t や t·sin のように伸びるので不安定 */
+export function stabilityOf(poles: RootGroup[]): Stability {
+	if (poles.some(g => g.side === 'right' || isRepeatedAxis(g))) return 'unstable';
+	return poles.some(g => g.side === 'axis') ? 'marginal' : 'stable';
+}
+
+/** 単位フィードバックの閉ループの極（分母 + 分子 の根） */
+export function closedLoopPoles(tf: TransferFunction): RootGroup[] {
+	const p = addPolyClean(tf.den, tf.num);
+	return groupPolyRoots(p, polyRoots(p), p.map((_, i) => Math.abs(tf.den[i] ?? 0) + Math.abs(tf.num[i] ?? 0)));
 }
 
 //#endregion
@@ -158,12 +345,12 @@ function ratAdd(a: Rational, b: Rational, sign: 1 | -1): Rational {
 	const bn = sign === 1 ? b.num : scalePoly(b.num, -1);
 	if (a.den.length === 1 && b.den.length === 1) {
 		// 分母が定数どうしなら掛け合わせない（次数を増やさない）
-		return { num: addPoly(scalePoly(a.num, b.den[0]), scalePoly(bn, a.den[0])), den: [a.den[0] * b.den[0]] };
+		return { num: addPolyClean(scalePoly(a.num, b.den[0]), scalePoly(bn, a.den[0])), den: [a.den[0] * b.den[0]] };
 	}
 	if (a.den.length === b.den.length && a.den.every((c, i) => c === b.den[i])) {
-		return { num: addPoly(a.num, bn), den: a.den };
+		return { num: addPolyClean(a.num, bn), den: a.den };
 	}
-	return { num: addPoly(mulPoly(a.num, b.den), mulPoly(bn, a.den)), den: mulPoly(a.den, b.den) };
+	return { num: addPolyClean(mulPoly(a.num, b.den), mulPoly(bn, a.den)), den: mulPoly(a.den, b.den) };
 }
 
 function ratMul(a: Rational, b: Rational): Rational {
@@ -439,8 +626,7 @@ function isUndamped([re, im]: Complex): boolean {
  * 共振の山と谷の幅は根の実部の大きさ σ ほどで、ζ が 0.01 を切ると等間隔の点のあいだに落ちる。
  * |G| は (ω − ωd)/σ の関数に近いので、ω = ωd + σ·tan(φ/2) を φ の等間隔で置く（ナイキスト線図の円もなめらかになる）
  */
-export function frequencySamples(tf: TransferFunction, [lo, hi]: [number, number], samples: number): number[] {
-	const roots = [...polyRoots(tf.num), ...polyRoots(tf.den)];
+export function frequencySamples(tf: TransferFunction, [lo, hi]: [number, number], samples: number, roots: Complex[] = [...polyRoots(tf.num), ...polyRoots(tf.den)]): number[] {
 	const axis = roots.filter(isUndamped).map(([, im]) => im);
 	// 虚軸の上の根の真上（|G| が 0 か ∞、位相が決まらない）に当たる点は使わない
 	const ws = Array.from({ length: samples }, (_, i) => 10 ** (lo + (hi - lo) * i / (samples - 1)))
@@ -492,24 +678,88 @@ function snapHalfTurn(deg: number): number {
 	return Math.abs(deg - near) < 1e-9 ? near : deg;
 }
 
+/** 余裕を探すとき、0 dB・−180° の線の上とみなす幅。ω → 0 や ω → ∞ で線に近づくだけの系を、丸めの誤差で交差と数えないように */
+const LINE_TOL = 1e-9;
+
+/** 余裕を探す角周波数の範囲の限り（10 の何乗か） */
+const MARGIN_DECADES = 30;
+
+/**
+ * 余裕を探すための周波数の標本（小さい順）。描く範囲によらず、0 dB と −180° の交差を全部挟むように取る。
+ * 根の 1 桁外までは細かく、その外はゲインも位相も漸近線に沿うので、漸近線が 0 dB を切る所の先まで粗く取る
+ */
+function marginSamples(tf: TransferFunction, roots: RootGroup[]): number[] {
+	const mags = roots.map(r => Math.log10(Math.hypot(r.re, r.im))).filter(Number.isFinite);
+	const lo = mags.length > 0 ? Math.min(...mags) - 1 : -1;
+	const hi = mags.length > 0 ? Math.max(...mags) + 1 : 1;
+	// 低い側の漸近線は |num_i/den_j| ω^(i−j)（i・j は 0 でないいちばん低い次数）、高い側は最高次の項の比
+	const i0 = tf.num.findIndex(c => c !== 0);
+	const j0 = tf.den.findIndex(c => c !== 0);
+	const i1 = tf.num.length - 1;
+	const j1 = tf.den.length - 1;
+	if (i0 < 0) return [];
+	const zeroDb = (i: number, j: number) => i === j ? [] : [Math.log10(Math.abs(tf.num[i] / tf.den[j])) / (j - i)];
+	const from = Math.max(-MARGIN_DECADES, Math.min(lo - 4, ...zeroDb(i0, j0).map(v => v - 1)));
+	const to = Math.min(MARGIN_DECADES, Math.max(hi + 4, ...zeroDb(i1, j1).map(v => v + 1)));
+	const points = roots.map(({ re, im }): Complex => [re, im]);
+	const ws = frequencySamples(tf, [lo, hi], Math.ceil((hi - lo) * 100) + 1, points);
+	for (let d = from; d < lo; d += 0.05) ws.push(10 ** d);
+	for (let d = to; d > hi; d -= 0.05) ws.push(10 ** d);
+	// 虚軸の上の根のすぐ両側（弱い共振は、根から 0.01% も離れない所で 0 dB を切る）
+	for (const [, im] of points.filter(isUndamped)) {
+		for (const gap of [1e-13, 1e-11, 1e-9, 1e-7, 1e-5]) ws.push(im * (1 - gap), im * (1 + gap));
+	}
+	return ws.sort((a, b) => a - b);
+}
+
+/**
+ * 位相を足し合わせる零点と極。虚軸の上で打ち消し合う組は除く（G/(1 + G) では分子と分母に同じ s² + ω² が残り、
+ * 丸めの誤差でずれた 2 つの根のすき間で位相が 180° 跳ぶので、そこを交差と数えないように）。
+ * 共役の組が片寄ってまとまったとき（虚部が正の群の数が奇数）は、まとめる前の根を使う
+ */
+function phaseRoots(tf: TransferFunction, zeroGroups: RootGroup[], poleGroups: RootGroup[]): [Complex[], Complex[]] {
+	const zeros = zeroGroups.map(g => ({ ...g }));
+	const poles = poleGroups.map(g => ({ ...g }));
+	for (const z of zeros) {
+		for (const p of poles) {
+			if (z.side !== 'axis' || p.side !== 'axis' || z.im === 0 || p.im === 0 || Math.abs(z.im - p.im) > 1e-9 * p.im) continue;
+			const n = Math.min(z.count, p.count);
+			z.count -= n;
+			p.count -= n;
+		}
+	}
+	const uneven = (groups: RootGroup[]) => groups.some(g => g.im > 0 && g.count % 2 === 1);
+	return [
+		uneven(zeroGroups) ? polyRoots(tf.num) : expandRootGroups(zeros),
+		uneven(poleGroups) ? polyRoots(tf.den) : expandRootGroups(poles),
+	];
+}
+
 /**
  * ボード線図。位相は根ごとの角度の和で出す（鋭い共振でも、隣の点との比べ方で 360° 飛ばない）。
- * 係数が負なら −180° から数える。交差が 2 つ以上あるときの余裕は、0 dB・0° にいちばん近いもの。
+ * 係数が負なら −180° から数える。余裕は描く範囲の外の交差も探し、2 つ以上あるときは 0 dB・0° にいちばん近いもの。
  */
 export function bode(tf: TransferFunction, decades: [number, number], samples = 400): BodeResult {
-	const zeros = polyRoots(tf.num);
-	const poles = polyRoots(tf.den);
+	// 割れた重根のまま足すと、±a の重根で打ち消し合うはずの角度が残るので、群にまとめた根を使う
+	const zeroGroups = groupPolyRoots(tf.num);
+	const poleGroups = groupPolyRoots(tf.den);
+	const [zeros, poles] = phaseRoots(tf, zeroGroups, poleGroups);
 	const k = tf.num[tf.num.length - 1] / tf.den[tf.den.length - 1];
 	const base = k < 0 ? -180 : 0;
-	const at = (w: number): BodePoint => {
+	// 根 r から見た jω の向き（度）。右半面の根は、jω が真横を過ぎる所で 360° 跳ぶ
+	const angle = (w: number, [re, im]: Complex) => Math.atan2(w - im, 0 - re) * 180 / Math.PI;
+	// 跳ばない数え方（360° の整数倍だけ違う）。余裕を探すときは、跳びのそばの交差を見落とさないようにこちらを使う
+	const smoothAngle = (w: number, r: Complex) => r[0] > 0 ? 180 - Math.atan((w - r[1]) / r[0]) * 180 / Math.PI : angle(w, r);
+	const pointAt = (w: number, angleOf: typeof angle): BodePoint => {
 		const [nr, ni] = evalPolyComplex(tf.num, [0, w]);
 		const [dr, di] = evalPolyComplex(tf.den, [0, w]);
 		let phase = base;
-		for (const [zr, zi] of zeros) phase += Math.atan2(w - zi, -zr) * 180 / Math.PI;
-		for (const [pr, pi] of poles) phase -= Math.atan2(w - pi, -pr) * 180 / Math.PI;
+		for (const r of zeros) phase += angleOf(w, r);
+		for (const r of poles) phase -= angleOf(w, r);
 		return { w, gainDb: 20 * Math.log10(Math.hypot(nr, ni) / Math.hypot(dr, di)), phaseDeg: snapHalfTurn(phase) };
 	};
-	const points = frequencySamples(tf, decades, samples).map(at);
+	const points = frequencySamples(tf, decades, samples).map(w => pointAt(w, angle));
+	const at = (w: number) => pointAt(w, smoothAngle);
 	// 線をまたぐ所を、式そのものの二分法で詰める（ゲインの傾きが急な共振の近くでは、直線の補間だと余裕が 1 割ほどずれる）
 	const crossing = (a: BodePoint, b: BodePoint, value: (p: BodePoint) => number): BodePoint => {
 		const above = value(a) >= 0;
@@ -520,43 +770,50 @@ export function bode(tf: TransferFunction, decades: [number, number], samples = 
 		}
 		return at(Math.sqrt(lo * hi));
 	};
+	const search = marginSamples(tf, [...zeroGroups, ...poleGroups]).map(at);
 
+	// ゲイン交差。0 dB の上の点は飛ばして、上から下・下から上へ抜けた所だけを見る
 	let phaseMargin: BodeResult['phaseMargin'] = null;
+	const offZeroDb = search.filter(p => Math.abs(p.gainDb) > LINE_TOL);
+	for (let i = 0; i + 1 < offZeroDb.length; i++) {
+		const a = offZeroDb[i];
+		const b = offZeroDb[i + 1];
+		if ((a.gainDb > 0) === (b.gainDb > 0)) continue;
+		const { w, phaseDeg } = crossing(a, b, p => p.gainDb);
+		// 余裕は −180° からの差を (−180, 180] にそろえたもの
+		const deg = 180 - ((-phaseDeg % 360) + 360) % 360;
+		if (phaseMargin == null || Math.abs(deg) < Math.abs(phaseMargin.deg)) phaseMargin = { w, deg };
+	}
+
 	let gainMargin: BodeResult['gainMargin'] = null;
 	// ω = 0 で G が負の実数なら、そこも位相が −180° の点（K/(s² − a) のように、位相がずっと −180° の系はここだけ）
 	const dc = tf.den[0] !== 0 ? tf.num[0] / tf.den[0] : 0;
 	if (dc < 0 && Number.isFinite(dc)) gainMargin = { w: 0, db: -20 * Math.log10(-dc) };
-	const openLoopRhp = poles.some(p => p[0] > 1e-7 * Math.max(1, Math.hypot(...p)));
-	// −∞ が決まったら、ほかの交差のゲイン余裕は見ない
-	let noGainMargin = false;
-	for (let i = 0; i + 1 < points.length; i++) {
-		const a = points[i];
-		const b = points[i + 1];
-		if (Number.isFinite(a.gainDb) && Number.isFinite(b.gainDb) && (a.gainDb >= 0) !== (b.gainDb >= 0)) {
-			const { w, phaseDeg } = crossing(a, b, p => p.gainDb);
-			// 余裕は −180° からの差を (−180, 180] にそろえたもの
-			const deg = (phaseDeg % 360 + 360) % 360 - 180;
-			if (phaseMargin == null || Math.abs(deg) < Math.abs(phaseMargin.deg)) phaseMargin = { w, deg };
+	const openLoopRhp = poleGroups.some(g => g.side === 'right');
+	// 位相交差。−180° + 360°k の線の上の点は飛ばして、またいだ所だけを見る
+	const turns = (p: BodePoint) => (p.phaseDeg + 180) / 360;
+	const offHalfTurn = search.filter(p => !Number.isInteger(turns(p)));
+	for (let i = 0; i + 1 < offHalfTurn.length; i++) {
+		const a = offHalfTurn[i];
+		const b = offHalfTurn[i + 1];
+		const ka = Math.floor(turns(a));
+		const kb = Math.floor(turns(b));
+		if (ka === kb) continue;
+		const line = -180 + 360 * Math.max(ka, kb);
+		const { w, gainDb } = crossing(a, b, p => p.phaseDeg - line);
+		// 虚軸の上の極では位相が跳び、ゲインは ∞ になる（どんなに小さいゲインでも不安定）。虚軸の上の零点は 0 なので余裕に数えない
+		const jump = Math.abs(at(w * (1 + 1e-9)).phaseDeg - at(w * (1 - 1e-9)).phaseDeg) > 90;
+		const atPole = jump && poles.some(p => isUndamped(p) && Math.abs(w - p[1]) <= 2 * AXIS_GAP * p[1]);
+		if (jump && !atPole) continue;
+		// 閉ループがちょうど安定限界の系は、位相を線にそろえる幅の分だけ 0 dB からずれる
+		const db = atPole ? -Infinity : Math.abs(gainDb) < 1e-8 ? 0 : -gainDb;
+		if (Number.isNaN(db)) continue;
+		// 開ループの極が右半面に無ければ、−∞ はどんなに小さいゲインでも不安定ということなので、ほかの交差より先に出す
+		if (atPole && !openLoopRhp) {
+			gainMargin = { w, db };
+			break;
 		}
-		// −180° + 360°k の線をまたいだところ
-		const ka = Math.floor((a.phaseDeg + 180) / 360);
-		const kb = Math.floor((b.phaseDeg + 180) / 360);
-		if (ka !== kb && !noGainMargin) {
-			const line = -180 + 360 * Math.max(ka, kb);
-			const { w, gainDb } = crossing(a, b, p => p.phaseDeg - line);
-			// 虚軸の上の極では位相が跳び、ゲインは ∞ になる（どんなに小さいゲインでも不安定）。虚軸の上の零点は 0 なので余裕に数えない
-			const jump = Math.abs(at(w * (1 + 1e-9)).phaseDeg - at(w * (1 - 1e-9)).phaseDeg) > 90;
-			// 右半面の根の虚部の所でも、角度の数え方だけで 360° 跳ぶので、極がそこにあることを確かめる
-			const atPole = jump && poles.some(p => isUndamped(p) && Math.abs(w - p[1]) <= 2 * AXIS_GAP * p[1]);
-			if (jump && !atPole) continue;
-			const db = atPole ? -Infinity : -gainDb;
-			if (Number.isNaN(db)) continue;
-			// 開ループの極が右半面に無ければ、−∞ はどんなに小さいゲインでも不安定ということなので、ほかの交差より先に出す
-			if (atPole && !openLoopRhp) {
-				gainMargin = { w, db };
-				noGainMargin = true;
-			} else if (gainMargin == null || Math.abs(db) < Math.abs(gainMargin.db)) gainMargin = { w, db };
-		}
+		if (gainMargin == null || Math.abs(db) < Math.abs(gainMargin.db)) gainMargin = { w, db };
 	}
 	return { points, phaseMargin, gainMargin, peak: gainPeak(points, poles) };
 }
@@ -570,6 +827,8 @@ export type StepResult = {
 	points: [number, number][];
 	/** 極の実部がすべて負 */
 	stable: boolean;
+	/** 極の位置で決まる安定性（虚軸の上の単根だけなら安定限界） */
+	stability: Stability;
 	/** 安定なときの最終値（T(0)） */
 	finalValue: number | null;
 	/** 10% → 90% の時間 */
@@ -583,14 +842,14 @@ export type StepResult = {
 };
 
 export function isStable(den: Poly): boolean {
-	return polyRoots(den).every(([re, im]) => re < -1e-9 * Math.max(1, Math.hypot(re, im)));
+	return stabilityOf(groupPolyRoots(den)) === 'stable';
 }
 
 /** 極から、ステップの応答を見る時間の長さを決める */
 export function autoTimeSpan(tf: TransferFunction): number {
 	const poles = polyRoots(tf.den);
 	if (poles.length === 0) return 1;
-	const stable = poles.every(([re]) => re < 0);
+	const stable = isStable(tf.den) && poles.every(([re]) => re < 0);
 	const fastest = Math.max(...poles.map(([re, im]) => Math.hypot(re, im)), 1e-3);
 	if (stable) {
 		const slowest = Math.min(...poles.map(([re]) => -re));
@@ -628,7 +887,8 @@ export function stepResponse(tf: TransferFunction, tEnd: number, maxPoints = 600
 	const c = Array.from({ length: n }, (_, i) => num[i] ?? 0);
 
 	const poles = polyRoots(tf.den);
-	const stable = poles.every(([re, im]) => re < -1e-9 * Math.max(1, Math.hypot(re, im)));
+	const stability = stabilityOf(groupPolyRoots(tf.den, poles));
+	const stable = stability === 'stable';
 	const fastest = Math.max(...poles.map(([re, im]) => Math.hypot(re, im)), 1e-9);
 	// RK4 が安定に回るステップ（|λ|·dt が小さい）と、点の数の両方を満たす
 	const dt = Math.min(tEnd / 2000, 0.5 / fastest);
@@ -719,7 +979,7 @@ export function stepResponse(tf: TransferFunction, tEnd: number, maxPoints = 600
 			settlingTime = diverged || lastOutIsEnd ? null : lastOut! < 0 ? 0 : Math.min(lastOut! + dt, steps * dt);
 		}
 	}
-	return { points, stable, finalValue, riseTime, overshoot, settlingTime, diverged };
+	return { points, stable, stability, finalValue, riseTime, overshoot, settlingTime, diverged };
 }
 
 /**
@@ -731,7 +991,7 @@ export function closedLoopPid(plant: TransferFunction, kp: number, ki: number, k
 	const dc: Poly = ki === 0 ? [1] : [0, 1];
 	const openNum = mulPoly(nc, plant.num);
 	const openDen = mulPoly(dc, plant.den);
-	return normalizeTf({ num: openNum, den: addPoly(openDen, openNum) });
+	return normalizeTf({ num: openNum, den: addPolyClean(openDen, openNum) });
 }
 
 //#endregion

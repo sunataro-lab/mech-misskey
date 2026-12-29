@@ -21,6 +21,10 @@ export const CPK_MAX_LENGTH = 2000;
 /** 値の個数（全体）の範囲 */
 export const CPK_COUNT_MIN = 2;
 export const CPK_COUNT_MAX = 200;
+/** 0 でない値の大きさの下限。これより小さいと、ばらつきの 2 乗が桁の下限を割って 0 になる */
+export const CPK_VALUE_MIN = 1e-100;
+/** 値の大きさに対してこの割合以下の σ は、丸めの誤差とみなして 0 にする */
+const SIGMA_ZERO_RATIO = 1e-12;
 /** 割合をこれ未満なら「未満」で出す [ppm] */
 export const PPM_FLOOR = 0.001;
 
@@ -32,6 +36,7 @@ export type CpkError =
 	| { code: 'args'; name: string }
 	| { code: 'specValue'; name: 'lsl' | 'usl' }
 	| { code: 'value'; max: number }
+	| { code: 'small'; min: number }
 	| { code: 'count'; count: number; min: number; max: number };
 
 export type CpkInput = { spec: CpkSpec; groups: number[][] };
@@ -60,6 +65,7 @@ export function parseCpk(source: string): CpkParse {
 		count += g.length;
 		for (const v of g) {
 			if (Math.abs(v) > QUALITY_VALUE_MAX) return err({ code: 'value', max: QUALITY_VALUE_MAX });
+			if (v !== 0 && Math.abs(v) < CPK_VALUE_MIN) return err({ code: 'small', min: CPK_VALUE_MIN });
 		}
 	}
 	if (count === 0) return err({ code: 'empty' });
@@ -158,12 +164,12 @@ export function solveCpk(input: CpkInput): CpkResult {
 	const { spec, groups } = input;
 	const values = groups.flat();
 	const mu = mean(values);
-	// 同じ値を並べても平均の丸めで s がわずかに 0 でなくなるので、値の大きさの 1e-12 倍以下は 0 とみなす
-	const sRaw = sampleStd(values);
+	// 同じ値を並べても平均や引き算の丸めで s・σ_w がわずかに 0 でなくなるので、値の大きさに比べてごく小さければ 0 とみなす
 	const scale = values.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
-	const s = sRaw <= scale * 1e-12 ? 0 : sRaw;
+	const orZero = (sigma: number) => (sigma <= scale * SIGMA_ZERO_RATIO ? 0 : sigma);
+	const s = orZero(sampleStd(values));
 	const n = subgroupSize(groups);
-	const sigmaW = n != null ? mean(groups.map(g => range(g))) / CONTROL_CHART_CONSTANTS[n].d2 : null;
+	const sigmaW = n != null ? orZero(mean(groups.map(g => range(g))) / CONTROL_CHART_CONSTANTS[n].d2) : null;
 	let outUpper = 0;
 	let outLower = 0;
 	for (const v of values) {

@@ -158,6 +158,11 @@ export function weibullR(beta: number, eta: number, t: number): number {
 	return Math.exp(-((t / eta) ** beta));
 }
 
+/** 故障する確率 F(t) = 1 − R(t)。R が 1 にごく近くても桁が落ちない */
+export function weibullQ(beta: number, eta: number, t: number): number {
+	return -Math.expm1(-((t / eta) ** beta));
+}
+
 /** 故障率 h(t) */
 export function weibullHazard(beta: number, eta: number, t: number): number {
 	return (beta / eta) * (t / eta) ** (beta - 1);
@@ -442,35 +447,68 @@ export function parseMtbf(src: string): MtbfInput | null {
 }
 
 export type MtbfResult = {
-	/** 1 つの稼働率 */
+	/** 1 つの稼働率と、止まっている時間の割合 U = 1 − A */
 	A: number;
+	U: number;
 	/** 故障率 [1/時間の単位] */
 	lambda: number;
-	/** 系の稼働率 */
+	/** 系の稼働率と、止まっている時間の割合 */
 	As: number;
+	Us: number;
 	/** 系が止まっている時間の割合 × 8760（時間の単位が h のときの 1 年あたりの停止時間） */
 	downPerYear: number;
 	/** t での 1 つと系の信頼度 */
 	R: number | null;
 	Rs: number | null;
+	/** t までに 1 つと系が故障する確率 1 − R */
+	Q: number | null;
+	Qs: number | null;
 };
+
+/** 1 − (1 − x)^n。x が小さくても桁が落ちない */
+function anyOf(x: number, n: number): number {
+	return n === 1 ? x : -Math.expm1(n * Math.log1p(-x));
+}
 
 /** 同じものを n 個並べた系の値（直列は積、並列は 1 − Π(1 − x)） */
 export function arrangeValue(x: number, n: number, arrange: MtbfArrange): number {
-	return arrange === 'series' ? x ** n : 1 - (1 - x) ** n;
+	return arrange === 'series' ? x ** n : anyOf(x, n);
+}
+
+/** 1 つが働かない割合 q から、同じものを n 個並べた系が働かない割合（1 − arrangeValue(1 − q)） */
+export function arrangeFailure(q: number, n: number, arrange: MtbfArrange): number {
+	return arrange === 'series' ? anyOf(q, n) : q ** n;
+}
+
+/**
+ * 稼働率の表示 [%]。99.9…% の桁が見えるように桁を足し、それでも 100 % に丸まるなら 1 − U の形で書く
+ * （止まることのある系を 100 % と出さない）
+ */
+export function formatAvailability(A: number, U: number): string {
+	if (U <= 0) return '100%';
+	if (A < 0.999) return `${fmt(A * 100, 4)}%`;
+	const percent = (100 - U * 100).toFixed(Math.min(8, 1 - Math.floor(Math.log10(U * 100))));
+	return Number(percent) < 100 ? `${percent}%` : `1 − ${fmt(U, 3)}`;
 }
 
 export function solveMtbf(m: MtbfInput): MtbfResult {
 	const A = m.MTBF / (m.MTBF + m.MTTR);
-	const As = arrangeValue(A, m.n, m.arrange);
+	// 1 に近い値は 1 から引くと桁が落ちるので、働かない側は別に出す
+	const U = m.MTTR / (m.MTBF + m.MTTR);
+	const Us = arrangeFailure(U, m.n, m.arrange);
 	const R = m.t == null ? null : Math.exp(-m.t / m.MTBF);
+	const Q = m.t == null ? null : -Math.expm1(-m.t / m.MTBF);
 	return {
 		A,
+		U,
 		lambda: 1 / m.MTBF,
-		As,
-		downPerYear: (1 - As) * 8760,
+		As: arrangeValue(A, m.n, m.arrange),
+		Us,
+		downPerYear: Us * 8760,
 		R,
 		Rs: R == null ? null : arrangeValue(R, m.n, m.arrange),
+		Q,
+		Qs: Q == null ? null : arrangeFailure(Q, m.n, m.arrange),
 	};
 }
 

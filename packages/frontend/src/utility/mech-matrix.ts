@@ -21,6 +21,8 @@ export const MATRIX_MAX_LENGTH = 600;
 export const MATRIX_CELL_MAX_LENGTH = 40;
 /** 条件数がこれを超えたら、悪条件の注記を出す */
 export const ILL_CONDITIONED = 1e10;
+/** 固有値の反復の上限（1 つの固有値あたり）。30 回では、重根のある 4 次以上の行列で足りないことがある */
+const HQR_MAX_ITERATIONS = 60;
 
 export const MATRIX_OPS = ['det', 'inv', 'rank', 'solve', 'eig', 'lu', 'tr'] as const;
 export type MatrixOp = typeof MATRIX_OPS[number] | 'summary';
@@ -248,6 +250,48 @@ export function luDecompose(a: number[][]): LU {
 	return { perm, l, u, sign };
 }
 
+/** 仮数と 10 の指数で持つ数（m × 10^e、1 ≤ |m| < 10）。数の範囲に収まらない行列式を出すため */
+export type Scaled = { m: number; e: number };
+
+/** 積を仮数と 10 の指数で求める。因数は 0 でない有限の数 */
+function scaledProduct(factors: number[]): Scaled {
+	let m = 1;
+	let e = 0;
+	for (const v of factors) {
+		const [vm, ve] = v.toExponential().split('e').map(Number);
+		m *= vm;
+		e += ve;
+		if (Math.abs(m) >= 10) {
+			m /= 10;
+			e++;
+		}
+	}
+	return { m, e };
+}
+
+/**
+ * 行列式（特異でない行列用）。value は数の範囲を超えると ±∞、下回ると 0 になり、そのときだけ scaled に仮数と指数を入れる。
+ * ふつうの大きさなら対角の成分をそのまま掛ける
+ */
+function determinant(a: number[][], lu: LU): { value: number; scaled: Scaled | null } {
+	const n = a.length;
+	let det = lu.sign;
+	let safe = true;
+	for (let i = 0; i < n; i++) {
+		det *= lu.u[i][i];
+		if (!(Math.abs(det) > 1e-290 && Math.abs(det) < 1e290)) safe = false;
+	}
+	if (safe) return { value: det, scaled: null };
+	// 消去の途中でもあふれないよう、いちばん大きい成分が 1 ほどになる 2 のべきで割ってから分解し、n 回掛け戻す
+	const scale = 2 ** Math.floor(Math.log2(maxAbs(a)));
+	const s = luDecompose(a.map(row => row.map(v => v / scale)));
+	const diag = s.u.map((row, i) => row[i]);
+	if (diag.some(v => v === 0)) return { value: 0, scaled: null };
+	const p = scaledProduct([s.sign, ...diag, ...diag.map(() => scale)]);
+	const value = Number(`${p.m}e${p.e}`);
+	return { value, scaled: Number.isFinite(value) && value !== 0 ? null : p };
+}
+
 function luSolve(lu: LU, b: number[]): number[] {
 	const n = b.length;
 	const y = lu.perm.map(i => b[i]);
@@ -330,7 +374,7 @@ function hessenberg(a: number[][]): void {
 
 /**
  * 上 Hessenberg 行列の固有値。Francis の二重シフト QR 法（Press ほか Numerical Recipes の hqr と同じ流れ）。
- * 1 つの固有値あたり 30 回で収まらなければ MatrixError('noConverge')
+ * 10 回ごとに例外のシフトを入れ、1 つの固有値あたり HQR_MAX_ITERATIONS 回で収まらなければ MatrixError('noConverge')
  */
 function hqr(h: number[][]): Complex[] {
 	const n = h.length;
@@ -385,8 +429,8 @@ function hqr(h: number[][]): Complex[] {
 					}
 					nn -= 2;
 				} else {
-					if (its === 30) throw new MatrixError('noConverge');
-					if (its === 10 || its === 20) {
+					if (its === HQR_MAX_ITERATIONS) throw new MatrixError('noConverge');
+					if (its > 0 && its % 10 === 0) {
 						// 例外のシフト
 						t += x;
 						for (let i = 1; i <= nn; i++) set(i, i, a(i, i) - x);
@@ -527,6 +571,8 @@ export type MatrixResult = {
 	/** 条件数（2 ノルム）。特異なら Infinity */
 	cond: number;
 	det: number | null;
+	/** 行列式が数の範囲に収まらず、det が ±∞ か 0 になったときの値。ふつうは null */
+	detScaled: Scaled | null;
 	trace: number | null;
 	inv: number[][] | null;
 	x: number[] | null;
@@ -556,15 +602,15 @@ export function runMatrix(p: MatrixParams): MatrixResult {
 
 	const res: MatrixResult = {
 		op, a, rows, cols, square, rank, cond,
-		det: null, trace: null, inv: null, x: null, b, eig: null, lu: null,
+		det: null, detScaled: null, trace: null, inv: null, x: null, b, eig: null, lu: null,
 		singular, illConditioned,
 	};
 	if (square) {
 		const lu = luDecompose(a);
-		let det = lu.sign;
-		for (let i = 0; i < rows; i++) det *= lu.u[i][i];
 		// 特異と判定したら、丸めの残りではなく 0 と出す
-		res.det = singular ? 0 : det;
+		const det = singular ? { value: 0, scaled: null } : determinant(a, lu);
+		res.det = det.value;
+		res.detScaled = det.scaled;
 		let tr = 0;
 		for (let i = 0; i < rows; i++) tr += a[i][i];
 		res.trace = tr;
@@ -595,6 +641,14 @@ export function texNumber(v: number, digits = 4): string {
 		return `${Number(mant).toString()}\\times10^{${Number(ex)}}`;
 	}
 	return Number(v.toPrecision(digits)).toString();
+}
+
+/** 行列式を TeX の形に。数の範囲に収まらない値も ×10^ で書く */
+export function texDet(r: Pick<MatrixResult, 'det' | 'detScaled'>, digits = 4): string {
+	if (r.detScaled == null) return texNumber(r.det ?? Number.NaN, digits);
+	// 丸めで 10 になったら、指数に繰り上げる
+	const [mant, carry] = r.detScaled.m.toExponential(digits - 1).split('e').map(Number);
+	return `${mant}\\times10^{${r.detScaled.e + carry}}`;
 }
 
 /** 丸めの残り（ほかの成分の 1e-12 倍より小さい値）を 0 にする */

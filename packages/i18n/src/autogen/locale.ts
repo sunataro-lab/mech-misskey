@@ -13713,6 +13713,10 @@ export interface Locale extends ILocale {
              * ゲインのピーク
              */
             "peakGain": string;
+            /**
+             * 安定限界
+             */
+            "marginal": string;
         };
         "_windtunnel": {
             /**
@@ -21633,7 +21637,7 @@ export interface Locale extends ILocale {
              */
             "singular": string;
             /**
-             * 固有値の反復が収まりませんでした（1 つの固有値あたり 30 回まで）
+             * 固有値の反復が収まりませんでした（1 つの固有値あたり 60 回まで）
              */
             "noConverge": string;
             /**
@@ -23031,9 +23035,17 @@ export interface Locale extends ILocale {
              */
             "rangeZeta": ParameterizedString<"max">;
             /**
-             * 固有値の計算が収束しなかったので、結果を出せませんでした。目標の極を少しずらすと出せることがあります
+             * A の固有値の計算が収束しなかったので、結果を出せませんでした
              */
             "failedNoConverge": string;
+            /**
+             * 未収束
+             */
+            "notConverged": string;
+            /**
+             * A − BK の固有値の計算が収束しなかったので、閉ループの極が指定どおりかは確かめていません
+             */
+            "closedNoConverge": string;
         };
         "_c2d": {
             /**
@@ -23989,11 +24001,11 @@ export interface Locale extends ILocale {
              */
             "sigmaW": ParameterizedString<"v" | "n" | "k">;
             /**
-             * 値が全部同じ（s = 0）なので、工程能力指数は出せません
+             * 値が丸めの誤差の範囲で全部同じ（s = 0）なので、工程能力指数は出せません
              */
             "sigmaZero": string;
             /**
-             * どの群も群内の値が全部同じ（σ_w = 0）なので、Cp・Cpk は出せません
+             * どの群も群内の値が丸めの誤差の範囲で全部同じ（σ_w = 0）なので、Cp・Cpk は出せません
              */
             "sigmaWZero": string;
             /**
@@ -24044,6 +24056,10 @@ export interface Locale extends ILocale {
              * 規格外れ率は、正規分布を仮定した値です
              */
             "noteNormal": string;
+            /**
+             * 0 でない値の大きさは {min} 以上にしてください
+             */
+            "small": ParameterizedString<"min">;
         };
         "_doe": {
             /**

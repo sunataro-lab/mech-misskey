@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <!-- ステップ応答の数値（$[step] と $[pid] で使う。Mech-Misskey で追加） -->
 <template>
 <span :class="$style.info">
-	<span :class="result.stable ? $style.ok : $style.ng">{{ result.stable ? i18n.ts._mech._control.stable : i18n.ts._mech._control.unstable }}</span>
+	<span :class="result.stability === 'stable' ? $style.ok : result.stability === 'marginal' ? $style.warn : $style.ng">{{ result.stability === 'stable' ? i18n.ts._mech._control.stable : result.stability === 'marginal' ? i18n.ts._mech._control.marginal : i18n.ts._mech._control.unstable }}</span>
 	<template v-if="result.stable && result.finalValue != null">
 		<span>{{ i18n.ts._mech._control.finalValue }}: {{ formatNumber(result.finalValue) }}</span>
 		<span>{{ i18n.ts._mech._control.riseTime }}: {{ formatWithUnit(result.riseTime, ' s') }}</span>
@@ -43,5 +43,9 @@ defineProps<{
 
 .ng {
 	color: var(--MI_THEME-error);
+}
+
+.warn {
+	color: var(--MI_THEME-warn);
 }
 </style>

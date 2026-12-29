@@ -93,7 +93,7 @@ describe('2 次の系', () => {
 	test('A − BK の固有値が指定した極と一致する', () => {
 		const r = ok(src);
 		expect(r.mismatch).toBeLessThan(1e-12);
-		const sorted = [...r.closed].sort((p, q) => q[1] - p[1]);
+		const sorted = [...r.closed!].sort((p, q) => q[1] - p[1]);
 		expect(sorted[0][0]).toBeCloseTo(-2, 12);
 		expect(sorted[0][1]).toBeCloseTo(2, 12);
 		expect(sorted[1][1]).toBeCloseTo(-2, 12);
@@ -200,7 +200,7 @@ describe('倒立振子（台車と振子を線形化した 4 状態）', () => {
 		const r = ok(`${src} t=20`);
 		const y = r.response!.series[0];
 		expect(y[y.length - 1]).toBeCloseTo(1, 6);
-		expect(r.closed.every(p => p[0] < 0)).toBe(true);
+		expect(r.closed!.every(p => p[0] < 0)).toBe(true);
 	});
 });
 
@@ -264,7 +264,7 @@ describe('zeta= wn= の略記', () => {
 		expect(polesFromZeta(0.7, 10, 1)).toEqual([[-7, 0]]);
 		const r = ok('A=2 B=1 zeta=0.7 wn=10');
 		expect(r.k[0]).toBeCloseTo(9, 12);
-		expect(r.closed[0][0]).toBeCloseTo(-7, 12);
+		expect(r.closed![0][0]).toBeCloseTo(-7, 12);
 	});
 
 	test('略記で 4 状態の倒立振子を解くと、閉ループの極が指定どおり', () => {

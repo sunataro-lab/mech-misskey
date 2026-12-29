@@ -19,7 +19,8 @@
 //   上昇角は sin θ_CL = (T − D)/W（V_TR で、C_L は水平飛行の値 W/(qS) とする）。円弧は θ_CL で終わり、高さ h_TR = R(1 − cos θ_CL)
 //   (T − D)/W ≥ 1 は定常の上昇の式の外なので、空中の距離と合計は出さない（地上滑走だけ出す。noSteady）
 //   上昇の C_L を W/(qS) とするのは揚力 L = W cos θ を W とみなす小角の近似で、誤差 1 − cos θ は 30° で約 13 % になる。
-//   上昇角が 30° を超えるときも、空中の距離と合計は出さない（地上滑走だけ出す。steepClimb）
+//   上昇角が 30° を超えるときは、障害物を円弧の 30° までに越える場合（直線の上昇を使わない）だけ空中の距離を出し、
+//   そうでなければ空中の距離と合計は出さない（地上滑走だけ出す。steepClimb）
 //   障害物の高さ h_OB が h_TR 以下なら円弧の途中で越える: cos θ_OB = 1 − h_OB/R、s_TR = R sin θ_OB
 //   そうでなければ s_TR = R sin θ_CL、s_CL = (h_OB − h_TR)/tan θ_CL
 //   R・n・円弧で越える場合の式は Clarkson 大学 AE429 の講義資料（13）で確かめた。上昇角と直線の上昇は Anderson, Aircraft Performance
@@ -76,7 +77,7 @@ export const WING_LOADING_RANGE = {
 	si: { min: WING_LOADING_SI.min, max: WING_LOADING_SI.max },
 	us: { min: WING_LOADING_SI.min / PSF_PA, max: WING_LOADING_SI.max / PSF_PA },
 } as const;
-/** 上昇角の上限 [°]。これを超えると小角の近似（cos θ ≈ 1）の誤差が 13 % を超えるので、上昇の距離を出さない */
+/** 上昇角の上限 [°]。これを超えると小角の近似（cos θ ≈ 1）の誤差が 13 % を超えるので、直線の上昇の距離を出さない */
 export const CLIMB_ANGLE_MAX_DEG = 30;
 
 export type TakeoffMode = 'takeoff' | 'landing';
@@ -403,22 +404,23 @@ export function climbSine(inp: Omit<AirInput, 'obs'>): number {
 
 /**
  * 空中の距離（引き起こしの円弧と直線の上昇）。
- * (T − D)/W ≥ 1 で定常の上昇の式が使えないとき、上昇角が CLIMB_ANGLE_MAX_DEG を超えて小角の近似が成り立たないときは null
+ * (T − D)/W ≥ 1 で定常の上昇の式が使えないときは null。上昇角が CLIMB_ANGLE_MAX_DEG を超えて小角の近似が成り立たないときは、
+ * 障害物を円弧の CLIMB_ANGLE_MAX_DEG までに越える場合（距離が上昇角によらない）だけ返し、ほかは null
  */
 export function airborne(inp: AirInput): Airborne | null {
 	const sinCl = climbSine(inp);
 	if (sinCl >= 1) return null;
 	const climbAngle = Math.asin(sinCl);
-	if (climbAngle * 180 / Math.PI > CLIMB_ANGLE_MAX_DEG) return null;
+	const steep = climbAngle * 180 / Math.PI > CLIMB_ANGLE_MAX_DEG;
 	const vs = stallSpeed(inp.W, inp.rho, inp.S, inp.clmax);
 	const vtr = TRANSITION_SPEED_RATIO * vs;
 	const radius = vtr * vtr / (G0 * (TRANSITION_N - 1));
 	const hTransition = radius * (1 - Math.cos(climbAngle));
-	if (inp.obs <= hTransition) {
+	if (inp.obs <= (steep ? radius * (1 - Math.cos(CLIMB_ANGLE_MAX_DEG * Math.PI / 180)) : hTransition)) {
 		const cosOb = 1 - inp.obs / radius;
 		return { vtr, radius, climbAngle, hTransition, transition: radius * Math.sqrt(Math.max(1 - cosOb * cosOb, 0)), climb: 0, clearedInArc: true };
 	}
-	// sin θ < 1 なので tan θ は有限
+	if (steep) return null;
 	const climb = (inp.obs - hTransition) / Math.tan(climbAngle);
 	return { vtr, radius, climbAngle, hTransition, transition: radius * Math.sin(climbAngle), climb, clearedInArc: false };
 }
@@ -431,7 +433,7 @@ export type TakeoffResult = {
 	/** 引き起こしの速度 [m/s]（1.15 V_s） */
 	vtr: number;
 	ground: RollResult;
-	/** 空中の距離。定常の上昇の式の外（(T − D)/W ≥ 1）か、上昇角が CLIMB_ANGLE_MAX_DEG を超えるなら null */
+	/** 空中の距離。定常の上昇の式の外（(T − D)/W ≥ 1）か、上昇角が CLIMB_ANGLE_MAX_DEG を超えて円弧のそこまでに障害物を越えないなら null */
 	air: Airborne | null;
 	/** 上昇角が CLIMB_ANGLE_MAX_DEG を超えて空中の距離を出さなかったときの上昇角 [°]。それ以外は null */
 	steepDeg: number | null;

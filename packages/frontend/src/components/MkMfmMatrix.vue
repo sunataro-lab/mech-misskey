@@ -22,7 +22,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, ref } from 'vue';
 import MkMfmMechCard from '@/components/MkMfmMechCard.vue';
 import MkMath from '@/components/MkMath.vue';
-import { evaluateMatrix, MATRIX_MAX_LENGTH, MATRIX_MAX_SIZE, MatrixError, readMatrix, runMatrix, texComplex, texMatrix, texNumber, texVector } from '@/utility/mech-matrix.js';
+import { evaluateMatrix, MATRIX_MAX_LENGTH, MATRIX_MAX_SIZE, MatrixError, readMatrix, runMatrix, texComplex, texDet, texMatrix, texNumber, texVector } from '@/utility/mech-matrix.js';
 import type { MatrixResult, MatrixShape } from '@/utility/mech-matrix.js';
 import { fmt } from '@/utility/mech-expr.js';
 import { i18n } from '@/i18n.js';
@@ -66,7 +66,7 @@ function formulas(r: MatrixResult): string[] {
 	const a = `A=${texMatrix(r.a)}`;
 	const scale = Math.max(...r.a.map(row => Math.max(...row.map(Math.abs))), 0);
 	switch (r.op) {
-		case 'det': return [`${a},\\quad\\det A=${texNumber(r.det!)}`];
+		case 'det': return [`${a},\\quad\\det A=${texDet(r)}`];
 		case 'tr': return [`${a},\\quad\\operatorname{tr}A=${texNumber(r.trace!)}`];
 		case 'rank': return [`${a},\\quad\\operatorname{rank}A=${r.rank}`];
 		case 'inv': return [a, `A^{-1}=${texMatrix(r.inv!)}`];
@@ -91,7 +91,7 @@ function formulas(r: MatrixResult): string[] {
 		}
 		default: {
 			const parts = [`\\operatorname{rank}A=${r.rank}`];
-			if (r.det != null) parts.push(`\\det A=${texNumber(r.det)}`);
+			if (r.det != null) parts.push(`\\det A=${texDet(r)}`);
 			if (r.trace != null) parts.push(`\\operatorname{tr}A=${texNumber(r.trace)}`);
 			return [a, parts.join(',\\quad ')];
 		}

@@ -40,7 +40,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span>{{ i18n.ts._mech._control.gainMargin }}: {{ view.gmText }}</span>
 			<span>{{ i18n.ts._mech._control.phaseMargin }}: {{ view.pmText }}</span>
 			<span v-if="view.peakText != null">{{ i18n.ts._mech._control.peakGain }}: {{ view.peakText }}</span>
-			<span :class="view.closedLoopStable ? $style.ok : $style.ng">{{ view.closedLoopStable ? i18n.ts._mech._control.closedLoopStable : i18n.ts._mech._control.closedLoopUnstable }}</span>
+			<span :class="view.closedLoop === 'stable' ? $style.ok : view.closedLoop === 'marginal' ? $style.warn : $style.ng">{{ view.closedLoop === 'stable' ? i18n.ts._mech._control.closedLoopStable : view.closedLoop === 'marginal' ? i18n.ts._mech._nyquist.marginal : i18n.ts._mech._control.closedLoopUnstable }}</span>
 		</span>
 	</template>
 </span>
@@ -48,9 +48,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, useTemplateRef } from 'vue';
+import type { Stability } from '@/utility/control.js';
 import type { Tick } from '@/utility/control-plot.js';
 import MkMfmPlot from '@/components/MkMfmPlot.vue';
-import { addPoly, autoFrequencyRange, bode, formatNumber, isStable, parseTransferFunction, splitControlSource } from '@/utility/control.js';
+import { autoFrequencyRange, bode, closedLoopPoles, formatNumber, parseTransferFunction, splitControlSource, stabilityOf } from '@/utility/control.js';
 import { decadeTicks, niceRange, stepTicks } from '@/utility/control-plot.js';
 import { controlErrorMessage, formatTf } from '@/utility/control-view.js';
 import { useSeenOnce } from '@/utility/mech-seen.js';
@@ -79,12 +80,13 @@ type View = {
 	pmText: string;
 	/** ゲインの山（共振など）。無ければ null */
 	peakText: string | null;
-	closedLoopStable: boolean;
+	/** 単位フィードバックの閉ループの安定性 */
+	closedLoop: Stability;
 };
 
 const EMPTY: Omit<View, 'error'> = {
 	tfText: '', xRange: [0, 1], xTicks: [], gain: [], gainRange: [0, 1], gainTicks: [], gainMarkers: [],
-	phase: [], phaseRange: [0, 1], phaseTicks: [], phaseLines: [], phaseMarkers: [], gmText: '', pmText: '', peakText: null, closedLoopStable: false,
+	phase: [], phaseRange: [0, 1], phaseTicks: [], phaseLines: [], phaseMarkers: [], gmText: '', pmText: '', peakText: null, closedLoop: 'stable',
 };
 
 // 見えてから計算する（タイムラインに並んでも、画面の外のものは解かない）
@@ -122,6 +124,8 @@ const view = computed<View>(() => {
 		const gm = result.gainMargin;
 		const pm = result.phaseMargin;
 		const peak = result.peak;
+		// 余裕は描く範囲の外でも探すので、印は範囲の中のものだけ
+		const drawn = (w: number) => Math.log10(w) >= lo && Math.log10(w) <= hi;
 		return {
 			error: null,
 			tfText: formatTf(tf),
@@ -130,17 +134,16 @@ const view = computed<View>(() => {
 			gain,
 			gainRange,
 			gainTicks: stepTicks(gainRange[0], gainRange[1], 20),
-			gainMarkers: pm != null ? [[Math.log10(pm.w), 0]] : [],
+			gainMarkers: pm != null && drawn(pm.w) ? [[Math.log10(pm.w), 0]] : [],
 			phase,
 			phaseRange,
 			phaseTicks: stepTicks(phaseRange[0], phaseRange[1], 45),
 			phaseLines,
-			phaseMarkers: gm != null && gm.w > 0 ? [[Math.log10(gm.w), phaseAt(result.points, gm.w)]] : [],
+			phaseMarkers: gm != null && drawn(gm.w) ? [[Math.log10(gm.w), phaseAt(result.points, gm.w)]] : [],
 			gmText: gm == null ? '∞' : `${gm.db === -Infinity ? '−∞' : formatNumber(gm.db)} dB${i18n.ts._mech._punct.open}ω = ${formatNumber(gm.w)} rad/s${i18n.ts._mech._punct.close}`,
 			pmText: pm == null ? i18n.ts._mech._control.none : `${formatNumber(pm.deg)}°${i18n.ts._mech._punct.open}ω = ${formatNumber(pm.w)} rad/s${i18n.ts._mech._punct.close}`,
 			peakText: peak == null ? null : `${peak.db === Infinity ? '∞' : `${formatNumber(peak.db)} dB`}${i18n.ts._mech._punct.open}ω = ${formatNumber(peak.w)} rad/s${i18n.ts._mech._punct.close}`,
-			// 単位フィードバックの閉ループの分母は 分母 + 分子
-			closedLoopStable: isStable(addPoly(tf.den, tf.num)),
+			closedLoop: stabilityOf(closedLoopPoles(tf)),
 		};
 	} catch (err) {
 		return { ...EMPTY, error: controlErrorMessage(err) };
@@ -190,6 +193,10 @@ function phaseAt(points: { w: number; phaseDeg: number }[], w: number): number {
 
 .ng {
 	color: var(--MI_THEME-error);
+}
+
+.warn {
+	color: var(--MI_THEME-warn);
 }
 
 .pending {

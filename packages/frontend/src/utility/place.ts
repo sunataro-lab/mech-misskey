@@ -7,9 +7,10 @@
 // （Mech-Misskey で追加。2026.12.0-mech.7）。
 //
 // 1 入力の系 ẋ = Ax + Bu、y = Cx（状態変数の数 n は 1〜6）について:
-//   可制御性行列 Wc = [B AB … Aⁿ⁻¹B] の階数を、行と列を 2 のべきで釣り合わせた D₁ Wc D₂ の特異値で数え
-//   （対角の掛け算では階数は変わらない。A = 1000 × 上の対角のように成分の桁が離れているだけの Wc を
-//   不可制御と見なさないため）、n より小さければ不可制御として解かない
+//   可制御性行列 Wc = [B AB … Aⁿ⁻¹B] の階数を、書かれた十進の数のまま整数で厳密に数え（exactRank）、
+//   n より小さければ不可制御として解かない。桁が離れすぎて整数が長くなるときだけ、行と列を 2 のべきで釣り合わせた
+//   D₁ Wc D₂ の特異値で数える（対角の掛け算では階数は変わらない。A = 1000 × 上の対角のように成分の桁が
+//   離れているだけの Wc を不可制御と見なさないため）
 //   Ackermann の式 K = e_nᵀ Wc⁻¹ φ(A)（φ は指定した極の特性多項式 Π(s − pᵢ)）
 //     e_nᵀ Wc⁻¹ は Wcᵀ q = e_n を解いた q として求める（逆行列は作らない）
 //   確かめ: A − BK の固有値を求め、指定した極と照らした食い違いの最大（相対）を出す
@@ -49,6 +50,9 @@ export const PLACE_T = { min: 1e-6, max: 1e4 } as const;
 
 /** 時間の応答の刻みの数（点は 1 つ多い） */
 export const PLACE_STEPS = 600;
+
+/** 階数を整数で厳密に数える桁の幅の上限（いちばん大きい成分の桁から、いちばん細かい成分の末尾の桁まで） */
+export const PLACE_EXACT_DIGITS = 60;
 
 /** 食い違い（相対）がこれを超えたら知らせる */
 export const PLACE_MISMATCH_WARN = 1e-6;
@@ -294,7 +298,7 @@ export type PlaceResult =
 	}
 	| {
 		kind: 'failed';
-		/** overflow: 途中でオーバーフローした。singular: 階数は n でも Wcᵀ q = e_n を解けなかった。noConverge: 固有値の反復が収まらなかった */
+		/** overflow: 途中でオーバーフローした。singular: 階数は n でも Wcᵀ q = e_n を解けなかった。noConverge: 開ループの極（A の固有値）の反復が収まらなかった */
 		reason: 'overflow' | 'singular' | 'noConverge';
 		open: Complex[];
 		target: Complex[];
@@ -309,16 +313,16 @@ export type PlaceResult =
 		nbarReason: 'singular' | 'zeroGain' | null;
 		/** A − BK */
 		acl: Mat;
-		/** 閉ループの極（A − BK の固有値） */
-		closed: Complex[];
+		/** 閉ループの極（A − BK の固有値）。固有値の反復が収まらず、確かめられなかったときは null */
+		closed: Complex[] | null;
 		/** 開ループの極（A の固有値） */
 		open: Complex[];
 		target: Complex[];
-		/** 閉ループの極と指定した極の相対誤差の最大 */
-		mismatch: number;
+		/** 閉ループの極と指定した極の相対誤差の最大（closed が null なら null） */
+		mismatch: number | null;
 		/** 行と列を釣り合わせた可制御性行列の条件数（2 ノルム） */
 		cond: number;
-		/** 条件数か相対誤差が大きい */
+		/** 条件数か相対誤差が大きい（相対誤差が無いときは条件数だけで見る） */
 		warn: boolean;
 		/** 指定した極に重根がある（固有値の計算の誤差が出やすい） */
 		repeated: boolean;
@@ -366,6 +370,48 @@ export function equilibrate(w: Mat): Mat {
 		}
 	}
 	return m;
+}
+
+/**
+ * 可制御性行列 [B AB … Aⁿ⁻¹B] の階数を、丸めを入れずに数える。
+ * 成分を十進の数として読み、同じ 10 のべきを A と B の全部に掛けて整数にしてから（列ごとに一様な倍率が付くだけで、
+ * 階数は変わらない）、分数の出ない消去（Bareiss 法）で数える。桁の幅が PLACE_EXACT_DIGITS を超えたら null
+ */
+export function exactRank(a: Mat, b: number[]): number | null {
+	const n = a.length;
+	// 0 でない数を（整数, 10 の指数）に分ける。toExponential() は、読むと同じ数に戻る最短の十進の書き方を返す
+	const parts = [...a.flat(), ...b].map((v) => {
+		if (v === 0) return { digits: 0n, exp: 0, top: 0 };
+		const [mant, ex] = v.toExponential().split('e');
+		const [int, frac = ''] = mant.split('.');
+		return { digits: BigInt(int + frac), exp: Number(ex) - frac.length, top: Number(ex) };
+	});
+	const nonZero = parts.filter(p => p.digits !== 0n);
+	if (nonZero.length === 0) return 0;
+	const lo = Math.min(...nonZero.map(p => p.exp));
+	if (Math.max(...nonZero.map(p => p.top)) - lo >= PLACE_EXACT_DIGITS) return null;
+	const ints = parts.map(p => p.digits === 0n ? 0n : p.digits * 10n ** BigInt(p.exp - lo));
+
+	const rows = Array.from({ length: n }, (_, i) => ints.slice(i * n, (i + 1) * n));
+	const cols = [ints.slice(n * n)];
+	for (let k = 1; k < n; k++) cols.push(rows.map(row => row.reduce((sum, v, j) => sum + v * cols[k - 1][j], 0n)));
+	const w = Array.from({ length: n }, (_, i) => cols.map(col => col[i]));
+
+	let rank = 0;
+	let prev = 1n;
+	for (let c = 0; c < n; c++) {
+		const p = w.findIndex((row, i) => i >= rank && row[c] !== 0n);
+		if (p < 0) continue;
+		[w[p], w[rank]] = [w[rank], w[p]];
+		const pivot = w[rank];
+		for (let i = rank + 1; i < n; i++) {
+			const f = w[i][c];
+			for (let j = c; j < n; j++) w[i][j] = (w[i][j] * pivot[c] - f * pivot[j]) / prev;
+		}
+		prev = pivot[c];
+		rank++;
+	}
+	return rank;
 }
 
 /** 並べ方を変えて照らし、相対誤差の最大がいちばん小さくなる組み合わせの値（n ≤ 6 なので全部試す） */
@@ -426,9 +472,19 @@ export function autoPlaceTime(poles: Complex[]): number {
 	return Number(tEnd.toPrecision(2));
 }
 
+/** 固有値。反復が収まらなければ null */
+function eigenOrNull(a: Mat): Complex[] | null {
+	try {
+		return toComplex(eigen(a).values);
+	} catch (err) {
+		if (!(err instanceof MatrixError)) throw err;
+		return null;
+	}
+}
+
 /** 極を配置する。不可制御なら kind: 'uncontrollable' で、K は求めない */
 export function solvePlace(input: PlaceInput): PlaceResult {
-	// 固有値の QR 法は、重根に近い非正規の行列で収まらずに例外を投げることがある。部品の外へ漏らさない
+	// A の固有値の反復が収まらなかった例外を、部品の外へ漏らさない（A − BK のほうは solvePlaceInner の中で受ける）
 	try {
 		return solvePlaceInner(input);
 	} catch (err) {
@@ -446,7 +502,7 @@ function solvePlaceInner(input: PlaceInput): PlaceResult {
 	if (!wc.every(row => row.every(Number.isFinite))) return { kind: 'failed', reason: 'overflow', open, target };
 	const sv = singularValues(equilibrate(wc));
 	const tol = rankTolerance(sv, n, n);
-	const rank = sv.filter(v => v > tol).length;
+	const rank = exactRank(a, b) ?? sv.filter(v => v > tol).length;
 	if (rank < n) return { kind: 'uncontrollable', rank, open, target };
 	const cond = sv[0] / sv[n - 1];
 
@@ -470,10 +526,10 @@ function solvePlaceInner(input: PlaceInput): PlaceResult {
 	// 確かめ: A − BK の固有値
 	const acl = a.map((row, i) => row.map((v, j) => v - b[i] * k[j]));
 	if (!acl.every(row => row.every(Number.isFinite))) return { kind: 'failed', reason: 'overflow', open, target };
-	const closed = toComplex(eigen(acl).values);
-	const mismatch = poleMismatch(closed, target);
+	const closed = eigenOrNull(acl);
+	const mismatch = closed != null ? poleMismatch(closed, target) : null;
 	const repeated = hasRepeated(target);
-	const warn = !(mismatch <= PLACE_MISMATCH_WARN) || !(cond <= ILL_CONDITIONED);
+	const warn = !((mismatch ?? 0) <= PLACE_MISMATCH_WARN) || !(cond <= ILL_CONDITIONED);
 
 	// 前置ゲイン N̄ = −1 / (C (A − BK)⁻¹ B)
 	let nbar: number | null = null;

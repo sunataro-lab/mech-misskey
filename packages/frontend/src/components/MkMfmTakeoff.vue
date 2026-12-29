@@ -88,7 +88,7 @@ function errorText(err: unknown): string {
 		case 'word': {
 			if (err.detail === 'mode') return t.wordMode;
 			if (err.detail === 'units') return t.wordUnits;
-			return tsx.wordObs({ values: OBSTACLE_FT.join(', ') });
+			return tsx.wordObs({ values: OBSTACLE_FT.join(i18n.ts._mech._punct.sep) });
 		}
 		case 'mode': return tsx.notForMode({ name: err.detail });
 		case 'range': {
@@ -183,7 +183,7 @@ const view = computed(() => {
 	const vsOut = speedOut(r.vs, input.units);
 
 	if (r.mode === 'takeoff' && (r.air == null || r.total == null)) {
-		// 推力の余りが重さ以上か、上昇角が 30° を超える: 地上滑走だけ出し、空中の距離と合計は出さない
+		// 推力の余りが重さ以上か、上昇角が 30° を超えて円弧の途中では障害物を越えない: 地上滑走だけ出し、空中の距離と合計は出さない
 		const g = r.ground.distance;
 		return {
 			error: null,

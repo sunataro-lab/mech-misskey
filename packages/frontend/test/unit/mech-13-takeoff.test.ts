@@ -434,8 +434,11 @@ describe('$[takeoff] の上昇の式の外（(T − D)/W ≥ 1）', () => {
 		const r1 = solveTakeoff({ ...inp, T0: inp.W + D });
 		if (r1.mode !== 'takeoff') throw new Error('mode');
 		expect(r1.steepDeg).toBeNull();
-		expect(airborne({ ...inp, T0: 0.999 * inp.W + D })).toBeNull();
-		const r2 = solveTakeoff({ ...inp, T0: 0.999 * inp.W + D });
+		// 少し下は、障害物を円弧の 30° までに越えない軽い機体で見る（D/W は翼面荷重によらない）
+		const light = parseTakeoff('w=100');
+		const T0 = (0.999 + D / inp.W) * light.W;
+		expect(airborne({ ...light, T0 })).toBeNull();
+		const r2 = solveTakeoff({ ...light, T0 });
 		if (r2.mode !== 'takeoff') throw new Error('mode');
 		expect(r2.steepDeg ?? 0).toBeCloseTo(Math.asin(0.999) * 180 / Math.PI, 6);
 	});
@@ -443,7 +446,8 @@ describe('$[takeoff] の上昇の式の外（(T − D)/W ≥ 1）', () => {
 
 describe('$[takeoff] の上昇角の上限（30°）', () => {
 	// 自己整合: sin θ = (T − D)/W を T0 で決め、30° の両側で空中の距離を出すかを見る
-	const inp = parseTakeoff('');
+	// 障害物（50 ft）を円弧の 30° までに越えると上昇角によらず距離が出るので、越えない軽い機体（円弧の 30° で約 6 m）で見る
+	const inp = parseTakeoff('w=100');
 	const vtr = TRANSITION_SPEED_RATIO * stallSpeed(inp.W, inp.rho, inp.S, inp.clmax);
 	const qS = 0.5 * inp.rho * vtr * vtr * inp.S;
 	const clc = inp.W / qS;
@@ -463,14 +467,24 @@ describe('$[takeoff] の上昇角の上限（30°）', () => {
 		expect(airborne({ ...inp, T0: sin30 * inp.W + D })).toBeNull();
 	});
 
-	test('t=30000 は上昇角 約 68° で、地上滑走だけ出して角度を返す', () => {
-		const r = takeoff('t=30000');
+	test('w=100 t=1000 は上昇角 約 68° で、地上滑走だけ出して角度を返す', () => {
+		// D/W は翼面荷重によらず同じなので、T/W を w=3000 t=30000 と同じにすれば上昇角も同じ
+		const r = takeoff('w=100 t=1000');
 		expect(r.air).toBeNull();
 		expect(r.total).toBeNull();
 		expect(r.steepDeg).not.toBeNull();
 		expect(r.steepDeg ?? 0).toBeGreaterThan(67);
 		expect(r.steepDeg ?? 0).toBeLessThan(69);
 		expect(Number.isFinite(r.ground.distance) && r.ground.distance > 0).toBe(true);
+	});
+
+	test('t=30000 も上昇角は約 68° だが、障害物を円弧の途中で越えるので合計を出す', () => {
+		const r = takeoff('t=30000');
+		if (r.air == null) throw new Error('air');
+		expect(r.air.clearedInArc).toBe(true);
+		expect(r.air.climbAngle * 180 / Math.PI).toBeCloseTo(takeoff('w=100 t=1000').steepDeg!, 9);
+		expect(r.total).toBeCloseTo(r.ground.distance + r.air.transition, 9);
+		expect(r.steepDeg).toBeNull();
 	});
 
 	test('(T − D)/W ≥ 1 は steepDeg が null（noSteady の文）、ふつうの離陸も null', () => {

@@ -5,13 +5,13 @@
 
 // 複素平面に描く制御の図（$[nyquist …] ナイキスト線図・$[pzmap …] 極・零点の配置）の計算（Mech-Misskey で追加）
 
-import type { Complex, TransferFunction } from '@/utility/control.js';
-import { addPoly, evalPolyComplex, formatNumber, frequencySamples, polyRoots } from '@/utility/control.js';
+import type { Complex, Poly, RootGroup, RootSide, Stability, TransferFunction } from '@/utility/control.js';
+import { closedLoopPoles, evalPolyComplex, formatNumber, frequencySamples, groupPolyRoots, isRepeatedAxis, polyRoots, stabilityOf } from '@/utility/control.js';
 
-/** 根が虚軸の上にあるとみなす幅（根の大きさに比べて） */
+/** 係数の分からない根（行列の固有値など）が虚軸の上にあるとみなす幅（根の大きさに比べて） */
 const AXIS_TOL = 1e-7;
 
-export type RootSide = 'left' | 'axis' | 'right';
+export type { RootSide };
 
 export function rootSide([re, im]: Complex): RootSide {
 	const tol = AXIS_TOL * Math.max(1, Math.hypot(re, im));
@@ -21,7 +21,7 @@ export function rootSide([re, im]: Complex): RootSide {
 }
 
 /** 群ごとの側で数える（割れた重根の 1 つ 1 つで数えると、虚軸の上の重根が左右に散る） */
-function countSides(groups: PoleZeroEntry[]): Record<RootSide, number> {
+function countSides(groups: RootGroup[]): Record<RootSide, number> {
 	const c = { left: 0, axis: 0, right: 0 };
 	for (const g of groups) c[g.side] += g.count;
 	return c;
@@ -49,8 +49,8 @@ export type NyquistResult = {
 
 export function nyquist(tf: TransferFunction, decades: [number, number], samples = 600): NyquistResult {
 	const points = frequencySamples(tf, decades, samples).map(w => evalTf(tf, w));
-	const openSides = countSides(groupRoots(polyRoots(tf.den)));
-	const closedGroups = groupRoots(polyRoots(addPoly(tf.den, tf.num)));
+	const openSides = countSides(groupPolyRoots(tf.den));
+	const closedGroups = closedLoopPoles(tf);
 	const closed = countSides(closedGroups);
 	return {
 		points,
@@ -99,13 +99,8 @@ export function nyquistBounds(points: Complex[]): PlaneBounds {
 
 //#region 極・零点
 
-export type PoleZeroEntry = {
-	re: number;
-	/** 虚部の大きさ（共役の組は 1 つにまとめる） */
-	im: number;
-	/** 共役の組なら 2、実数の根なら 1。同じ値の重根はまとめて数える */
-	count: number;
-	side: RootSide;
+/** 虚部は大きさ（共役の組は 1 つにまとめる）。count は共役の組なら 2、実数の根なら 1 で、同じ値の重根はまとめて数える */
+export type PoleZeroEntry = RootGroup & {
 	/** 複素の組の減衰係数 ζ と固有角周波数 ωn（実数の根なら null） */
 	zeta: number | null;
 	wn: number | null;
@@ -151,12 +146,20 @@ function clusterRoots(roots: Complex[]): RootCluster[] {
 	return [...clusters, ...rest.map(r => clusterOf([r]))];
 }
 
+function toEntry(g: RootGroup): PoleZeroEntry {
+	const wn = Math.hypot(g.re, g.im);
+	return { ...g, zeta: g.im > 0 ? 0 - g.re / wn : null, wn: g.im > 0 ? wn : null };
+}
+
 /**
  * 根を、共役の組と重根をまとめて並べる（実部の大きい順）。
+ * 多項式の根なら、その係数 p も渡す（近いだけの別々の根と、割れた重根を係数で見分ける）。行列の固有値のように係数の無いものや、
+ * 係数に丸めより大きい誤差のあるものは、根の散らばりだけで決める。
  * 重根は数値の計算で少しずれた根に割れる（共役にもならない）ので、先に群に集め、
  * 群の重心（重根の値はこちらのほうが正確）で表す。実数か、虚軸の上かは、重心のずれを群の広がりと比べて決める
  */
-export function groupRoots(roots: Complex[]): PoleZeroEntry[] {
+export function groupRoots(roots: Complex[], p?: Poly): PoleZeroEntry[] {
+	if (p != null) return groupPolyRoots(p, roots).map(toEntry);
 	const clusters = clusterRoots(roots).map((c) => {
 		const tol = Math.max(AXIS_TOL * Math.max(1, Math.hypot(c.re, c.im)), c.radius / 2);
 		return { ...c, re: Math.abs(c.re) <= tol ? 0 : c.re, im: Math.abs(c.im) <= tol ? 0 : c.im };
@@ -169,10 +172,7 @@ export function groupRoots(roots: Complex[]): PoleZeroEntry[] {
 		if (pair == null) list.push({ ...c, im: -c.im });
 		else pair.count += c.count;
 	}
-	return list.map(({ re, im, count }): PoleZeroEntry => {
-		const wn = Math.hypot(re, im);
-		return { re, im, count, side: rootSide([re, im]), zeta: im > 0 ? -re / wn : null, wn: im > 0 ? wn : null };
-	}).sort((a, b) => b.re - a.re || a.im - b.im);
+	return list.map(({ re, im, count }) => toEntry({ re, im, count, side: rootSide([re, im]) })).sort((a, b) => b.re - a.re || a.im - b.im);
 }
 
 /** 根の表示（`-1 ± 3j`、`-2`） */
@@ -187,14 +187,9 @@ export type PzResult = {
 	poleGroups: PoleZeroEntry[];
 	zeroGroups: PoleZeroEntry[];
 	/** 極の位置で決まる安定性: 全部が左半面なら stable、虚軸の上にあり右半面に無ければ marginal */
-	stability: 'stable' | 'marginal' | 'unstable';
+	stability: Stability;
 	bounds: PlaneBounds;
 };
-
-/** 虚軸の上の重根か。実数の根の群は count が重複度、複素の組の群は count / 2 が重複度 */
-function isRepeatedAxis(g: PoleZeroEntry): boolean {
-	return g.side === 'axis' && g.count > (g.im === 0 ? 1 : 2);
-}
 
 /** 虚軸の上に重根があるか。重根は数値の計算で少しずれた根に割れるので、groupRoots でまとめた群で見る */
 export function hasRepeatedAxisRoot(roots: Complex[]): boolean {
@@ -204,10 +199,7 @@ export function hasRepeatedAxisRoot(roots: Complex[]): boolean {
 export function poleZero(tf: TransferFunction): PzResult {
 	const poles = polyRoots(tf.den);
 	const zeros = polyRoots(tf.num);
-	const poleGroups = groupRoots(poles);
-	const sides = countSides(poleGroups);
-	// 虚軸の上の極が重根なら、応答が t や t·sin のように伸びるので不安定（単根なら安定限界）
-	const stability = sides.right > 0 || poleGroups.some(isRepeatedAxis) ? 'unstable' : sides.axis > 0 ? 'marginal' : 'stable';
+	const poleGroups = groupRoots(poles, tf.den);
 	const all = [...poles, ...zeros];
 	let xMin = 0;
 	let xMax = 0;
@@ -223,8 +215,8 @@ export function poleZero(tf: TransferFunction): PzResult {
 		poles,
 		zeros,
 		poleGroups,
-		zeroGroups: groupRoots(zeros),
-		stability,
+		zeroGroups: groupRoots(zeros, tf.num),
+		stability: stabilityOf(poleGroups),
 		bounds: { x: [xMin - pad, xMax + pad], y: [-yMax - pad, yMax + pad] },
 	};
 }
