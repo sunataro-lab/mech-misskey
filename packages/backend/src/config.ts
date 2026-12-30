@@ -120,6 +120,10 @@ type Source = {
 	deactivateAntennaThreshold?: number;
 	pidFile: string;
 
+	// ここから Mech-Misskey で追加
+	mechTty?: { enabled?: boolean };
+	// ここまで Mech-Misskey で追加
+
 	logging?: {
 		format?: LogFormat;
 		level?: LogLevelSetting;
@@ -231,6 +235,11 @@ export type Config = {
 	perUserNotificationsMaxCount: number;
 	deactivateAntennaThreshold: number;
 	pidFile: string;
+
+	// ここから Mech-Misskey で追加
+	/** ターミナルで読む文字の画面 (/tty) */
+	mechTty: { enabled: boolean };
+	// ここまで Mech-Misskey で追加
 };
 
 export type FulltextSearchProvider = 'sqlLike' | 'sqlPgroonga' | 'meilisearch';
@@ -358,6 +367,7 @@ export function loadConfig(): Config {
 		deactivateAntennaThreshold: config.deactivateAntennaThreshold ?? (1000 * 60 * 60 * 24 * 7),
 		pidFile: config.pidFile,
 		logging: config.logging,
+		mechTty: { enabled: config.mechTty?.enabled !== false },
 	};
 }
 

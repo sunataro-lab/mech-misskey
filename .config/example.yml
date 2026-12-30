@@ -440,6 +440,10 @@ proxyBypassHosts:
 # PID File of master process
 #pidFile: /tmp/misskey.pid
 
+# Plain text pages for terminals at /tty (added by Mech-Misskey, enabled by default)
+#mechTty:
+#  enabled: false
+
 # Log settings
 # logging:
 #   # Log output format. "json" outputs one-line JSON; defaults to "pretty".

@@ -5563,6 +5563,7 @@ _mech:
     notebookDesc: "Put text, calculations, graphs, and figures on one page. Change a value and everything updates. You can attach it to a note"
     dynamicsDesc: "Place bodies, springs, dampers, rods, pins, and motors, run them, and see graphs of position, speed, and energy. You can attach it to a note"
     mokumokuDesc: "A room for people who are working right now, with categories and a timer"
+    ttyDesc: "You can also read the local timeline in a terminal"
   _recap:
     title: "{year} in Review"
     description: "Look back on a year of your notes: how many you posted, the MFM functions you used most, and the notes with the most reactions"

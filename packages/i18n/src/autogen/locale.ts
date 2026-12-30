@@ -21390,6 +21390,10 @@ export interface Locale extends ILocale {
              * いま作業している人が集まる部屋。カテゴリとタイマーを選んで、それぞれの作業を進めます
              */
             "mokumokuDesc": string;
+            /**
+             * ローカルタイムラインは、ターミナルでも読めます
+             */
+            "ttyDesc": string;
         };
         "_recap": {
             /**

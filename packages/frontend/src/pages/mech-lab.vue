@@ -75,6 +75,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 				<div :class="[$style.note, $style.mathNote]">{{ i18n.ts._mech._lab.mathNote }}</div>
 			</div>
+
+			<div class="_panel" :class="$style.panel">
+				<div :class="$style.mfmRow">
+					<div :class="$style.tty">
+						<div :class="$style.note"><i class="ti ti-terminal-2"></i> {{ i18n.ts._mech._lab.ttyDesc }}</div>
+						<code :class="[$style.code, $style.todayCode]">{{ TTY_COMMAND }}</code>
+					</div>
+					<button v-tooltip="i18n.ts._mech._lab.copy" class="_button" :class="$style.copy" :aria-label="i18n.ts._mech._lab.copy" @click="copyToClipboard(TTY_COMMAND)"><i class="ti ti-copy"></i></button>
+				</div>
+			</div>
 		</div>
 	</div>
 </PageWithHeader>
@@ -82,6 +92,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
+import { url } from '@@/js/config.js';
 import MkInput from '@/components/MkInput.vue';
 import MkMechLinkCard from '@/components/MkMechLinkCard.vue';
 import MkMechMfmBuilder from '@/components/MkMechMfmBuilder.vue';
@@ -99,6 +110,9 @@ const MATH_EXAMPLES = [
 	{ name: 'env', example: '\\begin{align}\nF &= ma \\\\\n\\tau &= I\\alpha \\tag{A}\n\\end{align}' },
 	{ name: 'dollar', example: '\\$5' },
 ] as const;
+
+/** ターミナルで読む文字の画面の開き方 */
+const TTY_COMMAND = `curl ${url}/tty`;
 
 /** 今日のサンプル（開いたときの日付で決める。開いたまま日付が変わっても替えない） */
 const now = new Date();
@@ -294,5 +308,10 @@ definePage(() => ({
 
 .mathNote {
 	margin-top: 12px;
+}
+
+.tty {
+	flex: 1;
+	min-width: 0;
 }
 </style>

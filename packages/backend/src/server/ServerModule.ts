@@ -27,6 +27,7 @@ import { HtmlTemplateService } from './web/HtmlTemplateService.js';
 import { FeedService } from './web/FeedService.js';
 import { UrlPreviewService } from './web/UrlPreviewService.js';
 import { ClientLoggerService } from './web/ClientLoggerService.js';
+import { MechTtyService } from './web/MechTtyService.js';
 import { OAuth2ProviderService } from './oauth/OAuth2ProviderService.js';
 
 import MainStreamConnection from '@/server/api/stream/Connection.js';
@@ -61,6 +62,7 @@ import { SigninWithPasskeyApiService } from './api/SigninWithPasskeyApiService.j
 		ClientLoggerService,
 		HtmlTemplateService,
 		FeedService,
+		MechTtyService,
 		HealthServerService,
 		UrlPreviewService,
 		ActivityPubServerService,

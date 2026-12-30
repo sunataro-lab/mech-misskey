@@ -44,6 +44,7 @@ import { FeedService } from './FeedService.js';
 import { UrlPreviewService } from './UrlPreviewService.js';
 import { ClientLoggerService } from './ClientLoggerService.js';
 import { HtmlTemplateService } from './HtmlTemplateService.js';
+import { MechTtyService } from './MechTtyService.js';
 
 import { BasePage } from './views/base.js';
 import { htmlToPlainText } from '@/misc/html-to-plain-text.js';
@@ -127,6 +128,7 @@ export class ClientServerService {
 		private feedService: FeedService,
 		private htmlTemplateService: HtmlTemplateService,
 		private clientLoggerService: ClientLoggerService,
+		private mechTtyService: MechTtyService,
 	) {
 		//this.createServer = this.createServer.bind(this);
 		const backendRootdir = resolve(this.config.rootDir, 'packages/backend');
@@ -513,6 +515,11 @@ export class ClientServerService {
 				return;
 			}
 		});
+
+		// Mech-Misskey で追加: ターミナルで読む文字の画面
+		if (this.config.mechTty.enabled) {
+			fastify.register(this.mechTtyService.createServer);
+		}
 
 		//#region SSR
 		// User

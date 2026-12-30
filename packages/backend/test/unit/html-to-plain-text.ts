@@ -30,7 +30,7 @@ function createService(html: string | null) {
 		frontendEmbedViteFiles: null, frontendEmbedBootloaderJs: null, frontendEmbedBootloaderCss: null,
 	});
 	const service = new ClientServerService(
-		{ url: 'https://example.test', rootDir: process.cwd() } as Config,
+		{ url: 'https://example.test', rootDir: process.cwd(), mechTty: { enabled: false } } as Config,
 		meta,
 		mockDeep(), mockDeep(), mockDeep(), mockDeep(), mockDeep(),
 		mockDeep(), mockDeep(), mockDeep(), mockDeep(), mockDeep(),
@@ -38,6 +38,7 @@ function createService(html: string | null) {
 		mockDeep(), mockDeep(), mockDeep(), mockDeep(), mockDeep(), mockDeep(),
 		htmlTemplateService,
 		clientLoggerService,
+		mockDeep(),
 	);
 	return { service, clientLoggerService };
 }
