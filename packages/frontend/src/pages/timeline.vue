@@ -10,6 +10,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			{{ i18n.ts._timelineDescription[src] }}
 		</MkTip>
 		<MkPostForm v-if="prefer.r.showFixedPostForm.value" :class="$style.postForm" class="_panel" fixed style="margin-bottom: var(--MI-margin);"/>
+		<!-- Mech-Misskey: 24 時間のひとこと -->
+		<XMechHitokotoList v-if="isHitokotoListShown"/>
 		<!-- Mech-Misskey: 留守のあいだのまとめ -->
 		<XMechCatchup v-if="mechCatchup != null" :summary="mechCatchup"/>
 		<MkStreamingNotesTimeline
@@ -48,10 +50,13 @@ import { miLocalStorage } from '@/local-storage.js';
 import { availableBasicTimelines, hasWithReplies, isAvailableBasicTimeline, isBasicTimeline, basicTimelineIconClass } from '@/timelines.js';
 import { prefer } from '@/preferences.js';
 import { useMechCatchup } from '@/composables/use-mech-catchup.js';
+import { isHitokotoListShown } from '@/utility/mech-hitokoto.js';
 
 // Mech-Misskey: 留守のあいだのまとめ。出すものがあるときだけ部品を読む
 const XMechCatchup = defineAsyncComponent(() => import('@/components/MkMechCatchup.vue'));
 const mechCatchup = useMechCatchup();
+// Mech-Misskey: 24 時間のひとこと
+const XMechHitokotoList = defineAsyncComponent(() => import('@/components/MkMechHitokotoList.vue'));
 
 const tlComponent = useTemplateRef('tlComponent');
 

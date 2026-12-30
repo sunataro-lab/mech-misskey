@@ -81,6 +81,25 @@ SPDX-License-Identifier: AGPL-3.0-only
 								</MkPreferenceContainer>
 							</SearchMarker>
 
+							<!-- Mech-Misskey で追加 -->
+							<template v-if="isHitokotoAvailable">
+								<SearchMarker :keywords="['hitokoto', 'status', 'timeline', 'show']">
+									<MkPreferenceContainer k="mech.showHitokotoList">
+										<MkSwitch v-model="showHitokotoList">
+											<template #label><SearchLabel>{{ i18n.ts._mech._hitokoto.showList }}</SearchLabel></template>
+										</MkSwitch>
+									</MkPreferenceContainer>
+								</SearchMarker>
+
+								<SearchMarker :keywords="['hitokoto', 'status', 'avatar', 'icon', 'show']">
+									<MkPreferenceContainer k="mech.showHitokotoMark">
+										<MkSwitch v-model="showHitokotoMark">
+											<template #label><SearchLabel>{{ i18n.ts._mech._hitokoto.showMark }}</SearchLabel></template>
+										</MkSwitch>
+									</MkPreferenceContainer>
+								</SearchMarker>
+							</template>
+
 							<SearchMarker :keywords="['follow', 'confirm', 'always']">
 								<MkPreferenceContainer k="alwaysConfirmFollow">
 									<MkSwitch v-model="alwaysConfirmFollow">
@@ -900,6 +919,7 @@ import { langs } from '@@/js/config.js';
 import * as Misskey from 'misskey-js';
 import MkSwitch from '@/components/MkSwitch.vue';
 import XMechPostFormSettings from '@/components/MkMechPostFormSettings.vue';
+import { isHitokotoAvailable } from '@/utility/mech-hitokoto.js';
 import MkSelect from '@/components/MkSelect.vue';
 import MkRadios from '@/components/MkRadios.vue';
 import MkRange from '@/components/MkRange.vue';
@@ -972,6 +992,8 @@ const autoplayEmbededPlayerOfUrlPreview = prefer.model('autoplayEmbededPlayerOfU
 const expandUrlPreviewAutomatically = prefer.model('expandUrlPreviewAutomatically');
 const enableSeasonalScreenEffect = prefer.model('enableSeasonalScreenEffect');
 const showAvatarDecorations = prefer.model('showAvatarDecorations');
+const showHitokotoList = prefer.model('mech.showHitokotoList');
+const showHitokotoMark = prefer.model('mech.showHitokotoMark');
 const nsfw = prefer.model('nsfw');
 const emojiStyle = prefer.model('emojiStyle');
 const useBlurEffectForModal = prefer.model('useBlurEffectForModal');

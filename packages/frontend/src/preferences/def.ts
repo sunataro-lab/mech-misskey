@@ -529,6 +529,15 @@ export const PREF_DEF = definePreferences({
 		default: false,
 	},
 
+	// ここから Mech-Misskey で追加（24 時間のひとこと）
+	'mech.showHitokotoList': {
+		default: true,
+	},
+	'mech.showHitokotoMark': {
+		default: true,
+	},
+	// ここまで Mech-Misskey で追加
+
 	'game.dropAndFusion': {
 		default: {
 			bgmVolume: 0.25,

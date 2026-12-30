@@ -20,6 +20,7 @@ import { mainRouter } from '@/router.js';
 import { genEmbedCode } from '@/utility/get-embed-code.js';
 import { prefer } from '@/preferences.js';
 import { getPluginHandlers } from '@/plugin.js';
+import { discardHitokoto } from '@/utility/mech-hitokoto.js';
 
 export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router = mainRouter) {
 	const meId = $i ? $i.id : null;
@@ -32,6 +33,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 				userId: user.id,
 			}).then(() => {
 				user.isMuted = false;
+				discardHitokoto(user.id);
 			});
 		} else {
 			const { canceled, result: period } = await os.select({
@@ -63,6 +65,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 				expiresAt,
 			}).then(() => {
 				user.isMuted = true;
+				discardHitokoto(user.id);
 			});
 		}
 	}
@@ -82,6 +85,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 			userId: user.id,
 		}).then(() => {
 			user.isBlocking = !user.isBlocking;
+			discardHitokoto(user.id);
 		});
 	}
 

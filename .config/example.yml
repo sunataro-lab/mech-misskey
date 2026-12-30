@@ -444,6 +444,10 @@ proxyBypassHosts:
 #mechTty:
 #  enabled: false
 
+# 24-hour status messages next to avatars, called hitokoto (added by Mech-Misskey, disabled by default)
+#mechHitokoto:
+#  enabled: true
+
 # Log settings
 # logging:
 #   # Log output format. "json" outputs one-line JSON; defaults to "pretty".

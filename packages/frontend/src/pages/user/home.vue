@@ -47,6 +47,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<span v-if="user.isBot"><i class="ti ti-robot"></i></span>
 							</div>
 						</div>
+						<!-- Mech-Misskey: 24 時間のひとこと -->
+						<XMechHitokoto v-if="$i != null && user.host == null" class="mechHitokoto" :user="user" :tail="narrow ? 'none' : 'left'"/>
 						<div v-if="user.followedMessage != null" class="followedMessage">
 							<MkFukidashi class="fukidashi" :tail="narrow ? 'none' : 'left'" negativeMargin>
 								<div class="messageHeader">{{ i18n.ts.messageToFollower }}</div>
@@ -208,6 +210,7 @@ function calcAge(birthdate: string): number {
 const XFiles = defineAsyncComponent(() => import('./index.files.vue'));
 const XActivity = defineAsyncComponent(() => import('./index.activity.vue'));
 const XTimeline = defineAsyncComponent(() => import('./index.timeline.vue'));
+const XMechHitokoto = defineAsyncComponent(() => import('@/components/MkMechHitokotoProfile.vue'));
 
 const props = withDefaults(defineProps<{
 	user: Misskey.entities.UserDetailed;
@@ -512,6 +515,10 @@ onDeactivated(disposeBannerParallaxResizeObserver);
 					box-shadow: 1px 1px 3px rgba(#000, 0.2);
 				}
 
+				> .mechHitokoto {
+					padding: 24px 24px 0 154px;
+				}
+
 				> .followedMessage {
 					padding: 24px 24px 0 154px;
 
@@ -709,6 +716,11 @@ onDeactivated(disposeBannerParallaxResizeObserver);
 					width: 92px;
 					height: 92px;
 					margin: auto;
+				}
+
+				> .mechHitokoto {
+					padding: 16px 16px 0 16px;
+					text-align: center;
 				}
 
 				> .followedMessage {

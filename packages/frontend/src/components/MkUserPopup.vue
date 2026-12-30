@@ -28,6 +28,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div :class="$style.title">
 				<MkA :class="$style.name" :to="userPage(user)"><MkUserName :user="user" :nowrap="false"/></MkA>
 				<div :class="$style.username"><MkAcct :user="user"/></div>
+				<!-- Mech-Misskey: ひとこと。一覧にある分だけを出し、問い合わせない -->
+				<XMechHitokoto v-if="hitokoto != null" :class="$style.hitokoto" :user="user" :hitokoto="hitokoto"/>
 			</div>
 			<div :class="$style.description">
 				<Mfm v-if="user.description" :class="$style.mfm" :text="user.description" :author="user"/>
@@ -58,7 +60,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { onMounted, ref } from 'vue';
+import { computed, defineAsyncComponent, onMounted, ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkFollowButton from '@/components/MkFollowButton.vue';
 import { userPage } from '@@/js/user.js';
@@ -71,6 +73,9 @@ import { prefer } from '@/preferences.js';
 import { $i } from '@/i.js';
 import { isFollowingVisibleForMe, isFollowersVisibleForMe } from '@/utility/isFfVisibleForMe.js';
 import { getStaticImageUrl } from '@/utility/media-proxy.js';
+import { getHitokoto } from '@/utility/mech-hitokoto.js';
+
+const XMechHitokoto = defineAsyncComponent(() => import('@/components/MkMechHitokoto.vue'));
 
 const props = defineProps<{
 	showing: boolean;
@@ -89,6 +94,7 @@ const user = ref<Misskey.entities.UserDetailed | null>(null);
 const top = ref(0);
 const left = ref(0);
 const error = ref(false);
+const hitokoto = computed(() => user.value == null ? null : getHitokoto(user.value.id));
 
 function showMenu(ev: PointerEvent) {
 	if (user.value == null) return;
@@ -204,6 +210,11 @@ onMounted(() => {
 	display: block;
 	font-size: 0.8em;
 	opacity: 0.7;
+}
+
+.hitokoto {
+	margin-top: 10px;
+	font-size: 0.85em;
 }
 
 .description {

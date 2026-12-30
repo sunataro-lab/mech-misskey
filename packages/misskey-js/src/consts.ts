@@ -190,6 +190,7 @@ export const moderationLogTypes = [
 	'deleteGalleryPost',
 	'deleteChatRoom',
 	'updateProxyAccountDescription',
+	'deleteHitokoto',
 ] as const;
 
 export const rolePolicies = [
@@ -537,5 +538,11 @@ export type ModerationLogPayloads = {
 	updateProxyAccountDescription: {
 		before: string | null;
 		after: string | null;
-	}
+	};
+	// Mech-Misskey で追加
+	deleteHitokoto: {
+		userId: string;
+		userUsername: string;
+		userHost: string | null;
+	};
 };

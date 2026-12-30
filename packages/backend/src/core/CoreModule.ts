@@ -78,6 +78,7 @@ import { ChannelFollowingService } from './ChannelFollowingService.js';
 import { ChatService } from './ChatService.js';
 import { RegistryApiService } from './RegistryApiService.js';
 import { ReversiService } from './ReversiService.js';
+import { MechHitokotoService } from './MechHitokotoService.js';
 import { MechMokumokuService } from './MechMokumokuService.js';
 import { PageService } from './PageService.js';
 
@@ -231,6 +232,7 @@ const $ChannelMutingService: Provider = { provide: 'ChannelMutingService', useEx
 const $ChatService: Provider = { provide: 'ChatService', useExisting: ChatService };
 const $RegistryApiService: Provider = { provide: 'RegistryApiService', useExisting: RegistryApiService };
 const $ReversiService: Provider = { provide: 'ReversiService', useExisting: ReversiService };
+const $MechHitokotoService: Provider = { provide: 'MechHitokotoService', useExisting: MechHitokotoService };
 const $MechMokumokuService: Provider = { provide: 'MechMokumokuService', useExisting: MechMokumokuService };
 const $PageService: Provider = { provide: 'PageService', useExisting: PageService };
 
@@ -385,6 +387,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		ChatService,
 		RegistryApiService,
 		ReversiService,
+		MechHitokotoService,
 		MechMokumokuService,
 		PageService,
 
@@ -537,6 +540,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$ChatService,
 		$RegistryApiService,
 		$ReversiService,
+		$MechHitokotoService,
 		$MechMokumokuService,
 		$PageService,
 
@@ -689,6 +693,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		ChatService,
 		RegistryApiService,
 		ReversiService,
+		MechHitokotoService,
 		MechMokumokuService,
 		PageService,
 
@@ -839,6 +844,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$ChatService,
 		$RegistryApiService,
 		$ReversiService,
+		$MechHitokotoService,
 		$MechMokumokuService,
 		$PageService,
 

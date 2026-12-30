@@ -73,6 +73,9 @@ import type {
 	AdminInviteCreateResponse,
 	AdminInviteListRequest,
 	AdminInviteListResponse,
+	AdminMechHitokotoDeleteRequest,
+	AdminMechHitokotoShowRequest,
+	AdminMechHitokotoShowResponse,
 	AdminMetaResponse,
 	AdminPromoCreateRequest,
 	AdminQueueClearRequest,
@@ -481,6 +484,11 @@ import type {
 	InviteLimitResponse,
 	InviteListRequest,
 	InviteListResponse,
+	MechHitokotoListResponse,
+	MechHitokotoShowRequest,
+	MechHitokotoShowResponse,
+	MechHitokotoUpdateRequest,
+	MechHitokotoUpdateResponse,
 	MechMokumokuPingRequest,
 	MechMokumokuPingResponse,
 	MechMokumokuShowResponse,
@@ -721,6 +729,8 @@ export type Endpoints = {
 	'admin/get-user-ips': { req: AdminGetUserIpsRequest; res: AdminGetUserIpsResponse };
 	'admin/invite/create': { req: AdminInviteCreateRequest; res: AdminInviteCreateResponse };
 	'admin/invite/list': { req: AdminInviteListRequest; res: AdminInviteListResponse };
+	'admin/mech/hitokoto/delete': { req: AdminMechHitokotoDeleteRequest; res: EmptyResponse };
+	'admin/mech/hitokoto/show': { req: AdminMechHitokotoShowRequest; res: AdminMechHitokotoShowResponse };
 	'admin/meta': { req: EmptyRequest; res: AdminMetaResponse };
 	'admin/promo/create': { req: AdminPromoCreateRequest; res: EmptyResponse };
 	'admin/queue/clear': { req: AdminQueueClearRequest; res: EmptyResponse };
@@ -989,6 +999,10 @@ export type Endpoints = {
 	'invite/delete': { req: InviteDeleteRequest; res: EmptyResponse };
 	'invite/limit': { req: EmptyRequest; res: InviteLimitResponse };
 	'invite/list': { req: InviteListRequest; res: InviteListResponse };
+	'mech/hitokoto/delete': { req: EmptyRequest; res: EmptyResponse };
+	'mech/hitokoto/list': { req: EmptyRequest; res: MechHitokotoListResponse };
+	'mech/hitokoto/show': { req: MechHitokotoShowRequest; res: MechHitokotoShowResponse };
+	'mech/hitokoto/update': { req: MechHitokotoUpdateRequest; res: MechHitokotoUpdateResponse };
 	'mech/mokumoku/leave': { req: EmptyRequest; res: EmptyResponse };
 	'mech/mokumoku/ping': { req: MechMokumokuPingRequest; res: MechMokumokuPingResponse };
 	'mech/mokumoku/show': { req: EmptyRequest; res: MechMokumokuShowResponse };

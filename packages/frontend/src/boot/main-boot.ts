@@ -31,6 +31,7 @@ import { updateCurrentAccount } from '@/accounts.js';
 import { unisonReload } from '@/utility/unison-reload.js';
 import { isBirthday } from '@/utility/is-birthday.js';
 import { preloadSignedInComponents } from '@/utility/preloaded-component.js';
+import { startHitokoto } from '@/utility/mech-hitokoto.js';
 
 async function loadRootComponent(): Promise<Component> {
 	let uiStyle = ui;
@@ -111,6 +112,9 @@ export async function mainBoot() {
 	}
 
 	if ($i) {
+		// Mech-Misskey: 24 時間のひとこと
+		startHitokoto();
+
 		store.loaded.then(async () => {
 			if (store.s.accountSetupWizard !== -1) {
 				const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkUserSetupDialog.vue')), {}, {

@@ -8,6 +8,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkImgWithBlurhash v-if="prefer.s.enableHighQualityImagePlaceholders" :class="$style.inner" :src="url" :hash="user.avatarBlurhash" :cover="true" :onlyAvgColor="true"/>
 	<img v-else :class="$style.inner" :src="url" alt="" decoding="async" style="pointer-events: none;"/>
 	<MkUserOnlineIndicator v-if="indicator" :class="$style.indicator" :user="user"/>
+	<!-- Mech-Misskey: ひとことがある印。意味は、小窓やプロフィールの吹き出しで読める -->
+	<span v-if="marked" :class="$style.hitokoto" aria-hidden="true"></span>
 	<div v-if="user.isCat" :class="[$style.ears]">
 		<div :class="$style.earLeft">
 			<div v-if="false" :class="$style.layer">
@@ -53,6 +55,7 @@ import { acct, userPage } from '@@/js/user.js';
 import MkUserOnlineIndicator from '@/components/MkUserOnlineIndicator.vue';
 import { prefer } from '@/preferences.js';
 import { getSmallAvatarUrl } from '@/utility/small-icon.js';
+import { hasHitokotoMark } from '@/utility/mech-hitokoto.js';
 
 const animation = ref(prefer.s.animation);
 const squareAvatars = ref(prefer.s.squareAvatars);
@@ -69,6 +72,7 @@ const props = withDefaults(defineProps<{
 	small?: boolean;
 	decorations?: DecorationEditorDecoration[];
 	forceShowDecoration?: boolean;
+	noHitokoto?: boolean;
 }>(), {
 	target: null,
 	link: false,
@@ -77,6 +81,7 @@ const props = withDefaults(defineProps<{
 	small: false,
 	decorations: undefined,
 	forceShowDecoration: false,
+	noHitokoto: false,
 });
 
 const emit = defineEmits<{
@@ -88,6 +93,9 @@ const showDecoration = props.forceShowDecoration || prefer.s.showAvatarDecoratio
 const bound = computed(() => props.link
 	? { to: userPage(props.user), target: props.target }
 	: {});
+
+// Mech-Misskey: 自分の印が変わったときだけ描き直すように、真偽にしてから使う
+const marked = computed(() => !props.noHitokoto && hasHitokotoMark(props.user.id));
 
 const url = computed(() => {
 	const avatarUrl = props.small ? getSmallAvatarUrl(props.user.avatarUrl) : props.user.avatarUrl;
@@ -194,6 +202,20 @@ watch(() => props.user.avatarBlurhash, () => {
 	left: 0;
 	width: 20%;
 	height: 20%;
+}
+
+.hitokoto {
+	position: absolute;
+	z-index: 2;
+	top: 0;
+	right: 0;
+	width: 24%;
+	height: 24%;
+	box-sizing: border-box;
+	background: var(--MI_THEME-accent);
+	border: solid 1.5px var(--MI_THEME-panel);
+	border-radius: 50% 50% 50% 15%;
+	pointer-events: none;
 }
 
 .square {

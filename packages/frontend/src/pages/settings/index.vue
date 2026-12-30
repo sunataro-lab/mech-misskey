@@ -51,9 +51,12 @@ import { enableAutoBackup, getPreferencesProfileMenu } from '@/preferences/utili
 import { store } from '@/store.js';
 import { signout } from '@/signout.js';
 import { genSearchIndexes } from '@/utility/inapp-search.js';
+import { isHitokotoAvailable } from '@/utility/mech-hitokoto.js';
 import { enableStoragePersistence, getStoragePersistenceStatusRef, storagePersistenceSupported, skipStoragePersistence } from '@/utility/storage.js';
 
-const searchIndex = await import('search-index:settings').then(({ searchIndexes }) => genSearchIndexes(searchIndexes));
+// ひとこと（Mech-Misskey で追加）が使えないサーバーでは、その設定を検索に出さない
+const searchIndex = (await import('search-index:settings').then(({ searchIndexes }) => genSearchIndexes(searchIndexes)))
+	.filter(item => isHitokotoAvailable.value || !item.keywords.includes('hitokoto'));
 
 const storagePersisted = await getStoragePersistenceStatusRef();
 

@@ -192,6 +192,7 @@ import { prefer } from '@/preferences.js';
 import MkFeatureBanner from '@/components/MkFeatureBanner.vue';
 import { Paginator } from '@/utility/paginator.js';
 import { suggestReload } from '@/utility/reload-suggest.js';
+import { discardHitokoto } from '@/utility/mech-hitokoto.js';
 
 const $i = ensureSignin();
 
@@ -236,6 +237,7 @@ async function unmute(user: Misskey.entities.UserDetailed, ev: PointerEvent) {
 		icon: 'ti ti-x',
 		action: async () => {
 			await os.apiWithDialog('mute/delete', { userId: user.id });
+			discardHitokoto(user.id);
 			//role.users = role.users.filter(u => u.id !== user.id);
 		},
 	}], ev.currentTarget ?? ev.target);
@@ -247,6 +249,7 @@ async function unblock(user: Misskey.entities.UserDetailed, ev: PointerEvent) {
 		icon: 'ti ti-x',
 		action: async () => {
 			await os.apiWithDialog('blocking/delete', { userId: user.id });
+			discardHitokoto(user.id);
 			//role.users = role.users.filter(u => u.id !== user.id);
 		},
 	}], ev.currentTarget ?? ev.target);

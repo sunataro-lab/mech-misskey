@@ -124,6 +124,8 @@ export class MetaEntityService {
 			enableServiceWorker: instance.enableServiceWorker,
 
 			translatorAvailable: instance.deeplAuthKey != null,
+			// Mech-Misskey で追加: 24 時間のひとことを使えるか
+			mechHitokotoAvailable: this.config.mechHitokoto.enabled,
 
 			serverRules: instance.serverRules,
 

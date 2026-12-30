@@ -122,6 +122,7 @@ type Source = {
 
 	// ここから Mech-Misskey で追加
 	mechTty?: { enabled?: boolean };
+	mechHitokoto?: { enabled?: boolean };
 	// ここまで Mech-Misskey で追加
 
 	logging?: {
@@ -239,6 +240,8 @@ export type Config = {
 	// ここから Mech-Misskey で追加
 	/** ターミナルで読む文字の画面 (/tty) */
 	mechTty: { enabled: boolean };
+	/** 24 時間のひとこと */
+	mechHitokoto: { enabled: boolean };
 	// ここまで Mech-Misskey で追加
 };
 
@@ -368,6 +371,7 @@ export function loadConfig(): Config {
 		pidFile: config.pidFile,
 		logging: config.logging,
 		mechTty: { enabled: config.mechTty?.enabled !== false },
+		mechHitokoto: { enabled: config.mechHitokoto?.enabled === true },
 	};
 }
 

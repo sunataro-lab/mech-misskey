@@ -47,6 +47,7 @@ import { pleaseLogin } from '@/utility/please-login.js';
 import { $i } from '@/i.js';
 import { prefer } from '@/preferences.js';
 import { haptic } from '@/utility/haptic.js';
+import { discardHitokoto } from '@/utility/mech-hitokoto.js';
 
 const props = withDefaults(defineProps<{
 	user: Misskey.entities.UserDetailed,
@@ -108,6 +109,7 @@ async function onClick() {
 			await misskeyApi('following/delete', {
 				userId: props.user.id,
 			});
+			discardHitokoto(props.user.id);
 		} else if (hasPendingFollowRequestFromYou.value) {
 			const { canceled } = await os.confirm({
 				type: 'question',
@@ -142,6 +144,7 @@ async function onClick() {
 				userId: props.user.id,
 				withReplies: prefer.s.defaultFollowWithReplies,
 			});
+			discardHitokoto(props.user.id);
 			emit('update:user', {
 				...props.user,
 				withReplies: prefer.s.defaultFollowWithReplies,

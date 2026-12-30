@@ -218,6 +218,11 @@ export const packedMetaLiteSchema = {
 			type: 'boolean',
 			optional: false, nullable: false,
 		},
+		// Mech-Misskey で追加
+		mechHitokotoAvailable: {
+			type: 'boolean',
+			optional: false, nullable: false,
+		},
 		sentryForFrontend: {
 			type: 'object',
 			optional: false, nullable: true,

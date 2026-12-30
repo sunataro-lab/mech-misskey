@@ -111,6 +111,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</div>
 					</MkFolder>
 
+					<!-- Mech-Misskey で追加 -->
+					<MkFolder v-if="user.host == null && isHitokotoAvailable">
+						<template #icon><i class="ti ti-message-circle"></i></template>
+						<template #label>{{ i18n.ts._mech._hitokoto.title }}</template>
+						<XMechHitokoto :user="user"/>
+					</MkFolder>
+
 					<MkFolder>
 						<template #icon><i class="ti ti-password"></i></template>
 						<template #label>IP</template>
@@ -233,6 +240,9 @@ import { ensureSignin, iAmAdmin, iAmModerator } from '@/i.js';
 import MkRolePreview from '@/components/MkRolePreview.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import { Paginator } from '@/utility/paginator.js';
+import { isHitokotoAvailable } from '@/utility/mech-hitokoto.js';
+
+const XMechHitokoto = defineAsyncComponent(() => import('@/components/MkMechHitokotoAdmin.vue'));
 
 const $i = ensureSignin();
 

@@ -30,6 +30,7 @@ import { ref } from 'vue';
 import MkButton from '@/components/MkButton.vue';
 import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { discardHitokoto } from '@/utility/mech-hitokoto.js';
 
 const props = defineProps<{
 	user: Misskey.entities.UserDetailed;
@@ -41,6 +42,8 @@ async function follow() {
 	isFollowing.value = true;
 	misskeyApi('following/create', {
 		userId: props.user.id,
+	}).then(() => {
+		discardHitokoto(props.user.id);
 	});
 }
 </script>

@@ -11768,6 +11768,10 @@ export interface Locale extends ILocale {
          */
         "deleteChatRoom": string;
         /**
+         * 24 時間のひとことを削除
+         */
+        "deleteHitokoto": string;
+        /**
          * プロキシアカウントの説明を更新
          */
         "updateProxyAccountDescription": string;
@@ -29535,6 +29539,108 @@ export interface Locale extends ILocale {
              * 丸い面の一部だけを選んでいるようです。面を広げる角度を大きくすると広く選べますが、隣の丸みやテーパーも入ります
              */
             "roundPart": string;
+        };
+        "_hitokoto": {
+            /**
+             * 24 時間のひとこと
+             */
+            "title": string;
+            /**
+             * ひとこと
+             */
+            "text": string;
+            /**
+             * ひとことを書く
+             */
+            "write": string;
+            /**
+             * 書く
+             */
+            "submit": string;
+            /**
+             * いま何をしていますか？
+             */
+            "placeholder": string;
+            /**
+             * 24 時間で消えます
+             */
+            "expiresIn24Hours": string;
+            /**
+             * 残り {n} 字
+             */
+            "remaining": ParameterizedString<"n">;
+            /**
+             * フォロワーだけ
+             */
+            "visibilityFollowers": string;
+            /**
+             * サーバー内の全員
+             */
+            "visibilityEveryone": string;
+            /**
+             * 見えるのは、このサーバーにログインしている人だけです。ほかのサーバーには配信されません。
+             */
+            "visibilityCaption": string;
+            /**
+             * パブリック投稿が許可されていないため、フォロワーだけに見えます。
+             */
+            "cannotPublic": string;
+            /**
+             * ひとことを書きました
+             */
+            "written": string;
+            /**
+             * ひとことを書きました。フォロワーだけに見えます
+             */
+            "writtenForFollowers": string;
+            /**
+             * ひとことを削除しました
+             */
+            "deleted": string;
+            /**
+             * 使用できない言葉が含まれています。
+             */
+            "prohibited": string;
+            /**
+             * 書いている人が上限に達しています。しばらく時間を置いてから再度お試しください。
+             */
+            "full": string;
+            /**
+             * このサーバーでは使えません。
+             */
+            "disabled": string;
+            /**
+             * 移行済みのアカウントでは書けません。
+             */
+            "moved": string;
+            /**
+             * 問題が発生しました。しばらく時間を置いてから再度お試しください。
+             */
+            "failed": string;
+            /**
+             * フォロワーだけ
+             */
+            "followersOnly": string;
+            /**
+             * いまはひとことがありません
+             */
+            "none": string;
+            /**
+             * ひとことを削除
+             */
+            "moderatorDelete": string;
+            /**
+             * このユーザーのひとことを削除しますか？
+             */
+            "moderatorDeleteConfirm": string;
+            /**
+             * タイムラインの上にひとことの一覧を表示
+             */
+            "showList": string;
+            /**
+             * ひとことがある人のアイコンに印を付ける
+             */
+            "showMark": string;
         };
     };
 }
