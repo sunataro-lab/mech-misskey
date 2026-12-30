@@ -7,6 +7,7 @@
 // Worker が使えなければ解かずに知らせる（画面の側で解くと、終わるまで画面が固まり、止めることもできないため）
 
 import CaeSolver from '@/workers/cae-solver?worker';
+import { finishTurn, leaveQueue, takeTurn } from '@/utility/cae-queue.js';
 import type { CaeProgress, CaeRequest, CaeResult, CaeStaticResult } from '@/utility/cae-run.js';
 
 export type CaeJob = {
@@ -17,19 +18,6 @@ export type CaeJob = {
 
 /** 長くかかりすぎたら止める [ms]（順番を待つ時間は入れない） */
 const TIMEOUT = 120_000;
-
-/**
- * 順番を待つ計算（2026.12.0-mech.8）。同時に走らせるのは画面全体で 1 つだけで、あとは押した順に待つ
- * （1 つで数百 MB を使うことがあり、並べて走らせるとスマートフォンで落ちうるため）
- */
-const waiting: (() => void)[] = [];
-let busy = false;
-
-function next(): void {
-	const start = waiting.shift();
-	busy = start != null;
-	start?.();
-}
 
 export function startCae(req: CaeRequest, onProgress?: (p: CaeProgress) => void): CaeJob {
 	if (typeof Worker === 'undefined') {
@@ -55,11 +43,10 @@ export function startCae(req: CaeRequest, onProgress?: (p: CaeProgress) => void)
 		if (stop != null) {
 			// 走っていたもの: 片付けて、次に待っているものを始める
 			stop();
-			next();
+			finishTurn();
 		} else {
 			// 待っていたもの: 列から外す
-			const i = waiting.indexOf(begin);
-			if (i >= 0) waiting.splice(i, 1);
+			leaveQueue(begin);
 		}
 	};
 	const begin = () => {
@@ -89,12 +76,6 @@ export function startCae(req: CaeRequest, onProgress?: (p: CaeProgress) => void)
 		onProgress?.({ p: 0 });
 		w.postMessage(data);
 	};
-	if (busy) {
-		waiting.push(begin);
-		onProgress?.({ p: 0, waiting: true });
-	} else {
-		busy = true;
-		begin();
-	}
+	if (takeTurn(begin)) onProgress?.({ p: 0, waiting: true });
 	return { promise, cancel: () => finish({ ok: false, code: 'cancelled' }) };
 }
