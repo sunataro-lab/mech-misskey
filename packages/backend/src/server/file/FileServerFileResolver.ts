@@ -4,11 +4,21 @@
  */
 
 import * as fs from 'node:fs';
+import { setTimeout } from 'node:timers/promises';
 import type { DriveFilesRepository, MiDriveFile } from '@/models/_.js';
 import { createTemp } from '@/misc/create-temp.js';
 import type { DownloadService } from '@/core/DownloadService.js';
 import type { FileInfoService } from '@/core/FileInfoService.js';
 import type { InternalStorageService } from '@/core/InternalStorageService.js';
+import { HostDownloadLimiter } from './HostDownloadLimiter.js';
+import { isConnectionFailure } from './download-error.js';
+
+/** 1 ホストあたりの、同時にダウンロードする数 */
+const MAX_CONCURRENT_DOWNLOADS_PER_HOST = 16;
+/** ダウンロードの順番を待つ時間の上限 */
+const MAX_DOWNLOAD_WAIT_MS = 60 * 1000;
+/** 接続の失敗をやり直す前に待つ時間 */
+const CONNECTION_RETRY_DELAY_MS = 200;
 
 export type DownloadedFileResult = {
 	kind: 'downloaded';
@@ -44,6 +54,8 @@ export type FileResolveResult =
 	};
 
 export class FileServerFileResolver {
+	private readonly downloadLimiter = new HostDownloadLimiter(MAX_CONCURRENT_DOWNLOADS_PER_HOST, MAX_DOWNLOAD_WAIT_MS);
+
 	constructor(
 		private driveFilesRepository: DriveFilesRepository,
 		private fileInfoService: FileInfoService,
@@ -52,10 +64,9 @@ export class FileServerFileResolver {
 	) {}
 
 	public async downloadAndDetectTypeFromUrl(url: string): Promise<DownloadedFileResult> {
-		const [path, cleanup] = await createTemp();
+		// リダイレクトされる場合も、頼まれた URL のホストで数える
+		const { path, cleanup, filename } = await this.downloadLimiter.run(new URL(url).host, () => this.downloadToTemp(url));
 		try {
-			const { filename } = await this.downloadService.downloadUrl(url, path);
-
 			const { mime, ext } = await this.fileInfoService.detectType(path);
 
 			return {
@@ -68,6 +79,29 @@ export class FileServerFileResolver {
 			cleanup();
 			throw e;
 		}
+	}
+
+	/** 待っている間にファイルを開いたままにしないよう、一時ファイルは順番が来てから作る */
+	private async downloadToTemp(url: string): Promise<{ path: string; cleanup: () => void; filename: string }> {
+		const [path, cleanup] = await createTemp();
+		try {
+			const { filename } = await this.downloadWithRetry(url, path);
+			return { path, cleanup, filename };
+		} catch (e) {
+			cleanup();
+			throw e;
+		}
+	}
+
+	/** 接続の失敗だけ、1 回やり直す */
+	private async downloadWithRetry(url: string, path: string): Promise<{ filename: string }> {
+		try {
+			return await this.downloadService.downloadUrl(url, path);
+		} catch (e) {
+			if (!isConnectionFailure(e)) throw e;
+		}
+		await setTimeout(CONNECTION_RETRY_DELAY_MS);
+		return await this.downloadService.downloadUrl(url, path);
 	}
 
 	public async resolveFileByAccessKey(key: string): Promise<FileResolveResult> {
