@@ -28,6 +28,7 @@ import { isAxisym, signedArea } from '@/utility/cae-model.js';
 import type { CaeModel } from '@/utility/cae-model.js';
 import { viewBox } from '@/utility/cae-edit.js';
 import type { CaeQuantity } from '@/utility/cae-presets.js';
+import { caeColor } from '@/utility/cae-color.js';
 import { SAFETY_MAX, nearestNode, safetyFactor } from '@/utility/cae-export.js';
 import { fmt } from '@/utility/mech-expr.js';
 import { niceLength, rangeTicks } from '@/utility/scale-bar.js';
@@ -68,16 +69,6 @@ const emit = defineEmits<{
 
 const rootEl = useTemplateRef('rootEl');
 const canvasEl = useTemplateRef('canvasEl');
-
-/** 値の色（青 → 水色 → 緑 → 黄 → 赤） */
-function colorOf(t: number): string {
-	const stops = [[48, 18, 200], [30, 150, 230], [60, 200, 100], [240, 210, 40], [220, 40, 30]];
-	const x = Math.max(0, Math.min(1, t)) * (stops.length - 1);
-	const i = Math.min(stops.length - 2, Math.floor(x));
-	const f = x - i;
-	const c = stops[i].map((v, k) => Math.round(v + (stops[i + 1][k] - v) * f));
-	return `rgb(${c[0]},${c[1]},${c[2]})`;
-}
 
 /** 要素ごとに塗る値（2026.12.0-mech.8）。あれば、節点の値の代わりに使う */
 const elementValues = computed((): Float64Array | null => (props.scalar == null && props.show === 'error' ? props.element ?? null : null));
@@ -395,11 +386,11 @@ function draw() {
 					const d = Math.max(0, Math.min(1, props.density[el]));
 					ctx.fillStyle = `rgba(${Math.round(30 + 200 * (1 - d))},${Math.round(30 + 200 * (1 - d))},${Math.round(40 + 200 * (1 - d))},${0.15 + 0.85 * d})`;
 				} else if (ev != null && r != null) {
-					ctx.fillStyle = colorOf(r[1] > 0 ? ev[el] / r[1] : 0);
+					ctx.fillStyle = caeColor(r[1] > 0 ? ev[el] / r[1] : 0);
 				} else if (v != null && r != null) {
 					// 幅が 0（一様）なら、0（熱流束が無い）はいちばん低い色、ほかは真ん中の色
 					const t = r[1] > r[0] ? ((v[nodes[a]] + v[nodes[b]] + v[nodes[c]]) / 3 - r[0]) / (r[1] - r[0]) : r[0] === 0 ? 0 : 0.5;
-					ctx.fillStyle = colorOf(reversed.value ? 1 - t : t);
+					ctx.fillStyle = caeColor(reversed.value ? 1 - t : t);
 				} else {
 					ctx.fillStyle = 'rgba(128,128,128,0.18)';
 				}

@@ -7,6 +7,7 @@
 // 頂点をまとめ、辺が閉じているか・向きがそろっているか・自分と交わらないかを確かめる。直すことはしない。
 // 三角形の番号は、もとのファイルの順（つぶれた三角形を除く前）で外に見せる
 
+import { crossingPairs } from '@/utility/cae3/crossing.js';
 import { CAE3_LIMITS } from '@/utility/cae3/limits.js';
 
 /** STL の単位と、1 単位が何 mm か（STL には単位が無いので、必ず選んでもらう） */
@@ -33,16 +34,19 @@ export type Cae3Shape = {
 	hi: Vec3;
 	/** 符号付きの体積 [mm³]（面が外を向いていれば正） */
 	volume: number;
+	/** ファイルの座標の 1 が何 mm か */
+	scale: number;
 };
 
 /** 形の困った所。at は場所 [mm]、triangles はもとのファイルの番号（どちらも多くて 50 個） */
 export type Cae3ShapeProblem = {
 	/**
-	 * empty = 体積の無い形、size = 大きさが範囲の外、open = 閉じていない辺がある、flipped = 向きがそろっていない・全部が裏返し、
+	 * empty = 体積の無い形、size = 大きさが範囲の外、open = 閉じていない辺がある、
+	 * flipped = 向きがそろっていない・全部が裏返し・裏返った部品が形の外か空洞の中にある、
 	 * intersect = 自分と交わる・重なる、bodies = 部品が 2 つ以上ある
 	 */
 	code: 'empty' | 'size' | 'open' | 'flipped' | 'intersect' | 'bodies';
-	/** 見つかった数（open・flipped は辺、intersect は三角形の組、bodies は部品） */
+	/** 見つかった数（open は辺、flipped は辺か裏返った部品、intersect は三角形の組、bodies は部品） */
 	count: number;
 	at: Vec3[];
 	triangles: number[];
@@ -130,7 +134,7 @@ function weldNear(vertices: Float64Array, index: Int32Array, tol: number): { ver
 	return { vertices: Float64Array.from(out), index: index.map(v => map[v]) };
 }
 
-function assemble(vertices: Float64Array, index: Int32Array): Cae3Shape {
+function assemble(vertices: Float64Array, index: Int32Array, scale: number): Cae3Shape {
 	const total = index.length / 3;
 	const fromOrigin = new Int32Array(total).fill(-1);
 	const origin = new Int32Array(total);
@@ -165,21 +169,27 @@ function assemble(vertices: Float64Array, index: Int32Array): Cae3Shape {
 		area[t] = len / 2;
 		normal[3 * t] = nx / len; normal[3 * t + 1] = ny / len; normal[3 * t + 2] = nz / len;
 	}
-	return { vertices, tri: tri.slice(0, 3 * nt), origin: origin.slice(0, nt), fromOrigin, normal, area, lo, hi, volume };
+	return { vertices, tri: tri.slice(0, 3 * nt), origin: origin.slice(0, nt), fromOrigin, normal, area, lo, hi, volume, scale };
 }
 
-/** 辺ごとに、向きの順・逆の三角形を数えて、合わない辺を集める */
-function edgeProblem(s: Cae3Shape): Cae3ShapeProblem | null {
+/** 辺（三角形の番号 × 3 + 何番目の辺か）を、同じ頂点 2 つのものが隣り合うように並べる */
+type Edges = { key: Float64Array; order: Uint32Array };
+
+function sortEdges(s: Cae3Shape): Edges {
 	const nv = s.vertices.length / 3;
 	const nt = s.tri.length / 3;
-	// 辺を（小さい番号, 大きい番号）で並べ、同じ辺をまとめて見る
+	// （小さい番号, 大きい番号）の順
 	const key = new Float64Array(3 * nt);
 	for (let e = 0; e < 3 * nt; e++) {
 		const t = (e / 3) | 0;
 		const a = s.tri[e]; const b = s.tri[3 * t + (e + 1) % 3];
 		key[e] = Math.min(a, b) * nv + Math.max(a, b);
 	}
-	const order = new Uint32Array(3 * nt).map((_, i) => i).sort((p, q) => key[p] - key[q]);
+	return { key, order: new Uint32Array(3 * nt).map((_, i) => i).sort((p, q) => key[p] - key[q]) };
+}
+
+/** 辺ごとに、向きの順・逆の三角形を数えて、合わない辺を集める */
+function edgeProblem(s: Cae3Shape, { key, order }: Edges = sortEdges(s)): Cae3ShapeProblem | null {
 	const open: number[] = [];
 	const flipped: number[] = [];
 	for (let i = 0; i < order.length;) {
@@ -207,9 +217,20 @@ function edgeProblem(s: Cae3Shape): Cae3ShapeProblem | null {
 	};
 }
 
-/** 頂点でつながる三角形のまとまりごとの、符号付きの体積 */
-function shells(s: Cae3Shape): { volume: number; tri: number }[] {
-	const parent = new Int32Array(s.vertices.length / 3).map((_, i) => i);
+/** 三角形のまとまり 1 つ。符号付きの体積・面積・最初の三角形・いちばん広い三角形 */
+type Shell = { volume: number; area: number; tri: number; wide: number };
+
+/** 同じ辺のまわりで、これより向きが近い [rad] 三角形は、重なっているとみなす */
+const SAME_PLANE = 1e-5;
+
+/**
+ * 辺でつながる三角形のまとまりに分ける。3 枚以上が集まる辺では、間に中身がある 2 枚どうしをつなぐので、
+ * 頂点だけ・辺 1 本だけで触れる形どうしは、別のまとまりになる。
+ * 辺のまわりで中身が重なっていれば、その三角形の組（doubled）も返す
+ */
+function shells(s: Cae3Shape, { key, order }: Edges): { list: Shell[]; of: Int32Array; doubled: [number, number][] } {
+	const nt = s.tri.length / 3;
+	const parent = new Int32Array(nt).map((_, i) => i);
 	const root = (i: number) => {
 		while (parent[i] !== i) {
 			parent[i] = parent[parent[i]];
@@ -217,115 +238,113 @@ function shells(s: Cae3Shape): { volume: number; tri: number }[] {
 		}
 		return i;
 	};
-	const nt = s.tri.length / 3;
-	for (let t = 0; t < nt; t++) {
-		const a = root(s.tri[3 * t]);
-		parent[root(s.tri[3 * t + 1])] = a;
-		parent[root(s.tri[3 * t + 2])] = root(a);
-	}
-	const out = new Map<number, { volume: number; tri: number }>();
+	const doubled: [number, number][] = [];
 	const v = s.vertices;
-	for (let t = 0; t < nt; t++) {
-		const r = root(s.tri[3 * t]);
-		let o = out.get(r);
-		if (o == null) out.set(r, o = { volume: 0, tri: t });
-		const a = 3 * s.tri[3 * t];
-		o.volume += s.area[t] / 3 * (s.normal[3 * t] * (v[a] - s.lo[0]) + s.normal[3 * t + 1] * (v[a + 1] - s.lo[1]) + s.normal[3 * t + 2] * (v[a + 2] - s.lo[2]));
-	}
-	return [...out.values()];
-}
-
-/** 線分 p–q が三角形 t の内側を貫くか（端や縁に触れるだけなら false） */
-function pierces(s: Cae3Shape, p: number, q: number, t: number): boolean {
-	const v = s.vertices;
-	const a = 3 * s.tri[3 * t]; const b = 3 * s.tri[3 * t + 1]; const c = 3 * s.tri[3 * t + 2];
-	const nx = s.normal[3 * t]; const ny = s.normal[3 * t + 1]; const nz = s.normal[3 * t + 2];
-	const dp = nx * (v[p] - v[a]) + ny * (v[p + 1] - v[a + 1]) + nz * (v[p + 2] - v[a + 2]);
-	const dq = nx * (v[q] - v[a]) + ny * (v[q + 1] - v[a + 1]) + nz * (v[q + 2] - v[a + 2]);
-	const eps = 1e-6 * Math.sqrt(s.area[t]);
-	if (!((dp > eps && dq < -eps) || (dp < -eps && dq > eps))) return false;
-	const k = dp / (dp - dq);
-	const x = v[p] + k * (v[q] - v[p]); const y = v[p + 1] + k * (v[q + 1] - v[p + 1]); const z = v[p + 2] + k * (v[q + 2] - v[p + 2]);
-	const lim = 2e-6 * s.area[t];
-	for (const [i, j] of [[a, b], [b, c], [c, a]]) {
-		const ex = v[j] - v[i]; const ey = v[j + 1] - v[i + 1]; const ez = v[j + 2] - v[i + 2];
-		const wx = x - v[i]; const wy = y - v[i + 1]; const wz = z - v[i + 2];
-		if (nx * (ey * wz - ez * wy) + ny * (ez * wx - ex * wz) + nz * (ex * wy - ey * wx) <= lim) return false;
-	}
-	return true;
-}
-
-/** 2 つの三角形が、共有する頂点・辺のほかで交わるか */
-function trianglesCross(s: Cae3Shape, t: number, u: number): boolean {
-	let shared = 0;
-	for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) if (s.tri[3 * t + i] === s.tri[3 * u + j]) shared++;
-	if (shared >= 2) return false;
-	for (const [a, b] of [[t, u], [u, t]]) {
-		for (let e = 0; e < 3; e++) {
-			const p = s.tri[3 * a + e]; const q = s.tri[3 * a + (e + 1) % 3];
-			if (shared === 1 && (s.tri.subarray(3 * b, 3 * b + 3).includes(p) || s.tri.subarray(3 * b, 3 * b + 3).includes(q))) continue;
-			if (pierces(s, 3 * p, 3 * q, b)) return true;
-		}
-	}
-	return false;
-}
-
-/** 自分と交わる三角形の組を探す（粗い格子に入れて、同じ升のものだけを比べる） */
-function crossing(s: Cae3Shape): Cae3ShapeProblem | null {
-	const nt = s.tri.length / 3;
-	const size = [0, 1, 2].map(d => s.hi[d] - s.lo[d]);
-	// 升は、三角形 1 つあたりおよそ 1 個
-	const total = Math.max(8, Math.min(2e5, nt));
-	const h = Math.cbrt(size[0] * size[1] * size[2] / total) || Math.max(...size) / 32;
-	const n = size.map(v => Math.max(1, Math.min(128, Math.ceil(v / h))));
-	const range = new Int32Array(6 * nt);
-	const start = new Int32Array(n[0] * n[1] * n[2] + 1);
-	const eachCell = (t: number, f: (cell: number) => void) => {
-		const r = 6 * t;
-		for (let k = range[r + 4]; k <= range[r + 5]; k++) for (let j = range[r + 2]; j <= range[r + 3]; j++) for (let i = range[r]; i <= range[r + 1]; i++) f(i + n[0] * (j + n[1] * k));
+	/** 辺 e のまわりの向きと、向きの増える側に中身があるか */
+	const around = (e: number, u: number[]) => {
+		const t = (e / 3) | 0;
+		const a = s.tri[e]; const b = s.tri[3 * t + (e + 1) % 3]; const c = 3 * s.tri[3 * t + (e + 2) % 3];
+		const lo = 3 * Math.min(a, b); const hi = 3 * Math.max(a, b);
+		const d = [v[hi] - v[lo], v[hi + 1] - v[lo + 1], v[hi + 2] - v[lo + 2]];
+		const l2 = d[0] ** 2 + d[1] ** 2 + d[2] ** 2;
+		const w = [v[c] - v[lo], v[c + 1] - v[lo + 1], v[c + 2] - v[lo + 2]];
+		const k = (w[0] * d[0] + w[1] * d[1] + w[2] * d[2]) / l2;
+		for (let q = 0; q < 3; q++) w[q] -= k * d[q];
+		if (u.length === 0) u.push(...w);
+		const side = d[0] * (u[1] * w[2] - u[2] * w[1]) + d[1] * (u[2] * w[0] - u[0] * w[2]) + d[2] * (u[0] * w[1] - u[1] * w[0]);
+		return { t, turn: Math.atan2(side / Math.sqrt(l2), u[0] * w[0] + u[1] * w[1] + u[2] * w[2]), opens: a > b };
 	};
-	for (let t = 0; t < nt; t++) {
-		for (let d = 0; d < 3; d++) {
-			const p = [0, 1, 2].map(i => s.vertices[3 * s.tri[3 * t + i] + d]);
-			const w = size[d] / n[d] || 1;
-			range[6 * t + 2 * d] = Math.max(0, Math.min(n[d] - 1, Math.floor((Math.min(...p) - s.lo[d]) / w)));
-			range[6 * t + 2 * d + 1] = Math.max(0, Math.min(n[d] - 1, Math.floor((Math.max(...p) - s.lo[d]) / w)));
-		}
-		if (s.area[t] > 0) eachCell(t, c => { start[c + 1]++; });
-	}
-	for (let c = 0; c < start.length - 1; c++) start[c + 1] += start[c];
-	const fill = start.slice();
-	const list = new Int32Array(start[start.length - 1]);
-	for (let t = 0; t < nt; t++) if (s.area[t] > 0) eachCell(t, c => { list[fill[c]++] = t; });
-	const box = new Float64Array(6 * nt);
-	for (let t = 0; t < nt; t++) for (let d = 0; d < 3; d++) {
-		const p = [0, 1, 2].map(i => s.vertices[3 * s.tri[3 * t + i] + d]);
-		box[6 * t + 2 * d] = Math.min(...p); box[6 * t + 2 * d + 1] = Math.max(...p);
-	}
-	const pairs: [number, number][] = [];
-	const seen = new Set<number>();
-	for (let c = 0; c < start.length - 1 && pairs.length < MAX_PLACES; c++) {
-		for (let i = start[c]; i < start[c + 1]; i++) {
-			const t = list[i];
-			for (let j = i + 1; j < start[c + 1]; j++) {
-				const u = list[j];
-				const a = 6 * t; const b = 6 * u;
-				if (box[a] > box[b + 1] || box[b] > box[a + 1] || box[a + 2] > box[b + 3] || box[b + 2] > box[a + 3] || box[a + 4] > box[b + 5] || box[b + 4] > box[a + 5]) continue;
-				if (!trianglesCross(s, t, u)) continue;
-				const id = t * nt + u;
-				if (!seen.has(id)) {
-					seen.add(id);
-					pairs.push([t, u]);
-				}
+	for (let i = 0; i < order.length;) {
+		let j = i + 1;
+		while (j < order.length && key[order[j]] === key[order[i]]) j++;
+		if (j - i === 2) {
+			parent[root((order[i + 1] / 3) | 0)] = root((order[i] / 3) | 0);
+		} else if (Array.from(order.subarray(i, j)).every(e => s.area[(e / 3) | 0] > 0)) {
+			const u: number[] = [];
+			const fan = Array.from(order.subarray(i, j), e => around(e, u)).sort((p, q) => p.turn - q.turn);
+			// 切れ目（−180° と 180°）が、同じ向きの三角形の間に来ないようにする
+			for (const p of fan) if (p.turn > Math.PI - SAME_PLANE) p.turn -= 2 * Math.PI;
+			fan.sort((p, q) => p.turn - q.turn);
+			const n = fan.length;
+			const tied = (k: number) => fan[(k + 1) % n].turn - fan[k % n].turn < SAME_PLANE && (k + 1) % n !== 0;
+			// 重なる相手のない三角形から始める。向きが同じ所では、手前が中身なら閉じるほうを、そうでなければ開くほうを先にする。
+			// 全部に重なる相手がいる（2 つの面が続いて重なる）なら、同じ面の続きどうしがつながるように、いつも閉じるほうを先にする
+			let lone = 0;
+			while (lone < n && (tied(lone) || tied(lone + n - 1))) lone++;
+			let inside = true;
+			for (let k = lone === n ? 0 : lone, m = 0; m < n; k++, m++) {
+				if (tied(k) && fan[k % n].opens !== fan[(k + 1) % n].opens && fan[k % n].opens === (lone === n || inside)) [fan[k % n], fan[(k + 1) % n]] = [fan[(k + 1) % n], fan[k % n]];
+				inside = fan[k % n].opens;
+			}
+			const first = fan.findIndex(p => p.opens);
+			for (let k = 0; k < n; k += 2) {
+				const [p, q] = [fan[(first + k + n) % n], fan[(first + k + 1 + n) % n]];
+				if (p.opens && !q.opens) parent[root(p.t)] = root(q.t); else doubled.push([p.t, q.t]);
 			}
 		}
+		i = j;
 	}
+	const at = new Map<number, number>();
+	const list: Shell[] = [];
+	const of = new Int32Array(nt);
+	for (let t = 0; t < nt; t++) {
+		const r = root(t);
+		let k = at.get(r);
+		if (k == null) {
+			at.set(r, k = list.length);
+			list.push({ volume: 0, area: 0, tri: t, wide: t });
+		}
+		of[t] = k;
+		const o = list[k];
+		const a = 3 * s.tri[3 * t];
+		o.volume += s.area[t] / 3 * (s.normal[3 * t] * (v[a] - s.lo[0]) + s.normal[3 * t + 1] * (v[a + 1] - s.lo[1]) + s.normal[3 * t + 2] * (v[a + 2] - s.lo[2]));
+		o.area += s.area[t];
+		if (s.area[t] > s.area[o.wide]) o.wide = t;
+	}
+	return { list, of, doubled };
+}
+
+/**
+ * 空洞（体積が負のまとまり）のうち、中身の中に無いもの。形の外にある裏返った形と、空洞の中の空洞が当たる。
+ * 空洞の面の上の点から +z へ直線を引き、通り抜ける面の向きを数える。空洞がとても多ければ見ない（格子に埋め込むときに、中と外の答えが割れて分かる）
+ */
+function strayCavities(s: Cae3Shape, list: Shell[], of: Int32Array): Shell[] {
+	const v = s.vertices;
+	const size = Math.max(s.hi[0] - s.lo[0], s.hi[1] - s.lo[1], s.hi[2] - s.lo[2]);
+	if (list.length * of.length > 5e7) return [];
+	return list.filter((o, k) => {
+		if (!(o.volume < 0)) return false;
+		const [x, y, z] = triangleCenter(s, o.wide);
+		let depth = 0;
+		for (let t = 0; t < of.length; t++) {
+			if (of[t] === k || s.normal[3 * t + 2] === 0) continue;
+			let inside = false;
+			for (let e = 0; e < 3; e++) {
+				// 隣の三角形と答えがそろうよう、いつも番号の小さい頂点から数える
+				const p = s.tri[3 * t + e]; const q = s.tri[3 * t + (e + 1) % 3];
+				const a = 3 * Math.min(p, q); const b = 3 * Math.max(p, q);
+				if ((v[a + 1] > y) !== (v[b + 1] > y) && x < v[a] + (v[b] - v[a]) * ((y - v[a + 1]) / (v[b + 1] - v[a + 1]))) inside = !inside;
+			}
+			if (!inside) continue;
+			const a = 3 * s.tri[3 * t];
+			const h = v[a + 2] - (s.normal[3 * t] * (x - v[a]) + s.normal[3 * t + 1] * (y - v[a + 1])) / s.normal[3 * t + 2];
+			// 点の上にちょうど乗る面があれば、外側の面に触れる空洞。通り抜けるかどうかは決めない
+			if (Math.abs(h - z) <= 1e-6 * size) return false;
+			if (h > z) depth += Math.sign(s.normal[3 * t + 2]);
+		}
+		return depth !== 1;
+	});
+}
+
+/** 自分と交わる三角形の組を探す */
+function crossing(s: Cae3Shape): Cae3ShapeProblem | null {
+	const pairs = crossingPairs(s, MAX_PLACES);
 	if (pairs.length === 0) return null;
 	return {
 		code: 'intersect',
 		count: pairs.length,
-		at: pairs.slice(0, MAX_PLACES).map(([t]) => triangleCenter(s, t)),
-		triangles: [...new Set(pairs.slice(0, MAX_PLACES).flatMap(([t, u]) => [s.origin[t], s.origin[u]]))],
+		at: pairs.map(([t]) => triangleCenter(s, t)),
+		triangles: [...new Set(pairs.flatMap(([t, u]) => [s.origin[t], s.origin[u]]))],
 	};
 }
 
@@ -335,14 +354,15 @@ export function triangleCenter(s: Cae3Shape, t: number): Vec3 {
 
 /** 三角形の列（readStlTriangles の形）から形を作る。確かめは shapeProblem で別にする */
 export function buildShape(triangles: ArrayLike<number>, unit: Cae3Unit): Cae3Shape {
-	const exact = weldExact(triangles, CAE3_UNITS[unit]);
-	const shape = assemble(exact.vertices, exact.index);
+	const scale = CAE3_UNITS[unit];
+	const exact = weldExact(triangles, scale);
+	const shape = assemble(exact.vertices, exact.index, scale);
 	if (shape.tri.length === 0 || edgeProblem(shape)?.code !== 'open') return shape;
 	// 単精度の最後の桁だけがずれて開いているのかもしれないので、その幅でまとめ直す
 	let far = 0;
 	for (const v of exact.vertices) far = Math.max(far, Math.abs(v));
 	const near = weldNear(exact.vertices, exact.index, Math.max(4e-7 * far, 1e-6 * Math.max(...shape.hi.map((v, d) => v - shape.lo[d]))));
-	return assemble(near.vertices, near.index);
+	return assemble(near.vertices, near.index, scale);
 }
 
 /**
@@ -354,14 +374,22 @@ export function shapeProblem(s: Cae3Shape, quick = false): Cae3ShapeProblem | nu
 	if (s.tri.length === 0) return plain('empty');
 	const size = Math.max(s.hi[0] - s.lo[0], s.hi[1] - s.lo[1], s.hi[2] - s.lo[2]);
 	if (!(size >= CAE3_LIMITS.sizeMin && size <= CAE3_LIMITS.sizeMax)) return plain('size');
-	const edge = edgeProblem(s);
+	const edges = sortEdges(s);
+	const edge = edgeProblem(s, edges);
 	if (edge != null) return edge;
 	if (Math.abs(s.volume) <= 1e-12 * size ** 3) return plain('empty');
 	if (s.volume < 0) return plain('flipped');
-	const outer = shells(s).filter(o => o.volume > 0);
-	if (outer.length > 1) {
-		return { code: 'bodies', count: outer.length, at: outer.slice(0, MAX_PLACES).map(o => triangleCenter(s, o.tri)), triangles: outer.slice(0, MAX_PLACES).map(o => s.origin[o.tri]) };
+	const { list, of, doubled } = shells(s, edges);
+	if (doubled.length > 0) {
+		const places = doubled.slice(0, MAX_PLACES);
+		return { code: 'intersect', count: doubled.length, at: places.map(([t]) => triangleCenter(s, t)), triangles: [...new Set(places.flatMap(([t, u]) => [s.origin[t], s.origin[u]]))] };
 	}
+	const found = (code: Cae3ShapeProblem['code'], o: Shell[]): Cae3ShapeProblem => ({ code, count: o.length, at: o.slice(0, MAX_PLACES).map(q => triangleCenter(s, q.tri)), triangles: o.slice(0, MAX_PLACES).map(q => s.origin[q.tri]) });
+	// 厚みの無い、重なった 2 枚の面だけのまとまりは、数に入れない
+	const solid = list.filter(o => o.volume > 1e-6 * o.area * size);
+	if (solid.length > 1) return found('bodies', solid);
+	const stray = list.length > 1 ? strayCavities(s, list.map(o => (Math.abs(o.volume) > 1e-6 * o.area * size ? o : { ...o, volume: 0 })), of) : [];
+	if (stray.length > 0) return found('flipped', stray);
 	return quick ? null : crossing(s);
 }
 

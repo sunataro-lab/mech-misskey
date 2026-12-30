@@ -8,7 +8,7 @@
 
 import { SHARP_TURN } from '@/utility/cae-adapt.js';
 import { materialProblem } from '@/utility/cae-model.js';
-import { NODES, lame } from '@/utility/cae3/element.js';
+import { DOFS, NODES, PACKED, lame } from '@/utility/cae3/element.js';
 import { GridError, buildGrid, chooseCellSize, countCells, estimateMemory } from '@/utility/cae3/grid.js';
 import type { Grid } from '@/utility/cae3/grid.js';
 import { CAE3_LIMITS } from '@/utility/cae3/limits.js';
@@ -18,9 +18,9 @@ import type { Cae3Shape, Cae3ShapeProblem, Vec3 } from '@/utility/cae3/shape.js'
 import { COARSE_ENTRIES, Cae3SolveError, solveSystem } from '@/utility/cae3/solve.js';
 import { recoverStress } from '@/utility/cae3/stress.js';
 import type { FieldGrid, StressField } from '@/utility/cae3/stress.js';
-import { addSupports, addTraction, freeMotions, supportReactions } from '@/utility/cae3/surface.js';
+import { addSupports, addTraction, countPieces, freeMotions, supportReactions } from '@/utility/cae3/surface.js';
 import type { FreeMotion, SupportFace } from '@/utility/cae3/surface.js';
-import { buildSurface } from '@/utility/cae3/view.js';
+import { buildSurface, surfaceStep } from '@/utility/cae3/view.js';
 import type { Cae3Surface } from '@/utility/cae3/view.js';
 
 export type Cae3Request = {
@@ -73,8 +73,15 @@ export type Cae3Solution = {
 	/** かけた力の合計 [N]（面全体の力・圧力・重力）と、支えごとの反力 [N] */
 	load: Vec3;
 	reactions: Vec3[];
+	/** かけた力の大きさの合計 [N]。つり合っていて load が 0 でも、0 にならない */
+	applied: number;
 	/** 反力の合計と荷重の差の大きさ（かけた力の大きさの合計に対する割合） */
 	imbalance: number;
+	/**
+	 * 荷重の仕事の多くを、物の変形でなく支えのばねの縮みが受けているか（支えの面に直接かけた荷重の分は除く）。
+	 * 支えの面が小さすぎるか、ほとんど止めない向きへ動いた結果で、変位も応力も当てにならない
+	 */
+	weak: boolean;
 	/** 要素 1 つより薄い所・狭いすき間。ratio は要素の大きさに対する割合。無ければ null */
 	thin: { ratio: number; at: Vec3 } | null;
 	gap: { ratio: number; at: Vec3 } | null;
@@ -87,6 +94,8 @@ export type Cae3Success = {
 	coarse: { cells: number; disp: number; mises: number; principal: number; change: { disp: number; mises: number; principal: number } } | null;
 	/** 細かい格子まで進めなかった理由。終わりまで解けたら null */
 	stop: 'timeout' | 'cancelled' | 'notConverged' | 'memory' | 'failed' | null;
+	/** 頼まれた数ではメモリに収まらず、要素の数のめやすを減らしたとき、その減らしためやす。減らしていなければ無い */
+	reduced?: number;
 };
 
 export type Cae3Result = Cae3Success | Cae3Failure;
@@ -195,15 +204,89 @@ function bodyForce(g: Grid, body: Vec3, f: Float64Array): void {
 	}
 }
 
-function solveLevel(req: Cae3Request, pre: Prepared, cells: number, onProgress: (p: number) => void): Cae3Solution {
-	const { E, nu } = req.model.material;
+/** 支えのばねが受ける仕事の割合の上限。ふつうの固定では 1% に届かない（ばねの縮みは、棒なら伸びの h / (1000 × 長さ) 倍） */
+const WEAK_SHARE = 0.1;
+
+/**
+ * 支えの面に直接かけた荷重のうち、その支えのばねがそのまま受ける分の、自由度ごとの力。無ければ null。
+ * 完全固定なら全部、垂直だけの固定なら面に垂直な成分
+ */
+function directLoad(pre: Prepared, g: Grid): Float64Array | null {
+	const held = new Map<number, 'all' | 'normal'>();
+	for (const { tris, fix } of pre.supports) for (const t of tris) if (held.get(t) !== 'all') held.set(t, fix);
+	const f = new Float64Array(3 * g.nodeCount);
+	let found = false;
+	for (const { load, tris, area } of pre.loads) for (const fix of ['all', 'normal'] as const) {
+		const own = tris.filter(t => held.get(t) === fix);
+		if (own.length === 0) continue;
+		found = true;
+		addTraction(pre.shape, g, own, n => {
+			if (load.kind === 'pressure') return [-load.p * n[0], -load.p * n[1], -load.p * n[2]];
+			const t = load.f.map(x => x / area) as Vec3;
+			const across = t[0] * n[0] + t[1] * n[1] + t[2] * n[2];
+			return fix === 'all' ? t : [across * n[0], across * n[1], across * n[2]];
+		}, f);
+	}
+	return found ? f : null;
+}
+
+/** 荷重のした仕事のうち、支えのばねの縮みにたまった割合。direct（ばねがそのまま受ける荷重）の仕事は、どちらからも除く */
+function springShare(g: Grid, f: Float64Array, u: Float64Array, direct: Float64Array | null): number {
+	let work = 0;
+	let stored = 0;
+	for (let i = 0; i < f.length; i++) {
+		const past = direct?.[i] ?? 0;
+		work += (f[i] - past) * u[i];
+		stored -= past * u[i];
+	}
+	const at = new Float64Array(DOFS);
+	for (let c = 0; c < g.cells; c++) {
+		if (g.held[c] < 0) continue;
+		for (let i = 0; i < NODES; i++) for (let d = 0; d < 3; d++) at[3 * i + d] = u[3 * g.nodes[c * NODES + i] + d];
+		let k = g.held[c] * PACKED;
+		for (let i = 0; i < DOFS; i++) {
+			let sum = 0;
+			for (let j = 0; j < i; j++) sum += g.springs[k++] * at[j];
+			stored += at[i] * (2 * sum + g.springs[k++] * at[i]);
+		}
+	}
+	return work > 0 ? stored / work : 0;
+}
+
+/** 要素の数のめやすから決めた、升の大きさ [mm]。fits は、配列の見積もりが上限に収まるか */
+type Level = { size: number; fits: boolean };
+
+function planLevel(pre: Prepared, cells: number): Level {
 	const { shape, supports } = pre;
 	const size = chooseCellSize(shape, cells);
 	const count = countCells(shape, size);
 	// 支えの付く升の数は、面積から多めに見積もる
 	const held = Math.min(count.total, Math.ceil(supports.reduce((s, x) => s + 3 * faceArea(shape, x.tris).area / (size * size) + 8, 0)));
-	if (estimateMemory(count.total, count.cut, held, count.grid, COARSE_ENTRIES) > CAE3_LIMITS.memory) throw new GridError('memory');
-	const g = buildGrid(shape, size, lame(E, nu), CAE3_LIMITS.cellsMax * 2);
+	const pieces = countPieces(shape, surfaceStep(count.h));
+	return { size, fits: estimateMemory(count.total, count.cut, held, count.grid, COARSE_ENTRIES, shape.area.length, pieces) <= CAE3_LIMITS.memory };
+}
+
+/** メモリに収まる、いちばん大きい要素の数のめやす（cells まで。差が 5% になるまで挟み込む）。CAE3_LIMITS.cellsMin でも収まらなければ null */
+function fitCells(pre: Prepared, cells: number): { cells: number; level: Level } | null {
+	const full = planLevel(pre, cells);
+	if (full.fits) return { cells, level: full };
+	const least = planLevel(pre, CAE3_LIMITS.cellsMin);
+	if (cells <= CAE3_LIMITS.cellsMin || !least.fits) return null;
+	let lo = { cells: CAE3_LIMITS.cellsMin as number, level: least };
+	let hi = cells;
+	while (hi > 1.05 * lo.cells) {
+		const mid = Math.round(Math.sqrt(lo.cells * hi));
+		const level = planLevel(pre, mid);
+		if (level.fits) lo = { cells: mid, level }; else hi = mid;
+	}
+	return lo;
+}
+
+function solveLevel(req: Cae3Request, pre: Prepared, level: Level, onProgress: (p: number) => void): Cae3Solution {
+	const { E, nu } = req.model.material;
+	const { shape, supports } = pre;
+	if (!level.fits) throw new GridError('memory');
+	const g = buildGrid(shape, level.size, lame(E, nu), CAE3_LIMITS.cellsMax * 2);
 	addSupports(shape, g, supports, E);
 	const f = new Float64Array(3 * g.nodeCount);
 	for (const { load, tris, area } of pre.loads) {
@@ -230,7 +313,8 @@ function solveLevel(req: Cae3Request, pre: Prepared, cells: number, onProgress: 
 		cells: g.cells, cut: g.cut, nodes: g.nodeCount, size: g.h, iterations: solved.iterations, surface,
 		grid: { n: g.n, h: g.h, lo: g.lo, cellAt: g.cellAt, place: g.place, nodes: g.nodes }, u: Float32Array.from(solved.u), field, max,
 		singular: nearLines(max.mises.at, pre.sharp, near) ? 'sharp' : nearLines(max.mises.at, pre.rims, near) ? 'edge' : null,
-		load: pre.total, reactions, imbalance: Math.hypot(...sum) / pre.scale, thin: g.thin, gap: g.gap,
+		load: pre.total, reactions, applied: pre.scale, imbalance: Math.hypot(...sum) / pre.scale,
+		weak: springShare(g, f, solved.u, directLoad(pre, g)) > WEAK_SHARE, thin: g.thin, gap: g.gap,
 	};
 }
 
@@ -240,7 +324,7 @@ function errorCode(err: unknown): 'overlap' | 'tooMany' | 'tooSlender' | 'memory
 
 /** 粗いほうの要素の数 */
 export function coarseCells(cells: number): number {
-	return Math.max(CAE3_LIMITS.cellsMin, Math.round(cells * CAE3_LIMITS.coarseRatio));
+	return Math.max(CAE3_LIMITS.coarseMin, Math.round(cells * CAE3_LIMITS.coarseRatio));
 }
 
 export function runCae3(req: Cae3Request, onProgress?: (p: Cae3Progress) => void): Cae3Result {
@@ -254,19 +338,24 @@ export function runCae3(req: Cae3Request, onProgress?: (p: Cae3Progress) => void
 	}
 	onProgress?.({ p: 0.05 });
 	let first: Cae3Solution;
+	let plan: { cells: number; level: Level };
 	try {
-		first = solveLevel(req, pre, coarseCells(cells), p => onProgress?.({ p: 0.05 + 0.2 * p }));
+		const fit = fitCells(pre, cells);
+		if (fit == null) return { ok: false, code: 'memory' };
+		plan = fit;
+		first = solveLevel(req, pre, planLevel(pre, coarseCells(plan.cells)), p => onProgress?.({ p: 0.05 + 0.2 * p }));
 	} catch (err) {
 		return { ok: false, code: errorCode(err) };
 	}
-	const rough: Cae3Success = { ok: true, solution: first, coarse: null, stop: null };
+	const reduced = plan.cells < cells ? { reduced: plan.cells } : {};
+	const rough: Cae3Success = { ok: true, solution: first, coarse: null, stop: null, ...reduced };
 	const low = { cells: first.cells, disp: first.max.disp.value, mises: first.max.mises.value, principal: first.max.principal.value };
 	onProgress?.({ p: 0.25, partial: rough });
 	try {
-		const fine = solveLevel(req, pre, cells, p => onProgress?.({ p: 0.25 + 0.75 * p }));
+		const fine = solveLevel(req, pre, plan.level, p => onProgress?.({ p: 0.25 + 0.75 * p }));
 		const change = (a: number, b: number) => (b === a ? 0 : Math.abs(b - a) / Math.max(Math.abs(b), 1e-300));
 		return {
-			ok: true, solution: fine, stop: null,
+			ok: true, solution: fine, stop: null, ...reduced,
 			coarse: { ...low, change: { disp: change(low.disp, fine.max.disp.value), mises: change(low.mises, fine.max.mises.value), principal: change(low.principal, fine.max.principal.value) } },
 		};
 	} catch (err) {

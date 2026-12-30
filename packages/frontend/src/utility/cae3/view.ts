@@ -9,7 +9,7 @@ import type { Grid } from '@/utility/cae3/grid.js';
 import type { Cae3Shape, Vec3 } from '@/utility/cae3/shape.js';
 import { fieldAt, maxPrincipal, mises } from '@/utility/cae3/stress.js';
 import type { FieldGrid, StressField } from '@/utility/cae3/stress.js';
-import { splitByGrid } from '@/utility/cae3/surface.js';
+import { countPieces, splitByGrid } from '@/utility/cae3/surface.js';
 
 /** 形の表面。もとの三角形を、升の半分の間隔で切り分けたもの */
 export type Cae3Surface = {
@@ -24,47 +24,113 @@ export type Cae3Surface = {
 	origin: Uint32Array;
 };
 
+/** 丸めた座標（整数 3 つ）の組 → 頂点の番号の表（開番地法） */
+class VertexTable {
+	private slots: Int32Array;
+	private keys: Int32Array;
+
+	constructor(capacity: number) {
+		let size = 1024;
+		while (size < 1.5 * capacity) size *= 2;
+		this.slots = new Int32Array(size).fill(-1);
+		this.keys = new Int32Array(3 * capacity);
+	}
+
+	/** 同じ組の頂点の番号。無ければ next（0 からの続きの番号）を登録して返す */
+	public find(x: number, y: number, z: number, next: number): number {
+		let s = this.slot(x, y, z);
+		if (this.slots[s] >= 0) return this.slots[s];
+		if (3 * (next + 1) > this.keys.length) this.keys = grown(this.keys, 3 * (next + 1));
+		this.keys[3 * next] = x; this.keys[3 * next + 1] = y; this.keys[3 * next + 2] = z;
+		if (4 * next > 3 * this.slots.length) {
+			this.slots = new Int32Array(2 * this.slots.length).fill(-1);
+			for (let v = 0; v < next; v++) this.slots[this.slot(this.keys[3 * v], this.keys[3 * v + 1], this.keys[3 * v + 2])] = v;
+			s = this.slot(x, y, z);
+		}
+		this.slots[s] = next;
+		return next;
+	}
+
+	/** 組のある所か、入れる所 */
+	private slot(x: number, y: number, z: number): number {
+		const mask = this.slots.length - 1;
+		let h = Math.imul(x, 0x9e3779b1);
+		h = Math.imul(h ^ (h >>> 15) ^ y, 0x85ebca6b);
+		h = Math.imul(h ^ (h >>> 13) ^ z, 0xc2b2ae35);
+		for (let s = (h ^ (h >>> 16)) & mask; ; s = (s + 1) & mask) {
+			const v = this.slots[s];
+			if (v < 0 || (this.keys[3 * v] === x && this.keys[3 * v + 1] === y && this.keys[3 * v + 2] === z)) return s;
+		}
+	}
+}
+
+/** 長さ need 以上に広げた配列 */
+function grown<A extends Float32Array | Int32Array | Uint32Array>(old: A, need: number): A {
+	const a = new (old.constructor as new (n: number) => A)(Math.max(need, Math.ceil(1.5 * old.length)));
+	a.set(old);
+	return a;
+}
+
+/** 表面を切り分ける間隔 [mm]。升の半分 */
+export function surfaceStep(h: Vec3): Vec3 {
+	return h.map(x => x / 2) as Vec3;
+}
+
 export function buildSurface(s: Cae3Shape, g: Grid, u: Float64Array, field: StressField): Cae3Surface {
-	const position: number[] = [];
-	const disp: number[] = [];
-	const vm: number[] = [];
-	const s1: number[] = [];
-	const index: number[] = [];
-	const origin: number[] = [];
-	const known = new Map<string, number>();
-	const step = g.h.map(x => x / 2) as Vec3;
+	const step = surfaceStep(g.h);
+	const guess = Math.ceil(countPieces(s, step)) + 64;
+	let position = new Float32Array(3 * guess);
+	let disp = new Float32Array(3 * guess);
+	let vm = new Float32Array(guess);
+	let s1 = new Float32Array(guess);
+	let index = new Uint32Array(6 * guess);
+	let origin = new Uint32Array(2 * guess);
+	let vertices = 0;
+	let triangles = 0;
+	const known = new VertexTable(guess);
 	const round = 1e-5 * Math.min(...g.h);
 	const out = new Float64Array(9);
 	const inward: Vec3 = [0, 0, 0];
+	const p: Vec3 = [0, 0, 0];
+	const ids: number[] = [];
 	for (let t = 0; t < s.area.length; t++) {
 		if (s.area[t] === 0) continue;
 		for (let d = 0; d < 3; d++) inward[d] = -s.normal[3 * t + d];
 		splitByGrid(s, t, g.lo, step, polygon => {
-			const ids: number[] = [];
+			ids.length = 0;
 			for (let i = 0; i < polygon.length; i += 3) {
-				const p = [polygon[i], polygon[i + 1], polygon[i + 2]];
-				const key = p.map((x, d) => Math.round((x - g.lo[d]) / round)).join();
-				let v = known.get(key);
-				if (v == null) {
+				p[0] = polygon[i]; p[1] = polygon[i + 1]; p[2] = polygon[i + 2];
+				const v = known.find(Math.round((p[0] - g.lo[0]) / round), Math.round((p[1] - g.lo[1]) / round), Math.round((p[2] - g.lo[2]) / round), vertices);
+				if (v === vertices) {
 					if (!fieldAt(g, u, field, p, out, inward)) out.fill(0);
-					v = vm.length;
-					known.set(key, v);
-					position.push(p[0], p[1], p[2]);
-					disp.push(out[6], out[7], out[8]);
-					vm.push(mises(out));
-					s1.push(maxPrincipal(out));
+					if (++vertices > vm.length) {
+						position = grown(position, 3 * vertices);
+						disp = grown(disp, 3 * vertices);
+						vm = grown(vm, vertices);
+						s1 = grown(s1, vertices);
+					}
+					for (let d = 0; d < 3; d++) {
+						position[3 * v + d] = p[d];
+						disp[3 * v + d] = out[6 + d];
+					}
+					vm[v] = mises(out);
+					s1[v] = maxPrincipal(out);
 				}
 				if (!ids.includes(v)) ids.push(v);
 			}
 			for (let i = 1; i + 1 < ids.length; i++) {
-				index.push(ids[0], ids[i], ids[i + 1]);
-				origin.push(s.origin[t]);
+				if (triangles === origin.length) {
+					index = grown(index, 3 * (triangles + 1));
+					origin = grown(origin, triangles + 1);
+				}
+				index[3 * triangles] = ids[0]; index[3 * triangles + 1] = ids[i]; index[3 * triangles + 2] = ids[i + 1];
+				origin[triangles++] = s.origin[t];
 			}
 		});
 	}
 	return {
-		position: Float32Array.from(position), disp: Float32Array.from(disp), mises: Float32Array.from(vm), principal: Float32Array.from(s1),
-		index: Uint32Array.from(index), origin: Uint32Array.from(origin),
+		position: position.slice(0, 3 * vertices), disp: disp.slice(0, 3 * vertices), mises: vm.slice(0, vertices), principal: s1.slice(0, vertices),
+		index: index.slice(0, 3 * triangles), origin: origin.slice(0, triangles),
 	};
 }
 

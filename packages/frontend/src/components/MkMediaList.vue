@@ -6,10 +6,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div :class="$style.root">
 	<template v-for="media in medias.nonPreviewable" :key="media.id">
-		<!-- Mech-Misskey: STL と G コードは 3D で見られる帯、CAE のモデル（*.mechcae.json）は解ける帯、粒子法の条件（*.mechsph.json）は工房で開く帯、ノートブック・力学の砂場・CSV・GLB・3MF・DXF・Gerber・CIF は中を見られる帯にする -->
+		<!-- Mech-Misskey: STL と G コードは 3D で見られる帯、CAE のモデル（*.mechcae.json）は解ける帯、3 次元 CAE の条件（*.mechcae3.json）は解析のページで開く帯、粒子法の条件（*.mechsph.json）は工房で開く帯、ノートブック・力学の砂場・CSV・GLB・3MF・DXF・Gerber・CIF は中を見られる帯にする -->
 		<XModel v-if="isStlFile(media)" :media="media"/>
 		<XGcode v-else-if="isGcodeFile(media)" :media="media"/>
 		<XCae v-else-if="isCaeFile(media)" :media="media"/>
+		<XCae3 v-else-if="isCae3File(media)" :media="media" :files="mediaList"/>
 		<XSph v-else-if="isSphFile(media)" :media="media"/>
 		<XNotebook v-else-if="isNotebookFile(media)" :media="media"/>
 		<XDynamics v-else-if="isDynFile(media)" :media="media"/>
@@ -83,6 +84,7 @@ import { isPreviewable, getType } from '@/utility/lightbox.js';
 import { genId } from '@/utility/id.js';
 import { isStlFile } from '@/utility/stl.js';
 import { isCaeFile } from '@/utility/cae-file.js';
+import { isCae3File } from '@/utility/cae3/file.js';
 import { isSphFile } from '@/utility/sph-file.js';
 import { isGcodeFile } from '@/utility/gcode-file.js';
 import { is3mfFile, isCifFile, isCsvFile, isDxfFile, isDynFile, isGerberFile, isGlbFile, isNotebookFile } from '@/utility/preview-kind.js';
@@ -95,6 +97,7 @@ const XFailedFigures = (p: { files: Misskey.entities.DriveFile[] }) => p.files.m
 // 粒子法の条件の帯は、計算の部品を引くので添付があるときだけ読み込む
 const XSph = defineAsyncComponent({ loader: () => import('@/components/MkMediaSph.vue'), errorComponent: XFailed });
 const XCae = defineAsyncComponent({ loader: () => import('@/components/MkMediaCae.vue'), errorComponent: XFailed });
+const XCae3 = defineAsyncComponent({ loader: () => import('@/components/MkMediaCae3.vue'), errorComponent: XFailed });
 // G コードの帯（three.js は「3D で見る」を押したときに読む）
 const XGcode = defineAsyncComponent({ loader: () => import('@/components/MkMediaGcode.vue'), errorComponent: XFailed });
 const XNotebook = defineAsyncComponent({ loader: () => import('@/components/MkMediaNotebook.vue'), errorComponent: XFailed });

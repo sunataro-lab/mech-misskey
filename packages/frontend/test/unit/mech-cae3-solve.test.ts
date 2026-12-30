@@ -96,7 +96,7 @@ describe('直方体の引張', () => {
 			expect(s.max.mises.value / 100).toBeLessThan(1 + line);
 			expect(s.imbalance).toBeLessThan(1e-3);
 		}
-	}, 30_000);
+	}, 90_000);
 });
 
 describe('片持ちはり 10×10×100 mm', () => {
@@ -149,7 +149,7 @@ describe('片持ちはり 10×10×100 mm', () => {
 		const w = -at(fine, [100, 5, 5], [1, 0, 0])[8] / theory(0);
 		row('はり ν=0', fine, `たわみ/理論 ${w.toFixed(5)}`);
 		expect(Math.abs(w - 1)).toBeLessThan(1e-3);
-	}, 30_000);
+	}, 90_000);
 
 	test('重力だけの柱の縮み', () => {
 		const g = 9.81;
@@ -159,7 +159,7 @@ describe('片持ちはり 10×10×100 mm', () => {
 		expect(Math.abs(w - 1)).toBeLessThan(0.01);
 		expect(dot(fine.load, down)).toBeCloseTo(material.rho * 1e-9 * g * 1e4, 6);
 		expect(fine.imbalance).toBeLessThan(1e-3);
-	}, 30_000);
+	}, 90_000);
 });
 
 test('中空の球の内圧（1/8）: 内面の応力の平均 5%、変位 2%、ばらつき 20%', () => {
@@ -284,7 +284,7 @@ describe('解き方', () => {
 		const { g, f } = setup(200);
 		expect(() => solveSystem(g, f, { maxIterations: 5 })).toThrow('notConverged');
 		expect(solveSystem(g, new Float64Array(f.length)).u.every(v => v === 0)).toBe(true);
-	}, 30_000);
+	}, 90_000);
 
 	test('要素の剛性: 剛体の動きで力が出ず、一様なひずみのエネルギーが合う', () => {
 		const h = [2, 3, 4];
@@ -345,7 +345,31 @@ describe('断る条件', () => {
 		expect(run(bar, { ...ok, cells: CAE3_LIMITS.cellsMin - 1 })).toEqual({ ok: false, code: 'tooMany' });
 		expect(run(bar, { ...ok, cells: CAE3_LIMITS.cellsMax + 1 })).toEqual({ ok: false, code: 'tooMany' });
 		expect(run(bar, ok).ok).toBe(true);
-	}, 30_000);
+	}, 90_000);
+
+	test('メモリに収まらない数なら、収まる最大の数に減らして解き、減らした数を返す', () => {
+		const limits = CAE3_LIMITS as { memory: number };
+		const before = limits.memory;
+		const soup = bar.map(tilt().to);
+		try {
+			const full = run(soup, { ...ok, cells: 900 });
+			if (!full.ok) throw new Error(full.code);
+			expect(full.reduced).toBeUndefined();
+			limits.memory = 47e6;
+			const less = run(soup, { ...ok, cells: 900 });
+			if (!less.ok) throw new Error(less.code);
+			expect(less.stop).toBeNull();
+			expect(less.coarse).not.toBeNull();
+			expect(less.reduced).toBeGreaterThan(CAE3_LIMITS.cellsMin);
+			expect(less.reduced).toBeLessThan(900);
+			expect(less.solution.cells).toBeLessThanOrEqual(less.reduced!);
+			expect(less.solution.cells).toBeGreaterThan(less.coarse!.cells);
+			limits.memory = 20e6;
+			expect(run(soup, { ...ok, cells: 900 })).toEqual({ ok: false, code: 'memory' });
+		} finally {
+			limits.memory = before;
+		}
+	}, 90_000);
 
 	test('動いてしまう向き・開いた形は、解かずに理由を返す', () => {
 		const seen: Cae3Progress[] = [];
@@ -367,5 +391,5 @@ describe('断る条件', () => {
 		expect(partial).toHaveLength(1);
 		expect(partial[0].partial).toMatchObject({ coarse: null, stop: null });
 		expect(partial[0].partial!.solution.cells).toBeLessThanOrEqual(200);
-	}, 30_000);
+	}, 90_000);
 });

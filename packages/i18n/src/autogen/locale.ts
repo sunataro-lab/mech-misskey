@@ -21394,6 +21394,10 @@ export interface Locale extends ILocale {
              * ローカルタイムラインは、ターミナルでも読めます
              */
             "ttyDesc": string;
+            /**
+             * STL の部品を開いて、固定する面と荷重をかける面を選ぶと、応力と変位を 3 次元で解いて色で見せます
+             */
+            "cae3Desc": string;
         };
         "_recap": {
             /**
@@ -28875,6 +28879,662 @@ export interface Locale extends ILocale {
              * この端末に保存できませんでした。端末の空き容量やブラウザの設定を確認してください
              */
             "notSaved": string;
+        };
+        "_cae3": {
+            /**
+             * 3 次元 CAE（STL）
+             */
+            "title": string;
+            /**
+             * 使い方
+             */
+            "howTo": string;
+            "_how": {
+                /**
+                 * STL のファイルを開きます。ノートに付いた STL は、「解析する」から開けます
+                 */
+                "file": string;
+                /**
+                 * STL の単位を選びます。STL には単位が書かれていないので、寸法を見て選んでください
+                 */
+                "unit": string;
+                /**
+                 * 面を選んで、固定と荷重を付けます。面は、図を押すか、面の一覧から選べます
+                 */
+                "face": string;
+                /**
+                 * 「解く」を押すと、ミーゼス応力・最大主応力・変位が色で出ます。断面で中も見られます
+                 */
+                "solve": string;
+                /**
+                 * 部品 1 つ、等方の材料、線形の静解析だけを扱います。計算は画面の中だけで行い、サーバーには送りません。設計の合否の判定には使わないでください
+                 */
+                "scope": string;
+            };
+            /**
+             * STL の単位
+             */
+            "unit": string;
+            "units": {
+                /**
+                 * mm
+                 */
+                "mm": string;
+                /**
+                 * cm
+                 */
+                "cm": string;
+                /**
+                 * m
+                 */
+                "m": string;
+                /**
+                 * インチ
+                 */
+                "inch": string;
+            };
+            /**
+             * STL には単位が書かれていません。部品の大きさに合う寸法を選んでください
+             */
+            "unitNote": string;
+            /**
+             * STL を開いて、単位を選んでください
+             */
+            "needShape": string;
+            /**
+             * 図の面を押すと選べます。ドラッグで回転します。面の一覧からも選べます
+             */
+            "pickHint": string;
+            /**
+             * 選んだ面
+             */
+            "picked": string;
+            /**
+             * 何も選んでいません
+             */
+            "nothingPicked": string;
+            /**
+             * {dir} 向きの平面、{area} mm²、中心 {at} mm
+             */
+            "faceFlat": ParameterizedString<"dir" | "area" | "at">;
+            /**
+             * 曲面、{area} mm²、中心 {at} mm
+             */
+            "faceCurved": ParameterizedString<"area" | "at">;
+            /**
+             * この STL に無い面です。削除して、付け直してください
+             */
+            "faceMissing": string;
+            /**
+             * 面を広げる角度: {a}°
+             */
+            "angle": ParameterizedString<"a">;
+            /**
+             * 隣の三角形との角度がこれ以下の所までを、1 つの面として選びます。円筒の側面を選べないときは大きく、隣の面まで入るときは小さくします
+             */
+            "angleNote": string;
+            /**
+             * 面の一覧（大きい順）
+             */
+            "faceList": string;
+            /**
+             * 全部で {total} 面あります。一覧には大きいほうから {n} 面を出しています
+             */
+            "faceListMore": ParameterizedString<"total" | "n">;
+            /**
+             * 固定と荷重
+             */
+            "conditions": string;
+            /**
+             * まだ何も付けていません。面を選んで、固定と荷重を付けてください
+             */
+            "noConditions": string;
+            /**
+             * 固定と荷重は、合わせて {max} 個までです
+             */
+            "facesFull": ParameterizedString<"max">;
+            /**
+             * 付けるもの
+             */
+            "attachKind": string;
+            /**
+             * この面に付ける
+             */
+            "attach": string;
+            /**
+             * 選択を解除
+             */
+            "unpick": string;
+            "fix": {
+                /**
+                 * 完全固定
+                 */
+                "all": string;
+                /**
+                 * 面に垂直な方向だけ固定
+                 */
+                "normal": string;
+            };
+            /**
+             * 面に沿った方向には動けます。対称面や、滑る床、ピンの通る穴に使います。丸い穴や軸の面では、軸のまわりの回転は止まりません
+             */
+            "fixNormalNote": string;
+            /**
+             * 力
+             */
+            "force": string;
+            /**
+             * 面全体にかかる合計の力です。面積で一様に分けます
+             */
+            "forceNote": string;
+            /**
+             * 圧力
+             */
+            "pressure": string;
+            /**
+             * 面を押す向きが正です
+             */
+            "pressureNote": string;
+            /**
+             * {name} は {min}〜{max} {unit} の数にしてください
+             */
+            "valueRange": ParameterizedString<"name" | "min" | "max" | "unit">;
+            /**
+             * この面を見る
+             */
+            "showFace": string;
+            /**
+             * {name}の面を見る
+             */
+            "showFaceOf": ParameterizedString<"name">;
+            /**
+             * {name}を削除
+             */
+            "removeOf": ParameterizedString<"name">;
+            /**
+             * 材料
+             */
+            "material": string;
+            /**
+             * 重力・加速度
+             */
+            "gravity": string;
+            /**
+             * 下向きの重力（−Z）
+             */
+            "gravityDown": string;
+            /**
+             * 密度に加速度を掛けた力が、形の全体に、この向きにかかります
+             */
+            "gravityNote": string;
+            /**
+             * 加速度 {axis}
+             */
+            "accel": ParameterizedString<"axis">;
+            /**
+             * 計算の細かさ
+             */
+            "fineness": string;
+            /**
+             * 要素の数の目安: {n}
+             */
+            "cells": ParameterizedString<"n">;
+            /**
+             * 細かい格子と、その 3 分の 1 ほどの粗い格子で 2 回解きます。多くするほど時間がかかり、合わせて {s} 秒で止めます
+             */
+            "cellsNote": ParameterizedString<"s">;
+            /**
+             * 計算しています
+             */
+            "solving": string;
+            /**
+             * 計算が終わりました
+             */
+            "solved": string;
+            "_view": {
+                /**
+                 * {name} の 3D の図。矢印キーで回転、+ と - で拡大と縮小、Home で視点を戻します。面は、面の一覧からも選べます
+                 */
+                "label": ParameterizedString<"name">;
+                /**
+                 * このブラウザでは 3D を表示できません。面は一覧から選べます。解いた結果は数値で出ます
+                 */
+                "noWebgl": string;
+                /**
+                 * 3D の表示が止まりました
+                 */
+                "lost": string;
+                /**
+                 * もう一度表示
+                 */
+                "redraw": string;
+            };
+            "_file": {
+                /**
+                 * STL ファイル
+                 */
+                "title": string;
+                /**
+                 * ファイルを開く
+                 */
+                "open": string;
+                /**
+                 * STL を開きます。保存した条件（*.mechcae3.json）は、STL と一緒に選ぶか、先に開いてください
+                 */
+                "hint": string;
+                /**
+                 * この条件は「{name}」（{size}）のものです。その STL を開いてください
+                 */
+                "needStl": ParameterizedString<"name" | "size">;
+                /**
+                 * 条件を使わない
+                 */
+                "dropModel": string;
+                /**
+                 * 条件を作ったときの STL と中身が違います
+                 */
+                "otherStl": string;
+                /**
+                 * この接続では、STL が同じかを確かめられません。https のアドレスで開くと、条件の保存と読み込みができます
+                 */
+                "noHash": string;
+                /**
+                 * {max} より大きい STL は開けません
+                 */
+                "tooLarge": ParameterizedString<"max">;
+                /**
+                 * 三角形が {n} 個あるので解析できません（上限 {max} 個）。三角形を減らして書き出してください。表示はできます
+                 */
+                "tooManyTriangles": ParameterizedString<"n" | "max">;
+                /**
+                 * STL として読めませんでした。壊れているか、別の形式のファイルです
+                 */
+                "badStl": string;
+                /**
+                 * 現在の固定と荷重を破棄して、別の STL を開きますか？
+                 */
+                "replace": string;
+                /**
+                 * 条件をファイルに保存
+                 */
+                "save": string;
+                /**
+                 * ドライブにアップロード
+                 */
+                "upload": string;
+                /**
+                 * ドライブにアップロードしました
+                 */
+                "uploaded": string;
+                /**
+                 * この STL（{size}）は、アップロードできる大きさ（{max}）を超えています。共有すると、条件のファイルだけが付きます
+                 */
+                "overLimit": ParameterizedString<"size" | "max">;
+                /**
+                 * STL は大きすぎるので、条件のファイルだけをアップロードします。開く人は、同じ STL を持っている必要があります。続けますか？
+                 */
+                "withoutStl": string;
+                /**
+                 * アップロードできませんでした。ファイルの大きさ、ドライブの空き容量、アップロードできるファイルの種類（STL と JSON）は、ロールで決まっています
+                 */
+                "uploadFailed": string;
+                /**
+                 * 3 次元 CAE の条件と STL です。添付の「条件を見る」から、同じ条件で解けます
+                 */
+                "shareText": string;
+                /**
+                 * 条件は *.mechcae3.json（64 KB まで）に保存します。STL の中身と計算の結果は入りません。開くときは、同じ STL が要ります
+                 */
+                "note": string;
+                /**
+                 * 解析する
+                 */
+                "analyze": string;
+                /**
+                 * 条件を見る
+                 */
+                "viewModel": string;
+                /**
+                 * 固定 {supports} 個、荷重 {loads} 個
+                 */
+                "counts": ParameterizedString<"supports" | "loads">;
+                /**
+                 * この条件の STL が、このノートに付いていません。解析のページで、同じ STL を選んでください
+                 */
+                "noStlHere": string;
+                /**
+                 * 現在の固定と荷重を破棄して、開いた条件に置き換えますか？
+                 */
+                "replaceModel": string;
+                /**
+                 * 3 次元 CAE の条件です。STL は大きいので付けていません。添付の「条件を見る」から開いて、同じ STL を選ぶと解けます
+                 */
+                "shareTextModel": string;
+                /**
+                 * この条件では、支えの面が小さすぎるか、力の向きをほとんど止めていないので、変位と応力は当てになりません
+                 */
+                "shareWeak": string;
+            };
+            "_shape": {
+                /**
+                 * 体積のある形ではないので、解析できません
+                 */
+                "empty": string;
+                /**
+                 * 大きさが範囲の外です。いちばん長い辺が {min}〜{max} mm になる単位を選んでください
+                 */
+                "size": ParameterizedString<"min" | "max">;
+                /**
+                 * 面が閉じていないので、解析できません。隙間のある辺が {n} 本あります。CAD や修復ソフトで閉じた形にしてください
+                 */
+                "open": ParameterizedString<"n">;
+                /**
+                 * 裏返った面か部品があるので、解析できません。面の向きを外側にそろえて書き出してください
+                 */
+                "flipped": string;
+                /**
+                 * 形が自分自身と交わっているか、面が重なっているので、解析できません。該当する三角形の組が {n} 組以上あります
+                 */
+                "intersect": ParameterizedString<"n">;
+                /**
+                 * 部品が {n} 個あるので、解析できません（辺 1 本や点だけで触れるものは、別の部品とみなします）。部品 1 つの STL にしてください
+                 */
+                "bodies": ParameterizedString<"n">;
+                /**
+                 * 場所: {list} mm
+                 */
+                "places": ParameterizedString<"list">;
+            };
+            "_error": {
+                /**
+                 * この形は解析できません
+                 */
+                "shape": string;
+                /**
+                 * 形の内側と外側を決められない所があります。面の重なりや裏返りを直してください
+                 */
+                "overlap": string;
+                /**
+                 * 細長すぎるので解けません。要素の数を減らすか、短い形にしてください
+                 */
+                "tooSlender": string;
+                /**
+                 * メモリが足りなくなるので解けません。要素の数か、STL の三角形の数を減らしてください
+                 */
+                "memory": string;
+                /**
+                 * 要素の数が上限を超えます。要素の数を減らしてください
+                 */
+                "tooMany": string;
+                /**
+                 * 材料の値が範囲の外です
+                 */
+                "material": string;
+                /**
+                 * この STL に無い面に、固定か荷重が付いています。削除して、付け直してください
+                 */
+                "faceMissing": string;
+                /**
+                 * 固定した面がありません
+                 */
+                "noSupport": string;
+                /**
+                 * 荷重がありません
+                 */
+                "noLoad": string;
+                /**
+                 * 固定が足りず、部品が動いてしまいます
+                 */
+                "free": string;
+                /**
+                 * {dir} の向きに動けます
+                 */
+                "freeMove": ParameterizedString<"dir">;
+                /**
+                 * 点 {at} mm を通る {dir} の向きの軸のまわりに回れます
+                 */
+                "freeTurn": ParameterizedString<"at" | "dir">;
+                /**
+                 * 計算が収束しませんでした。要素の数を変えるか、固定する面を広げてください
+                 */
+                "notConverged": string;
+                /**
+                 * 計算に失敗しました
+                 */
+                "failed": string;
+                /**
+                 * {s} 秒で終わらなかったので止めました。要素の数を減らしてください
+                 */
+                "timeout": ParameterizedString<"s">;
+                /**
+                 * 止めました
+                 */
+                "cancelled": string;
+                /**
+                 * このブラウザでは Web Worker が使えないので、計算できません
+                 */
+                "unsupported": string;
+            };
+            "_stop": {
+                /**
+                 * {s} 秒で終わらなかったので、粗い格子の結果だけを出しています
+                 */
+                "timeout": ParameterizedString<"s">;
+                /**
+                 * 途中で止めたので、粗い格子の結果だけを出しています
+                 */
+                "cancelled": string;
+                /**
+                 * 細かい格子の計算が収束しなかったので、粗い格子の結果だけを出しています
+                 */
+                "notConverged": string;
+                /**
+                 * 細かい格子はメモリが足りなくなるので、粗い格子の結果だけを出しています
+                 */
+                "memory": string;
+                /**
+                 * 細かい格子の計算に失敗したので、粗い格子の結果だけを出しています
+                 */
+                "failed": string;
+            };
+            "_result": {
+                /**
+                 * 形と条件
+                 */
+                "setup": string;
+                "quantity": {
+                    /**
+                     * ミーゼス応力
+                     */
+                    "mises": string;
+                    /**
+                     * 最大主応力
+                     */
+                    "principal": string;
+                    /**
+                     * 変位
+                     */
+                    "disp": string;
+                };
+                "max": {
+                    /**
+                     * 最大のミーゼス応力
+                     */
+                    "mises": string;
+                    /**
+                     * 最大主応力の最大
+                     */
+                    "principal": string;
+                    /**
+                     * 最大の変位
+                     */
+                    "disp": string;
+                };
+                /**
+                 * 変形の倍率
+                 */
+                "scale": string;
+                /**
+                 * 変形なし
+                 */
+                "scaleNone": string;
+                /**
+                 * 実際の大きさ（1 倍）
+                 */
+                "scaleReal": string;
+                /**
+                 * 自動（{n} 倍）
+                 */
+                "scaleAuto": ParameterizedString<"n">;
+                /**
+                 * 断面で切る
+                 */
+                "cut": string;
+                /**
+                 * 断面に垂直な軸
+                 */
+                "cutAxis": string;
+                /**
+                 * 反対側を見る
+                 */
+                "cutFlip": string;
+                /**
+                 * 断面の位置: {axis} = {at} mm
+                 */
+                "cutAt": ParameterizedString<"axis" | "at">;
+                /**
+                 * 断面での最大 {value}
+                 */
+                "cutMax": ParameterizedString<"value">;
+                /**
+                 * 断面は、変形する前の形で描きます。色の範囲は表面の値に合わせているので、範囲を超える所は端の色になります
+                 */
+                "cutNote": string;
+                /**
+                 * 粗い格子の結果です。細かい格子を計算しています
+                 */
+                "partial": string;
+                /**
+                 * 反力と荷重の差が {p} % あります。つり合いの目安の 0.1 % を超えているので、この結果は使わないでください
+                 */
+                "imbalance": ParameterizedString<"p">;
+                /**
+                 * 荷重の合計
+                 */
+                "load": string;
+                /**
+                 * 反力の合計
+                 */
+                "reaction": string;
+                /**
+                 * つり合いの差
+                 */
+                "balance": string;
+                /**
+                 * 表面での最大です。図の丸い印が、いま見ている量の最大の点です。部品の裏側にあっても見えます
+                 */
+                "peakNote": string;
+                /**
+                 * 格子の細かさによる違い（要素 {coarse} 個と {fine} 個）
+                 */
+                "compare": ParameterizedString<"coarse" | "fine">;
+                /**
+                 * 粗い
+                 */
+                "coarse": string;
+                /**
+                 * 細かい
+                 */
+                "fine": string;
+                /**
+                 * 差
+                 */
+                "change": string;
+                /**
+                 * 最大の応力は、鋭い入り隅の近くにあります。入り隅では、細かくするほど応力が上がり続けるので、この値と、細かさによる差は、誤差の目安になりません。角に丸みを付けた形で解き直してください
+                 */
+                "sharp": string;
+                /**
+                 * 最大の応力は、固定した面か力をかけた面のふちの近くにあります。ふちでは、細かくするほど応力が上がり続けるので、この値と、細かさによる差は、誤差の目安になりません
+                 */
+                "edge": string;
+                /**
+                 * 要素より薄い所が {at} mm の近くにあります。そこの応力と変位は、大きくずれることがあります。要素の数を増やしてください
+                 */
+                "thin": ParameterizedString<"at">;
+                /**
+                 * 要素より狭い隙間が {at} mm の近くにあります。両側がつながったように解けていることがあります。要素の数を増やしてください
+                 */
+                "gap": ParameterizedString<"at">;
+                /**
+                 * 要素 {cells} 個（27 節点の直方体、大きさ {size} mm）、節点 {nodes} 個
+                 */
+                "mesh": ParameterizedString<"cells" | "size" | "nodes">;
+                /**
+                 * 線形の弾性で、小さな変形だけを扱います。塑性・接触・大変形・座屈は計算しません。固定した面のふちや鋭い入り隅では、細かくするほど応力が上がり続けます
+                 */
+                "note": string;
+                /**
+                 * 粗い格子（要素 {coarse} 個）と細かい格子（要素 {fine} 個）があまり変わらないので、細かさによる差を比べられません。要素の数を増やしてください
+                 */
+                "noCompare": ParameterizedString<"coarse" | "fine">;
+                /**
+                 * 支えの面が小さすぎるか、力の向きをほとんど止めていないので、変位と応力は当てになりません。固定する面を広げるか、足してください
+                 */
+                "weak": string;
+                /**
+                 * 要素 {asked} 個ではメモリが足りなくなるので、{used} 個に減らして解きました
+                 */
+                "reduced": ParameterizedString<"asked" | "used">;
+                /**
+                 * 値は目安です。表面の応力は、場所によって 20 % ほどずれることがあります。設計の合否の判定には使わないでください
+                 */
+                "estimate": string;
+                /**
+                 * 粗い格子と細かい格子の差が小さくても、誤差が小さいとは限りません
+                 */
+                "compareNote": string;
+            };
+            /**
+             * 値が空か、範囲の外の欄があります。直すと、計算と保存ができます
+             */
+            "fixFields": string;
+            /**
+             * {name}（{unit}）
+             */
+            "fieldUnit": ParameterizedString<"name" | "unit">;
+            /**
+             * 力の {axis} 方向の成分
+             */
+            "forceAxis": ParameterizedString<"axis">;
+            /**
+             * 圧力（MPa、面を押す向きが正）
+             */
+            "pressureField": string;
+            /**
+             * 円筒や球のような丸い面の一部だけを選んでいるようです。面を広げる角度を {a}° にすると、全体を選べます
+             */
+            "roundHint": ParameterizedString<"a">;
+            /**
+             * {a}° で選び直す
+             */
+            "roundSelect": ParameterizedString<"a">;
+            /**
+             * 計算が途中で終わりました。粗い格子の結果です
+             */
+            "solvedCoarse": string;
+            /**
+             * 力が 3 つとも 0 です。どれかに 0 でない値を入力してください
+             */
+            "forceZero": string;
+            /**
+             * 圧力が 0 です。0 でない値を入力してください
+             */
+            "pressureZero": string;
+            /**
+             * 丸い面の一部だけを選んでいるようです。面を広げる角度を大きくすると広く選べますが、隣の丸みやテーパーも入ります
+             */
+            "roundPart": string;
         };
     };
 }

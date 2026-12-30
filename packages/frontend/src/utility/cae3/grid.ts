@@ -11,7 +11,7 @@
 
 import { GAUSS3_W, GAUSS3_X, GAUSS5_W, NODES, PACKED, Q1, Q3, lagrange5, stiffness, volumeLoads } from '@/utility/cae3/element.js';
 import { CAE3_LIMITS } from '@/utility/cae3/limits.js';
-import { castLines, insideAt } from '@/utility/cae3/lines.js';
+import { STRIP, castLines, insideAt, strip } from '@/utility/cae3/lines.js';
 import type { LineSet } from '@/utility/cae3/lines.js';
 import type { Cae3Shape, Vec3 } from '@/utility/cae3/shape.js';
 
@@ -120,12 +120,34 @@ function markTouched(s: Cae3Shape, n: Vec3, h: Vec3, weight: Float64Array | null
 			range[2 * d + 1] = Math.min(n[d] - 1, Math.floor((Math.max(v[a + d], v[b + d], v[c + d]) - s.lo[d]) / h[d] + eps));
 		}
 		const share = Math.min(s.area[t], cellArea);
-		for (let k = range[4]; k <= range[5]; k++) for (let j = range[2]; j <= range[3]; j++) for (let i = range[0]; i <= range[1]; i++) {
+		const visit = (i: number, j: number, k: number) => {
 			const at = i + n[0] * (j + n[1] * k);
-			if (mark[at] === 1 && weight == null) continue;
-			if (!triangleInBox(v, a, b, c, s.lo[0] + (i + 0.5) * h[0], s.lo[1] + (j + 0.5) * h[1], s.lo[2] + (k + 0.5) * h[2], r[0], r[1], r[2])) continue;
+			if (mark[at] === 1 && weight == null) return;
+			if (!triangleInBox(v, a, b, c, s.lo[0] + (i + 0.5) * h[0], s.lo[1] + (j + 0.5) * h[1], s.lo[2] + (k + 0.5) * h[2], r[0], r[1], r[2])) return;
 			mark[at] = 1;
 			if (weight != null) for (let d = 0; d < 3; d++) weight[3 * at + d] += share * Math.abs(s.normal[3 * t + d]);
+		};
+		if ((range[1] - range[0] + 1) * (range[3] - range[2] + 1) * (range[5] - range[4] + 1) <= 12) {
+			for (let k = range[4]; k <= range[5]; k++) for (let j = range[2]; j <= range[3]; j++) for (let i = range[0]; i <= range[1]; i++) visit(i, j, k);
+			continue;
+		}
+		// 大きい三角形は、面にいちばん垂直に近い軸 d から見て、かかる列だけを調べる。列の中の深さは、三角形の平面から決まる
+		const N = [Math.abs(s.normal[3 * t]), Math.abs(s.normal[3 * t + 1]), Math.abs(s.normal[3 * t + 2])];
+		const d = N[0] >= N[1] && N[0] >= N[2] ? 0 : N[1] >= N[2] ? 1 : 2;
+		const da = (d + 1) % 3; const db = (d + 2) % 3;
+		const ga = -s.normal[3 * t + da] / s.normal[3 * t + d]; const gb = -s.normal[3 * t + db] / s.normal[3 * t + d];
+		const deep = (Math.abs(ga) * h[da] + Math.abs(gb) * h[db]) / 2 / h[d] + eps;
+		const at = [0, 0, 0];
+		for (at[db] = range[2 * db]; at[db] <= range[2 * db + 1]; at[db]++) {
+			const row = s.lo[db] + at[db] * h[db];
+			if (!strip(v[a + da], v[a + db], v[b + da], v[b + db], v[c + da], v[c + db], row - eps * h[db], row + (1 + eps) * h[db])) continue;
+			const i0 = Math.max(range[2 * da], Math.floor((STRIP[0] - s.lo[da]) / h[da] - eps));
+			const i1 = Math.min(range[2 * da + 1], Math.floor((STRIP[1] - s.lo[da]) / h[da] + eps));
+			for (at[da] = i0; at[da] <= i1; at[da]++) {
+				const mid = (v[a + d] + ga * (s.lo[da] + (at[da] + 0.5) * h[da] - v[a + da]) + gb * (row + 0.5 * h[db] - v[a + db]) - s.lo[d]) / h[d];
+				const k1 = Math.min(range[2 * d + 1], Math.floor(mid + deep));
+				for (at[d] = Math.max(range[2 * d], Math.floor(mid - deep)); at[d] <= k1; at[d]++) visit(at[0], at[1], at[2]);
+			}
 		}
 	}
 	return mark;
@@ -141,10 +163,10 @@ function middles(lo: number, n: number, h: number): Float64Array {
 }
 
 /** 升の大きさ h [mm] のときの、使う升の数（形の占める割合が小さくて外す分は引かない） */
-export function countCells(s: Cae3Shape, target: number): { total: number; cut: number; grid: number } {
+export function countCells(s: Cae3Shape, target: number): { total: number; cut: number; grid: number; h: Vec3 } {
 	const { n, h } = sizes(s, target);
 	const grid = n[0] * n[1] * n[2];
-	if (grid > CAE3_LIMITS.gridCells) return { total: Infinity, cut: Infinity, grid };
+	if (grid > CAE3_LIMITS.gridCells) return { total: Infinity, cut: Infinity, grid, h };
 	const mark = markTouched(s, n, h, null);
 	const set = castLines(s, 2, middles(s.lo[0], n[0], h[0]), middles(s.lo[1], n[1], h[1]));
 	let cut = 0;
@@ -157,7 +179,7 @@ export function countCells(s: Cae3Shape, target: number): { total: number; cut: 
 			total++;
 		}
 	}
-	return { total, cut, grid };
+	return { total, cut, grid, h };
 }
 
 /** 使う升の数が cells を超えない範囲で、いちばん細かい升の大きさ [mm] を探す */
@@ -166,8 +188,12 @@ export function chooseCellSize(s: Cae3Shape, cells: number): number {
 	let lo = Math.cbrt(s.volume / cells) * 0.5;
 	// 粗い側から始めて、数が収まる最小の大きさを挟み込む
 	let h = Math.min(hi, Math.cbrt(s.volume / cells) * 1.3);
+	// 大きさが違っても、格子の数が同じなら同じ格子になる
+	const known = new Map<string, number>();
 	for (let i = 0; i < 12; i++) {
-		const { total } = countCells(s, h);
+		const key = sizes(s, h).n.join();
+		const total = known.get(key) ?? countCells(s, h).total;
+		known.set(key, total);
 		if (total > cells) lo = h; else hi = h;
 		if (total <= cells && total > 0.93 * cells) break;
 		h = Math.sqrt(lo * hi);
@@ -324,26 +350,49 @@ function steepest(weight: Float64Array, at: number): number {
 	return x >= y && x >= z ? 0 : y >= z ? 1 : 2;
 }
 
-/** 向き d に見たときに、升の列 (ia, ib) にかかる三角形の番号を返す関数を作る */
+/** 升の列ごとの三角形の一覧を、1 度に持つ数（4 byte ずつ。1 行だけで超えるときは、その 1 行の分） */
+const BIN_LIMIT = 4_000_000;
+
+/**
+ * 向き d に見たときに、升の列 (ia, ib) にかかる三角形の番号を返す関数を作る。ib は小さい順に聞くこと。
+ * 一覧は、数を先に数えてから、BIN_LIMIT に収まる行の数ずつ作る
+ */
 function binTriangles(s: Cae3Shape, d: number, n: Vec3, h: Vec3): (ia: number, ib: number) => Int32Array {
 	const da = (d + 1) % 3; const db = (d + 2) % 3;
+	const v = s.vertices;
 	const nt = s.area.length;
-	const range = new Int32Array(4 * nt);
-	const start = new Int32Array(n[da] * n[db] + 1);
-	for (let t = 0; t < nt; t++) {
-		let k = 0;
-		for (const e of [da, db]) {
-			const p = s.vertices[3 * s.tri[3 * t] + e]; const q = s.vertices[3 * s.tri[3 * t + 1] + e]; const r = s.vertices[3 * s.tri[3 * t + 2] + e];
-			range[4 * t + k++] = Math.max(0, Math.min(n[e] - 1, Math.floor((Math.min(p, q, r) - s.lo[e]) / h[e] - 1e-9)));
-			range[4 * t + k++] = Math.max(0, Math.min(n[e] - 1, Math.floor((Math.max(p, q, r) - s.lo[e]) / h[e] + 1e-9)));
+	const eps = 1e-6;
+	const start = new Float64Array(n[da] * n[db] + 1);
+	const cell = (x: number, e: number) => Math.max(0, Math.min(n[e] - 1, Math.floor((x - s.lo[e]) / h[e])));
+	/** 行 j0〜j1 の、三角形 t のかかる列ごとに f を呼ぶ */
+	const each = (t: number, j0: number, j1: number, f: (c: number) => void) => {
+		const a = 3 * s.tri[3 * t]; const b = 3 * s.tri[3 * t + 1]; const c = 3 * s.tri[3 * t + 2];
+		const lo = Math.max(j0, cell(Math.min(v[a + db], v[b + db], v[c + db]) - eps * h[db], db));
+		const hi = Math.min(j1, cell(Math.max(v[a + db], v[b + db], v[c + db]) + eps * h[db], db));
+		for (let j = lo; j <= hi; j++) {
+			const row = s.lo[db] + j * h[db];
+			if (!strip(v[a + da], v[a + db], v[b + da], v[b + db], v[c + da], v[c + db], row - eps * h[db], row + (1 + eps) * h[db])) continue;
+			const i1 = cell(STRIP[1] + eps * h[da], da);
+			for (let i = cell(STRIP[0] - eps * h[da], da); i <= i1; i++) f(i + n[da] * j);
 		}
-		for (let j = range[4 * t + 2]; j <= range[4 * t + 3]; j++) for (let i = range[4 * t]; i <= range[4 * t + 1]; i++) start[i + n[da] * j + 1]++;
-	}
+	};
+	for (let t = 0; t < nt; t++) each(t, 0, n[db] - 1, c => { start[c + 1]++; });
 	for (let c = 0; c + 1 < start.length; c++) start[c + 1] += start[c];
-	const fill = start.slice();
-	const list = new Int32Array(start[start.length - 1]);
-	for (let t = 0; t < nt; t++) for (let j = range[4 * t + 2]; j <= range[4 * t + 3]; j++) for (let i = range[4 * t]; i <= range[4 * t + 1]; i++) list[fill[i + n[da] * j]++] = t;
-	return (ia, ib) => list.subarray(start[ia + n[da] * ib], start[ia + n[da] * ib + 1]);
+	let list = new Int32Array(0);
+	let from = 0; let to = 0;
+	return (ia, ib) => {
+		if (ib >= to) {
+			from = ib;
+			to = ib + 1;
+			while (to < n[db] && start[n[da] * (to + 1)] - start[n[da] * from] <= BIN_LIMIT) to++;
+			const base = start[n[da] * from];
+			const fill = Int32Array.from(start.subarray(n[da] * from, n[da] * to), x => x - base);
+			list = new Int32Array(start[n[da] * to] - base);
+			for (let t = 0; t < nt; t++) each(t, from, to - 1, c => { list[fill[c - n[da] * from]++] = t; });
+		}
+		const base = start[n[da] * from];
+		return list.subarray(start[ia + n[da] * ib] - base, start[ia + n[da] * ib + 1] - base);
+	};
 }
 
 type CutCell = {
@@ -428,16 +477,21 @@ function narrowest(s: Cae3Shape, set: LineSet, h: number, out: Narrow): void {
 	}
 }
 
-/** 升の数から見積もった、計算の配列の合計 [byte]。cut は面にかかる升、held は支えの付く升、grid は格子の升、coarse は粗い格子の三角行列の数 */
-export function estimateMemory(cells: number, cut: number, held: number, grid: number, coarse: number): number {
+/**
+ * 升の数から見積もった、計算の配列の合計 [byte]。cut は面にかかる升、held は支えの付く升、grid は格子の升、coarse は粗い格子の三角行列の数、
+ * triangles は形の三角形、pieces は結果の表面を切り分けた多角形の数（surface.ts の countPieces）
+ */
+export function estimateMemory(cells: number, cut: number, held: number, grid: number, coarse: number, triangles = 0, pieces = 0): number {
 	const nodes = cells * 9 + 2000;
+	const solving = Math.min(cells, cut + held) * PACKED * 4 // 前処理の三角行列（単精度）
+		+ nodes * 3 * 8 * 6 + nodes * 9 * 8 // 反復のベクトルと、節点ごとの前処理
+		+ coarse * 8; // 粗い格子の三角行列
 	return cut * PACKED * 4 // 面にかかる升の剛性（単精度）
-		+ Math.min(cells, cut + held) * PACKED * 4 // 前処理の三角行列（単精度）
 		+ held * PACKED * 8 // 支えのばね（倍精度）
 		+ cells * NODES * 4 // 節点の番号
-		+ nodes * 3 * 8 * 6 + nodes * 9 * 8 // 反復のベクトルと、節点ごとの前処理
-		+ coarse * 8 // 粗い格子の三角行列
-		+ grid * (4 + 1 + 24) + grid * 8 * 4; // 格子の表と、節点の番号付け
+		+ grid * (4 + 1 + 24) + grid * 8 * 4 // 格子の表と、節点の番号付け
+		+ triangles * 120 // 元の三角形・形・隣の表
+		+ Math.max(solving, pieces * 150); // 表面は解き終わってから作る。多角形 1 つに、頂点が 1 つと三角形が 2 つ
 }
 
 /** 点の値を読むのに要る、格子の部分 */

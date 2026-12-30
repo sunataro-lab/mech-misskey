@@ -13,19 +13,25 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</button>
 	<template v-else>
 		<div :class="$style.bar">
-			<span :class="$style.icon"><i class="ti ti-cube-3d-sphere"></i></span>
-			<b :class="$style.name" :title="media.name">{{ media.name }}</b>
-			<span :class="$style.size">{{ bytes(media.size, 1) }}</span>
-			<span :class="$style.spacer"></span>
-			<button v-if="state === 'idle' && !tooLarge" class="_button" :class="$style.action" type="button" @keydown.enter.stop @click.stop="open">
-				<i class="ti ti-eye"></i> {{ i18n.ts._mech._model.view3d }}
-			</button>
-			<button v-else-if="state === 'ready' || state === 'loading'" class="_button" :class="$style.action" type="button" @keydown.enter.stop @click.stop="close">
-				<i class="ti ti-x"></i> {{ i18n.ts._mech._model.close }}
-			</button>
-			<a :class="$style.action" :href="media.url" :title="media.name" :download="media.name" @keydown.enter.stop @click.stop>
-				<i class="ti ti-download"></i>
-			</a>
+			<div :class="$style.file">
+				<span :class="$style.icon"><i class="ti ti-cube-3d-sphere"></i></span>
+				<b :class="$style.name" :title="media.name">{{ media.name }}</b>
+				<span :class="$style.size">{{ bytes(media.size, 1) }}</span>
+			</div>
+			<div :class="$style.actions">
+				<button v-if="state === 'idle' && !tooLarge" class="_button" :class="$style.action" type="button" @keydown.enter.stop @click.stop="open">
+					<i class="ti ti-eye"></i> {{ i18n.ts._mech._model.view3d }}
+				</button>
+				<button v-else-if="state === 'ready' || state === 'loading'" class="_button" :class="$style.action" type="button" @keydown.enter.stop @click.stop="close">
+					<i class="ti ti-x"></i> {{ i18n.ts._mech._model.close }}
+				</button>
+				<button v-if="!tooLarge" class="_button" :class="$style.action" type="button" @keydown.enter.stop @click.stop="analyze">
+					<i class="ti ti-calculator"></i> {{ i18n.ts._mech._cae3._file.analyze }}
+				</button>
+				<a :class="$style.action" :href="media.url" :title="media.name" :download="media.name" @keydown.enter.stop @click.stop>
+					<i class="ti ti-download"></i>
+				</a>
+			</div>
 		</div>
 		<div v-if="tooLarge && state === 'idle'" :class="$style.note">
 			{{ i18n.tsx._mech._model.tooLarge({ max: bytes(STL_MAX_BYTES) }) }}
@@ -59,12 +65,15 @@ import bytes from '@/filters/bytes.js';
 import number from '@/filters/number.js';
 import { shouldHideFileByDefault, canRevealFile } from '@/utility/sensitive-file.js';
 import { holdBandFocus } from '@/utility/media-band-focus.js';
+import { cae3FileRef, putCae3Handoff } from '@/utility/cae3/handoff.js';
+import { useRouter } from '@/router.js';
 import { STL_MAX_BYTES, StlFormatError, StlTooLargeError, fetchWithLimit, formatDimensions } from '@/utility/stl.js';
 
 const props = defineProps<{
 	media: Misskey.entities.DriveFile;
 }>();
 
+const router = useRouter();
 const hide = ref(shouldHideFileByDefault(props.media));
 const rootEl = useTemplateRef('rootEl');
 const tooLarge = computed(() => props.media.size > STL_MAX_BYTES);
@@ -132,6 +141,12 @@ function close() {
 	state.value = 'idle';
 }
 
+/** 3 次元 CAE のページで開く。ファイルは、そのページが読む */
+function analyze() {
+	putCae3Handoff({ model: null, stls: [cae3FileRef(props.media)] });
+	router.push('/mech-cae3', { query: { open: 'handoff' } });
+}
+
 onUnmounted(() => {
 	close();
 });
@@ -158,16 +173,36 @@ onUnmounted(() => {
 	cursor: pointer;
 }
 
+/* 狭いときは、ボタンを次の行に送る（名前が消えたり、ボタンが欠けたりしないように） */
 .bar {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
-	gap: 8px;
+	gap: 4px 8px;
 	font-size: 12px;
 	padding: 8px 12px;
 	white-space: nowrap;
 }
 
+.file {
+	display: flex;
+	flex: 1 1 130px;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	align-items: center;
+	gap: 4px 8px;
+	margin-left: auto;
+}
+
 .icon {
+	flex-shrink: 0;
 	font-size: 1.6em;
 }
 
@@ -178,11 +213,8 @@ onUnmounted(() => {
 }
 
 .size {
+	flex-shrink: 0;
 	opacity: 0.7;
-}
-
-.spacer {
-	flex: 1;
 }
 
 .action {

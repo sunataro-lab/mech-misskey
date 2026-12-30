@@ -704,6 +704,14 @@ export const ROUTE_DEF = [{
 	},
 	loginRequired: false,
 }, {
+	// Mech-Misskey: STL の 3 次元 CAE（?open=handoff は添付の帯から。アドレスの引数でファイルは指せない。計算は押してから画面の Web Worker で。共有はノートで、ログインしているときだけ）
+	path: '/mech-cae3',
+	component: page(() => import('@/pages/mech-cae3.vue')),
+	query: {
+		open: 'open',
+	},
+	loginRequired: false,
+}, {
 	// Mech-Misskey: 工学ノートブック（?open=handoff は添付の帯から。計算は画面だけ。書きかけは端末に残す。共有はノートで、ログインしているときだけ。2026.12.0-mech.9）
 	path: '/mech-notebook',
 	component: page(() => import('@/pages/mech-notebook.vue')),

@@ -10,6 +10,8 @@ import { NODES, PACKED, shape27 } from '@/utility/cae3/element.js';
 import { locate } from '@/utility/cae3/grid.js';
 import type { Grid } from '@/utility/cae3/grid.js';
 import type { Cae3Shape, Vec3 } from '@/utility/cae3/shape.js';
+import { supportNormal, supportNormals, unheldMotions } from '@/utility/cae3/support-normals.js';
+import { jacobiEigen } from '@/utility/cae3/support-shape.js';
 
 /** 多角形 p（3 つずつ）を、軸 d の座標が at 以下（keepLow）か以上の側だけにする */
 function clip(p: number[], d: number, at: number, keepLow: boolean): number[] {
@@ -60,6 +62,21 @@ export function splitByGrid(s: Cae3Shape, t: number, lo: Vec3, step: Vec3, f: (p
 	cut(start, 0);
 }
 
+/** 全部の三角形を splitByGrid で切り分けたときの、多角形の数の見積もり。三角形ごとに 1 + 横切る平面の数 + 平面どうしの交わる線が通る数 */
+export function countPieces(s: Cae3Shape, step: Vec3): number {
+	const v = s.vertices;
+	let sum = 0;
+	for (let t = 0; t < s.area.length; t++) {
+		if (s.area[t] === 0) continue;
+		sum++;
+		for (let d = 0; d < 3; d++) {
+			const a = v[3 * s.tri[3 * t] + d]; const b = v[3 * s.tri[3 * t + 1] + d]; const c = v[3 * s.tri[3 * t + 2] + d];
+			sum += (Math.max(a, b, c) - Math.min(a, b, c)) / step[d] + s.area[t] * Math.abs(s.normal[3 * t + d]) / (step[(d + 1) % 3] * step[(d + 2) % 3]);
+		}
+	}
+	return sum;
+}
+
 /** 三角形の積分点（重心座標 2 つと、面積に対する重み）。正方形の n × n のガウス点を三角形につぶしたもの */
 function collapsed(x: readonly number[], w: readonly number[]): number[][] {
 	const out: number[][] = [];
@@ -76,9 +93,9 @@ const FINE = collapsed([-G4[1], -G4[0], G4[0], G4[1]], [W4[1], W4[0], W4[0], W4[
 /** 3 点（2 次まで正確） */
 const COARSE = [[1 / 6, 1 / 6, 1 / 3], [2 / 3, 1 / 6, 1 / 3], [1 / 6, 2 / 3, 1 / 3]];
 
-export type SurfacePoint = (cell: number, local: Float64Array, weight: number, normal: Vec3, p: Vec3) => void;
+export type SurfacePoint = (cell: number, local: Float64Array, weight: number, normal: Vec3, p: Vec3, i: number) => void;
 
-/** 面（三角形の番号の列）の上の積分点ごとに f を呼ぶ。weight は面積 [mm²] */
+/** 面（三角形の番号の列）の上の積分点ごとに f を呼ぶ。weight は面積 [mm²]、normal は三角形の法線、i は tris の何番目か */
 export function integrateSurface(s: Cae3Shape, g: Grid, tris: ArrayLike<number>, f: SurfacePoint): void {
 	const local = new Float64Array(3);
 	const inward: Vec3 = [0, 0, 0];
@@ -102,7 +119,7 @@ export function integrateSurface(s: Cae3Shape, g: Grid, tris: ArrayLike<number>,
 				for (const [a, b, w] of size < small ? COARSE : FINE) {
 					p[0] = q[0] + a * ux + b * vx; p[1] = q[1] + a * uy + b * vy; p[2] = q[2] + a * uz + b * vz;
 					const c = locate(g, p, inward, local);
-					if (c >= 0) f(c, local, w * area, normal, p);
+					if (c >= 0) f(c, local, w * area, normal, p, i);
 				}
 			}
 		});
@@ -111,7 +128,10 @@ export function integrateSurface(s: Cae3Shape, g: Grid, tris: ArrayLike<number>,
 
 const N = new Float64Array(NODES);
 
-/** 面に、単位面積あたりの力 traction(法線, 位置) [MPa] をかける。f は自由度ごとの力 [N] に足す */
+/**
+ * 面に、単位面積あたりの力 traction(法線, 位置) [MPa] をかける。f は自由度ごとの力 [N] に足す。
+ * 法線は三角形のもの。圧力は、閉じた面の合力とモーメントがちょうど 0 になり、円い穴の内圧も軸を回さない
+ */
 export function addTraction(s: Cae3Shape, g: Grid, tris: ArrayLike<number>, traction: (normal: Vec3, p: Vec3) => Vec3, f: Float64Array): void {
 	integrateSurface(s, g, tris, (c, x, w, normal, p) => {
 		const t = traction(normal, p);
@@ -134,27 +154,63 @@ export function addTraction(s: Cae3Shape, g: Grid, tris: ArrayLike<number>, trac
  */
 export const PENALTY = 1000;
 
+/** 支える面。normal は、面に垂直な向きだけの固定（曲面の向きは support-normals.ts で作る） */
 export type SupportFace = { tris: Int32Array; fix: 'all' | 'normal' };
+
+/** 支える面の上の積分点ごとに f を呼ぶ。normal は支えの向き（fix が all なら使わない） */
+function integrateSupport(s: Cae3Shape, g: Grid, sup: SupportFace, f: (cell: number, local: Float64Array, weight: number, normal: Vec3) => void): void {
+	if (sup.fix === 'all') {
+		integrateSurface(s, g, sup.tris, f);
+		return;
+	}
+	const normals = supportNormals(s, sup.tris);
+	const n: Vec3 = [0, 0, 0];
+	integrateSurface(s, g, sup.tris, (c, x, w, _, p, i) => {
+		supportNormal(s, normals, i, sup.tris[i], p, n);
+		f(c, x, w, n);
+	});
+}
 
 /** 支えのばねの剛性を、升ごとに作る。物の剛性とは別に持つ（桁が大きく違い、足すと物の側の桁が落ちるため） */
 export function addSupports(s: Cae3Shape, g: Grid, supports: SupportFace[], E: number, penalty = PENALTY): void {
 	const beta = penalty * E / Math.min(g.h[0], g.h[1], g.h[2]);
 	const extra = new Map<number, Float64Array>();
+	const pairs = NODES * (NODES + 1) / 2;
+	const nn = new Float64Array(6);
 	for (const sup of supports) {
-		integrateSurface(s, g, sup.tris, (c, x, w, normal) => {
-			let k = extra.get(c);
-			if (k == null) extra.set(c, k = new Float64Array(PACKED));
+		// 升ごとに ∫ Ni Nj を集めて、あとで 3 × 3 に広げる。normal なら、∫ Ni Nj np nq（xx, yy, zz, xy, yz, zx の順）
+		const parts = sup.fix === 'all' ? 1 : 6;
+		const sums = new Map<number, Float64Array>();
+		integrateSupport(s, g, sup, (c, x, w, n) => {
+			let k = sums.get(c);
+			if (k == null) sums.set(c, k = new Float64Array(parts * pairs));
 			shape27(x[0], x[1], x[2], N);
-			for (let i = 0; i < NODES; i++) for (let j = 0; j <= i; j++) {
-				const v = beta * w * N[i] * N[j];
-				for (let p = 0; p < 3; p++) {
-					const row = 3 * i + p;
-					const at = row * (row + 1) / 2 + 3 * j;
-					if (sup.fix === 'all') k[at + p] += v;
-					else for (let q = 0; q < (i === j ? p + 1 : 3); q++) k[at + q] += v * normal[p] * normal[q];
+			if (parts === 1) {
+				nn[0] = 1;
+			} else {
+				nn[0] = n[0] * n[0]; nn[1] = n[1] * n[1]; nn[2] = n[2] * n[2]; nn[3] = n[0] * n[1]; nn[4] = n[1] * n[2]; nn[5] = n[2] * n[0];
+			}
+			for (let q = 0, at = 0; q < parts; q++) {
+				const v = beta * w * nn[q];
+				for (let i = 0; i < NODES; i++) {
+					const vi = v * N[i];
+					for (let j = 0; j <= i; j++) k[at++] += vi * N[j];
 				}
 			}
 		});
+		for (const [c, sum] of sums) {
+			let k = extra.get(c);
+			if (k == null) extra.set(c, k = new Float64Array(PACKED));
+			for (let i = 0; i < NODES; i++) for (let j = 0; j <= i; j++) {
+				const pair = i * (i + 1) / 2 + j;
+				for (let p = 0; p < 3; p++) {
+					const row = 3 * i + p;
+					const at = row * (row + 1) / 2 + 3 * j;
+					if (parts === 1) k[at + p] += sum[pair];
+					else for (let q = 0; q < (i === j ? p + 1 : 3); q++) k[at + q] += sum[(p === q ? p : p + q === 1 ? 3 : p + q === 3 ? 4 : 5) * pairs + pair];
+				}
+			}
+		}
 	}
 	g.held.fill(-1);
 	g.springs = new Float64Array(extra.size * PACKED);
@@ -170,7 +226,7 @@ export function supportReactions(s: Cae3Shape, g: Grid, supports: SupportFace[],
 	const beta = penalty * E / Math.min(g.h[0], g.h[1], g.h[2]);
 	return supports.map(sup => {
 		const r: Vec3 = [0, 0, 0];
-		integrateSurface(s, g, sup.tris, (c, x, w, normal) => {
+		integrateSupport(s, g, sup, (c, x, w, normal) => {
 			shape27(x[0], x[1], x[2], N);
 			const v: Vec3 = [0, 0, 0];
 			for (let i = 0; i < NODES; i++) for (let d = 0; d < 3; d++) v[d] += N[i] * u[3 * g.nodes[c * NODES + i] + d];
@@ -184,68 +240,16 @@ export function supportReactions(s: Cae3Shape, g: Grid, supports: SupportFace[],
 /** 支えで止まらない剛体の動き。translation は動く向き、rotation は回る軸の向き（どちらも単位ベクトルか 0）、center は回転の中心 [mm] */
 export type FreeMotion = { translation: Vec3; rotation: Vec3; center: Vec3 };
 
-/** 対称な行列の固有値と固有ベクトル（ヤコビ法）。v の列が固有ベクトル */
-export function jacobiEigen(a: number[][]): { values: number[]; vectors: number[][] } {
-	const n = a.length;
-	const m = a.map(r => [...r]);
-	const v: number[][] = m.map((_, i) => m.map((__, j) => (i === j ? 1 : 0)));
-	for (let sweep = 0; sweep < 60; sweep++) {
-		let off = 0; let diag = 0;
-		for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (i === j) diag += m[i][i] ** 2; else off += m[i][j] ** 2;
-		if (off <= 1e-30 * diag || off === 0) break;
-		for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) {
-			if (m[p][q] === 0) continue;
-			const th = (m[q][q] - m[p][p]) / (2 * m[p][q]);
-			const t = (th >= 0 ? 1 : -1) / (Math.abs(th) + Math.hypot(th, 1));
-			const c = 1 / Math.hypot(t, 1); const s = t * c;
-			for (let k = 0; k < n; k++) {
-				const x = m[k][p]; const y = m[k][q];
-				m[k][p] = c * x - s * y; m[k][q] = s * x + c * y;
-			}
-			for (let k = 0; k < n; k++) {
-				const x = m[p][k]; const y = m[q][k];
-				m[p][k] = c * x - s * y; m[q][k] = s * x + c * y;
-			}
-			for (let k = 0; k < n; k++) {
-				const x = v[k][p]; const y = v[k][q];
-				v[k][p] = c * x - s * y; v[k][q] = s * x + c * y;
-			}
-		}
-	}
-	return { values: m.map((r, i) => r[i]), vectors: v };
-}
-
 /**
  * 支えで止まらない剛体の動き（平行移動と回転の 6 つの組み合わせ）を、解く前に面の形だけから探す。無ければ空。
- * 回転は、形の大きさの半分を掛けて、平行移動と同じ長さの単位にそろえる
+ * 回転は、形の大きさの半分を掛けて、平行移動と同じ長さの単位にそろえる。
+ * 完全固定の面は、面積があれば、どんなに細くても 6 つの動きを全部止める（広がりのある面の全部の点が動かないため）
  */
 export function freeMotions(s: Cae3Shape, supports: SupportFace[]): FreeMotion[] {
+	if (supports.some(sup => sup.fix === 'all' && sup.tris.some(t => s.area[t] > 0))) return [];
 	const center = s.lo.map((v, d) => (v + s.hi[d]) / 2) as Vec3;
 	const L = Math.hypot(s.hi[0] - s.lo[0], s.hi[1] - s.lo[1], s.hi[2] - s.lo[2]) / 2;
-	const m = Array.from({ length: 6 }, () => new Array<number>(6).fill(0));
-	const row = new Array<number>(6).fill(0);
-	const add = (x: Vec3, dir: Vec3, w: number) => {
-		// 剛体の動き t + ω × x の、向き dir の成分
-		row[0] = dir[0]; row[1] = dir[1]; row[2] = dir[2];
-		row[3] = (x[1] * dir[2] - x[2] * dir[1]) / L; row[4] = (x[2] * dir[0] - x[0] * dir[2]) / L; row[5] = (x[0] * dir[1] - x[1] * dir[0]) / L;
-		for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) m[i][j] += w * row[i] * row[j];
-	};
-	for (const sup of supports) {
-		for (const t of sup.tris) {
-			if (s.area[t] === 0) continue;
-			const v = [0, 1, 2].map(i => [0, 1, 2].map(d => s.vertices[3 * s.tri[3 * t + i] + d] - center[d]));
-			const n: Vec3 = [s.normal[3 * t], s.normal[3 * t + 1], s.normal[3 * t + 2]];
-			// 辺の中点の 3 点で、2 次まで正確
-			for (let e = 0; e < 3; e++) {
-				const x = [0, 1, 2].map(d => (v[e][d] + v[(e + 1) % 3][d]) / 2) as Vec3;
-				if (sup.fix === 'normal') add(x, n, s.area[t] / 3);
-				else for (const dir of [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as Vec3[]) add(x, dir, s.area[t] / 3);
-			}
-		}
-	}
-	const { values, vectors } = jacobiEigen(m);
-	const top = Math.max(...values);
-	const free = values.map((v, k) => (v > 1e-7 * top ? null : vectors.map(r => r[k]))).filter(v => v != null);
+	const free = unheldMotions(s, supports.filter(sup => sup.fix === 'normal').map(({ tris }) => ({ tris, normals: supportNormals(s, tris) })), center, L);
 	if (free.length === 0) return [];
 	// 止まらない動きの組み合わせ方は 1 通りではないので、回転を含まない平行移動を先に取り出す
 	const turn = jacobiEigen(free.map(p => free.map(q => p[3] * q[3] + p[4] * q[4] + p[5] * q[5])));

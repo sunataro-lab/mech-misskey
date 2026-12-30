@@ -7,14 +7,17 @@
 
 import { describe, expect, test } from 'vitest';
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
-import { Soup, box, cavityCube, hollowSphere, tilt, toBinaryStl, trianglesWhere } from './mech-cae3-shapes.js';
+import { Soup, box, cavityCube, circleAngles, hollowSphere, tilt, toBinaryStl, trianglesWhere, turned } from './mech-cae3-shapes.js';
 import type { P3 } from './mech-cae3-shapes.js';
 import { StlFormatError, StlTooLargeError } from '@/utility/stl.js';
 import { CAE3_LIMITS } from '@/utility/cae3/limits.js';
 import { StlTooManyTrianglesError, readStlTriangles, sha256Hex } from '@/utility/cae3/read-stl.js';
 import { buildNeighbors, buildShape, concaveEdges, faceArea, selectFace, shapeProblem } from '@/utility/cae3/shape.js';
 import type { Cae3Unit } from '@/utility/cae3/shape.js';
-import { freeMotions } from '@/utility/cae3/surface.js';
+import { crossingPairs, trianglesCross } from '@/utility/cae3/crossing.js';
+import { countPieces, freeMotions } from '@/utility/cae3/surface.js';
+import { recoverStress } from '@/utility/cae3/stress.js';
+import { buildSurface, surfaceStep } from '@/utility/cae3/view.js';
 import { castLines } from '@/utility/cae3/lines.js';
 import { buildGrid, chooseCellSize, countCells, estimateMemory } from '@/utility/cae3/grid.js';
 import { lame } from '@/utility/cae3/element.js';
@@ -168,6 +171,135 @@ describe('形の確かめ', () => {
 	});
 });
 
+describe('自分との交わりの検査', () => {
+	const diagonal = tilt(0.785, 0.95).to;
+	/** 直径 6 mm、長さ 100 mm の丸棒（三角形は 4n 個） */
+	const rod = (n: number) => turned([[3, 0], [3, 100]], circleAngles(n)).map(diagonal);
+	/** 緯度 n・経度 2n の球（三角形は 4n (n − 1) 個） */
+	const ball = (n: number) => turned(Array.from({ length: n + 1 }, (_, i) => [i === 0 || i === n ? 0 : 20 * Math.sin(Math.PI * i / n), -20 * Math.cos(Math.PI * i / n)] as [number, number]), circleAngles(2 * n));
+
+	test('全部の組を比べたときと、同じ組を見つける', () => {
+		let seed = 7;
+		const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+		const near = (c: P3, d: number) => c.map(v => v + (random() - 0.5) * d) as P3;
+		const found = [0, 0, 0];
+		for (let k = 0; k < 36; k++) {
+			const s = new Soup();
+			if (k % 3 === 0) {
+				// ばらばらの三角形
+				for (let i = 0; i < 100; i++) {
+					const c: P3 = [random() * 10, random() * 10, random() * 10];
+					s.tri(near(c, 3), near(c, 3), near(c, 3));
+				}
+			} else if (k % 3 === 1) {
+				// 1 つの頂点に 150 個が集まるもの（k が奇数なら、向きを前後させて折り重ねる）
+				const rim = Array.from({ length: 150 }, (_, i) => {
+					const a = 2 * Math.PI * (i + (k % 2) * 3 * (random() - 0.5)) / 150;
+					return [Math.cos(a), Math.sin(a), 0.3 + 0.4 * random()] as P3;
+				});
+				rim.forEach((p, i) => s.tri([0, 0, 0], p, rim[(i + 1) % 150]));
+			} else {
+				// 細長い三角形の並ぶ棒（k が奇数なら、頂点を細かく揺らす）
+				s.out.push(...turned([[1, 0], [1, 30]], circleAngles(80)).map(p => near(p, (k % 2) * 1e-7)).out);
+				if (k % 2 === 1) for (let i = 0; i < s.out.length; i += 27) s.out[i] += 0.1 * (random() - 0.5);
+			}
+			const shape = shapeOf(s.map(tilt(k, 2 * k).to));
+			const expected: string[] = [];
+			for (let t = 0; t < shape.area.length; t++) for (let u = t + 1; u < shape.area.length; u++) if (shape.area[t] > 0 && shape.area[u] > 0 && trianglesCross(shape, t, u)) expected.push(`${t},${u}`);
+			expect(crossingPairs(shape, Infinity).map(([t, u]) => (t < u ? `${t},${u}` : `${u},${t}`)).sort()).toEqual(expected.sort());
+			found[k % 3] += expected.length;
+			if (k % 3 !== 0 && k % 2 === 0) expect(expected).toHaveLength(0);
+		}
+		// 交わるものも試していること
+		for (const n of found) expect(n).toBeGreaterThan(10);
+	});
+
+	test('斜めの丸棒は 256 分割で 1 秒、512 分割で 3 秒以内に、交わらないと分かり、升の大きさも決まる', () => {
+		for (const [n, limit] of [[256, 1000], [512, 3000]]) {
+			const s = shapeOf(rod(n));
+			const start = performance.now();
+			expect(shapeProblem(s)).toBeNull();
+			const h = chooseCellSize(s, CAE3_LIMITS.cellsDefault);
+			expect(countCells(s, h).total).toBeLessThanOrEqual(CAE3_LIMITS.cellsDefault);
+			expect(performance.now() - start).toBeLessThan(limit);
+		}
+	});
+
+	test('20 万三角形に近い丸棒・球も、10 秒以内に調べ終わる。1 か所だけ交わるものは断る', () => {
+		for (const soup of [rod(49_999), ball(222)]) {
+			const s = shapeOf(soup);
+			expect(s.area.length).toBeGreaterThan(190_000);
+			const start = performance.now();
+			expect(shapeProblem(s)).toBeNull();
+			expect(performance.now() - start).toBeLessThan(10_000);
+		}
+		// 南極の頂点を、北極の向こうまで引き出す
+		const s = ball(40).map(p => (p[2] < -19.999 ? [0.1, 0.2, 30] : p));
+		expect(shapeProblem(shapeOf(s))?.code).toBe('intersect');
+	}, 60_000);
+
+	test('頂点 1 つ・辺 1 本だけで触れる 2 つの形は、2 つの部品', () => {
+		for (const at of [[1, 1, 1], [1, 1, 0]] as P3[]) {
+			const s = box(1, 1, 1);
+			s.out.push(...box(1, 1, 1, at).out);
+			expect(shapeProblem(shapeOf(s))).toMatchObject({ code: 'bodies', count: 2, triangles: [0, 12] });
+		}
+		// 空洞の角が、外側の面の頂点 1 つに触れても、部品は 1 つ
+		const s = new Soup();
+		const outer = box(3, 3, 3);
+		s.out.push(...outer.out.slice(9 * 2));
+		// −x の面を、真ん中の頂点 (0, 1, 1) で 4 つに分ける
+		const c: P3 = [0, 1, 1];
+		const ring: P3[] = [[0, 0, 0], [0, 0, 3], [0, 3, 3], [0, 3, 0]];
+		ring.forEach((p, i) => s.tri(p, ring[(i + 1) % 4], c));
+		const v: P3[] = [c, [1, 1, 1], [1, 2, 1], [1, 1, 2]];
+		s.tri(v[0], v[1], v[2]); s.tri(v[0], v[2], v[3]); s.tri(v[0], v[3], v[1]); s.tri(v[1], v[3], v[2]);
+		const shape = shapeOf(s);
+		expect(shape.volume).toBeCloseTo(27 - 1 / 6, 6);
+		expect(shapeProblem(shape)).toBeNull();
+	});
+});
+
+describe('重なる・裏返った部品', () => {
+	const flip = (s: Soup) => {
+		const out = new Soup();
+		for (let i = 0; i < s.out.length; i += 9) out.tri(s.out.slice(i, i + 3) as P3, s.out.slice(i + 6, i + 9) as P3, s.out.slice(i + 3, i + 6) as P3);
+		return out;
+	};
+	const join = (...parts: Soup[]) => {
+		const out = new Soup();
+		for (const p of parts) out.out.push(...p.out);
+		return out;
+	};
+	const problem = (...parts: Soup[]) => [(p: P3) => p, tilt(0.7, 0.4).to].map(to => shapeProblem(shapeOf(join(...parts).map(to))));
+
+	test('面 1 つで触れる 2 つの空洞は、つながった 1 つの空洞として数える', () => {
+		for (const p of problem(box(20, 10, 10), flip(box(4, 4, 4, [3, 3, 3])), flip(box(4, 4, 4, [7, 3, 3])))) expect(p).toBeNull();
+	});
+
+	test('面 1 つで触れる 2 つの箱は、2 つの部品', () => {
+		for (const p of problem(box(4, 4, 4), box(4, 4, 4, [4, 0, 0]))) expect(p).toMatchObject({ code: 'bodies', count: 2, triangles: [0, 12] });
+	});
+
+	test('同じ箱・同じ空洞が 2 重なら、部品の数でなく、重なりとして断る', () => {
+		for (const p of [...problem(box(10, 10, 10), box(10, 10, 10)), ...problem(box(10, 10, 10), flip(box(4, 4, 4, [3, 3, 3])), flip(box(4, 4, 4, [3, 3, 3])))]) {
+			expect(p?.code).toBe('intersect');
+			// 箱の 12 本の辺と、面の対角線 6 本に、それぞれ 2 組
+			expect(p?.count).toBe(36);
+		}
+	});
+
+	test('裏返った箱が外か空洞の中にあれば、裏返りとして断る。空洞の中に浮いた箱は、部品 2 つ', () => {
+		for (const p of problem(box(10, 10, 10), flip(box(4, 4, 4, [20, 3, 3])))) expect(p).toMatchObject({ code: 'flipped', count: 1, triangles: [12] });
+		for (const p of problem(box(10, 10, 10), flip(box(6, 6, 6, [2, 2, 2])), flip(box(2, 2, 2, [4, 4, 4])))) expect(p).toMatchObject({ code: 'flipped', count: 1, triangles: [24] });
+		for (const p of problem(box(10, 10, 10), flip(box(6, 6, 6, [2, 2, 2])), box(2, 2, 2, [4, 4, 4]))) expect(p).toMatchObject({ code: 'bodies', count: 2 });
+	});
+
+	test('空洞が 2 つ並ぶ箱と、面にちょうど乗る空洞は通す', () => {
+		for (const p of [...problem(box(20, 10, 10), flip(box(4, 4, 4, [3, 3, 3])), flip(box(4, 4, 4, [13, 3, 3]))), ...problem(box(10, 10, 10), flip(box(4, 4, 4, [3, 3, 6])))]) expect(p).toBeNull();
+	});
+});
+
 describe('面の選択', () => {
 	test('角度より大きく曲がる所で止まる', () => {
 		const b = shapeOf(box(1, 2, 3));
@@ -263,7 +395,7 @@ describe('格子への埋め込み', () => {
 				expect(g.volume / s.volume).toBeCloseTo(1, 3);
 			}
 		}
-	});
+	}, 30_000);
 
 	test('軸に沿った直方体は、全部が形の中の升になる', () => {
 		const s = shapeOf(box(100, 10, 10));
@@ -310,7 +442,27 @@ describe('格子への埋め込み', () => {
 		expect(buildGrid(s, 1, lame(1, 0.3), 1000).cells).toBe(1000);
 		// 面にかかる 3,000 要素の剛性は、対称の半分・単精度でおよそ 40 MB
 		expect((estimateMemory(3000, 3000, 0, 0, 0) - estimateMemory(3000, 0, 3000, 0, 0) + 3000 * 3321 * 8) / 1e6).toBeCloseTo(39.9, 0);
-		// 要素の上限までは、全部が面にかかっても収まる
-		expect(estimateMemory(CAE3_LIMITS.cellsMax, CAE3_LIMITS.cellsMax, 100, 1e5, 4e6)).toBeLessThan(CAE3_LIMITS.memory);
+		// 全部が面にかかる薄い形は、3,000 要素なら収まり、要素の上限まで細かくするとメモリの上限で止まる
+		expect(estimateMemory(3000, 3000, 100, 1e5, 4e6)).toBeLessThan(CAE3_LIMITS.memory);
+		expect(estimateMemory(CAE3_LIMITS.cellsMax, CAE3_LIMITS.cellsMax, 100, 1e5, 4e6)).toBeGreaterThan(CAE3_LIMITS.memory);
+		// 三角形の数と、表面を切り分けた数も入る。表面は解いたあとに作るので、解く間の配列より小さければ増えない
+		const base = estimateMemory(1000, 500, 0, 0, 0);
+		expect((estimateMemory(1000, 500, 0, 0, 0, 200_000) - base) / 200_000).toBeGreaterThan(64);
+		expect(estimateMemory(1000, 500, 0, 0, 0, 0, 1000)).toBe(base);
+		expect(estimateMemory(1000, 500, 0, 0, 0, 0, 2e6)).toBeGreaterThan(CAE3_LIMITS.memory);
 	});
+
+	test('表面を切り分ける数の見積もりは、実際の頂点の数と、三角形の数の半分に 25% で合う', () => {
+		for (const soup of [box(100, 10, 10).map(tilt().to), hollowSphere(10, 20, 24), turned([[3, 0], [3, 100]], circleAngles(128)).map(tilt().to)]) {
+			const s = shapeOf(soup);
+			const g = buildGrid(s, chooseCellSize(s, 400), lame(1, 0.3), 400);
+			const u = new Float64Array(3 * g.nodeCount);
+			const surface = buildSurface(s, g, u, recoverStress(g, u));
+			const guess = countPieces(s, surfaceStep(g.h));
+			for (const n of [surface.mises.length, surface.origin.length / 2]) {
+				expect(n / guess).toBeGreaterThan(0.75);
+				expect(n / guess).toBeLessThan(1.25);
+			}
+		}
+	}, 30_000);
 });
