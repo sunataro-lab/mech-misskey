@@ -25,6 +25,7 @@ import { ClientLoggerService } from '@/server/web/ClientLoggerService.js';
 import { ClientServerService } from '@/server/web/ClientServerService.js';
 import type { HtmlTemplateService } from '@/server/web/HtmlTemplateService.js';
 import { MechTtyService } from '@/server/web/MechTtyService.js';
+import { createTtyBlock } from '@/server/web/mech-tty-text.js';
 
 const ALLOWED_SGR = /\x1b\[(?:0|1|2|1;36|3[2356])m/g;
 const NOT_FOUND = '見つかりません。';
@@ -592,6 +593,24 @@ describe('MechTtyService', () => {
 				expectNotFound(await get(url));
 			} finally {
 				vi.useRealTimers();
+			}
+		});
+
+		test('使い回す中身は、合わせて 50 万字まで。画面の文字を数える', async () => {
+			const { sizeOf, maxTotalSize } = service['pages']['options'];
+			expect(maxTotalSize).toBe(500_000);
+			expect(sizeOf([createTtyBlock([{ text: 'あいう', style: 'text' }, { text: '👍', style: 'text' }]), createTtyBlock([{ text: 'ab', style: 'dim' }])])).toBe(6);
+
+			const [first, second] = [await createNote(alice, { text: 'a'.repeat(500) }), await createNote(alice, { text: 'b'.repeat(500) })];
+			clearPages();
+			service['pages']['options'].maxTotalSize = 1000;
+			try {
+				expect((await get(`/tty/notes/${first.id}`)).body).toContain('aaa');
+				expect(service['pages'].size).toBe(1);
+				expect((await get(`/tty/notes/${second.id}`)).body).toContain('bbb');
+				expect(service['pages'].size).toBe(1);
+			} finally {
+				service['pages']['options'].maxTotalSize = maxTotalSize;
 			}
 		});
 

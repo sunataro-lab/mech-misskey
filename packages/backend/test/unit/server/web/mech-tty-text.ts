@@ -223,7 +223,7 @@ describe('時刻', () => {
 });
 
 describe('MechTtyPageCache', () => {
-	const create = (maxPages = 3, maxBuilding = 2) => new MechTtyPageCache<string>({ lifetime: 30_000, maxPages, maxBuilding });
+	const create = (maxPages = 3, maxBuilding = 2, maxTotalSize = 1000) => new MechTtyPageCache<string>({ lifetime: 30_000, maxPages, maxBuilding, sizeOf: x => x.length, maxTotalSize });
 	const deferred = () => {
 		let resolve!: (value: string | null) => void;
 		let reject!: (err: Error) => void;
@@ -301,5 +301,48 @@ describe('MechTtyPageCache', () => {
 		expect(cache.size).toBe(3);
 		expect(await cache.get('a', async () => 'new')).toBe('a');
 		expect(await cache.get('b', async () => 'new')).toBe('new');
+	});
+
+	describe('大きさの合計の上限', () => {
+		const text = (length: number) => async () => 'x'.repeat(length);
+		const has = (cache: MechTtyPageCache<string>, key: string) => cache['pages'].has(key);
+
+		test('ちょうどまでは残し、超えたら、しばらく使っていないものから捨てる', async () => {
+			const cache = create(10, 2, 100);
+			await cache.get('a', text(40));
+			await cache.get('b', text(30));
+			await cache.get('c', text(30));
+			expect(cache.size).toBe(3);
+			// 使ったものは後ろに回る。b だけを捨てれば、ちょうど 100 に収まる
+			await cache.get('a', text(1));
+			await cache.get('d', text(30));
+			expect(['a', 'b', 'c', 'd'].map(key => has(cache, key))).toEqual([true, false, true, true]);
+			// 1 つでは足りなければ、続けて捨てる
+			await cache.get('e', text(31));
+			expect(['a', 'c', 'd', 'e'].map(key => has(cache, key))).toEqual([false, false, true, true]);
+		});
+
+		test('1 つで上限を超えるものは、返すだけで残さず、ほかも捨てない', async () => {
+			const cache = create(10, 2, 100);
+			await cache.get('a', text(100));
+			expect(await cache.get('b', text(101))).toHaveLength(101);
+			expect(['a', 'b'].map(key => has(cache, key))).toEqual([true, false]);
+		});
+
+		test('期限の過ぎたものを作り直しても、二重に数えない', async () => {
+			const cache = create(10, 2, 100);
+			await cache.get('a', text(50));
+			for (let i = 0; i < 3; i++) {
+				vi.setSystemTime(Date.now() + 30_000);
+				await cache.get('b', text(50));
+			}
+			expect(['a', 'b'].map(key => has(cache, key))).toEqual([true, true]);
+		});
+
+		test('同時に作っても、合計は上限を超えない', async () => {
+			const cache = create(100, 50, 100);
+			await Promise.all(Array.from({ length: 50 }, (_, i) => cache.get(`k${i}`, text(30))));
+			expect(cache.size).toBe(3);
+		});
 	});
 });

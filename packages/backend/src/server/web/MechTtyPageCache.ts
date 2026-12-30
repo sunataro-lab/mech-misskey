@@ -14,13 +14,16 @@ export class MechTtyBusyError extends Error {
  * 見つからなかったもの (null) は残さない
  */
 export class MechTtyPageCache<T> {
-	private readonly pages = new Map<string, { value: T; expiresAt: number }>();
+	private readonly pages = new Map<string, { value: T; size: number; expiresAt: number }>();
 	private readonly building = new Map<string, Promise<T | null>>();
 
 	constructor(private readonly options: {
 		lifetime: number;
 		maxPages: number;
 		maxBuilding: number;
+		/** 使い回す中身の大きさと、その合計の上限 */
+		sizeOf: (value: T) => number;
+		maxTotalSize: number;
 	}) {
 	}
 
@@ -53,12 +56,19 @@ export class MechTtyPageCache<T> {
 		// 読み始めた時刻から数える
 		const expiresAt = Date.now() + this.options.lifetime;
 		const value = await build();
-		if (value != null) {
-			this.pages.set(key, { value, expiresAt });
-			for (const oldest of this.pages.keys()) {
-				if (this.pages.size <= this.options.maxPages) break;
-				this.pages.delete(oldest);
-			}
+		if (value == null) return null;
+
+		const size = this.options.sizeOf(value);
+		// 1 つで上限を超えるものは残さない
+		if (size > this.options.maxTotalSize) return value;
+
+		this.pages.set(key, { value, size, expiresAt });
+		let totalSize = 0;
+		for (const page of this.pages.values()) totalSize += page.size;
+		for (const [oldest, page] of this.pages) {
+			if (this.pages.size <= this.options.maxPages && totalSize <= this.options.maxTotalSize) break;
+			this.pages.delete(oldest);
+			totalSize -= page.size;
 		}
 		return value;
 	}

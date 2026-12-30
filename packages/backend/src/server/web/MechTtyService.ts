@@ -37,6 +37,8 @@ export const TTY_RATE_LIMIT = 20;
 export const TTY_PAGE_LIFETIME = 1000 * 30;
 export const TTY_PAGE_MAX = 200;
 export const TTY_BUILDING_MAX = 4;
+/** 使い回す中身の文字数の合計。1 文字に 70 バイトほど使う */
+export const TTY_CACHE_MAX_LENGTH = 500_000;
 /** 1 画面で MFM の解釈に使う時間の目安 [ms]。超えたら、残りのノートの本文は出さない */
 const PARSE_BUDGET = 200;
 
@@ -67,6 +69,8 @@ export class MechTtyService {
 		lifetime: TTY_PAGE_LIFETIME,
 		maxPages: TTY_PAGE_MAX,
 		maxBuilding: TTY_BUILDING_MAX,
+		sizeOf: blocks => blocks.reduce((sum, block) => sum + block.cells.length, 0),
+		maxTotalSize: TTY_CACHE_MAX_LENGTH,
 	});
 
 	constructor(
