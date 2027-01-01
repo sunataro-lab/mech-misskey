@@ -18,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					{{ i18n.ts._mech._sphLab.caveat }}
 					<button class="_textButton" :aria-expanded="openNotes.limits" :aria-label="i18n.tsx._mech._sphLab.detailsOf({ name: i18n.ts._mech._sphLab.limits })" @click="openNotes.limits = !openNotes.limits"><i :class="openNotes.limits ? 'ti ti-chevron-up' : 'ti ti-chevron-down'"></i> {{ i18n.ts.details }}</button>
 				</div>
-				<div v-if="openNotes.limits" :class="$style.note">{{ kase === 'bird' ? i18n.ts._mech._sphLab.note : i18n.ts._mech._sphLab.noteDebris }}</div>
+				<div v-if="openNotes.limits" :class="[$style.note, $style.lines]">{{ kase === 'bird' ? i18n.ts._mech._sphLab.note : i18n.ts._mech._sphLab.noteDebris }}</div>
 				<div ref="boxEl" :class="$style.box">
 					<canvas ref="canvasEl" :class="$style.canvas" role="img" :aria-label="kase === 'bird' ? i18n.ts._mech._sphLab.scene : i18n.ts._mech._sphLab.sceneDebris"></canvas>
 				</div>
@@ -146,7 +146,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<div :class="$style.note"><button class="_textButton" :aria-expanded="openNotes.model" :aria-label="i18n.tsx._mech._sphLab.detailsOf({ name: i18n.ts._mech._sphLab.model })" @click="openNotes.model = !openNotes.model"><i :class="openNotes.model ? 'ti ti-chevron-up' : 'ti ti-chevron-down'"></i> {{ i18n.ts.details }}</button></div>
 						<template v-if="openNotes.model">
 							<div v-if="debrisDraft.proj !== 'al6061'" :class="$style.note">{{ i18n.ts._mech._sphLab.projNotes[debrisDraft.proj] }}</div>
-							<div :class="$style.note">{{ i18n.ts._mech._sphLab.modelNote }}</div>
+							<div :class="[$style.note, $style.lines]">{{ i18n.ts._mech._sphLab.modelNote }}</div>
 							<div v-if="debrisDraft.strength === 'steinberg'" :class="$style.note">{{ i18n.ts._mech._sphLab.sgNote }}</div>
 							<div v-if="debrisDraft.failure === 'jc'" :class="$style.note">{{ i18n.ts._mech._sphLab.jcFailNote }}</div>
 						</template>
@@ -861,6 +861,11 @@ definePage(() => ({
 .note {
 	font-size: 85%;
 	opacity: 0.8;
+}
+
+// 文の中の改行（段落の区切り）をそのまま出す
+.lines {
+	white-space: pre-line;
 }
 
 .error,
