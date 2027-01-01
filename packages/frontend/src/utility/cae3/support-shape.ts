@@ -32,6 +32,52 @@ const VALUES = 2000;
 /** 偶然その桁で書けてしまう割合の上限（10 の何乗分の 1 か） */
 const CHANCE = 6;
 
+/**
+ * 小数の最後の桁がこれ [mm] より粗ければ、m で書いた切りのよい寸法（20 mm を 0.020 など）かもしれない。
+ * m の小数 4 桁が 0.1 mm、inch の小数 3 桁が 0.025 mm なので、その間に置く。細かい桁では、切りのよい寸法を丸めとみなしても、支えの判定は変わらない
+ */
+const COARSE = 0.05;
+
+/** 曲面を分けた辺とみなす、隣の面との折れ角の範囲の余弦（2〜44°）と、曲面があるとみなす面の数 */
+const BEND = [Math.cos(44 * Math.PI / 180), Math.cos(2 * Math.PI / 180)];
+const BENT = 3;
+
+/** 曲面を分けた帯らしい面の数。1 つの平らな面の三角形をまとめ、2 つ以上の面と、曲面を分けたくらいに折れて隣り合うものを数える（面取りは、ふつう片側しか当たらない） */
+function bentFaces(s: Cae3Shape): number {
+	const nv = s.vertices.length / 3;
+	const up = Int32Array.from(s.area, (_, i) => i);
+	const root = (i: number) => {
+		while (up[i] !== i) i = up[i] = up[up[i]];
+		return i;
+	};
+	const first = new Map<number, number>();
+	const bends: [number, number][] = [];
+	for (let t = 0; t < s.area.length; t++) {
+		if (s.area[t] === 0) continue;
+		for (let k = 0; k < 3; k++) {
+			const a = s.tri[3 * t + k]; const b = s.tri[3 * t + (k + 1) % 3];
+			const key = Math.min(a, b) * nv + Math.max(a, b);
+			const o = first.get(key);
+			if (o == null) {
+				first.set(key, t);
+				continue;
+			}
+			const c = s.normal[3 * t] * s.normal[3 * o] + s.normal[3 * t + 1] * s.normal[3 * o + 1] + s.normal[3 * t + 2] * s.normal[3 * o + 2];
+			if (c >= BEND[1]) up[root(t)] = root(o);
+			else if (c > BEND[0]) bends.push([t, o]);
+		}
+	}
+	const near = new Map<number, Set<number>>();
+	for (const pair of bends) {
+		const [a, b] = pair.map(root);
+		for (const [f, g] of [[a, b], [b, a]]) {
+			const own = near.get(f) ?? new Set<number>();
+			near.set(f, own.add(g));
+		}
+	}
+	return [...near.values()].filter(g => g.size >= 2).length;
+}
+
 const rounded = new WeakMap<Cae3Shape, Rounding>();
 
 /** 全部の座標が、小数 k 桁か有効数字 n 桁で書いたものを単精度で読んだ値かを見て、丸めの幅を決める */
@@ -66,9 +112,20 @@ export function roundingOf(s: Cae3Shape): Rounding {
 	const n = fewest(steps.digit, DIGITS[1]);
 	const values = new Set<number>();
 	for (let i = 0; i < v.length && values.size < VALUES; i++) if (v[i] !== 0) values.add(Math.abs(v[i] / s.scale));
+	/**
+	 * 切りのよい寸法でなく、丸めた座標らしいか。次のどちらかなら、丸めとみなす。
+	 * - 違う値が 16 以上あり、最後の桁が 0 と 5 以外のものが半分以上ある（丸めた座標なら 8 割ほどになる）
+	 * - 曲面を分けた帯がある（切りのよい寸法だけでは、円の上の点を書けない）
+	 */
+	const uneven = (digits: number) => {
+		const half = 10 ** (digits - 1) * 2;
+		const odd = [...values].filter(x => Math.abs(x * half - Math.round(x * half)) > 0.1).length;
+		return values.size >= 16 && odd >= 0.5 * values.size || bentFaces(s) >= BENT;
+	};
 	let best: { step: (x: number) => number; sum: number } | null = null;
 	for (const [step, digits, least] of [[steps.decimal, k, DECIMALS[0]], [steps.digit, n, DIGITS[0]]] as const) {
 		if (digits == null || digits < least) continue;
+		if (step === steps.decimal && 10 ** -digits * s.scale > COARSE && !uneven(digits)) continue;
 		let chance = 0; let sum = 0;
 		for (const x of values) {
 			const l = Math.log10(step(x, digits));
@@ -126,6 +183,8 @@ export type SupportPart =
 
 /** 同じ平面の三角形を合わせた面 */
 type Facets = {
+	/** 選んだ三角形 */
+	source: Int32Array;
 	/** 選んだ三角形（tris の順）→ 面。面積 0 なら −1 */
 	of: Int32Array;
 	tris: number[][];
@@ -285,7 +344,7 @@ function makeFacets(s: Cae3Shape, tris: Int32Array): Facets {
 			seen.set(key, -1);
 		}
 	}
-	const f: Facets = { of: new Int32Array(n).fill(-1), tris: [], vertices: [], normal: [], middle: [], area: [], next: [] };
+	const f: Facets = { source: tris, of: new Int32Array(n).fill(-1), tris: [], vertices: [], normal: [], middle: [], area: [], next: [] };
 	const order = Array.from({ length: n }, (_, i) => i).filter(i => s.area[tris[i]] > 0).sort((a, b) => s.area[tris[b]] - s.area[tris[a]]);
 	for (const first of order) {
 		if (f.of[first] >= 0) continue;
@@ -684,24 +743,30 @@ const BINS = 1440;
 /**
  * 円を分けた面にしては広すぎる面（削った平面など）を除く。向きごとにいちばん広い面の幅を見て、狭いほうの幅の WIDE 倍までを円とみなす。
  * ただし、三角形（隣と 1 つの平らな面になるものは別）と、広い辺の向こうにも同じ円筒などの面が続くものは、メッシュを作るソフトが入れた広い三角形とみて除かない。
- * 残った面の、違う向きの頂点の数が steps に足りなければ空
+ * 残った面の、違う向きの頂点の数が steps に足りなければ空。exact は、面の頂点が全部、もとの曲面に乗っていると分かっているか
  */
-function keepSteps(s: Cae3Shape, f: Facets, list: number[], c: Vec3, a: Vec3, tol: number, steps: number): number[] {
+function keepSteps(s: Cae3Shape, f: Facets, list: number[], c: Vec3, a: Vec3, tol: number, steps: number, exact: (i: number) => boolean): number[] {
 	const uv = sides(a);
 	const widest = new Float64Array(BINS);
-	const width = list.map(i => {
-		// 軸に垂直な面には、幅が無い
-		if (Math.abs(dot(f.normal[i], a)) > 1 - 1e-6) return 0;
+	/** 面 i の頂点 vertices の、軸のまわりの向きの範囲 [rad] */
+	const span = (i: number, vertices: ArrayLike<number>): [number, number] | null => {
 		let from: number | null = null; let lo = 0; let hi = 0;
-		for (const v of f.vertices[i]) {
-			const q = azimuth(c, a, uv, at(s, v), 1e-6 * Math.sqrt(f.area[i]));
+		for (let k = 0; k < vertices.length; k++) {
+			const q = azimuth(c, a, uv, at(s, vertices[k]), 1e-6 * Math.sqrt(f.area[i]));
 			if (q == null) continue;
 			from ??= q;
 			const t = q - from - 2 * Math.PI * Math.round((q - from) / (2 * Math.PI));
 			lo = Math.min(lo, t); hi = Math.max(hi, t);
 		}
-		if (from == null) return 0;
-		const b0 = Math.floor((from + lo) / (2 * Math.PI) * BINS + 0.5); const b1 = Math.max(b0 + 1, Math.floor((from + hi) / (2 * Math.PI) * BINS + 0.5));
+		return from == null ? null : [from + lo, from + hi];
+	};
+	const width = list.map(i => {
+		// 軸に垂直な面には、幅が無い
+		if (Math.abs(dot(f.normal[i], a)) > 1 - 1e-6) return 0;
+		const range = span(i, f.vertices[i]);
+		if (range == null) return 0;
+		const [lo, hi] = range;
+		const b0 = Math.floor(lo / (2 * Math.PI) * BINS + 0.5); const b1 = Math.max(b0 + 1, Math.floor(hi / (2 * Math.PI) * BINS + 0.5));
 		for (let b = b0; b < b1; b++) {
 			const k = ((b % BINS) + BINS) % BINS;
 			widest[k] = Math.max(widest[k], hi - lo);
@@ -719,10 +784,15 @@ function keepSteps(s: Cae3Shape, f: Facets, list: number[], c: Vec3, a: Vec3, to
 	});
 	/** 隣と 1 つの平らな面になる三角形か。頂点が丸めで動き、別々の面に分かれたもの */
 	const halfOfFlat = (i: number) => [...f.next[i].keys()].some(j => flatPair(s, f, i, j, 4 * tol));
-	const shallow = (i: number, w: number) => {
-		const p = at(s, f.vertices[i][0]);
-		return Math.hypot(...cross([p[0] - c[0], p[1] - c[1], p[2] - c[2]], a)) * w * w / 8 <= FINE * tol;
-	};
+	/** 真ん中が p、軸のまわりの幅が w の平らな面が、もとの曲面から離れる距離。軸から離れる向きの r w² / 8 の、面に垂直な成分 */
+	const sag = (i: number, p: Vec3, w: number) => Math.hypot(...cross([p[0] - c[0], p[1] - c[1], p[2] - c[2]], a)) * w * w / 8 * Math.hypot(...cross(f.normal[i], a));
+	// 細く分けた輪の一部は、丸めの範囲で 1 つの平面にまとまって広く見えるので、三角形ごとに見る。削った平面なら、どう分けても、頂点が曲面に乗った広い三角形がある
+	const shallow = (i: number, w: number) => (exact(i) ? f.tris[i].every(j => {
+		const corner = s.tri.subarray(3 * f.source[j], 3 * f.source[j] + 3);
+		const [lo, hi] = span(i, corner) ?? [0, 0];
+		const [p, q, r] = [at(s, corner[0]), at(s, corner[1]), at(s, corner[2])];
+		return sag(i, p.map((x, d) => (x + q[d] + r[d]) / 3) as Vec3, hi - lo) <= FINE * tol;
+	}) : sag(i, f.middle[i], w) <= FINE * tol);
 	const kept = list.filter((i, k) => width[k] <= limit || (f.vertices[i].length < 4 && !halfOfFlat(i)) || shallow(i, width[k]) || goesOn(i));
 	const turns: number[] = [];
 	for (const i of kept) {
@@ -753,7 +823,7 @@ function keepBall(s: Cae3Shape, f: Facets, list: number[], c: Vec3, tol: number)
 function keep(s: Cae3Shape, f: Facets, list: number[], fit: Fit, steps = STEPS): number[] {
 	const { kind, c, a } = fit.shape;
 	const on = list.filter(fit.on);
-	const kept = on.length === 0 ? [] : kind === 'ball' ? keepBall(s, f, on, c, fit.tol) : keepSteps(s, f, on, c, a, fit.tol, steps);
+	const kept = on.length === 0 ? [] : kind === 'ball' ? keepBall(s, f, on, c, fit.tol) : keepSteps(s, f, on, c, a, fit.tol, steps, () => true);
 	return verticesOf(f, kept).length >= 7 ? kept : [];
 }
 
@@ -886,55 +956,75 @@ function revolution(s: Cae3Shape, tris: Int32Array, f: Facets, list: number[]): 
 	for (const e of edges) for (const v of e) if (!paired.has(v) && place(v)[0] <= near) paired.add(v);
 	if (!(good >= 0.5 * all) || !onProfile(edges, paired, place, near)) return null;
 	const center = c.map((v, d) => v * cloud.size + cloud.o[d]) as Vec3;
-	return keepSteps(s, f, list, center, a, cloud.tol * cloud.size, STEPS).length === list.length ? [...cross(center, a), ...a] : null;
+	return keepSteps(s, f, list, center, a, cloud.tol * cloud.size, STEPS, i => f.vertices[i].every(v => paired.has(v))).length === list.length ? [...cross(center, a), ...a] : null;
 }
+
+/** 延ばした向きの辺を集めるときの、向きのずれの上限（辺の長さに対する割合）。広いほうから順に狭める */
+const SHARES = [0.1, 0.01, 1e-3, 0];
 
 /** 三角形の並びが、同じ断面を 1 つの向きに延ばした面か。そうなら、その向きの移動を返す */
 function extrusion(s: Cae3Shape, tris: Int32Array, f: Facets, list: number[]): number[] | null {
 	const vertices = verticesOf(f, list);
 	const cloud = cloudOf(s, vertices);
-	let a = axisOf(f, list, false);
+	const start = axisOf(f, list, false);
 	let off = 0; let all = 0;
 	// 数の少ない広い面を見落とさないよう、全部の面で見る
 	for (const i of list) {
-		off += f.area[i] * dot(f.normal[i], a) ** 2;
+		off += f.area[i] * dot(f.normal[i], start) ** 2;
 		all += f.area[i];
 	}
 	if (off > 0.05 * all) return null;
 	const some = sampled(list.length).map(k => edgesOf(s, tris, f, list[k]));
-	for (const share of [0.1, 0.01, 1e-3, 0]) {
-		const sum: Vec3 = [0, 0, 0];
-		for (const own of some) for (let j = 0; j < own.length; j += 2) {
-			const e = [0, 1, 2].map(d => (s.vertices[3 * own[j + 1] + d] - s.vertices[3 * own[j] + d]) / cloud.size) as Vec3;
-			const l = Math.hypot(...e);
-			const k = dot(e, a);
-			if (l < 100 * cloud.tol || Math.hypot(...cross(e, a)) > Math.max(share * l, 4 * cloud.tol)) continue;
-			for (let d = 0; d < 3; d++) sum[d] += k * e[d];
+	/** start に近い向きの辺の平均を、shares の順に絞って求める */
+	const direction = (shares: number[]): Vec3 | null => {
+		let a = start;
+		for (const share of shares) {
+			const sum: Vec3 = [0, 0, 0];
+			for (const own of some) for (let j = 0; j < own.length; j += 2) {
+				const e = [0, 1, 2].map(d => (s.vertices[3 * own[j + 1] + d] - s.vertices[3 * own[j] + d]) / cloud.size) as Vec3;
+				const l = Math.hypot(...e);
+				const k = dot(e, a);
+				if (l < 100 * cloud.tol || Math.hypot(...cross(e, a)) > Math.max(share * l, 4 * cloud.tol)) continue;
+				for (let d = 0; d < 3; d++) sum[d] += k * e[d];
+			}
+			if (!(Math.hypot(...sum) > 0)) return null;
+			a = unit(sum);
 		}
-		if (!(Math.hypot(...sum) > 0)) return null;
-		a = unit(sum);
-	}
-	const [u, v] = sides(a);
-	const flat = (id: number): [number, number] => {
-		const p = [0, 1, 2].map(d => (s.vertices[3 * id + d] - cloud.o[d]) / cloud.size);
-		return [dot(p, u), dot(p, v)];
+		return a;
 	};
-	// 延ばした向きに見て、同じ所に重なる頂点
 	const near = 4 * cloud.tol;
-	const seen = new Map<string, { id: number; x: number; y: number; h: number }[]>();
-	const paired = new Set<number>();
-	vertices.forEach((id, i) => {
-		const [x, y] = flat(id);
-		const h = dot(cloud.p.subarray(3 * i, 3 * i + 3), a);
-		const cx = Math.floor(x / near); const cy = Math.floor(y / near);
-		for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const o of seen.get(`${cx + dx},${cy + dy}`) ?? []) {
-			if (Math.hypot(o.x - x, o.y - y) <= near && Math.abs(o.h - h) >= 100 * cloud.tol) paired.add(id).add(o.id);
-		}
-		const key = `${cx},${cy}`;
-		const cell = seen.get(key);
-		if (cell == null) seen.set(key, [{ id, x, y, h }]); else if (cell.length < 4) cell.push({ id, x, y, h });
-	});
-	return paired.size >= 0.2 * vertices.length && onProfile(list.map(i => edgesOf(s, tris, f, i)), paired, flat, near) ? [...a, 0, 0, 0] : null;
+	const edges = list.map(i => edgesOf(s, tris, f, i));
+	const holds = (a: Vec3) => {
+		const [u, v] = sides(a);
+		const flat = (id: number): [number, number] => {
+			const p = [0, 1, 2].map(d => (s.vertices[3 * id + d] - cloud.o[d]) / cloud.size);
+			return [dot(p, u), dot(p, v)];
+		};
+		// 延ばした向きに見て、同じ所に重なる頂点
+		const seen = new Map<string, { id: number; x: number; y: number; h: number }[]>();
+		const paired = new Set<number>();
+		vertices.forEach((id, i) => {
+			const [x, y] = flat(id);
+			const h = dot(cloud.p.subarray(3 * i, 3 * i + 3), a);
+			const cx = Math.floor(x / near); const cy = Math.floor(y / near);
+			for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const o of seen.get(`${cx + dx},${cy + dy}`) ?? []) {
+				if (Math.hypot(o.x - x, o.y - y) <= near && Math.abs(o.h - h) >= 100 * cloud.tol) paired.add(id).add(o.id);
+			}
+			const key = `${cx},${cy}`;
+			const cell = seen.get(key);
+			if (cell == null) seen.set(key, [{ id, x, y, h }]); else if (cell.length < 4) cell.push({ id, x, y, h });
+		});
+		return paired.size >= 0.2 * vertices.length && onProfile(edges, paired, flat, near);
+	};
+	const tried: Vec3[] = [];
+	// 細長い四角形の対角線は、延ばした向きとほとんど変わらず、平均に混じると向きがずれる。そのときは、より狭い範囲から集め直す
+	for (let k = 0; k < SHARES.length; k++) {
+		const a = direction(SHARES.slice(k));
+		if (a == null || tried.some(b => Math.hypot(...cross(a, b)) < cloud.tol)) continue;
+		if (holds(a)) return [...a, 0, 0, 0];
+		tried.push(a);
+	}
+	return null;
 }
 
 //#endregion

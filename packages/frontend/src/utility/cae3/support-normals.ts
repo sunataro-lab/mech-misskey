@@ -44,9 +44,9 @@ export type SupportNormals = {
 	slot: Int32Array;
 	/**
 	 * 2 枚以上の三角形でできた平らな面の、面としての法線。無いものは三角形の法線を使う。
-	 * 桁を丸めた STL では細い三角形の法線が傾き、面に沿った動きまで止めてしまうため
+	 * 桁を丸めた STL では細い三角形の法線が傾き、面に沿った動きまで止めてしまうため。tilt は、頂点の丸めで傾きうる量の上限 [rad]
 	 */
-	flat: Map<number, Vec3>;
+	flat: Map<number, { normal: Vec3; tilt: number }>;
 	parts: (RoundShape | Curve)[];
 };
 
@@ -184,7 +184,7 @@ export function supportNormal(s: Cae3Shape, sn: SupportNormals, i: number, t: nu
 	const part = sn.part[i] < 0 ? null : sn.parts[sn.part[i]];
 	if (part == null) {
 		const flat = sn.flat.get(i);
-		if (flat != null) [out[0], out[1], out[2]] = flat;
+		if (flat != null) [out[0], out[1], out[2]] = flat.normal;
 		return;
 	}
 	if ('kind' in part) {
@@ -272,7 +272,7 @@ export function unheldMotions(s: Cae3Shape, faces: { tris: Int32Array; normals: 
 		if (s.area[t] === 0) continue;
 		const w = s.area[t] / 3;
 		const part = normals.part[i] < 0 ? null : normals.parts[normals.part[i]];
-		// 頂点の丸めで、三角形の法線がどれだけ傾きうるか: 法線の向きのずれ / 三角形のいちばん短い高さ
+		// 頂点の丸めで、三角形の法線がどれだけ傾きうるか: 法線の向きのずれ / 三角形のいちばん短い高さ。つぶれかけた三角形は、どちらを向いているか分からないだけとみる
 		let edge = 0; let slip = 0;
 		for (let d = 0; d < 3; d++) {
 			const [a, b, c] = [0, 1, 2].map(k => s.vertices[3 * s.tri[3 * t + k] + d]);
@@ -281,7 +281,7 @@ export function unheldMotions(s: Cae3Shape, faces: { tris: Int32Array; normals: 
 		}
 		const m = s.normal.subarray(3 * t, 3 * t + 3);
 		slip += Math.max(...[0, 1, 2].map(k => writtenSlip(written, s.tri[3 * t + k], m)));
-		const tiltBy = slip * edge / s.area[t];
+		const tiltBy = Math.min(1, normals.flat.get(i)?.tilt ?? slip * edge / s.area[t]);
 		// 辺の中点の 3 点で、2 次まで正確
 		for (let e = 0; e < 3; e++) {
 			for (let d = 0; d < 3; d++) {
@@ -370,7 +370,8 @@ function makeNormals(s: Cae3Shape, tris: Int32Array): SupportNormals {
 	const out: SupportNormals = { part: new Int32Array(tris.length).fill(-1), slot: new Int32Array(tris.length), flat: new Map(), parts: [] };
 	for (const part of splitSupport(s, tris)) {
 		if (part.kind === 'flat') {
-			for (const i of part.tris) out.flat.set(i, part.normal);
+			const flat = { normal: part.normal, tilt: flatTilt(s, part.tris.map(i => tris[i]), part.normal) };
+			for (const i of part.tris) out.flat.set(i, flat);
 			continue;
 		}
 		part.tris.forEach((i, k) => {
@@ -380,6 +381,27 @@ function makeNormals(s: Cae3Shape, tris: Int32Array): SupportNormals {
 		out.parts.push(part.kind === 'round' ? part.shape : makeCurve(s, Int32Array.from(part.tris, i => tris[i]), part.motion));
 	}
 	return out;
+}
+
+/**
+ * 平らな面 tris の法線 n が、頂点の丸めで傾きうる量の上限 [rad]。
+ * 三角形の面積ベクトルの和は面の周だけで決まるので、周の長さ × 頂点の n の向きのずれ / 面積を超えない
+ */
+function flatTilt(s: Cae3Shape, tris: number[], n: Vec3): number {
+	const nv = s.vertices.length / 3;
+	const written = roundingOf(s);
+	const rim = new Map<number, number>();
+	let area = 0; let slip = 0;
+	for (const t of tris) {
+		area += s.area[t];
+		for (let k = 0; k < 3; k++) {
+			const a = s.tri[3 * t + k]; const b = s.tri[3 * t + (k + 1) % 3];
+			const key = Math.min(a, b) * nv + Math.max(a, b);
+			if (!rim.delete(key)) rim.set(key, Math.hypot(...[0, 1, 2].map(d => s.vertices[3 * a + d] - s.vertices[3 * b + d])));
+			slip = Math.max(slip, writtenSlip(written, a, n) + ROUND * (Math.abs(n[0] * s.vertices[3 * a]) + Math.abs(n[1] * s.vertices[3 * a + 1]) + Math.abs(n[2] * s.vertices[3 * a + 2])));
+		}
+	}
+	return slip * [...rim.values()].reduce((sum, l) => sum + l, 0) / area;
 }
 
 /** motion は、面の形から分かっている、面が変わらない動き（原点まわり） */

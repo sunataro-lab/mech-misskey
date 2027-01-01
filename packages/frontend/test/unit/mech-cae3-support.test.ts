@@ -86,6 +86,18 @@ describe('座標の丸めの幅', () => {
 		const rod = turned([[5, 0], [5, 20]], circleAngles(24)).map(p => p.map(WRITTEN.有効6桁) as P3);
 		expect(roundingOf(shapeOf(rod.map(tilt().to))).width).toBeNull();
 	});
+
+	test('m で書いた切りのよい寸法は、丸めとみなさない。m・cm・inch で本当に丸めた形は、粗い桁でも分かる', () => {
+		for (const size of [[20, 15, 10], [100, 20, 1], [200, 10, 5], [7, 9, 3], [3000, 45, 5], [112.5, 22.5, 2.5]] as P3[]) {
+			expect(roundingOf(buildShape(Float32Array.from(box(...size).out, x => x / 1000), 'm')).width, `${size}`).toBeNull();
+		}
+		for (const [unit, scale, digits, r] of [['inch', 25.4, 3, 2.5], ['cm', 10, 3, 2.5], ['m', 1000, 5, 2.5], ['m', 1000, 4, 20], ['m', 1000, 4, 2.5]] as const) {
+			const rod = turned([[r, 0], [r, 4 * r]], circleAngles(24)).map(p => tilt().to(p).map(x => x + 4 * r) as P3);
+			const { width } = roundingOf(buildShape(Float32Array.from(rod.out, x => Number((x / scale).toFixed(digits))), unit));
+			expect(width, `${unit} ${digits}`).not.toBeNull();
+			expect(width![0] / scale * 10 ** digits).toBeCloseTo(0.5, 5);
+		}
+	});
 });
 
 describe('支えの向き', () => {
@@ -307,6 +319,106 @@ describe('動いてしまう向き（曲面）', () => {
 		}
 		expect(wrong).toEqual([]);
 	}, 60_000);
+
+	test('切りのよい寸法の箱と面取りした角柱は、m で書いても mm と同じ答えになる', () => {
+		const chamfered = prism([[10, -9], [10, 9], [9, 10], [-9, 10], [-10, 9], [-10, -9], [-9, -10], [9, -10]], 30);
+		for (const [soup, faces, want] of [
+			...([[20, 15, 10], [100, 20, 2], [100, 20, 1], [200, 10, 5]] as P3[]).map(size => [box(...size), [[0, 1], [4, 5], [8, 9]], 0] as const),
+			[chamfered, [trianglesWhere(chamfered.out, c => c[2] > 0.1 && c[2] < 29.9)], 1],
+		] as const) for (const [unit, scale] of [['mm', 1], ['m', 1000]] as const) {
+			const s = buildShape(Float32Array.from(soup.out, x => x / scale), unit);
+			const free = freeMotions(s, faces.map(f => normal(Int32Array.from(f))));
+			expect(free, `${unit} ${Math.max(...soup.out)}`).toHaveLength(want);
+			for (const f of free) expect(f.rotation).toEqual([0, 0, 0]);
+		}
+	});
+
+	test('粗く分けた弧が 1 つだけの部品は、m の小数 4 桁で書いても、弧の軸のまわりに回る', () => {
+		// 扇の角 [rad]・分割・半径 [mm]。弧の面と底の面を垂直だけ固定
+		for (const [angle, n, r] of [[Math.PI, 6, 10], [Math.PI / 2, 7, 100]] as const) {
+			const arc = Array.from({ length: n + 1 }, (_, i) => [r * Math.cos(angle * i / n), r * Math.sin(angle * i / n)] as [number, number]);
+			const soup = prism(angle < 3 ? [[0, 0], ...arc] : arc, r / 2);
+			const s = buildShape(Float32Array.from(soup.out, x => Number((x / 1000).toFixed(4))), 'm');
+			const round = facing(soup, c => Math.hypot(c[0], c[1]) > 0.9 * r * Math.cos(angle / n / 2) && c[2] > 0.1 * r && c[2] < 0.4 * r);
+			const bottom = facing(soup, c => c[2] < 1e-6);
+			// 面積 0 の三角形は除かれるので、番号を読み替える
+			const free = freeMotions(s, [round, bottom].map(f => normal(f.map(i => s.fromOrigin[i]).filter(i => i >= 0))));
+			expect(free, `${n} ${r}`).toHaveLength(1);
+			expect(Math.abs(free[0].rotation[2])).toBeGreaterThan(0.9 * Math.hypot(...free[0].rotation));
+		}
+	});
+
+	test('円でない断面を延ばした側面は、対角線の向きがそろった細かい分割でも、軸方向に動く', () => {
+		const cam = (u: number) => 8 + 1.5 * Math.cos(u) + 0.3 * Math.cos(2 * u);
+		const offset = (u: number) => 10 + 2 * Math.cos(u);
+		for (const [r, n, h] of [[cam, 300, 15], [cam, 360, 15], [cam, 500, 10], [offset, 360, 15]] as const) for (const write of [WRITTEN.単精度, WRITTEN.小数3桁]) {
+			const soup = prism(Array.from({ length: n }, (_, i) => {
+				const u = 2 * Math.PI * i / n;
+				return [r(u) * Math.cos(u), r(u) * Math.sin(u)] as [number, number];
+			}), h);
+			const side = facing(soup, c => c[2] > 0.1 && c[2] < h - 0.1);
+			const free = freeMotions(shapeOf(soup.map(p => tilt().to(p).map(x => write(x + 20)) as P3)), [normal(side)]);
+			expect(free, `${n} ${h}`).toHaveLength(1);
+			expect(Math.abs(tilt().back(free[0].translation)[2])).toBeCloseTo(1, 5);
+			expect(free[0].rotation).toEqual([0, 0, 0]);
+		}
+	});
+
+	test('桁を丸めた STL の、平たい円すいと、細かく分けた丸みは、軸のまわりに回る', () => {
+		const arc = (r: number, q: number, n: number) => Array.from({ length: n + 1 }, (_, i) => [r + q * Math.cos(Math.PI / 2 * i / n), q * Math.sin(Math.PI / 2 * i / n)] as [number, number]);
+		const cone = (r0: number, r1: number, h: number, n: number) => Array.from({ length: n + 1 }, (_, i) => [r0 + (r1 - r0) * i / n, h * i / n] as [number, number]);
+		const random = seeded(13);
+		const wrong: string[] = [];
+		for (const [name, profile, ns, writes] of [
+			['円すい 1 段', cone(5, 1, 1, 1), [96, 360], ['小数3桁', '小数4桁', '有効5桁', '有効6桁']],
+			['円すい 2 段', cone(5, 1, 0.3, 2), [48, 200], ['小数3桁', '小数4桁', '有効5桁']],
+			['円すい 4 段', cone(30, 20, 1, 4), [96, 180], ['小数3桁', '有効5桁']],
+			['丸み R8 r2', arc(8, 2, 40), [48], ['小数3桁']],
+			['丸み R5 r1', arc(5, 1, 20), [72], ['小数3桁']],
+		] as const) for (const n of ns) for (const form of writes) for (let k = 0; k < 8; k++) {
+			const { soup } = gridPatch((u, v) => {
+				const i = Math.round(v);
+				const [r, z] = profile[i];
+				const [p, q] = [profile[Math.max(0, i - 1)], profile[Math.min(profile.length - 1, i + 1)]];
+				return { x: [r * Math.cos(u), r * Math.sin(u), z], n: [(q[1] - p[1]) * Math.cos(u), (q[1] - p[1]) * Math.sin(u), p[0] - q[0]] };
+			}, Array.from({ length: n + 1 }, (_, i) => 2 * Math.PI * i / n), profile.map((_, i) => i), k % 2 === 0 ? () => 0 : random);
+			const turn = anyTurn(random);
+			const s = shapeOf(soup.map(p => turn(p).map(WRITTEN[form]) as P3));
+			const free = freeMotions(s, [normal(Int32Array.from(s.area, (_, i) => i))]);
+			if (free.length !== 1) wrong.push(`${name} ${n} ${form} ${k}: ${free.length}`);
+		}
+		expect(wrong).toEqual([]);
+	}, 60_000);
+
+	test('側面の一部を平らに削ったたる形は、平らな面を細かく分けてあっても、回らない', () => {
+		const radius = (z: number) => 6 - z * z / 40;
+		for (const form of ['単精度', '小数3桁']) {
+			const { soup } = gridPatch((u, z) => {
+				const [x, y] = [radius(z) * Math.cos(u), radius(z) * Math.sin(u)];
+				return { x: x > 5.7 ? [5.7, y, z / 2] : [x, y, z], n: [Math.cos(u), Math.sin(u), z / 20] };
+			}, Array.from({ length: 129 }, (_, i) => 2 * Math.PI * i / 128), [-10.5, -7.5, -4.5, -1.5, 1.5, 4.5, 7.5, 10.5], seeded(17));
+			const s = shapeOf(soup.map(p => tilt().to(p).map(x => WRITTEN[form](x + 20)) as P3));
+			expect(freeMotions(s, [normal(Int32Array.from(s.area, (_, i) => i))]), form).toEqual([]);
+		}
+	}, 30_000);
+
+	test('細かく分けた広い平らな面があっても、1 mm 角の当て面が止める動きは残らない', () => {
+		const random = seeded(19);
+		const steps = (n: number, l: number) => Array.from({ length: n + 1 }, (_, i) => l * i / n);
+		for (const n of [50, 90]) for (const form of ['小数3桁', '有効5桁']) for (let k = 0; k < 6; k++) {
+			const wide = gridPatch((u, v) => ({ x: [u, v, 0], n: [0, 0, -1] }), steps(n, 20), [0, 7.5, 15], random).soup;
+			const pad = gridPatch((u, v) => ({ x: [u, 0, v], n: [0, -1, 0] }), [0, 1], [0, 1], random).soup;
+			const first = wide.out.length / 9;
+			wide.out.push(...pad.out);
+			const turn = anyTurn(random);
+			const s = shapeOf(wide.map(p => turn(p).map(WRITTEN[form]) as P3));
+			const faces = [Int32Array.from({ length: first }, (_, i) => s.fromOrigin[i]), Int32Array.of(s.fromOrigin[first], s.fromOrigin[first + 1])];
+			const free = freeMotions(s, [normal(faces[0].filter(t => t >= 0)), normal(faces[1])]);
+			expect(free, `${n} ${form} ${k}`).toHaveLength(1);
+			expect(free[0].rotation).toEqual([0, 0, 0]);
+			expect(freeMotions(s, [normal(faces[0].filter(t => t >= 0))])).toHaveLength(3);
+		}
+	});
 
 	test('原点から離れた所に有効数字 6 桁で書いた形も、書いたあとで動かした形も、形のとおりの数だけ残る', () => {
 		const random = seeded(3);
