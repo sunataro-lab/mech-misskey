@@ -21409,6 +21409,10 @@ export interface Locale extends ILocale {
              * STL の部品を開いて、固定する面と荷重をかける面を選ぶと、応力と変位を 3 次元で解いて色で見せます
              */
             "cae3Desc": string;
+            /**
+             * 指で描いた形の弱い所を色で見たり、描いた絵のまわりの流れと渦を見たりします
+             */
+            "sketchDesc": string;
         };
         "_recap": {
             /**
@@ -30214,6 +30218,238 @@ export interface Locale extends ILocale {
              * お題「{t}」をクリア {s}
              */
             "shareMission": ParameterizedString<"t" | "s">;
+        };
+        "_sketch": {
+            /**
+             * 描いて試す
+             */
+            "title": string;
+            /**
+             * 強度
+             */
+            "tabStrength": string;
+            /**
+             * 描く板
+             */
+            "board": string;
+            /**
+             * 描くもの
+             */
+            "tool": string;
+            /**
+             * キーボードでは、板を選んで矢印キーで印を動かし、Space で描き始めと描き終わりを切り替えます。Shift を押すと細かく動き、Esc で取り消します
+             */
+            "keyHint": string;
+            /**
+             * 元に戻す
+             */
+            "undo": string;
+            /**
+             * 全部消す
+             */
+            "clear": string;
+            /**
+             * サンプル
+             */
+            "samples": string;
+            /**
+             * 絵に戻る
+             */
+            "backToBoard": string;
+            /**
+             * 形を描いて、持つ所と押す所をなぞると、力の集まる所を色で見せます
+             */
+            "strengthIntro": string;
+            /**
+             * 強度を試す形を描く板
+             */
+            "strengthBoard": string;
+            "tools": {
+                /**
+                 * 輪郭
+                 */
+                "outline": string;
+                /**
+                 * 穴
+                 */
+                "hole": string;
+                /**
+                 * 持つ所
+                 */
+                "hold": string;
+                /**
+                 * 押す所
+                 */
+                "push": string;
+                /**
+                 * 消しゴム
+                 */
+                "erase": string;
+            };
+            "toolNote": {
+                /**
+                 * ひと筆で囲みます。終わりと始まりは自動でつながります。描き直すと、穴と印も消えます
+                 */
+                "outline": string;
+                /**
+                 * 中心から外へなぞると、丸い穴ができます。ある穴の上からなぞると、大きさが変わります
+                 */
+                "hole": string;
+                /**
+                 * 動かないように持つ所を、縁に沿ってなぞります。穴も選べます
+                 */
+                "hold": string;
+                /**
+                 * 力をかける所を、縁に沿ってなぞります。穴も選べます
+                 */
+                "push": string;
+                /**
+                 * なぞった所の印と穴を消します。印の付いた穴は、先に印だけを消します
+                 */
+                "erase": string;
+            };
+            "partSample": {
+                /**
+                 * 穴のある棒
+                 */
+                "beam": string;
+                /**
+                 * フック
+                 */
+                "hook": string;
+                /**
+                 * 星
+                 */
+                "star": string;
+            };
+            /**
+             * 押す向き
+             */
+            "pushDir": string;
+            "pushDirs": {
+                /**
+                 * 面に垂直
+                 */
+                "normal": string;
+                /**
+                 * 下
+                 */
+                "down": string;
+                /**
+                 * 上
+                 */
+                "up": string;
+                /**
+                 * 左
+                 */
+                "left": string;
+                /**
+                 * 右
+                 */
+                "right": string;
+            };
+            /**
+             * 材料
+             */
+            "material": string;
+            /**
+             * 板の横幅
+             */
+            "size": string;
+            /**
+             * 厚さ
+             */
+            "thickness": string;
+            /**
+             * 力をかける
+             */
+            "test": string;
+            /**
+             * 計算しています
+             */
+            "solving": string;
+            /**
+             * 赤い所ほど壊れやすい所です
+             */
+            "redIsWeak": string;
+            /**
+             * 描いた形に力をかけたときの応力の分布。変形は大げさに描く
+             */
+            "strengthScene": string;
+            /**
+             * 色は、いちばん大きい応力を基準にした相対的なものです。輪郭の丸め方で最大の応力が大きく変わるので、値は出しません。色の分布は、材料・大きさ・厚さを変えてもほとんど変わりません。角と持つ所の端は赤く出やすくなります。「面に垂直」を選んでも、穴は下へ押します
+             */
+            "strengthNote": string;
+            /**
+             * 続きと共有
+             */
+            "more": string;
+            /**
+             * CAE で開くと、応力の値や変形を見たり、形を直したりできます。力は合わせて 100 N です。ノートで共有すると、形のファイルをドライブに保存して添付します
+             */
+            "moreNote": string;
+            /**
+             * CAE で開く
+             */
+            "openCae": string;
+            /**
+             * CAE に渡せませんでした。ブラウザの保存領域が使えないときは開けません
+             */
+            "cannotOpenCae": string;
+            /**
+             * 描いた形の強度試験です。添付を開くと、その場で解けます
+             */
+            "strengthShareText": string;
+            /**
+             * 輪郭になりませんでした。大きく囲んでください
+             */
+            "outlineTooSmall": string;
+            /**
+             * 穴は {n} 個までです
+             */
+            "tooManyHoles": ParameterizedString<"n">;
+            /**
+             * 近くに縁がありません。形の縁に沿ってなぞってください
+             */
+            "nothingNear": string;
+            /**
+             * 付けられる辺は {n} 個までなので、長い辺から順に付けました
+             */
+            "targetsDropped": ParameterizedString<"n">;
+            /**
+             * 細すぎる所か小さすぎる穴があって、計算できませんでした。太く大きく描いてください
+             */
+            "tooFine": string;
+            /**
+             * 時間がかかりすぎたので止めました。形を簡単にしてください
+             */
+            "timeout": string;
+            "problems": {
+                /**
+                 * まず輪郭を描いてください
+                 */
+                "empty": string;
+                /**
+                 * 持つ所をなぞってください
+                 */
+                "noHold": string;
+                /**
+                 * 押す所をなぞってください
+                 */
+                "noPush": string;
+                /**
+                 * 輪郭の線が交わっています。交わらないように描き直してください
+                 */
+                "selfIntersect": string;
+                /**
+                 * 穴が輪郭からはみ出しているか、穴どうしが重なっています
+                 */
+                "hole": string;
+                /**
+                 * 輪郭が形になっていません。描き直してください
+                 */
+                "outline": string;
+            };
         };
     };
 }

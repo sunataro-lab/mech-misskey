@@ -744,6 +744,14 @@ export const ROUTE_DEF = [{
 	},
 	loginRequired: false,
 }, {
+	// Mech-Misskey: 描いて試すページ（描いた形の強度試験と、描いた絵の風洞。?s=… は共有された風洞の絵。計算は押してから画面の Web Worker で。共有はリンクかノートで）
+	path: '/mech-sketch',
+	component: page(() => import('@/pages/mech-sketch.vue')),
+	query: {
+		s: 's',
+	},
+	loginRequired: false,
+}, {
 	path: '/reversi',
 	component: page(() => import('@/pages/reversi/index.vue')),
 	loginRequired: false,

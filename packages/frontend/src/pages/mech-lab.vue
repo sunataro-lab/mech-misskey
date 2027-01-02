@@ -34,6 +34,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkMechLinkCard to="/mech-cae3" icon="ti ti-cube-3d-sphere" :title="i18n.ts._mech._cae3.title" :description="i18n.ts._mech._lab.cae3Desc"/>
 				<MkMechLinkCard to="/mech-sph" icon="ti ti-feather" :title="i18n.ts._mech._sphLab.title" :description="i18n.ts._mech._lab.sphDesc"/>
 				<MkMechLinkCard to="/mech-cfd" icon="ti ti-wind" :title="i18n.ts._mech._cfdLab.title" :description="i18n.ts._mech._lab.cfdDesc"/>
+				<MkMechLinkCard to="/mech-sketch" icon="ti ti-scribble" :title="i18n.ts._mech._sketch.title" :description="i18n.ts._mech._lab.sketchDesc"/>
 				<!-- ゲームとパズルは /mech-games にまとめた -->
 				<MkMechLinkCard to="/mech-games" icon="ti ti-device-gamepad" :title="i18n.ts._mech._lab.gameHubTitle" :description="i18n.ts._mech._lab.gameHubDesc"/>
 			</div>

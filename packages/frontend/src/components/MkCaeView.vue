@@ -33,6 +33,7 @@ import { SAFETY_MAX, nearestNode, safetyFactor } from '@/utility/cae-export.js';
 import { fmt } from '@/utility/mech-expr.js';
 import { niceLength, rangeTicks } from '@/utility/scale-bar.js';
 import { themeManager } from '@/theme.js';
+import { i18n } from '@/i18n.js';
 
 const props = defineProps<{
 	model: CaeModel;
@@ -56,6 +57,8 @@ const props = defineProps<{
 	highlight?: { kind: 'edge' | 'hole' | 'vertex'; i: number } | null;
 	/** 要素ごとの値（誤差の目安など。show が error のとき、要素を 1 色で塗る。2026.12.0-mech.8） */
 	element?: Float64Array | null;
+	/** 数を出さず、色の濃さだけを見せる（描いた形の強度試験）。凡例は「小・大」だけにし、最大の点と読み取りの点は出さない */
+	qualitative?: boolean;
 	/** 読み取りの点（節点の番号。mech.11） */
 	probe?: number | null;
 	ariaLabel?: string;
@@ -134,6 +137,7 @@ const range = computed((): [number, number] | null => {
 const legend = computed(() => {
 	const r = range.value;
 	if (r == null) return null;
+	if (props.qualitative) return { min: i18n.ts.small, max: i18n.ts.large, unit: '', ticks: [] };
 	// 端に近すぎる目盛りは、両端の数と重なるので出さない
 	const ticks = rangeTicks(r[0], r[1]).map(v => ({ at: (v - r[0]) / (r[1] - r[0]), label: fmt(v, 3) })).filter(t => t.at > 0.08 && t.at < 0.92);
 	return { min: fmt(r[0], 3), max: fmt(r[1], 3), unit: unit.value, ticks };
@@ -145,7 +149,7 @@ const unit = computed(() => props.scalar?.unit ?? (props.show === 'disp' ? 'mm' 
 const reversed = computed(() => props.scalar == null && props.show === 'safety');
 
 /** 読み取りの点を置けるか（色の付いた結果があるとき） */
-const probeable = computed(() => props.mesh != null && (values.value != null || elementValues.value != null) && props.density == null && props.mode == null);
+const probeable = computed(() => !props.qualitative && props.mesh != null && (values.value != null || elementValues.value != null) && props.density == null && props.mode == null);
 
 /** 形の大きさ（変形の倍率の自動の値に使う） */
 const extent = computed(() => {
@@ -512,7 +516,7 @@ function draw() {
 		drawPressures(ctx, s);
 	}
 	// 最大の点（安全率は最小の点）
-	if (props.field != null && mesh != null && props.mode == null && props.density == null && values.value != null) {
+	if (!props.qualitative && props.field != null && mesh != null && props.mode == null && props.density == null && values.value != null) {
 		const v = values.value;
 		let best = 0;
 		if (props.show === 'safety') {
