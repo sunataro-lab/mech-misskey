@@ -274,7 +274,7 @@ describe('画面', () => {
 		expect(most).toBe(1);
 	});
 
-	test('2,000 件まで読んだら「もっと読む」を消して、上限を知らせる', async () => {
+	test('2,000 件まで読んだら続きのボタンを消して、上限を知らせる', async () => {
 		api.mockImplementation(server(3000).fetchPage);
 		const view = render(MechLatest, options);
 		await settled(view, summary('500', '7'));

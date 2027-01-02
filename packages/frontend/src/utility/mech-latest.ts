@@ -11,7 +11,7 @@ type Note = Misskey.entities.Note;
 
 /** 1 回に読む件数（サーバーの上限） */
 export const LATEST_PAGE_SIZE = 100;
-/** 開いたときと「もっと読む」で、続けて読む回数 */
+/** 開いたときと「続きを読み込む」で、続けて読む回数 */
 export const LATEST_BATCH_PAGES = 5;
 /** 1 回の表示で読む回数の上限 */
 export const LATEST_MAX_PAGES = 20;

@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: syuilo and misskey-project
 SPDX-License-Identifier: AGPL-3.0-only
 -->
 
-<!-- クイズの正解と解説（Mech-Misskey で追加）。投票の下に出し、選んだあとか締め切りのあとに開く -->
+<!-- クイズの正解と解説（Mech-Misskey で追加）。アンケートの下に出し、選んだあとか締め切りのあとに開く -->
 <template>
 <div :class="$style.root">
 	<MkButton v-if="!open" rounded type="button" @keydown.enter.stop @click="reveal"><i class="ti ti-bulb"></i> {{ i18n.ts._mech._quiz.showAnswer }}</MkButton>
@@ -41,10 +41,10 @@ const props = defineProps<{
 const panel = useTemplateRef('panel');
 const now = useLowresTime();
 
-// 複数選べる投票では正解・不正解を決められないので、「答えを見る」だけにする
+// 複数選べるアンケートでは正解・不正解を決められないので、「答えを見る」だけにする
 const multiple = computed(() => props.note.poll?.multiple === true);
 
-/** この画面で選んだ選択肢。引用や返信の中の投票は、選んでも choices が変わらないので、知らせを自分で受ける */
+/** この画面で選んだ選択肢。引用や返信の中のアンケートは、選んでも choices が変わらないので、知らせを自分で受ける */
 const votedHere = ref<number | null>(null);
 const voted = computed(() => {
 	if (multiple.value) return null;
@@ -52,7 +52,7 @@ const voted = computed(() => {
 	return i >= 0 ? i : votedHere.value;
 });
 
-// 投票の部品（MkPoll）の締め切りと同じ秒で開く
+// アンケートの部品（MkPoll）の締め切りと同じ秒で開く
 const closed = computed(() => {
 	const expiresAt = props.note.poll?.expiresAt;
 	return expiresAt != null && Math.floor((new Date(expiresAt).getTime() - now.value) / 1000) <= 0;

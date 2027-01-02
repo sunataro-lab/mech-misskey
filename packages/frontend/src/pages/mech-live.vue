@@ -14,26 +14,31 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<template #prefix><i class="ti ti-hash"></i></template>
 			</MkInput>
 			<MkButton type="submit" primary rounded :disabled="cleanTag(tagInput) === ''" @keydown.enter.stop><i class="ti ti-player-play"></i> {{ i18n.ts.start }}</MkButton>
-			<div :class="$style.notes">{{ i18n.ts._mech._live.onlyArrived }}</div>
+			<div :class="$style.notes">
+				<div>{{ i18n.ts._mech._live.onlyArrived }}</div>
+				<div v-if="!store.s.realtimeMode">{{ i18n.ts._mech._live.connects }}</div>
+			</div>
 		</form>
 
 		<div v-else class="_gaps_s">
-			<MkInfo v-if="loadFailed" warn>
-				{{ i18n.ts._mech._live.loadFailed }}
-				<button class="_textButton" :class="$style.retry" type="button" @keydown.enter.stop @click="load">{{ i18n.ts.retry }}</button>
-			</MkInfo>
-			<MkInfo v-if="disconnected" warn>{{ i18n.ts._mech._live.disconnected }}</MkInfo>
-
 			<!-- _pageContainer の中では position: fixed が画面いっぱいにならないので、広げたときだけ body に移す -->
 			<Teleport to="body" :disabled="!filled">
 				<div
 					ref="viewEl"
-					:class="[$style.view, { [$style.filled]: filled }]"
+					:class="[$style.view, { [$style.filled]: filled, [$style.black]: background === 'black', [$style.green]: background === 'green' }]"
 					:style="filled ? { zIndex } : undefined"
 					:role="filled ? 'dialog' : undefined"
 					:aria-modal="filled ? 'true' : undefined"
 					:aria-label="filled ? i18n.ts._mech._live.title : undefined"
 				>
+					<div v-if="loadFailed || disconnected" :class="$style.alerts">
+						<MkInfo v-if="loadFailed" warn>
+							{{ i18n.ts._mech._live.loadFailed }}
+							<button class="_textButton" :class="$style.retry" type="button" @keydown.enter.stop @click="load">{{ i18n.ts.retry }}</button>
+						</MkInfo>
+						<MkInfo v-if="disconnected" warn>{{ i18n.ts._mech._live.disconnected }}</MkInfo>
+					</div>
+
 					<MkMechLiveStage
 						v-if="moving"
 						:class="$style.stage"
@@ -93,7 +98,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<ul :class="$style.notes">
 				<li>{{ i18n.ts._mech._live.onlyArrived }}</li>
 				<li>{{ i18n.ts._mech._live.onlyPublic }}</li>
+				<li>{{ i18n.ts._mech._live.restrictedPast }}</li>
 				<li v-if="!store.s.realtimeMode">{{ i18n.ts._mech._live.connects }}</li>
+				<li v-if="moving && $i">{{ i18n.ts._mech._live.notifications }}</li>
 				<li v-if="!moving">{{ i18n.ts._mech._live.reduced }}</li>
 			</ul>
 			<div>
@@ -112,7 +119,7 @@ import type { Caption, LiveLayout } from '@/utility/mech-live.js';
 import { LOAD_LIMIT, LiveFlow, MAX_OVERFLOW, TICK, cleanTag, isFlowable, layoutOf } from '@/utility/mech-live.js';
 import { mutedWordsWithTimed } from '@/utility/mech-timed-mute.js';
 import { checkNoteWordMute } from '@/utility/check-word-mute.js';
-import { focusTrap } from '@/utility/focus-trap.js';
+import { isFocusable } from '@/utility/focus.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { useGlobalEvent } from '@/events.js';
 import { prefer } from '@/preferences.js';
@@ -149,7 +156,8 @@ const listed = shallowRef<Misskey.entities.Note[]>([]);
 const layout = shallowRef<LiveLayout | null>(null);
 const overflowCount = ref(0);
 const overflowDropped = ref(false);
-const received = ref(false);
+/** 流れているものも、待っているものも無いか */
+const idle = ref(true);
 const others = shallowRef<Misskey.entities.Note[]>([]);
 const othersShown = ref(OTHERS_PAGE);
 
@@ -160,16 +168,16 @@ const loadFailed = ref(false);
 const disconnected = ref(false);
 
 const overflowText = computed(() => overflowDropped.value ? `${MAX_OVERFLOW}+` : overflowCount.value.toString());
-const stageMessage = computed(() => received.value ? null : loading.value ? i18n.ts.loading : i18n.ts._mech._live.waiting);
+const stageMessage = computed(() => !idle.value ? null : loading.value ? i18n.ts.loading : i18n.ts._mech._live.waiting);
 
-/** 画面に映す。受け取るたびではなく、決まった間隔で呼ぶ */
+/** 画面に映す。受け取るたびではなく、決まった間隔で呼ぶ。同じ値を入れても描き直さない */
 function sync(): void {
 	flying.value = flow.flying;
 	listed.value = flow.listed;
 	layout.value = flow.layout;
 	overflowCount.value = flow.overflow.length;
 	overflowDropped.value = flow.dropped;
-	received.value = flow.received;
+	idle.value = flow.flying.length === 0 && flow.pendingCount === 0;
 }
 
 function backgroundName(b: typeof BACKGROUNDS[number]): string {
@@ -187,8 +195,18 @@ function isMuted(note: Misskey.entities.Note): boolean {
 	return $i != null && checkNoteWordMute(note, $i, mutedWordsWithTimed(mutedWords.value, 'both')) !== false;
 }
 
+function canFlow(note: Misskey.entities.Note): boolean {
+	return isFlowable(note, isMuted);
+}
+
 function receive(note: Misskey.entities.Note): void {
-	if (isFlowable(note, isMuted)) flow.push(note);
+	if (canFlow(note)) flow.push(note);
+}
+
+/** 溜めている間に、隠す期限が来たものやミュートに当たるようになったものを除く */
+function recheck(): void {
+	flow.retain(canFlow);
+	others.value = others.value.filter(canFlow);
 }
 
 let loadId = 0;
@@ -238,6 +256,7 @@ function onDisconnected(): void {
 function connect(): void {
 	connectedTag = tag.value;
 	live.value = true;
+	recheck();
 	flow.setFrozen(false, window.performance.now());
 	// リアルタイムの更新を切っていても、このページではつなぐ
 	stream = useStream();
@@ -318,7 +337,7 @@ function onSize(width: number, height: number): void {
 function onMeasured(id: string, width: number): void {
 	flow.settle(id, width);
 	// 抜けるまでの時間を、描く前に直す
-	flying.value = [...flow.flying];
+	sync();
 }
 
 function onEnd(id: string): void {
@@ -334,6 +353,7 @@ function togglePause(): void {
 }
 
 function openOthers(): void {
+	recheck();
 	others.value = [...flow.takeOverflow(), ...others.value].slice(0, MAX_OVERFLOW);
 	othersShown.value = OTHERS_PAGE;
 	sync();
@@ -360,43 +380,42 @@ const viewEl = useTemplateRef('viewEl');
 const fillButton = useTemplateRef('fillButton');
 const filled = ref(false);
 const zIndex = ref(0);
-let trap: ReturnType<typeof focusTrap> | null = null;
 /** ブラウザの全画面にしたか。できない端末では、画面いっぱいに広げるだけ */
 let fullscreen = false;
 
 /** body に移すとフォーカスも動きも切れるので、どちらもやり直す */
-async function afterMove(): Promise<void> {
+async function afterMove(focus: boolean): Promise<void> {
 	flow.recall();
 	sync();
 	await nextTick();
-	fillButton.value?.$el.focus();
+	if (focus) fillButton.value?.$el.focus();
 }
 
-async function fill(): Promise<void> {
+function fill(): void {
 	zIndex.value = os.claimZIndex('low');
 	filled.value = true;
 	window.addEventListener('keydown', onKeydown);
 	window.document.addEventListener('fullscreenchange', onFullscreenChange);
-	const moved = afterMove();
+	afterMove(true);
 	// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
 	window.document.documentElement.requestFullscreen?.().then(() => {
 		if (filled.value) fullscreen = true;
 		else window.document.exitFullscreen();
 	}).catch(() => {});
-	await moved;
-	if (filled.value && viewEl.value != null) trap = focusTrap(viewEl.value, { zIndex: zIndex.value });
 }
 
 function unfill(): void {
 	if (!filled.value) return;
-	trap?.release();
-	trap = null;
+	// ダイアログは、開いたときに隣にあった要素の inert を、閉じるときに隣にある要素だけ外す。
+	// 出たまま戻すと隣でなくなるので、ここで外す。戻した先は、ダイアログが周りごと inert にしている
+	const covered = isCovered();
+	if (viewEl.value != null) viewEl.value.inert = false;
 	filled.value = false;
 	window.removeEventListener('keydown', onKeydown);
 	window.document.removeEventListener('fullscreenchange', onFullscreenChange);
 	if (fullscreen && window.document.fullscreenElement != null) window.document.exitFullscreen().catch(() => {});
 	fullscreen = false;
-	afterMove();
+	afterMove(!covered);
 }
 
 function toggleFill(): void {
@@ -408,10 +427,39 @@ function onFullscreenChange(): void {
 	if (fullscreen && window.document.fullscreenElement == null) unfill();
 }
 
-/** 上に出ているダイアログの Esc では閉じない */
+/** 上にダイアログが出ているか。ダイアログは、自分の外をすべて inert にする */
+function isCovered(): boolean {
+	return viewEl.value?.inert === true;
+}
+
+/** 全画面より上に出ている、通知やウィンドウの中か */
+function isAbove(el: Element): boolean {
+	for (let e: Element | null = el; e != null; e = e.parentElement) {
+		if (Number(window.getComputedStyle(e).zIndex) >= zIndex.value) return true;
+	}
+	return false;
+}
+
+/**
+ * Esc で戻し、Tab は後ろに隠れたページへ出ないように、端で折り返す。
+ * focusTrap は使わない。body に移した要素とページの中のダイアログの両方が使うと、閉じたあとに inert が残る
+ */
 function onKeydown(ev: KeyboardEvent): void {
-	if (ev.key !== 'Escape' || ev.isComposing) return;
-	if (ev.target === window.document.body || (ev.target instanceof Node && viewEl.value?.contains(ev.target))) unfill();
+	const view = viewEl.value;
+	if (view == null || ev.isComposing || isCovered()) return;
+	if (ev.key === 'Escape') {
+		if (ev.target === window.document.body || (ev.target instanceof Node && view.contains(ev.target))) unfill();
+	} else if (ev.key === 'Tab') {
+		const active = window.document.activeElement;
+		const inside = active != null && view.contains(active);
+		if (!inside && active != null && isAbove(active)) return;
+		const items = [...view.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, summary, [tabindex]')];
+		const first = items.find(isFocusable);
+		const last = items.findLast(isFocusable);
+		if (inside && active !== (ev.shiftKey ? first : last)) return;
+		ev.preventDefault();
+		(ev.shiftKey ? last : first)?.focus();
+	}
 }
 //#endregion
 
@@ -454,29 +502,58 @@ definePage(() => ({
 	border-radius: var(--MI-radius);
 }
 
+.alerts {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin-bottom: 10px;
+}
+
 .filled {
 	position: fixed;
 	inset: 0;
 	background: var(--MI_THEME-bg);
 	color: var(--MI_THEME-fg);
 
+	// 切り欠きの分は字幕を流さずに、流す所と同じ色で塗る（色は MkMechLiveStage と同じ）
+	&.black {
+		background: #000;
+	}
+
+	&.green {
+		background: #00ff00;
+	}
+
 	.stage {
 		flex: 1 1 0;
 		height: auto;
 		min-height: 0;
+		margin: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
 		border-radius: 0;
 	}
 
 	.controls {
-		padding: 8px 12px max(8px, env(safe-area-inset-bottom));
+		padding: 8px max(12px, env(safe-area-inset-right, 0px)) max(8px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
+		background: var(--MI_THEME-bg);
+	}
+
+	// 出たり消えたりしても流す所の高さが変わらないように、上に重ねる
+	.alerts {
+		position: absolute;
+		z-index: 1;
+		top: calc(8px + env(safe-area-inset-top, 0px));
+		right: max(12px, env(safe-area-inset-right, 0px));
+		left: max(12px, env(safe-area-inset-left, 0px));
+		margin: 0;
 	}
 
 	// 下の欄の高さが変わると流れているものが初めからになるので、上に重ねる
 	.others {
 		position: absolute;
-		right: 12px;
+		z-index: 2;
+		right: max(12px, env(safe-area-inset-right, 0px));
 		bottom: 100%;
-		left: 12px;
+		left: max(12px, env(safe-area-inset-left, 0px));
 		max-height: 60svh;
 		margin: 0 0 8px;
 		overflow: auto;

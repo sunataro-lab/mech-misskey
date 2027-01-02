@@ -29659,11 +29659,11 @@ export interface Locale extends ILocale {
              */
             "pressure": string;
             /**
-             * 今日のタイムラインは蒸気で動いています。圧力がなくなると、新しいノートが止まります
+             * 4 月 1 日だけの遊びです。圧力がなくなると新しいノートが止まるので、ときどき石炭をくべてください
              */
             "running": string;
             /**
-             * 圧力がなくなり、新しいノートが止まりました。石炭をくべると流れます
+             * 圧力がなくなり、新しいノートが止まっています。石炭をくべると、たまったノートが流れます
              */
             "halted": string;
             /**
@@ -29675,7 +29675,7 @@ export interface Locale extends ILocale {
              */
             "shovel": string;
             /**
-             * 今日は普通に使う
+             * 今日はこの端末で使わない
              */
             "turnOff": string;
         };
@@ -29689,15 +29689,15 @@ export interface Locale extends ILocale {
              */
             "description": string;
             /**
-             * スペースで区切るとAND指定になります。1件{n}文字まで。
+             * スペースで区切るとAND指定になります。1 件 {n} 文字まで。
              */
             "wordsCaption": ParameterizedString<"n">;
             /**
-             * ノートを完全に隠す
+             * ハードワードミュートにする
              */
             "hard": string;
             /**
-             * オフのときは、ノートを最小化して表示します。オンにしても通知は届き、通知に出るノートの文だけが隠れます。
+             * オフのときは、ノートを最小化します。オンにすると、ノートは完全に表示されなくなります。オンでも通知は届きますが、通知に出るノートの文は隠れます。
              */
             "hardCaption": string;
             /**
@@ -29705,7 +29705,7 @@ export interface Locale extends ILocale {
              */
             "active": string;
             /**
-             * 期限が切れてから7日間表示されます。
+             * 期限が切れてから 7 日間表示されます。
              */
             "expiredCaption": string;
             /**
@@ -29725,11 +29725,11 @@ export interface Locale extends ILocale {
              */
             "mustBeFuture": string;
             /**
-             * {n}文字以内で入力してください。
+             * {n} 文字以内で入力してください。
              */
             "tooLong": ParameterizedString<"n">;
             /**
-             * 期限つきワードミュートは{n}件までです。
+             * 期限つきワードミュートは {n} 件までです。
              */
             "tooMany": ParameterizedString<"n">;
             /**
@@ -29827,7 +29827,7 @@ export interface Locale extends ILocale {
              */
             "sortNewest": string;
             /**
-             * フォローした順
+             * フォローした日が古い順
              */
             "sortFollowed": string;
             /**
@@ -29839,7 +29839,7 @@ export interface Locale extends ILocale {
              */
             "notFollowedOnly": string;
             /**
-             * 最後のノートは、このサーバーに届いた日時です。リノートも含みます。リモートの人は、実際の日時と違うことがあります。
+             * 最後のノートは、このサーバーに届いた日時です。リノートも含みます。リモートユーザーは、実際の日時と違うことがあります。
              */
             "scope": string;
             /**
@@ -29877,11 +29877,11 @@ export interface Locale extends ILocale {
         };
         "_latest": {
             /**
-             * ひとり 1 件
+             * ひとり 1 件の TL
              */
             "title": string;
             /**
-             * ひとり 1 件のタイムライン
+             * ひとり 1 件の TL
              */
             "menu": string;
             /**
@@ -29897,7 +29897,7 @@ export interface Locale extends ILocale {
              */
             "summary": ParameterizedString<"n" | "m">;
             /**
-             * もっと読む
+             * 続きを読み込む
              */
             "readMore": string;
             /**
@@ -29983,11 +29983,11 @@ export interface Locale extends ILocale {
              */
             "removeChoice": ParameterizedString<"n">;
             /**
-             * 投稿欄に入れる
+             * 投稿フォームに入れる
              */
             "insert": string;
             /**
-             * 正解と解説は、リンクの中身を調べれば選ぶ前でも見えます。ノートを消しても、リンクを控えた人は見られます
+             * 正解と解説は、リンクの中身を調べれば選ぶ前でも見えます。ノートを消しても、リンクを保存した人は、答えのページを開けます。選択肢を変えるときは、もう一度「クイズ」を開いてください
              */
             "notice": string;
             /**
@@ -30054,6 +30054,30 @@ export interface Locale extends ILocale {
              * リンクが壊れているため、表示できません
              */
             "errorBroken": string;
+            /**
+             * 選択肢は {n} 個までです
+             */
+            "tooManyChoices": ParameterizedString<"n">;
+            /**
+             * アンケートが無いため、クイズとして表示されません
+             */
+            "postNoPoll": string;
+            /**
+             * アンケートが複数回答可になっているため、選んでも正解かどうかが表示されません
+             */
+            "postMultiple": string;
+            /**
+             * 正解は {n} 番目の選択肢ですが、アンケートにその選択肢が無いため、クイズとして表示されません
+             */
+            "postNoChoice": ParameterizedString<"n">;
+            /**
+             * アンケートの選択肢が、クイズを入れたときから変わっています。このまま投稿すると、正解は {n} 番目の「{choice}」になります
+             */
+            "postChanged": ParameterizedString<"n" | "choice">;
+            /**
+             * 直すときは、「工学の道具」の「クイズ」をもう一度開いてください
+             */
+            "postFix": string;
         };
         "_live": {
             /**
@@ -30085,7 +30109,7 @@ export interface Locale extends ILocale {
              */
             "onlyArrived": string;
             /**
-             * 公開範囲が「パブリック」と「ホーム」のノートだけを流します。内容を隠したノート、センシティブなファイルがあるノート、ワードミュートに当たるノートは流しません
+             * 公開範囲が「パブリック」と「ホーム」のノートだけを流します。内容を隠したノート、センシティブなファイルがあるノート、ワードミュートに当たるノート、「コンテンツの表示にログインを必須にする」をオンにしている人のノートは流しません
              */
             "onlyPublic": string;
             /**
@@ -30093,7 +30117,7 @@ export interface Locale extends ILocale {
              */
             "connects": string;
             /**
-             * 動きを減らす設定なので、流さずに一覧で表示しています
+             * アニメーションを減らす設定のため、流さずに一覧で表示しています
              */
             "reduced": string;
             /**
@@ -30144,6 +30168,14 @@ export interface Locale extends ILocale {
              * サーバーとの接続が切れました。つながると再開します
              */
             "disconnected": string;
+            /**
+             * 投稿者が過去のノートを非公開やフォロワーのみにしている場合、対象のノートは流しません
+             */
+            "restrictedPast": string;
+            /**
+             * 全画面にしている間も、自分への通知は画面に表示されます
+             */
+            "notifications": string;
         };
         "_thread": {
             /**
@@ -30227,7 +30259,7 @@ export interface Locale extends ILocale {
              */
             "progress": ParameterizedString<"n" | "total">;
             /**
-             * 返事が届かなかったので、投稿されたかを確認しています
+             * サーバーの応答がないため、投稿されたかを確認しています
              */
             "looking": string;
             /**
@@ -30247,7 +30279,7 @@ export interface Locale extends ILocale {
              */
             "refused": ParameterizedString<"message">;
             /**
-             * 別のタブで続けて投稿をしています。終わってから、もう一度試してください
+             * 別のタブで「続けて投稿」の投稿中です。終わってから、もう一度お試しください
              */
             "busy": string;
             /**
@@ -30255,7 +30287,7 @@ export interface Locale extends ILocale {
              */
             "moved": string;
             /**
-             * 返事が届かず、{n} 件目が投稿されたか分かりません。下の自分のノートにあれば選んでください。無ければ、もう一度投稿できます
+             * サーバーの応答がなく、{n} 件目が投稿されたか分かりません。下のノートの中にあれば選んでください。なければ、もう一度投稿できます
              */
             "unknown": ParameterizedString<"n">;
             /**
@@ -30334,6 +30366,22 @@ export interface Locale extends ILocale {
              * 今のアンケートは、クイズの選択肢に置き換わります。続けますか？
              */
             "replacePoll": string;
+            /**
+             * サーバーの応答がなく、{n} 件目にあたるノートも見つかりませんでした。「もう一度確認」でも見つからなければ、もう一度投稿できます
+             */
+            "notFound": ParameterizedString<"n">;
+            /**
+             * プラグインが {n} 件目の内容を返さなかったため、投稿できませんでした
+             */
+            "pluginBlocked": ParameterizedString<"n">;
+            /**
+             * 空なので投稿しません
+             */
+            "skipped": string;
+            /**
+             * クイズは、分けると選択肢と答えが別のノートになるため、続けて投稿できません。1 件で投稿してください
+             */
+            "quiz": string;
         };
     };
 }

@@ -27,17 +27,22 @@ const network = vi.hoisted(() => {
 });
 
 type Sent = Record<string, unknown> & { text: string };
-const server = { creates: [] as Sent[], deletes: [] as string[], notes: [] as Record<string, unknown>[], refuse: [] as number[], calls: 0 };
+const server = { creates: [] as Sent[], deletes: [] as string[], notes: [] as Record<string, unknown>[], refuse: [] as number[], lost: [] as number[], keep: [] as string[], lookFails: false, calls: 0 };
 network.respond = async (input, init) => {
 	const endpoint = input.split('/api/')[1];
 	const body = JSON.parse(init.body);
-	if (endpoint === 'users/notes' || endpoint === 'notes/replies') return Response.json(server.notes);
+	if (endpoint === 'users/notes' || endpoint === 'notes/replies') {
+		if (server.lookFails) throw new TypeError('Failed to fetch');
+		return Response.json(server.notes);
+	}
 	if (endpoint === 'notes/delete') {
+		if (server.keep.includes(body.noteId)) return Response.json({ error: { code: 'ACCESS_DENIED', message: 'no', id: 'x' } }, { status: 400 });
 		server.deletes.push(body.noteId);
 		return new Response(null, { status: 204 });
 	}
 	if (endpoint !== 'notes/create') return await new Promise(() => {});
-	if (server.refuse.includes(++server.calls)) return Response.json({ error: { code: 'CONTAINS_PROHIBITED_WORDS', message: 'no good', id: 'x' } }, { status: 400 });
+	if (server.lost.includes(++server.calls)) throw new TypeError('Failed to fetch');
+	if (server.refuse.includes(server.calls)) return Response.json({ error: { code: 'CONTAINS_PROHIBITED_WORDS', message: 'no good', id: 'x' } }, { status: 400 });
 	server.creates.push(body);
 	return Response.json({ createdNote: { id: `n${server.creates.length}`, userId: 'me', text: body.text, createdAt: '2027-01-01T00:00:00.000Z' } });
 };
@@ -54,9 +59,15 @@ vi.mock('@/i.js', async importOriginal => {
 	const me = { id: 'me', username: 'me', host: null, token: 't', policies: { scheduledNoteLimit: 1 }, emojis: [], avatarUrl: 'x' };
 	return { ...await importOriginal<typeof import('@/i.js')>(), $i: me, ensureSignin: () => me };
 });
+const plugin = vi.hoisted(() => ({ handlers: [] as { handler: (note: Record<string, unknown>) => unknown }[] }));
+vi.mock('@/plugin.js', async importOriginal => ({
+	...await importOriginal<typeof import('@/plugin.js')>(),
+	getPluginHandlers: (type: string) => type === 'note_post_interruptor' ? plugin.handlers : [],
+}));
 vi.mock('@/utility/achievements.js', () => ({ claimAchievement: () => {} }));
 
 const { default: MkPostForm } = await import('@/components/MkPostForm.vue');
+const { default: MkMechThreadDialog } = await import('@/components/MkMechThreadDialog.vue');
 const ts = i18n.ts._mech._thread;
 const tsx = i18n.tsx._mech._thread;
 
@@ -81,6 +92,15 @@ const press = async (label: string) => {
 	await settle();
 };
 const parts = () => [...window.document.querySelectorAll<HTMLTextAreaElement>('ol textarea')].map(t => t.value);
+/** 番号か、出さないことの断り。出した分も含む */
+const heads = () => [...window.document.querySelectorAll('ol > li')].map(li => li.querySelector('b, span')!.textContent);
+const areas = () => window.document.querySelectorAll<HTMLTextAreaElement>('ol textarea');
+const closeDialog = async () => {
+	window.document.querySelector<HTMLButtonElement>('[data-testid=modal-window-close]')!.click();
+	await settle();
+};
+const submitButton = () => window.document.querySelector<HTMLButtonElement>('[data-testid=post-form-submit]')!;
+const draft = () => JSON.parse(window.localStorage.getItem('drafts') ?? '{}')['note:me']?.data.text as string | undefined;
 const status = () => window.document.querySelector('[role=status]')!.textContent!.trim();
 const formText = () => window.document.querySelector<HTMLTextAreaElement>('[data-testid=post-form-text]')!.value;
 const waitFor = (f: () => void) => vi.waitFor(f, { timeout: 10_000 });
@@ -121,7 +141,8 @@ beforeEach(() => {
 	Object.assign(prefer.s, { defaultNoteLocalOnly: false, defaultNoteVisibility: 'public', rememberNoteVisibility: false, animation: false });
 	store.set('postFormWithHashtags', false);
 	store.set('postFormHashtags', '');
-	Object.assign(server, { creates: [], deletes: [], notes: [], refuse: [], calls: 0 });
+	Object.assign(server, { creates: [], deletes: [], notes: [], refuse: [], lost: [], keep: [], lookFails: false, calls: 0 });
+	plugin.handlers = [];
 	posted = 0;
 	noted.length = 0;
 	globalEvents.on('notePosted', onNote as never);
@@ -130,6 +151,7 @@ afterEach(() => {
 	globalEvents.off('notePosted', onNote as never);
 	cleanup();
 	popups.value = [];
+	window.localStorage.removeItem('drafts');
 	window.localStorage.removeItem('miux:mechThread:me');
 	window.localStorage.removeItem('miux:mechThread:other');
 });
@@ -213,6 +235,35 @@ describe('出し終えるまで', () => {
 		await answer('ok');
 		await waitFor(() => expect(status()).toBe(ts.deleted));
 		expect(server.deletes).toEqual(['n2', 'n1']);
+	}, 30_000);
+});
+
+describe('空にした件', () => {
+	test('投稿しないことを出し、番号はそれを除いた数になる。画面と実際が同じ', async () => {
+		await open({ initialText: `${TEXT}\n---\nfourth` });
+		await choose(ts.title);
+		expect(heads()).toEqual(['1/4', '2/4', '3/4', '4/4']);
+		await fireEvent.update(areas()[1], ' ');
+		expect(heads()).toEqual(['1/3', ts.skipped, '2/3', '3/3']);
+		expect([...areas()].map(x => x.getAttribute('aria-label'))).toEqual(['1/3', ts.skipped, '2/3', '3/3']);
+		await press(tsx.submit({ n: 3 }));
+		await waitFor(() => expect(status()).toBe(tsx.done({ n: 3 })));
+		expect(server.creates.map(c => c.text)).toEqual(['first\n1/3', 'third\n2/3', 'fourth\n3/3']);
+	}, 30_000);
+
+	test('出したあとで空にしても、分母は変えない。画面と実際が同じ', async () => {
+		server.refuse = [2];
+		await open({ initialText: `${TEXT}\n---\nfourth` });
+		await choose(ts.title);
+		await press(tsx.submit({ n: 4 }));
+		await waitFor(() => expect(status()).toContain(tsx.stopped({ n: 1, left: 3 })));
+		await fireEvent.update(areas()[0], '');
+		expect(heads()).toEqual(['1/4', ts.skipped, '2/4', '3/4']);
+		expect(status()).toContain(tsx.stopped({ n: 1, left: 2 }));
+		await press(ts.resume);
+		await waitFor(() => expect(status()).toBe(tsx.done({ n: 3 })));
+		expect(server.creates.map(c => c.text)).toEqual(['first\n1/4', 'third\n2/4', 'fourth\n3/4']);
+		expect(heads()).toEqual(['1/4', '2/4', '3/4']);
 	}, 30_000);
 });
 
@@ -328,17 +379,154 @@ describe('止まったとき', () => {
 		expect(stored()).toBeNull();
 	}, 30_000);
 
-	test('出ているか分からないときは、選ぶまで次を出さない。選んだノートにつなぐ', async () => {
-		const rest = { v: 1, id: 'z', accountId: 'me', parts: ['a', 'b'], base: { text: null, visibility: 'public', cw: null }, tags: null, numbered: false, following: 'home', noteIds: [], sending: { text: 'a', seen: null } };
+	test('出ているか分からないときは、選ぶまで次を出さない。選んだノートにつなぎ、消すのもそれだけ', async () => {
+		const rest = { v: 1, id: 'z', accountId: 'me', parts: ['a', 'b'], base: { text: null, visibility: 'public', cw: null }, tags: null, numbered: false, following: 'home', noteIds: [], sending: { text: 'a', seen: ['m5'] } };
 		window.localStorage.setItem('miux:mechThread:me', JSON.stringify(rest));
-		server.notes = [{ id: 'mine', userId: 'me', text: 'a', replyId: null, createdAt: '2027-01-01T00:00:00.000Z' }];
+		const note = (id: string, replyId: string | null) => ({ id, userId: 'me', text: `text of ${id}`, replyId, createdAt: '2027-01-01T00:00:00.000Z' });
+		server.notes = [note('m9', null), note('m8', 'x'), note('m4', null)];
 		await open({});
 		await choose(ts.resume);
 		await waitFor(() => expect(status()).toBe(tsx.unknown({ n: 1 })));
 		expect(server.creates).toEqual([]);
+		expect([...window.document.querySelectorAll('button')].filter(x => x.textContent!.trim() === tsx.isThis({ n: 1 }))).toHaveLength(1);
 		await press(tsx.isThis({ n: 1 }));
 		await waitFor(() => expect(status()).toBe(tsx.done({ n: 2 })));
-		expect(server.creates).toMatchObject([{ text: 'b', replyId: 'mine', visibility: 'home' }]);
+		expect(server.creates).toMatchObject([{ text: 'b', replyId: 'm9', visibility: 'home' }]);
+		await press(tsx.deleteAll({ n: 2 }));
+		await answer('ok');
+		await waitFor(() => expect(status()).toBe(ts.deleted));
+		expect(server.deletes).toEqual(['n1', 'm9']);
+	}, 30_000);
+
+	test('候補が無いときはそう出し、読めなかったときは読めなかったことだけを出す', async () => {
+		const rest = { v: 1, id: 'z', accountId: 'me', parts: ['a', 'b'], base: { text: null, visibility: 'public', cw: null }, tags: null, numbered: false, following: 'home', noteIds: ['n0'], sending: { text: 'b', seen: null } };
+		window.localStorage.setItem('miux:mechThread:me', JSON.stringify(rest));
+		server.notes = [{ id: 'n9', userId: 'me', text: 'b', replyId: 'x', createdAt: '2027-01-01T00:00:00.000Z' }];
+		await open({});
+		await choose(ts.resume);
+		await waitFor(() => expect(status()).toBe(tsx.notFound({ n: 2 })));
+		server.lookFails = true;
+		await press(ts.lookAgain);
+		await waitFor(() => expect(status()).toBe(ts.cannotLook));
+	}, 30_000);
+
+	test.each([null, 'x'])('プラグインが %j を返しても固まらず、理由を出して閉じられる', async value => {
+		plugin.handlers = [{ handler: data => (data.text as string).includes('first') ? value : data }];
+		await open({ initialText: TEXT });
+		await choose(ts.title);
+		await press(tsx.submit({ n: 3 }));
+		await waitFor(() => expect(status()).toBe(`${tsx.pluginBlocked({ n: 1 })} ${ts.nothingPosted}`));
+		expect(server.creates).toEqual([]);
+		await closeDialog();
+		expect(formText()).toBe(TEXT);
+		expect(submitButton().disabled).toBe(false);
+	}, 30_000);
+
+	test('送る前に失敗したら、直せる画面に戻って理由を出す', async () => {
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+		render(MkMechThreadDialog, { global, props: {
+			accountId: 'me', maxLength: 3000, rest: null, submit: async () => { throw new Error('broken'); },
+			draft: { text: TEXT, visibility: 'public', inChannel: false, hasCw: false, hasAttachments: false, tags: null },
+		} });
+		await settle();
+		await press(tsx.submit({ n: 3 }));
+		expect(status()).toBe(tsx.refused({ message: 'broken' }));
+		expect(button(tsx.submit({ n: 3 })).disabled).toBe(false);
+		expect(window.document.querySelector('[data-testid=modal-window-close]')).not.toBeNull();
+		error.mockRestore();
+	}, 30_000);
+
+	test('途中まで消して止まったあとに閉じても、1 件でも出ていれば投稿欄を片付ける。知らせは 1 件に 1 回', async () => {
+		server.refuse = [3];
+		server.keep = ['n1'];
+		await open({ initialText: TEXT });
+		await choose(ts.title);
+		await press(tsx.submit({ n: 3 }));
+		await waitFor(() => expect(status()).toContain(tsx.stopped({ n: 2, left: 1 })));
+		await press(tsx.deleteAll({ n: 2 }));
+		await answer('ok');
+		await waitFor(() => expect(status()).toContain(tsx.deleteFailed({ n: 1 })));
+		expect(status()).toContain(tsx.stopped({ n: 1, left: 2 }));
+		await closeDialog();
+		await waitFor(() => expect(posted).toBe(1));
+		expect(formText()).toBe('');
+		expect(noted).toEqual(['n1', 'n2']);
+		expect(stored()).toMatchObject({ noteIds: ['n1'] });
+	}, 30_000);
+
+	test('消している間も、フォーカスは画面の中にある', async () => {
+		server.refuse = [3];
+		await open({ initialText: TEXT });
+		await choose(ts.title);
+		await press(tsx.submit({ n: 3 }));
+		await waitFor(() => expect(status()).toContain(tsx.stopped({ n: 2, left: 1 })));
+		const pressed = button(tsx.deleteAll({ n: 2 }));
+		pressed.focus();
+		await press(tsx.deleteAll({ n: 2 }));
+		await answer('ok');
+		expect(status()).toMatch(tsx.deleting({ n: 1 }));
+		expect(pressed.isConnected).toBe(false);
+		expect(window.document.activeElement).toBe(window.document.querySelector('[role=status]'));
+		await waitFor(() => expect(status()).toBe(ts.nothingPosted));
+	}, 30_000);
+
+	test('1 件目を直して送り直し、また断られて閉じても、直した文が投稿欄に戻る', async () => {
+		server.refuse = [1, 2];
+		await open({ initialText: TEXT });
+		await choose(ts.title);
+		await press(tsx.submit({ n: 3 }));
+		await waitFor(() => expect(status()).toContain(ts.nothingPosted));
+		await fireEvent.update(areas()[0], 'rewritten');
+		await press(ts.resume);
+		await waitFor(() => expect(server.calls).toBe(2));
+		await waitFor(() => expect(status()).toContain(ts.nothingPosted));
+		await closeDialog();
+		expect(formText()).toBe('rewritten\n\n---\n\nsecond\n\n---\n\nthird');
+		expect(posted).toBe(0);
+	}, 30_000);
+
+	test('1 件でも出たら、投稿欄の下書きを消す。タブが落ちて開き直しても、全文は戻らない', async () => {
+		server.refuse = [2];
+		await open({ instant: false });
+		await fireEvent.update(window.document.querySelector<HTMLTextAreaElement>('[data-testid=post-form-text]')!, TEXT);
+		await settle();
+		expect(draft()).toBe(TEXT);
+		await choose(ts.title);
+		await fireEvent.update(areas()[2], 'changed');
+		await press(tsx.submit({ n: 3 }));
+		await waitFor(() => expect(status()).toContain(tsx.stopped({ n: 1, left: 2 })));
+		await settle();
+		expect(draft()).toBeUndefined();
+		expect(formText()).toContain('changed');
+		await fireEvent.update(areas()[0], 'better');
+		await settle();
+		expect(draft()).toBeUndefined();
+
+		cleanup();
+		popups.value = [];
+		await open({ instant: false });
+		expect(formText()).toBe('');
+		expect(stored()).toMatchObject({ noteIds: ['n1'], parts: ['first', 'second', 'changed'] });
+	}, 30_000);
+
+	test('1 件目が断られたとき・出した分を全部消してやめたときは、下書きが残る', async () => {
+		server.refuse = [1, 3];
+		await open({ instant: false });
+		await fireEvent.update(window.document.querySelector<HTMLTextAreaElement>('[data-testid=post-form-text]')!, TEXT);
+		await choose(ts.title);
+		await press(tsx.submit({ n: 3 }));
+		await waitFor(() => expect(status()).toContain(ts.nothingPosted));
+		expect(draft()).toBe(TEXT);
+		await press(ts.resume);
+		await waitFor(() => expect(status()).toContain(tsx.stopped({ n: 1, left: 2 })));
+		expect(draft()).toBeUndefined();
+		await press(tsx.deleteAll({ n: 1 }));
+		await answer('ok');
+		await waitFor(() => expect(status()).toBe(ts.nothingPosted));
+		await closeDialog();
+		expect(draft()).toBe(TEXT);
+		expect(formText()).toBe(TEXT);
+		expect(posted).toBe(0);
 	}, 30_000);
 
 	test('前の残りがあるまま新しく始めると、どうするかを聞く', async () => {

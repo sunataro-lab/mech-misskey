@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-// 実況モード: 出してはいけないノートがどこにも出ないこと、字幕の文の切り方、レーンで重ならないこと、件数の上限、裏・離れたときに止まること
+// 実況モード: 出してはいけないノートがどこにも出ないこと、字幕の文の切り方、レーンで重ならないこと、件数の上限、裏・離れたときに止まること、
+// 全画面とダイアログが重なっても操作できること
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/vue';
@@ -21,6 +22,9 @@ import { globalEvents } from '@/events.js';
 import { store } from '@/store.js';
 import { preferState } from '../setup.unit.js';
 import XLive from '@/pages/mech-live.vue';
+import source from '@/pages/mech-live.vue?raw';
+import MkModal from '@/components/MkModal.vue';
+import { i18n } from '@/i18n.js';
 import 'intersection-observer';
 
 type Note = Misskey.entities.Note;
@@ -85,6 +89,12 @@ function note(over: Partial<Note> = {}): Note {
 	} as unknown as Note;
 }
 
+/** 上の note の投稿者の設定だけを変えたもの */
+function by(user: Partial<Misskey.entities.UserLite>, over: Partial<Note> = {}): Note {
+	const n = note(over);
+	return { ...n, user: { ...n.user, ...user } };
+}
+
 const file = (isSensitive: boolean) => ({ id: 'f', isSensitive }) as unknown as Misskey.entities.DriveFile;
 const pass = () => false;
 const plain = (nodes: mfm.MfmNode[]) => mfm.toString(nodes);
@@ -129,6 +139,25 @@ describe('流してよいノート', () => {
 		expect(isFlowable(note({ text: 'quote #live', renoteId: source.id, renote: source }), pass)).toBe(true);
 	});
 
+	test('ログインを必須にしている人のノートは、ログインしていても流さない。引用元がその人なら、引用した側の文は流す', () => {
+		const secret = by({ requireSigninToViewContents: true });
+		expect(isFlowable(secret, pass)).toBe(false);
+		expect(isFlowable(note({ text: 'quote #live', renoteId: secret.id, renote: secret }), pass)).toBe(true);
+	});
+
+	test.each(['makeNotesHiddenBefore', 'makeNotesFollowersOnlyBefore'] as const)('%s の対象になったノートは流さない', key => {
+		const at = Date.UTC(2027, 0, 1);
+		const createdAt = new Date(at).toISOString();
+		const flowable = (before: number | null, now: number) => isFlowable(by({ [key]: before }, { createdAt }), pass, now);
+		// 負の数は、投稿から 1 時間たったら
+		expect(flowable(-3600, at + 3599_000)).toBe(true);
+		expect(flowable(-3600, at + 3600_000)).toBe(false);
+		// 正の数は、その時刻より前のもの
+		expect(flowable(at / 1000 - 1, at)).toBe(true);
+		expect(flowable(at / 1000, at)).toBe(false);
+		expect(flowable(null, at + 1e12)).toBe(true);
+	});
+
 	test('ミュートに当たるものは流さない', () => {
 		expect(isFlowable(note(), () => true)).toBe(false);
 	});
@@ -164,6 +193,15 @@ describe('字幕の文', () => {
 		expect(plain(captionNodes('か\u3099'.repeat(81)))).toBe('か\u3099'.repeat(80) + '…');
 		expect(plain(captionNodes('あ'.repeat(79) + ':blobcat::blobcat:'))).toBe('あ'.repeat(79) + ':blobcat:…');
 		expect(plain(captionNodes('あ'.repeat(79) + '👨‍👩‍👧‍👦👨‍👩‍👧‍👦'))).toBe('あ'.repeat(79) + '👨‍👩‍👧‍👦…');
+	});
+
+	test('結合文字を重ねた 1 字は 32 までそのまま、超えたら 16 に切る。1 字と数え、続きは残す', () => {
+		const mark = '\u0301';
+		expect(plain(captionNodes('か' + mark.repeat(31) + 'き'))).toBe('か' + mark.repeat(31) + 'き');
+		expect(plain(captionNodes('か' + mark.repeat(32) + 'き'))).toBe('か' + mark.repeat(15) + 'き');
+		// 80 字すべてに重ねても、全体の長さが抑えられる
+		const long = plain(captionNodes(('𠮷' + mark.repeat(500)).repeat(81)));
+		expect(long).toBe(('𠮷' + mark.repeat(15)).repeat(80) + '…');
 	});
 
 	test('空', () => {
@@ -337,6 +375,43 @@ describe('溜め方', () => {
 		expect(flow.flying.map(c => c.note.id)).toEqual([b.id]);
 	});
 
+	test('変わらないときは、同じ配列のまま', () => {
+		const flow = running();
+		flow.push(note());
+		flow.tick(0);
+		const { flying } = flow;
+		expect(flow.tick(TICK)).toBe(false);
+		expect(flow.flying).toBe(flying);
+		flow.remove('other');
+		expect(flow.flying).toBe(flying);
+		// 抜けきったら変わる
+		expect(flow.tick(60_000)).toBe(true);
+		expect(flow.flying).toEqual([]);
+	});
+
+	test('レーンが空くのを待つ間と、流し直すときに、本文を読み直さない', () => {
+		const flow = running();
+		const layout = layoutOf(1280, 600);
+		flow.setLayout(layout);
+		const text = 'あ'.repeat(80);
+		const reads = new Map<string, number>();
+		for (let i = 0; i < layout.lanes + 3; i++) {
+			const n = note();
+			Object.defineProperty(n, 'text', { get: () => {
+				reads.set(n.id, (reads.get(n.id) ?? 0) + 1);
+				return text;
+			} });
+			flow.push(n);
+		}
+		for (let t = 0; t < 8000; t += TICK) flow.tick(t);
+		// 全部のレーンが埋まって、次が待っている
+		expect(flow.flying.length).toBeGreaterThanOrEqual(layout.lanes);
+		expect(flow.pendingCount).toBeGreaterThan(0);
+		flow.recall();
+		for (let t = 8000; t < 16_000; t += TICK) flow.tick(t);
+		expect(new Set(reads.values())).toEqual(new Set([1]));
+	});
+
 	test('測った幅で、速さを変えずに時間だけ直す', () => {
 		const flow = running();
 		const n = note();
@@ -374,17 +449,74 @@ describe('ページ', () => {
 	const searches = () => api.mock.calls.filter(c => c[0] === 'notes/search-by-tag');
 	let found: Note[] = [];
 
+	/** 字幕を流す所を描き直した回数 */
+	let redrawn = 0;
+
+	/** アプリと同じく、ページとダイアログを同じ要素の中に並べる */
 	async function open(props: { tag?: string } = { tag: '#live' }) {
 		const shown = ref(true);
-		const Host = defineComponent({ setup: () => () => h(KeepAlive, null, { default: () => shown.value ? h(XLive, props) : h('p') }) });
-		const r = render(Host, { global: { directives, components } });
+		const modals = ref<number[]>([]);
+		const refs = new Map<number, { close: () => void }>();
+		const Host = defineComponent({ setup: () => () => [
+			h('main', h(KeepAlive, null, { default: () => shown.value ? h(XLive, props) : h('p') })),
+			...modals.value.map(id => h(MkModal, {
+				key: id,
+				preferType: 'dialog',
+				ref: (el: unknown) => { if (el != null) refs.set(id, el as { close: () => void }); },
+				onEsc: () => refs.get(id)!.close(),
+			}, { default: () => h('button', { 'data-modal': id }) })),
+		] });
+		const r = render(Host, { global: { directives, components, mixins: [{ updated() { if (this.$options.__name === 'MkMechLiveStage') redrawn++; } }] } });
 		await flush();
-		return { ...r, shown };
+		return {
+			...r,
+			shown,
+			openModal: async (id: number) => {
+				modals.value = [...modals.value, id];
+				await flush();
+				window.document.querySelector<HTMLElement>(`[data-modal="${id}"]`)!.focus();
+			},
+			closeModal: async (id: number) => {
+				refs.get(id)!.close();
+				await flush();
+				modals.value = modals.value.filter(x => x !== id);
+				await flush();
+			},
+		};
+	}
+
+	const isInert = (el: HTMLElement) => {
+		for (let e: HTMLElement | null = el; e != null; e = e.parentElement) if (e.inert === true) return true;
+		return false;
+	};
+	const inertLeft = () => [...window.document.querySelectorAll<HTMLElement>('*')].filter(el => el.inert === true);
+	/** ブラウザに任せた（止めなかった）なら true */
+	const tab = (shiftKey = false) => (window.document.activeElement ?? window.document.body)
+		.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true }));
+
+	/** ブラウザの全画面のまね。返すのは、ブラウザの側で全画面を終える関数 */
+	function fakeFullscreen(): () => Promise<void> {
+		let element: Element | null = null;
+		const change = async () => {
+			window.document.dispatchEvent(new Event('fullscreenchange'));
+			await flush();
+		};
+		Object.defineProperty(window.document, 'fullscreenElement', { configurable: true, get: () => element });
+		Object.assign(window.document.documentElement, { requestFullscreen: async () => {
+			element = window.document.documentElement;
+			await change();
+		} });
+		Object.assign(window.document, { exitFullscreen: async () => {
+			element = null;
+			await change();
+		} });
+		return () => window.document.exitFullscreen();
 	}
 
 	beforeEach(() => {
 		vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] });
 		now = 0;
+		redrawn = 0;
 		visibility = 'visible';
 		found = [];
 		channels.length = 0;
@@ -407,6 +539,10 @@ describe('ページ', () => {
 		vi.restoreAllMocks();
 		vi.useRealTimers();
 		delete preferState.animation;
+		// まねた全画面を外して、元の（無い）状態に戻す
+		Reflect.deleteProperty(window.document, 'fullscreenElement');
+		Reflect.deleteProperty(window.document, 'exitFullscreen');
+		Reflect.deleteProperty(window.document.documentElement, 'requestFullscreen');
 	});
 
 	test('タグが無ければ入れる欄を出し、つながない', async () => {
@@ -416,6 +552,12 @@ describe('ページ', () => {
 		await fireEvent.update(input, '＃実況');
 		await fireEvent.submit(container.querySelector('form')!);
 		expect(pushByPath).toHaveBeenCalledWith(`/mech-live?tag=${encodeURIComponent('実況')}`);
+	});
+
+	test.each([true, false])('タグを入れる画面で、つなぐ前に接続することを知らせる（リアルタイムモード: %s）', async realtimeMode => {
+		vi.spyOn(store, 's', 'get').mockReturnValue({ ...store.s, realtimeMode });
+		const { container } = await open({});
+		expect(container.querySelector('form')!.textContent!.includes(i18n.ts._mech._live.connects)).toBe(!realtimeMode);
 	});
 
 	test('リアルタイムモードがオフでもつなぎ、先頭の # を除いて渡す', async () => {
@@ -437,7 +579,11 @@ describe('ページ', () => {
 			note({ text: `SECRET ${from} hardword` }),
 			note({ text: `SECRET ${from} timedword` }),
 			note({ text: null, renoteId: 'x', renote: note({ text: `SECRET ${from}` }) }),
+			by({ requireSigninToViewContents: true }, { text: `SECRET ${from} #live` }),
+			by({ makeNotesHiddenBefore: 4_000_000_000 }, { text: `SECRET ${from} #live` }),
+			by({ makeNotesFollowersOnlyBefore: 4_000_000_000 }, { text: `SECRET ${from} #live` }),
 		];
+		const quoted = () => by({ requireSigninToViewContents: true }, { text: 'SECRET source' });
 		found = [note({ text: 'FIRST' }), ...secret('load')];
 		await open();
 		for (const n of secret('live')) openChannels()[0].receive!(n);
@@ -448,12 +594,86 @@ describe('ページ', () => {
 		await fireEvent.click(act('pause'));
 		for (const n of secret('paused')) openChannels()[0].receive!(n);
 		openChannels()[0].receive!(note({ text: 'LATER', renoteId: 'x', renote: note({ cw: 'x', text: 'SECRET source' }) }));
+		openChannels()[0].receive!(note({ text: 'LAST', renoteId: 'x', renote: quoted() }));
 		await pass(400);
-		expect(act('others').textContent).toContain('1');
+		expect(act('others').textContent).toContain('2');
 		await fireEvent.click(act('others'));
 		await flush();
 		expect(window.document.body.textContent).toContain('LATER');
+		expect(window.document.body.textContent).toContain('LAST');
 		expect(window.document.body.textContent).not.toContain('SECRET');
+	});
+
+	test('一覧でも、ログインを必須にしている人のノートと引用元の中身を出さない', async () => {
+		preferState.animation = false;
+		me.value = { id: 'me', mutedWords: [], hardMutedWords: [], policies: {} };
+		found = [
+			by({ requireSigninToViewContents: true }, { text: 'SECRET load' }),
+			note({ text: 'QUOTE', renoteId: 'x', renote: by({ requireSigninToViewContents: true }, { text: 'SECRET source' }) }),
+		];
+		await open();
+		openChannels()[0].receive!(by({ requireSigninToViewContents: true }, { text: 'SECRET live' }));
+		await pass(4000);
+		expect(window.document.body.textContent).toContain('QUOTE');
+		expect(window.document.body.textContent).not.toContain('SECRET');
+	});
+
+	test('溜めている間に隠す期限が来たノートは、「ほか N 件」を開いても出ない', async () => {
+		const at = Date.UTC(2027, 0, 1);
+		const clock = vi.spyOn(Date, 'now').mockReturnValue(at);
+		const soon = (text: string) => by({ makeNotesHiddenBefore: -60 }, { text, createdAt: new Date(at).toISOString() });
+		found = [soon('SECRET flying')];
+		await open();
+		await pass(400);
+		expect(captions()).toHaveLength(1);
+		await fireEvent.click(act('pause'));
+		openChannels()[0].receive!(soon('SECRET kept'));
+		openChannels()[0].receive!(note({ text: 'KEPT' }));
+		await pass(TICK);
+		clock.mockReturnValue(at + 60_000);
+		await fireEvent.click(act('others'));
+		await flush();
+		expect(window.document.body.textContent).toContain('KEPT');
+		expect(window.document.body.textContent).not.toContain('SECRET');
+	});
+
+	test('裏に回っている間に隠す期限が来たノートは、戻っても出ない', async () => {
+		const at = Date.UTC(2027, 0, 1);
+		const clock = vi.spyOn(Date, 'now').mockReturnValue(at);
+		found = [by({ makeNotesFollowersOnlyBefore: -60 }, { createdAt: new Date(at).toISOString() })];
+		await open();
+		await pass(400);
+		expect(captions()).toHaveLength(1);
+		await setVisibility('hidden');
+		clock.mockReturnValue(at + 60_000);
+		await setVisibility('visible');
+		await pass(400);
+		expect(captions()).toHaveLength(0);
+	});
+
+	test('流れ終わって何も無くなったら、待っていることを出す', async () => {
+		found = [note({ text: 'FIRST' })];
+		await open();
+		const waiting = () => window.document.body.textContent!.includes(i18n.ts._mech._live.waiting);
+		await pass(400);
+		expect(captions()).toHaveLength(1);
+		expect(waiting()).toBe(false);
+		await fireEvent.animationEnd(captions()[0]);
+		expect(captions()).toHaveLength(0);
+		expect(waiting()).toBe(true);
+	});
+
+	test('変わらない間は、流す所を描き直さない', async () => {
+		found = [note()];
+		await open();
+		await pass(400);
+		expect(captions()).toHaveLength(1);
+		redrawn = 0;
+		await pass(3000);
+		expect(redrawn).toBe(0);
+		openChannels()[0].receive!(note());
+		await pass(400);
+		expect(redrawn).toBeGreaterThan(0);
 	});
 
 	test('1 秒に 50 件来ても、字幕の要素は 30 までで、あふれた数が出る', async () => {
@@ -589,6 +809,144 @@ describe('ページ', () => {
 		shown.value = false;
 		await flush();
 		expect(act('fill')).toBeNull();
-		expect([...window.document.querySelectorAll('*')].some(el => (el as HTMLElement).inert === true)).toBe(false);
+		expect(inertLeft()).toEqual([]);
+	});
+
+	test('全画面でダイアログを開いて閉じ、全画面を終えても、ページを操作できる', async () => {
+		const { openModal, closeModal } = await open();
+		await fireEvent.click(act('fill'));
+		await flush();
+		await openModal(1);
+		const button = window.document.querySelector<HTMLElement>('[data-modal="1"]')!;
+		// 上のダイアログだけを操作できる
+		expect(isInert(button)).toBe(false);
+		expect(isInert(act('fill'))).toBe(true);
+		await closeModal(1);
+		expect(isInert(act('fill'))).toBe(false);
+		await fireEvent.click(act('fill'));
+		await flush();
+		expect(inertLeft()).toEqual([]);
+	});
+
+	test('ダイアログを開いたまま全画面が切れても、閉じたあとに操作できる', async () => {
+		const exit = fakeFullscreen();
+		const { container, openModal, closeModal } = await open();
+		await fireEvent.click(act('fill'));
+		await flush();
+		await openModal(1);
+		const button = window.document.querySelector<HTMLElement>('[data-modal="1"]')!;
+		await exit();
+		expect(container.contains(act('fill'))).toBe(true);
+		// 後ろのページは操作できないままで、フォーカスも奪わない
+		expect(isInert(act('fill'))).toBe(true);
+		expect(isInert(button)).toBe(false);
+		expect(window.document.activeElement).toBe(button);
+		await closeModal(1);
+		expect(inertLeft()).toEqual([]);
+	});
+
+	test.each([[1, 2], [2, 1]])('ダイアログを 2 つ重ねても同じ（%i を先に閉じ、%i はあと）', async (firstClosed, secondClosed) => {
+		const exit = fakeFullscreen();
+		const { openModal, closeModal } = await open();
+		await fireEvent.click(act('fill'));
+		await flush();
+		await openModal(1);
+		await openModal(2);
+		await closeModal(firstClosed);
+		const rest = () => window.document.querySelector<HTMLElement>(`[data-modal="${secondClosed}"]`)!;
+		expect(isInert(rest())).toBe(false);
+		expect(isInert(act('fill'))).toBe(true);
+		await exit();
+		expect(isInert(rest())).toBe(false);
+		expect(isInert(act('fill'))).toBe(true);
+		await closeModal(secondClosed);
+		expect(inertLeft()).toEqual([]);
+
+		// もう一度同じことをしても残らない
+		await fireEvent.click(act('fill'));
+		await flush();
+		await openModal(3);
+		await closeModal(3);
+		expect(isInert(act('fill'))).toBe(false);
+		await exit();
+		expect(inertLeft()).toEqual([]);
+	});
+
+	test('全画面の Esc は、ダイアログが出ていればダイアログだけを閉じる', async () => {
+		const { container, openModal } = await open();
+		await fireEvent.click(act('fill'));
+		await flush();
+		await openModal(1);
+		// 本物のブラウザでは、ダイアログの中にフォーカスが無いと body に届く
+		window.document.querySelector<HTMLElement>('[data-modal="1"]')!.blur();
+		await fireEvent.keyDown(window.document.body, { key: 'Escape' });
+		await flush();
+		expect(isInert(act('fill'))).toBe(false);
+		expect(container.contains(act('fill'))).toBe(false);
+		await fireEvent.keyDown(window.document.body, { key: 'Escape' });
+		await flush();
+		expect(container.contains(act('fill'))).toBe(true);
+	});
+
+	test('全画面の Tab は端で折り返し、後ろのページに出ない。ダイアログの中では何もしない', async () => {
+		const { container, openModal } = await open();
+		await fireEvent.click(act('fill'));
+		await flush();
+		const view = window.document.querySelector<HTMLElement>('[role="dialog"]')!;
+		const buttons = [...view.querySelectorAll('button')].filter(b => !b.disabled);
+		const [first, last] = [buttons[0], buttons.at(-1)!];
+		// 途中ではブラウザに任せる
+		expect(tab()).toBe(true);
+		expect(window.document.activeElement).toBe(act('fill'));
+		last.focus();
+		expect(tab()).toBe(false);
+		expect(window.document.activeElement).toBe(first);
+		expect(tab(true)).toBe(false);
+		expect(window.document.activeElement).toBe(last);
+		// フォーカスが無いときと、後ろのページにあるときは、中に入れる
+		last.blur();
+		tab();
+		expect(window.document.activeElement).toBe(first);
+		[...container.querySelectorAll('button')].at(-1)!.focus();
+		expect(view.contains(window.document.activeElement)).toBe(false);
+		tab(true);
+		expect(window.document.activeElement).toBe(last);
+
+		await openModal(1);
+		const button = window.document.activeElement;
+		expect(tab()).toBe(true);
+		expect(window.document.activeElement).toBe(button);
+	});
+
+	test('読み込みの失敗と切断は、全画面でも見えて、やり直せる', async () => {
+		api.mockRejectedValue(new Error('failed'));
+		await open();
+		streamListeners.get('_disconnected_')!();
+		await fireEvent.click(act('fill'));
+		await flush();
+		const view = window.document.querySelector('[role="dialog"]')!;
+		expect(view.textContent).toContain(i18n.ts._mech._live.loadFailed);
+		expect(view.textContent).toContain(i18n.ts._mech._live.disconnected);
+		api.mockResolvedValue([note({ text: 'FIRST' })]);
+		await fireEvent.click([...view.querySelectorAll('button')].find(b => b.textContent === i18n.ts.retry)!);
+		await flush();
+		expect(view.textContent).not.toContain(i18n.ts._mech._live.loadFailed);
+		expect(captions()).toHaveLength(1);
+	});
+
+	test.each([true, false])('全画面でも通知が出ることを、ログインしている人に知らせる（ログイン: %s）', async signedIn => {
+		if (signedIn) me.value = { id: 'me', mutedWords: [], hardMutedWords: [], policies: {} };
+		await open();
+		expect(window.document.body.textContent!.includes(i18n.ts._mech._live.notifications)).toBe(signedIn);
+	});
+
+	test('全画面は、四方の切り欠きを避ける', () => {
+		const css = source.slice(source.indexOf('\n.filled {'), source.indexOf('\n}\n', source.indexOf('\n.filled {')));
+		const block = (name: string) => css.match(new RegExp(`\\n\\t\\.${name} \\{([^}]*)\\}`))![1];
+		const sides = (name: string) => ['top', 'right', 'bottom', 'left'].filter(side => block(name).includes(`env(safe-area-inset-${side}, 0px)`));
+		expect(sides('stage')).toEqual(['top', 'right', 'left']);
+		expect(sides('controls')).toEqual(['right', 'bottom', 'left']);
+		expect(sides('alerts')).toEqual(['top', 'right', 'left']);
+		expect(sides('others')).toEqual(['right', 'left']);
 	});
 });

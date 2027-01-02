@@ -4,12 +4,12 @@
  */
 
 // 続けて投稿の送り方（Mech-Misskey で追加）。
-// 1 つずつ返事を待って出し、残りは端末に置く。返事が届かなかったときは、もう出ているかを見てから進み、
+// 1 つずつ応答を待って出し、残りは端末に置く。応答が届かなかったときは、もう出ているかを見てから進み、
 // 分からなければ出し直さずに本人に聞く
 
-import type * as Misskey from 'misskey-js';
+import * as Misskey from 'misskey-js';
 import type { NotePostData } from '@/utility/mech-post-data.js';
-import { interruptNotePost, withPostHashtags } from '@/utility/mech-post-data.js';
+import { interruptNotePost } from '@/utility/mech-post-data.js';
 import { THREAD_MAX_NOTES, threadNoteText } from '@/utility/mech-thread-split.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { miLocalStorage } from '@/local-storage.js';
@@ -33,13 +33,15 @@ export type Thread = {
 	tags: string | null;
 	numbered: boolean;
 	following: FollowingVisibility;
+	/** 番号の分母。1 つ目を出したときの数で決まり、残りを減らしても変えない */
+	total: number;
 	/** 出したノートの id。前から順 */
 	noteIds: string[];
-	/** 送っている途中の 1 つ。返事を受け取ったら null */
+	/** 送っている途中の 1 つ。応答を受け取ったら null */
 	sending: {
 		/** プラグインを通したあとの本文 */
 		text: string | null;
-		/** 1 つ目だけ: 送る前からあった、同じ本文のノート。調べられなかったら null */
+		/** 1 つ目だけ: 送る前からあった、自分の新しいノートの id */
 		seen: string[] | null;
 	} | null;
 };
@@ -52,7 +54,7 @@ export function followingVisibility(first: Visibility, following: FollowingVisib
 /** i 番目に送る中身。添付・投票・引用は 1 つ目だけ、注釈・連合しない・リアクションの受け入れ・宛先は全部に付ける */
 export function threadNoteData(thread: Thread, index: number): NotePostData {
 	const { base, parts, noteIds } = thread;
-	const text = threadNoteText(parts[index], index, parts.length, thread);
+	const text = threadNoteText(parts[index], index, noteIds.length === 0 ? parts.length : thread.total, thread);
 	if (index === 0) return { ...base, text };
 	return {
 		...base,
@@ -65,8 +67,8 @@ export function threadNoteData(thread: Thread, index: number): NotePostData {
 	};
 }
 
-export function createThread(init: Omit<Thread, 'v' | 'id' | 'noteIds' | 'sending'>): Thread {
-	return { v: 1, id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`, ...init, base: { ...init.base, text: null }, noteIds: [], sending: null };
+export function createThread(init: Omit<Thread, 'v' | 'id' | 'total' | 'noteIds' | 'sending'>): Thread {
+	return { v: 1, id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`, ...init, base: { ...init.base, text: null }, total: init.parts.length, noteIds: [], sending: null };
 }
 
 //#region 端末に置く残り
@@ -75,15 +77,50 @@ const storageKey = (accountId: string) => `miux:mechThread:${accountId}` as cons
 
 const isStrings = (x: unknown): x is string[] => Array.isArray(x) && x.every(y => typeof y === 'string');
 
+const stringOr = <T>(x: unknown, otherwise: T): string | T => typeof x === 'string' ? x : otherwise;
+const REACTION_ACCEPTANCES: readonly unknown[] = ['likeOnly', 'likeOnlyForRemote', 'nonSensitiveOnly', 'nonSensitiveOnlyForLocalLikeOnlyForRemote'] satisfies NotePostData['reactionAcceptance'][];
+
+/** 端末から読んだ、送る中身。形の違うものは、広く届かない側の値にする */
+function readBase(x: Partial<Record<keyof NotePostData, unknown>>): NotePostData {
+	const poll = x.poll as NotePostData['poll'] | undefined;
+	return {
+		text: null,
+		fileIds: isStrings(x.fileIds) && x.fileIds.length > 0 ? x.fileIds : undefined,
+		replyId: stringOr(x.replyId, undefined),
+		renoteId: stringOr(x.renoteId, undefined),
+		channelId: stringOr(x.channelId, undefined),
+		poll: poll != null && typeof poll === 'object' && isStrings(poll.choices) ? poll : null,
+		cw: stringOr(x.cw, null),
+		localOnly: x.localOnly !== false,
+		visibility: Misskey.noteVisibilities.find(v => v === x.visibility) ?? 'specified',
+		visibleUserIds: isStrings(x.visibleUserIds) ? x.visibleUserIds : undefined,
+		reactionAcceptance: REACTION_ACCEPTANCES.includes(x.reactionAcceptance) ? x.reactionAcceptance as NotePostData['reactionAcceptance'] : null,
+	};
+}
+
 /** 残り。無い・読めない・別のアカウントのものなら null */
 export function loadThread(accountId: string): Thread | null {
 	try {
-		const t = miLocalStorage.getItemAsJson(storageKey(accountId)) as Thread | undefined;
+		const t = miLocalStorage.getItemAsJson(storageKey(accountId)) as Partial<Record<keyof Thread, unknown>> | undefined;
 		if (t == null || t.v !== 1 || typeof t.id !== 'string' || t.accountId !== accountId) return null;
-		if (!isStrings(t.parts) || !isStrings(t.noteIds) || t.parts.length > THREAD_MAX_NOTES || t.noteIds.length >= t.parts.length) return null;
-		if (t.base == null || typeof t.base !== 'object' || typeof t.base.visibility !== 'string') return null;
-		if (t.sending != null && t.sending.seen != null && !isStrings(t.sending.seen)) return null;
-		return t;
+		const { parts, noteIds, base, total } = t;
+		if (!isStrings(parts) || !isStrings(noteIds) || parts.length > THREAD_MAX_NOTES || noteIds.length >= parts.length) return null;
+		if (base == null || typeof base !== 'object') return null;
+		const sending = t.sending as Partial<Record<'text' | 'seen', unknown>> | null | undefined;
+		return {
+			v: 1,
+			id: t.id,
+			accountId,
+			parts,
+			base: readBase(base),
+			tags: stringOr(t.tags, null),
+			numbered: t.numbered !== false,
+			following: t.following === 'same' ? 'same' : 'home',
+			total: Number.isInteger(total) && total as number >= parts.length && total as number <= THREAD_MAX_NOTES ? total as number : parts.length,
+			noteIds,
+			// 形が違っても、送りかけだったことは残す
+			sending: sending == null ? null : { text: stringOr(sending.text, null), seen: isStrings(sending.seen) ? sending.seen : null },
+		};
 	} catch {
 		return null;
 	}
@@ -113,7 +150,7 @@ export function clearThread(accountId: string): void {
 
 const CREATE_TIMEOUT = 60_000;
 const LOOK_TIMEOUT = 15_000;
-/** 返事が届かなかったあと、出ているかを見るまでの間 [ms] */
+/** 応答が届かなかったあと、出ているかを見るまでの間 [ms] */
 const LOOK_DELAYS = [3000, 5000] as const;
 /** 消す間隔 [ms]。notes/delete は 1 秒に 1 件まで */
 export const DELETE_INTERVAL = 1200;
@@ -141,32 +178,39 @@ export function isRefusal(err: unknown): err is ApiError {
 	return typeof code === 'string' && code !== 'INTERNAL_ERROR';
 }
 
-/** サーバーは本文の前後の空白を削る */
-const normalize = (text: string | null | undefined) => (text ?? '').trim();
+/** サーバーは本文の前後の空白を削る。プラグインを通したものは、文字とは限らない */
+const normalize = (text: unknown) => typeof text === 'string' ? text.trim() : '';
+
+/** 知らせた先で失敗しても、出した・消したことは変わらないので続ける */
+function notify(work: () => void): void {
+	try {
+		work();
+	} catch (err) {
+		console.error(err);
+	}
+}
 
 function recentNotes(accountId: string, token: string | undefined): Promise<Note[]> {
 	return call('users/notes', { userId: accountId, withReplies: true, withChannelNotes: true, limit: 20 }, token, LOOK_TIMEOUT);
 }
 
-/** 送っていた 1 つが、もう出ているか。見られなかったときと、自分のものか決められないときは null */
-async function look(thread: Thread, token: string | undefined): Promise<Note | null> {
-	const text = normalize(thread.sending?.text);
-	const same = (note: Note) => note.userId === thread.accountId && normalize(note.text) === text;
-	try {
-		if (thread.noteIds.length > 0) {
-			// 前のノートは自分が出したばかりなので、それへの自分の返信で同じ本文なら、いまの 1 つ
-			const replies = await call('notes/replies', { noteId: thread.noteIds[thread.noteIds.length - 1], limit: 100 }, token, LOOK_TIMEOUT);
-			return replies.findLast(same) ?? null;
-		}
-		// 前から同じ本文のノートがあったかが分からなければ、見つけても決めない
-		const seen = thread.sending?.seen;
-		if (seen == null || text === '') return null;
-		const { replyId, renoteId, channelId } = thread.base;
-		return (await recentNotes(thread.accountId, token)).find(note => same(note) && !seen.includes(note.id) &&
-			(note.replyId ?? null) === (replyId ?? null) && (note.renoteId ?? null) === (renoteId ?? null) && (note.channelId ?? null) === (channelId ?? null)) ?? null;
-	} catch {
-		return null;
+/**
+ * 送っていた 1 つかもしれない、自分のノート。新しい順。関係のないノートは入れない。
+ * 2 つ目からは前のノートへの返信、1 つ目は送る前に見たどれよりも新しく、返信先・引用元・チャンネルが同じもの
+ */
+async function findCandidates(thread: Thread, token: string | undefined): Promise<Note[]> {
+	const mine = (note: Note) => note.userId === thread.accountId && !thread.noteIds.includes(note.id);
+	const previous = thread.noteIds.at(-1);
+	if (previous != null) {
+		const replies = await call('notes/replies', { noteId: previous, limit: 100 }, token, LOOK_TIMEOUT);
+		return replies.filter(note => mine(note) && note.replyId === previous);
 	}
+	const seen = thread.sending?.seen;
+	if (seen == null) throw new Error('no baseline');
+	const { replyId, renoteId, channelId } = thread.base;
+	// id は新しいものほど大きい。前に見た一覧に無いだけだと、一覧から押し出されていた古いノートが入りうる
+	return (await recentNotes(thread.accountId, token)).filter(note => mine(note) && seen.every(id => note.id > id) &&
+		(note.replyId ?? null) === (replyId ?? null) && (note.renoteId ?? null) === (renoteId ?? null) && (note.channelId ?? null) === (channelId ?? null));
 }
 
 //#endregion
@@ -175,9 +219,13 @@ export type ThreadOutcome =
 	| { type: 'done' }
 	/** 「止める」を押した */
 	| { type: 'stopped' }
-	/** サーバーが断った */
-	| { type: 'refused'; error: ApiError }
-	/** 出ているか分からない。notes は自分の新しいノート（読めなかったら null） */
+	/** サーバーが断った。error が null なら、プラグインが中身を返さなかった */
+	| { type: 'refused'; error: ApiError | null }
+	/** 1 つ目を送る前に、自分のノートを読めなかった。出ているかを後から見分けられないので、送っていない */
+	| { type: 'cannotLook' }
+	/** 思わぬ失敗で止まった。いまの 1 つは出ていない */
+	| { type: 'failed'; error: unknown }
+	/** 出ているか分からない。notes はその 1 つかもしれないノート（読めなかったら null） */
 	| { type: 'unknown'; notes: Note[] | null }
 	/** 別のタブで出している */
 	| { type: 'busy' }
@@ -189,7 +237,7 @@ export type ThreadRunOptions = {
 	/** 端末に置けているか。置けなければ false になる */
 	stored: boolean;
 	onPosted: (note: Note) => void;
-	/** 返事が届かず、出ているかを見ている間だけ true */
+	/** 応答が届かず、出ているかを見ている間だけ true */
 	onLooking: (looking: boolean) => void;
 	shouldStop: () => boolean;
 };
@@ -203,6 +251,7 @@ export type ThreadDecision =
 
 /** 出したものとして記録する */
 function advanceThread(thread: Thread, noteId: string): void {
+	if (thread.noteIds.length === 0) thread.total = thread.parts.length;
 	thread.noteIds.push(noteId);
 	thread.sending = null;
 	if (thread.noteIds.length >= thread.parts.length) clearThread(thread.accountId);
@@ -213,21 +262,24 @@ async function run(thread: Thread, options: ThreadRunOptions, decision: ThreadDe
 	const { token } = options;
 	const accept = (note: Note) => {
 		advanceThread(thread, note.id);
-		options.onPosted(note);
+		notify(() => options.onPosted(note));
 	};
 	/** 送っていた 1 つが見つかったら進めて null、そうでなければ本人に聞く */
 	const settle = async (delays: readonly number[]): Promise<ThreadOutcome | null> => {
+		const text = normalize(thread.sending?.text);
+		let notes: Note[] | null = null;
 		options.onLooking(true);
 		try {
 			for (const delay of delays) {
 				await wait(delay);
-				const found = await look(thread, token);
+				notes = await findCandidates(thread, token).catch(() => null);
+				const found = text === '' ? null : notes?.findLast(note => normalize(note.text) === text);
 				if (found != null) {
 					accept(found);
 					return null;
 				}
 			}
-			return { type: 'unknown', notes: await recentNotes(thread.accountId, token).catch(() => null) };
+			return { type: 'unknown', notes };
 		} finally {
 			options.onLooking(false);
 		}
@@ -246,9 +298,13 @@ async function run(thread: Thread, options: ThreadRunOptions, decision: ThreadDe
 	while (thread.noteIds.length < thread.parts.length) {
 		if (options.shouldStop()) return { type: 'stopped' };
 		const index = thread.noteIds.length;
-		const data = await interruptNotePost(threadNoteData(thread, index));
-		const seen = index > 0 ? null : await recentNotes(thread.accountId, token)
-			.then(notes => notes.filter(note => normalize(note.text) === normalize(data.text)).map(note => note.id), () => null);
+		const data = await interruptNotePost(threadNoteData(thread, index)) as NotePostData | null | undefined;
+		if (data == null || typeof data !== 'object' || Array.isArray(data)) return { type: 'refused', error: null };
+		let seen: string[] | null = null;
+		if (index === 0) {
+			seen = await recentNotes(thread.accountId, token).then(notes => notes.map(note => note.id), () => null);
+			if (seen == null) return { type: 'cannotLook' };
+		}
 		thread.sending = { text: data.text, seen };
 		options.stored = saveThread(thread);
 		let created: Note | null = null;
@@ -287,9 +343,14 @@ function isCurrent(thread: Thread, options: ThreadRunOptions): boolean {
 	return stored != null && stored.id === thread.id && stored.noteIds.length === thread.noteIds.length && (stored.sending == null) === (thread.sending == null);
 }
 
-/** 残りを前から順に出す。続きからのときも同じ */
+/** 残りを前から順に出す。続きからのときも同じ。例外は投げず、止まった理由として返す */
 export async function runThread(thread: Thread, options: ThreadRunOptions, decision: ThreadDecision | null = null): Promise<ThreadOutcome> {
-	return await exclusively(thread.accountId, async () => isCurrent(thread, options) ? await run(thread, options, decision) : { type: 'moved' as const }) ?? { type: 'busy' };
+	try {
+		return await exclusively(thread.accountId, async () => isCurrent(thread, options) ? await run(thread, options, decision) : { type: 'moved' as const }) ?? { type: 'busy' };
+	} catch (error) {
+		console.error(error);
+		return thread.sending != null ? { type: 'unknown', notes: null } : { type: 'failed', error };
+	}
 }
 
 /** 残りの本文を直したときに、端末の分も直す。別のタブが動かしているものには触らない */
@@ -300,14 +361,19 @@ export function saveEditedThread(thread: Thread): void {
 
 /** 途中で止まっているものの、出した分を消して、残りに戻す */
 export async function rewindThread(thread: Thread, options: ThreadRunOptions, onDeleted: (id: string, left: number) => void): Promise<{ left: string[]; error: unknown } | { type: 'busy' } | { type: 'moved' }> {
-	return await exclusively(thread.accountId, async () => {
-		if (!isCurrent(thread, options)) return { type: 'moved' as const };
-		return await deleteThreadNotes([...thread.noteIds], options.token, (id, left) => {
-			thread.noteIds = thread.noteIds.slice(0, left);
-			options.stored = saveThread(thread);
-			onDeleted(id, left);
-		});
-	}) ?? { type: 'busy' };
+	try {
+		return await exclusively(thread.accountId, async () => {
+			if (!isCurrent(thread, options)) return { type: 'moved' as const };
+			return await deleteThreadNotes([...thread.noteIds], options.token, (id, left) => {
+				thread.noteIds = thread.noteIds.slice(0, left);
+				options.stored = saveThread(thread);
+				onDeleted(id, left);
+			});
+		}) ?? { type: 'busy' };
+	} catch (error) {
+		console.error(error);
+		return { left: [...thread.noteIds], error };
+	}
 }
 
 /**
@@ -323,14 +389,14 @@ export async function deleteThreadNotes(noteIds: readonly string[], token: strin
 				await call('notes/delete', { noteId }, token, LOOK_TIMEOUT);
 				break;
 			} catch (err) {
-				// 返事が届かなかった 1 回目で、もう消えていることもある
+				// 応答が届かなかった 1 回目で、もう消えていることもある
 				if (isRefusal(err) && err.code === 'NO_SUCH_NOTE') break;
 				if (attempt > 0 || (isRefusal(err) && err.code !== 'RATE_LIMIT_EXCEEDED')) return { left, error: err };
 				await wait(DELETE_RETRY_WAIT);
 			}
 		}
 		left.pop();
-		onDeleted(noteId, left.length);
+		notify(() => onDeleted(noteId, left.length));
 		if (left.length > 0) await wait(DELETE_INTERVAL);
 	}
 	return { left, error: null };

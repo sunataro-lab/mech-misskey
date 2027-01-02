@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: syuilo and misskey-project
 SPDX-License-Identifier: AGPL-3.0-only
 -->
 
-<!-- クイズを作る画面（Mech-Misskey で追加）。できた本文と投票を投稿欄に渡すだけで、ここでは投稿しない -->
+<!-- クイズを作る画面（Mech-Misskey で追加）。できた本文とアンケートを投稿欄に渡すだけで、ここでは投稿しない -->
 <template>
 <MkModalWindow
 	ref="dialog"
@@ -28,8 +28,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 			<div role="radiogroup" :aria-label="i18n.ts._mech._quiz.correct">
 				<div :class="$style.label">{{ i18n.ts._mech._quiz.choices }}</div>
-				<ul ref="list" :class="$style.choices">
-					<li v-for="(choice, i) in choices" :key="choice.id" :class="$style.choice">
+				<ul ref="list" role="presentation" :class="$style.choices">
+					<li v-for="(choice, i) in choices" :key="choice.id" :class="$style.choice" role="group" :aria-label="i18n.tsx._poll.choiceN({ n: i + 1 })">
 						<label :class="$style.radio">
 							<input v-model="correctId" type="radio" :name="radioName" :value="choice.id" :aria-label="i18n.tsx._mech._quiz.markCorrect({ n: i + 1 })">
 						</label>
@@ -79,7 +79,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, nextTick, ref, useTemplateRef } from 'vue';
 import { useLowresTime } from '@@/js/use-lowres-time.js';
 import type { PollEditorModelValue } from '@/components/MkPollEditor.vue';
-import type { QuizDraft, QuizProblem } from '@/utility/mech-quiz-make.js';
+import type { QuizDraft, QuizProblem, RestoredQuiz } from '@/utility/mech-quiz-make.js';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
 import MkInput from '@/components/MkInput.vue';
@@ -98,6 +98,8 @@ import * as os from '@/os.js';
 const props = defineProps<{
 	/** 投稿欄の書きかけの本文。問題の欄に入れておく */
 	initialText: string;
+	/** 投稿欄にあるクイズを開き直すときの、選択肢・正解・期限 */
+	restored?: RestoredQuiz;
 }>();
 
 const emit = defineEmits<{
@@ -115,11 +117,12 @@ const question = ref(initial.question);
 const explanation = ref(initial.explanation);
 
 let lastId = 0;
-const newChoice = () => ({ id: ++lastId, text: '' });
-const choices = ref([newChoice(), newChoice()]);
-const correctId = ref<number | null>(null);
+const newChoice = (text = '') => ({ id: ++lastId, text });
+const choices = ref((props.restored?.choices ?? []).map(x => newChoice(x)));
+const correctId = ref<number | null>(props.restored?.correct == null ? null : choices.value[props.restored.correct]?.id ?? null);
+while (choices.value.length < QUIZ_MIN_CHOICES) choices.value.push(newChoice());
 
-// 期限の欄の形は、投票の編集（MkPollEditor）に合わせる
+// 期限の欄の形は、アンケートの編集（MkPollEditor）に合わせる
 const { model: expiration, def: expirationDef } = useMkSelect({
 	items: [
 		{ label: i18n.ts._poll.infinite, value: 'infinite' },
@@ -141,6 +144,19 @@ const { model: unit, def: unitDef } = useMkSelect({
 	initialValue: 'day',
 });
 const UNITS = { second: 1000, minute: 60 * 1000, hour: 60 * 60 * 1000, day: 24 * 60 * 60 * 1000 };
+
+if (props.restored?.expiresAt) {
+	const expiresAt = new Date(props.restored.expiresAt);
+	expiration.value = 'at';
+	atDate.value = formatDateTimeString(expiresAt, 'yyyy-MM-dd');
+	atTime.value = formatDateTimeString(expiresAt, 'HH:mm');
+} else if (typeof props.restored?.expiredAfter === 'number') {
+	const duration = props.restored.expiredAfter;
+	expiration.value = 'after';
+	// 割り切れる、いちばん大きい単位で出す
+	unit.value = (['day', 'hour', 'minute'] as const).find(x => duration % UNITS[x] === 0) ?? 'second';
+	after.value = duration / UNITS[unit.value];
+}
 
 const draft = computed<QuizDraft>(() => {
 	const correct = choices.value.findIndex(x => x.id === correctId.value);
@@ -164,7 +180,7 @@ function problemText(code: QuizProblem): string {
 		case 'tooLong': return i18n.ts._mech._quiz.tooLong;
 		case 'tooManyLines': return i18n.ts._mech._quiz.tooManyLines;
 		case 'collapsed': return i18n.ts._mech._quiz.collapsed;
-		case 'choiceCount': return i18n.ts._poll.noOnlyOneChoice;
+		case 'choiceCount': return choices.value.length > QUIZ_MAX_CHOICES ? i18n.tsx._mech._quiz.tooManyChoices({ n: QUIZ_MAX_CHOICES }) : i18n.ts._poll.noOnlyOneChoice;
 		case 'emptyChoice': return i18n.ts._mech._quiz.emptyChoice;
 		case 'longChoice': return i18n.tsx._mech._quiz.longChoice({ n: QUIZ_MAX_CHOICE_LENGTH });
 		case 'sameChoice': return i18n.ts._mech._quiz.sameChoice;
@@ -191,6 +207,10 @@ function remove(i: number): void {
 	focusChoice(Math.min(i, choices.value.length - 1));
 }
 
+/** 書いたものの控え。空の選択肢を足しただけなら変わらない */
+const written = () => JSON.stringify({ ...draft.value, choices: draft.value.choices.filter(x => x !== '') });
+const writtenAtOpen = written();
+
 let finished = false;
 let asking = false;
 
@@ -203,8 +223,7 @@ function done(): void {
 
 async function cancel(): Promise<void> {
 	if (finished || asking) return;
-	const written = question.value !== initial.question || explanation.value !== initial.explanation || choices.value.some(x => x.text !== '');
-	if (written) {
+	if (written() !== writtenAtOpen) {
 		asking = true;
 		const { canceled } = await os.confirm({ type: 'warning', text: i18n.ts.leaveConfirm });
 		asking = false;

@@ -345,6 +345,30 @@ describe('画面', () => {
 		expect(button(view, ts().resume)).toBeDefined();
 	});
 
+	test('読んでいる途中は、人数を 100 人ごとに見せ、読み上げは 500 人ごとと終わったときだけ', async () => {
+		account.followingCount = 1130;
+		try {
+			serve(server(1130));
+			const view = render(MechFollowing, options);
+			const status = view.getByRole('status');
+			const spoken: string[] = [];
+			const seen = new Set<string>();
+			const observer = new MutationObserver(() => {
+				if (status.textContent !== (spoken.at(-1) ?? '')) spoken.push(status.textContent);
+				for (const el of status.parentElement!.children) if (el !== status) seen.add(el.textContent);
+			});
+			observer.observe(view.container, { subtree: true, childList: true, characterData: true });
+			await fireEvent.click(button(view, ts().start)!);
+			await vi.waitFor(() => expect(names(view).length).toBe(100), { timeout: 5000 });
+			observer.disconnect();
+			const progress = (n: string) => i18n.tsx._mech._following.progress({ n, total: '1,130' });
+			expect(spoken).toEqual([progress('500'), progress('1,000'), i18n.tsx._mech._following.loaded({ n: '1,130' })]);
+			expect([...seen]).toEqual(expect.arrayContaining(['100', '200', '900', '1,100'].map(progress)));
+		} finally {
+			account.followingCount = 0;
+		}
+	});
+
 	test('「ここまでで見る」で止める', async () => {
 		const s = server(1000);
 		serve(s);

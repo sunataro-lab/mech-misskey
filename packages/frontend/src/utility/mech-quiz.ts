@@ -83,7 +83,7 @@ export function lastQuizLink(text: string): { index: number; end: number; data: 
 /** ノートの中に出す部品。クイズのあるノートを初めて出すときに 1 回だけ読む */
 export const MkMechQuizAnswer = defineAsyncComponent(() => import('@/components/MkMechQuizAnswer.vue'));
 
-/** ノートに付いたクイズの答え。投票が無い、リンクが無い・読めない、番号に当たる選択肢が無いときは null */
+/** ノートに付いたクイズの答え。アンケートが無い、リンクが無い・読めない、番号に当たる選択肢が無いときは null */
 export function noteQuiz(note: Pick<Misskey.entities.Note, 'text' | 'poll'>): QuizAnswer | null {
 	if (note.poll == null || note.text == null) return null;
 	const link = lastQuizLink(note.text);

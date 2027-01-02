@@ -54,12 +54,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<ol v-if="phase !== 'unknown'" :class="$style.parts">
 				<li v-for="(part, i) in parts" :key="part.key" :class="$style.part">
 					<div :class="$style.partHeader">
-						<b>{{ i + 1 }}/{{ parts.length }}</b>
+						<b v-if="numbers[i] != null">{{ numbers[i] }}/{{ total }}</b>
+						<span v-else :class="$style.sub">{{ i18n.ts._mech._thread.skipped }}</span>
 						<template v-if="i < noteIds.length">
 							<a class="_link" :href="`/notes/${noteIds[i]}`" target="_blank" rel="noopener"><i class="ti ti-check"></i> {{ i18n.ts._mech._thread.posted }}</a>
 						</template>
-						<template v-else>
-							<span v-if="part.text.trim() !== '' && isFolded(finalTexts[i], hasCw)" :class="$style.sub">{{ i18n.ts._mech._thread.folded }}</span>
+						<template v-else-if="numbers[i] != null">
+							<span v-if="isFolded(finalTexts[i], hasCw)" :class="$style.sub">{{ i18n.ts._mech._thread.folded }}</span>
 							<span :class="[$style.sub, $style.count, { [$style.over]: finalTexts[i].length > maxLength }]">{{ i18n.tsx._mech._thread.chars({ n: finalTexts[i].length }) }}</span>
 						</template>
 					</div>
@@ -70,8 +71,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 						:class="$style.textarea"
 						rows="4"
 						:readonly="!editable"
-						:aria-label="`${i + 1}/${parts.length}`"
-						@input="edited = true"
+						:aria-label="numbers[i] != null ? `${numbers[i]}/${total}` : i18n.ts._mech._thread.skipped"
+						@input="onInput"
 					></textarea>
 				</li>
 			</ol>
@@ -102,7 +103,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkButton ref="mainButton" primary rounded @click="close">{{ i18n.ts.close }}</MkButton>
 			</template>
 		</div>
-		<div v-if="phase === 'sending'" :class="$style.track"><div :class="$style.bar" :style="{ width: `${posted / Math.max(1, parts.length) * 100}%` }"></div></div>
+		<div v-if="phase === 'sending'" :class="$style.track"><div :class="$style.bar" :style="{ width: `${posted / Math.max(1, sendable.length) * 100}%` }"></div></div>
 	</template>
 </MkModalWindow>
 </template>
@@ -121,8 +122,11 @@ export type ThreadDraft = {
 	tags: string | null;
 };
 
-/** 投稿欄の post() の、notes/create の代わりに呼ばれるもの。最後に出したノートを返す。1 つも出さずにやめたら null で断る */
-export type ThreadSend = (base: NotePostData, token: string | undefined) => Promise<{ createdNote: Misskey.entities.Note }>;
+/**
+ * 投稿欄の post() の、notes/create の代わりに呼ばれるもの。出したノートは、ここで 1 つごとに知らせる。
+ * 出したものが残っていれば null を返し、1 つも無ければ null で断る。deleteDraft は、投稿欄の下書きを消す
+ */
+export type ThreadSend = (base: NotePostData, token: string | undefined, deleteDraft: () => void) => Promise<null>;
 </script>
 
 <script lang="ts" setup>
@@ -189,6 +193,8 @@ const toParts = (texts: readonly string[]): Part[] => texts.map(text => ({ key: 
 const parts = ref<Part[]>(toParts(props.rest?.parts ?? []));
 const tooMany = ref(false);
 const edited = ref(false);
+/** ここで直した文を、まだ投稿欄に戻していない */
+let unreturned = false;
 
 function split() {
 	if (props.draft == null) return;
@@ -196,6 +202,12 @@ function split() {
 	tooMany.value = texts == null;
 	parts.value = toParts(texts ?? []);
 	edited.value = false;
+	unreturned = false;
+}
+
+function onInput() {
+	edited.value = true;
+	unreturned = true;
 }
 
 split();
@@ -219,7 +231,17 @@ watch([size, numbered], async (_, [oldSize, oldNumbered]) => {
 
 /** 空にしたものは出さない */
 const sendable = computed(() => parts.value.filter((part, i) => i < noteIds.value.length || part.text.trim() !== ''));
-const finalTexts = computed(() => parts.value.map((part, i) => threadNoteText(part.text, i, parts.value.length, { numbered: numbered.value, tags })));
+/** 番号の分母。1 つでも出したあとは変えない */
+const total = computed(() => posted.value > 0 && thread.value != null ? thread.value.total : sendable.value.length);
+/** 何件目になるか。出さないものは null */
+const numbers = computed(() => {
+	let n = 0;
+	return parts.value.map((part, i) => i < noteIds.value.length || part.text.trim() !== '' ? ++n : null);
+});
+const finalTexts = computed(() => parts.value.map((part, i) => {
+	const n = numbers.value[i];
+	return n == null ? '' : threadNoteText(part.text, n - 1, total.value, { numbered: numbered.value, tags });
+}));
 
 const problem = computed((): string | null => {
 	if (tooMany.value) return i18n.tsx._mech._thread.tooMany({ max: THREAD_MAX_NOTES });
@@ -236,7 +258,8 @@ const problem = computed((): string | null => {
 const thread = shallowRef<Thread | null>(props.rest);
 const noteIds = ref<string[]>([...props.rest?.noteIds ?? []]);
 const posted = computed(() => noteIds.value.length);
-const recent = ref<Misskey.entities.Note[]>([]);
+/** 出ているか分からない 1 つかもしれないノート。読めなかったら null */
+const recent = ref<Misskey.entities.Note[] | null>(null);
 const reason = ref<string | null>(null);
 const looking = ref(false);
 const stopping = ref(false);
@@ -252,34 +275,27 @@ const options: ThreadRunOptions = {
 };
 
 /** 投稿欄の post() に返す約束。続きから出すときは無い */
-let settleForm: { resolve: (result: { createdNote: Misskey.entities.Note }) => void; reject: (reason: null) => void } | null = null;
-/** まだ知らせていない、最後に出したノート。投稿欄から出したときは、最後の 1 つだけを本家の後始末が知らせる */
-let lastNote: Misskey.entities.Note | null = null;
+let settleForm: { resolve: (result: null) => void; reject: (reason: null) => void } | null = null;
+let deleteFormDraft: (() => void) | null = null;
 
-function announce(note: Misskey.entities.Note) {
+function onPosted(note: Misskey.entities.Note) {
+	noteIds.value = [...noteIds.value, note.id];
+	// 途中でタブが落ちても、出した文が下書きから戻って二重に出ないようにする。残りは端末に置いてある
+	if (noteIds.value.length === 1) deleteFormDraft?.();
 	globalEvents.emit('notePosted', note);
 	incNotesCount();
 	if (notesCount === 1) claimAchievement('notes1');
 }
 
-function onPosted(note: Misskey.entities.Note) {
-	noteIds.value = [...noteIds.value, note.id];
-	if (settleForm == null) {
-		announce(note);
-		return;
-	}
-	if (lastNote != null) announce(lastNote);
-	lastNote = note;
+/** 投稿欄の後始末を、1 回だけ動かす。1 件でも出ていれば、投稿したものとして片付ける */
+function settle() {
+	if (posted.value > 0) settleForm?.resolve(null);
+	else settleForm?.reject(null);
+	settleForm = null;
+	deleteFormDraft = null;
 }
 
-/** 投稿欄の後始末を、1 回だけ動かす */
-function settle() {
-	if (settleForm == null) return;
-	if (lastNote != null) settleForm.resolve({ createdNote: lastNote });
-	else settleForm.reject(null);
-	settleForm = null;
-	lastNote = null;
-}
+const describe = (err: unknown) => i18n.tsx._mech._thread.refused({ message: err instanceof Error ? err.message : String(err) });
 
 function begin() {
 	if (phase.value !== 'edit' || problem.value != null || props.submit == null) return;
@@ -288,10 +304,11 @@ function begin() {
 	// 直したものは投稿欄にも戻して、投稿の前の確認と下書きに入れる
 	returnEdited();
 	phase.value = 'preparing';
+	reason.value = null;
 	let started = false;
-	props.submit((base, accountToken) => {
-		started = true;
+	props.submit(async (base, accountToken, deleteDraft) => {
 		token = accountToken;
+		deleteFormDraft = deleteDraft;
 		thread.value = createThread({
 			accountId: props.accountId,
 			parts: sending.map(part => part.text),
@@ -300,13 +317,19 @@ function begin() {
 			numbered: numbered.value,
 			following: following.value,
 		});
-		const result = new Promise<{ createdNote: Misskey.entities.Note }>((resolve, reject) => {
+		started = true;
+		edited.value = false;
+		return await new Promise<null>((resolve, reject) => {
 			settleForm = { resolve, reject };
+			void run();
 		});
-		void run();
-		return result;
-	}).catch(() => {}).finally(() => {
-		if (!started) phase.value = 'edit';
+	}).catch((err: unknown) => {
+		console.error(err);
+		if (!started) reason.value = describe(err);
+	}).finally(() => {
+		if (started) return;
+		phase.value = 'edit';
+		if (reason.value != null) focusStatus();
 	});
 }
 
@@ -329,8 +352,7 @@ function show(outcome: ThreadOutcome) {
 			break;
 		case 'unknown':
 			phase.value = 'unknown';
-			recent.value = outcome.notes ?? [];
-			reason.value = outcome.notes == null ? i18n.ts._mech._thread.cannotLook : null;
+			recent.value = outcome.notes;
 			break;
 		case 'moved':
 			phase.value = 'moved';
@@ -341,7 +363,15 @@ function show(outcome: ThreadOutcome) {
 			break;
 		case 'refused':
 			phase.value = 'stopped';
-			reason.value = i18n.tsx._mech._thread.refused({ message: outcome.error.message });
+			reason.value = outcome.error != null ? describe(outcome.error.message) : i18n.tsx._mech._thread.pluginBlocked({ n: posted.value + 1 });
+			break;
+		case 'cannotLook':
+			phase.value = 'stopped';
+			reason.value = i18n.ts._mech._thread.cannotLook;
+			break;
+		case 'failed':
+			phase.value = 'stopped';
+			reason.value = describe(outcome.error);
 			break;
 		case 'stopped':
 			phase.value = 'stopped';
@@ -384,10 +414,10 @@ async function deleteAll() {
 	phase.value = 'deleting';
 	leftToDelete.value = posted.value;
 	reason.value = null;
+	focusStatus();
 	const onDeleted = (id: string, n: number) => {
 		leftToDelete.value = n;
 		noteIds.value = noteIds.value.slice(0, n);
-		if (lastNote?.id === id) lastNote = null;
 		globalEvents.emit('noteDeleted', id);
 	};
 	options.token = token;
@@ -404,7 +434,7 @@ async function deleteAll() {
 }
 
 async function discard() {
-	const { canceled } = await os.confirm({ type: 'warning', text: i18n.tsx._mech._thread.discardConfirm({ n: parts.value.length - posted.value }) });
+	const { canceled } = await os.confirm({ type: 'warning', text: i18n.tsx._mech._thread.discardConfirm({ n: (thread.value?.parts.length ?? 0) - posted.value }) });
 	if (canceled) return;
 	clearThread(props.accountId);
 	thread.value = null;
@@ -412,8 +442,8 @@ async function discard() {
 }
 
 function returnEdited() {
-	if (edited.value && props.draft != null) emit('edited', joinThread(parts.value.map(part => part.text).filter(text => text.trim() !== '')));
-	edited.value = false;
+	if (unreturned && props.draft != null) emit('edited', joinThread(parts.value.map(part => part.text).filter(text => text.trim() !== '')));
+	unreturned = false;
 }
 
 function close() {
@@ -421,10 +451,12 @@ function close() {
 	const current = thread.value;
 	if (phase.value === 'moved') {
 		// 残りは別のタブのもの。ここで出した分があれば、投稿欄だけ片付ける
+	} else if (phase.value === 'finished') {
+		// 投稿欄はもう片付いている
 	} else if (props.draft != null && posted.value === 0) {
 		// 1 つも出していなければ、本文は投稿欄に残っている
 		returnEdited();
-		if (current != null && phase.value !== 'finished' && loadThread(current.accountId)?.id === current.id) clearThread(current.accountId);
+		if (current != null && loadThread(current.accountId)?.id === current.id) clearThread(current.accountId);
 	} else {
 		applyEdits();
 	}
@@ -444,9 +476,11 @@ const message = computed((): { text: string; warn: boolean } | null => {
 		case 'preparing':
 			return { text: i18n.ts.processing, warn: false };
 		case 'sending':
-			return { text: looking.value ? i18n.ts._mech._thread.looking : i18n.tsx._mech._thread.progress({ n: posted.value + 1, total: parts.value.length }), warn: false };
+			return { text: looking.value ? i18n.ts._mech._thread.looking : i18n.tsx._mech._thread.progress({ n: posted.value + 1, total: total.value }), warn: false };
 		case 'unknown':
-			lines.push(i18n.tsx._mech._thread.unknown({ n: posted.value + 1 }));
+			lines.push(recent.value == null ? i18n.ts._mech._thread.cannotLook
+				: recent.value.length === 0 ? i18n.tsx._mech._thread.notFound({ n: posted.value + 1 })
+					: i18n.tsx._mech._thread.unknown({ n: posted.value + 1 }));
 			break;
 		case 'stopped':
 			if (problem.value != null) lines.push(problem.value);
@@ -454,7 +488,7 @@ const message = computed((): { text: string; warn: boolean } | null => {
 				lines.push(i18n.ts._mech._thread.nothingPosted);
 				break;
 			}
-			lines.push(i18n.tsx._mech._thread.stopped({ n: posted.value, left: parts.value.length - posted.value }));
+			lines.push(i18n.tsx._mech._thread.stopped({ n: posted.value, left: sendable.value.length - posted.value }));
 			if (!options.stored) lines.push(i18n.ts._mech._thread.notStored);
 			break;
 		case 'deleting':
@@ -489,8 +523,9 @@ onMounted(() => {
 	outline: none;
 	border-radius: var(--MI-radius);
 
+	// 読み上げに使うので消さず、空の間は場所だけ取らない
 	&:empty {
-		display: none;
+		position: absolute;
 	}
 
 	&:focus-visible {

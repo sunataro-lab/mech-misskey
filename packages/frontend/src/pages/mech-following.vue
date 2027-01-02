@@ -13,8 +13,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div ref="panel" class="_panel" :class="$style.panel">
 				<MkLoading v-if="running" mini/>
 				<div v-if="failed != null" role="alert" :class="$style.failed">{{ failed === 'partial' ? i18n.ts._mech._following.failed : i18n.ts._mech._following.failedFirst }}</div>
-				<!-- 人数だけを替えて読み上げる -->
-				<div role="status">{{ statusText }}</div>
+				<div v-if="running">{{ progressText(progress) }}</div>
+				<!-- 読んでいる途中は、見える人数とは別に、ときどきだけ読み上げる -->
+				<div role="status" :class="{ [$style.live]: running }">{{ statusText }}</div>
 				<!-- 押し続けて始めるボタンと止めるボタンが入れ替わらないよう、キーの繰り返しは受けない -->
 				<MkButton v-if="running" rounded @keydown.enter="ignoreRepeat" @click="stop">{{ i18n.ts._mech._following.stopHere }}</MkButton>
 				<div v-else :class="$style.buttons">
@@ -135,8 +136,18 @@ watch([sort, days, host, notFollowedOnly, tab], () => {
 	shown.value = FOLLOWING_SHOW;
 });
 
+function progressText(n: number): string {
+	return i18n.tsx._mech._following.progress({ n: number(n), total: number(Math.max($i.followingCount, n)) });
+}
+
+/** 読んでいる途中は、この人数ごとに読み上げる */
+const ANNOUNCE_EVERY = 500;
+
 const statusText = computed(() => {
-	if (running.value) return i18n.tsx._mech._following.progress({ n: number(progress.value), total: number(Math.max($i.followingCount, progress.value)) });
+	if (running.value) {
+		const n = Math.floor(progress.value / ANNOUNCE_EVERY) * ANNOUNCE_EVERY;
+		return n === 0 ? '' : progressText(n);
+	}
 	const { rows, ended, capped } = read.value;
 	const n = number(rows.length);
 	if (capped) return i18n.tsx._mech._following.capped({ n });
@@ -262,12 +273,22 @@ definePage(() => ({
 }
 
 .panel {
+	position: relative;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	gap: 12px;
 	padding: 16px;
 	text-align: center;
+}
+
+.live {
+	position: absolute;
+	overflow: hidden;
+	width: 1px;
+	height: 1px;
+	clip-path: inset(50%);
+	white-space: nowrap;
 }
 
 .failed {

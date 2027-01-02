@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-// クイズを作る画面の判定と、本文・投票の組み立て（Mech-Misskey で追加）。作る画面を開いたときだけ読み込む
+// クイズを作る画面の判定と、本文・アンケートの組み立て、投稿の前の確かめ（Mech-Misskey で追加）。投稿欄の「工学の道具」を使ったときだけ読み込む
 
 import * as mfm from 'mfm-js';
 import { shouldCollapsed } from '@@/js/collapsed.js';
@@ -75,7 +75,7 @@ export function quizProblem(draft: QuizDraft, label: string, now: number): QuizP
 	return null;
 }
 
-/** 投稿欄に入れる本文と投票。quizProblem が null のときに呼ぶ */
+/** 投稿欄に入れる本文とアンケート。quizProblem が null のときに呼ぶ */
 export function buildQuiz(draft: QuizDraft, label: string): { text: string; poll: PollEditorModelValue } {
 	return {
 		text: composeText(draft, label),
@@ -88,10 +88,74 @@ export function buildQuiz(draft: QuizDraft, label: string): { text: string; poll
 	};
 }
 
+/** 本文を締めくくる答えのリンク。うしろに何か書いてあれば null */
+function closingLink(trimmed: string): ReturnType<typeof lastQuizLink> {
+	const link = lastQuizLink(trimmed);
+	return link?.end === trimmed.length ? link : null;
+}
+
 /** 書きかけの本文を、問題と解説に分ける。答えのリンクで終わっていなければ、全部を問題にする */
 export function splitQuizText(text: string): { question: string; explanation: string } {
 	const trimmed = text.trim();
-	const link = lastQuizLink(trimmed);
-	if (link == null || link.end !== trimmed.length) return { question: trimmed, explanation: '' };
+	const link = closingLink(trimmed);
+	if (link == null) return { question: trimmed, explanation: '' };
 	return { question: trimmed.slice(0, link.index).trimEnd(), explanation: decodeQuiz(link.data).quiz?.explanation ?? '' };
+}
+
+/** 投稿欄に入れたときのクイズの形 */
+export type InsertedQuiz = {
+	/** リンクの # のうしろ */
+	data: string;
+	choices: string[];
+};
+
+/** 入れたときの形を覚える。アンケートの編集は渡した配列をそのまま書き換えるので、写しを取る */
+export function rememberQuiz({ text, poll }: { text: string; poll: PollEditorModelValue }): InsertedQuiz | null {
+	const link = lastQuizLink(text);
+	return link == null ? null : { data: link.data, choices: [...poll.choices] };
+}
+
+export type RestoredQuiz = Pick<QuizDraft, 'choices' | 'correct' | 'expiresAt' | 'expiredAfter'>;
+
+/**
+ * 投稿欄にあるクイズの、選択肢・正解・期限。答えのリンクで終わる本文とアンケートがそろっていなければ null。
+ * 入れたときの形が分かれば、並びが変わっていても同じ選択肢を正解にする。その選択肢がもう無ければ、選び直してもらう
+ */
+export function restoreQuiz(text: string, poll: PollEditorModelValue | null, inserted: InsertedQuiz | null): RestoredQuiz | null {
+	const data = closingLink(text.trim())?.data;
+	const { quiz } = decodeQuiz(data);
+	if (poll == null || quiz == null) return null;
+	const choices = [...poll.choices];
+	const correct = inserted != null && inserted.data === data
+		? choices.findIndex(x => x.trim() === inserted.choices[quiz.correct])
+		: quiz.correct;
+	return {
+		choices,
+		correct: correct >= 0 && correct < choices.length ? correct : null,
+		expiresAt: poll.expiresAt,
+		expiredAfter: poll.expiredAfter,
+	};
+}
+
+export type QuizPostProblem =
+	| { type: 'noPoll' }
+	| { type: 'multiple' }
+	/** 正解の番号（1 始まり）に当たる選択肢が無い */
+	| { type: 'noChoice'; n: number }
+	/** 入れたときと選択肢が違う。n と choice は、このまま投稿したときに正解になるもの */
+	| { type: 'changed'; n: number; choice: string };
+
+/** 投稿の前に知らせること。本文に読める答えのリンクが無いか、問題が無ければ null。inserted が無ければ、選択肢の違いは見ない */
+export function quizPostProblem(text: string, poll: PollEditorModelValue | null, inserted: InsertedQuiz | null): QuizPostProblem | null {
+	const data = lastQuizLink(text)?.data;
+	const { quiz } = decodeQuiz(data);
+	if (quiz == null) return null;
+	if (poll == null) return { type: 'noPoll' };
+	const n = quiz.correct + 1;
+	if (n > poll.choices.length) return { type: 'noChoice', n };
+	if (poll.multiple) return { type: 'multiple' };
+	// 別のクイズを貼り付けたときは、比べるものが無い
+	if (inserted == null || inserted.data !== data) return null;
+	const same = poll.choices.length === inserted.choices.length && poll.choices.every((x, i) => x.trim() === inserted.choices[i]);
+	return same ? null : { type: 'changed', n, choice: poll.choices[quiz.correct] };
 }

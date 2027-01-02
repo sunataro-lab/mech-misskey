@@ -50,13 +50,25 @@ export function cleanTag(input: string | null | undefined): string {
 
 //#region 流してよいノートか
 
+/** 過去のノートを隠す設定の対象か。0 以下は投稿からの秒数、正の数はその時刻（秒）まで。サーバーの should-hide-note-by-time.ts と同じ決まり */
+function isPast(before: number | null | undefined, createdAt: string, now: number): boolean {
+	if (before == null) return false;
+	const created = Date.parse(createdAt);
+	return before <= 0 ? now - created >= -before * 1000 : created <= before * 1000;
+}
+
 /**
  * 会場の画面に映しても困らないものだけを通す。サーバーからは、自分に見えるフォロワー限定や指名のノートも届くので、ここで除く。
- * 字幕にも一覧にも、これを通ったものしか出さない
+ * 字幕にも一覧にも、これを通ったものしか出さない。
+ * ログインを必須にしている人のノートは、ログインしていない人も見る画面に映るかもしれないので、自分がログインしていても除く。
+ * 過去のノートを隠す設定はサーバーも見るが、自分のノートはそのまま届き、開いている間に期限が来ることもあるので、ここでも見る
  */
-export function isFlowable(note: Note, isMuted: (note: Note) => boolean): boolean {
+export function isFlowable(note: Note, isMuted: (note: Note) => boolean, now = Date.now()): boolean {
 	return (note.visibility === 'public' || note.visibility === 'home')
 		&& !note.isHidden
+		&& !note.user.requireSigninToViewContents
+		&& !isPast(note.user.makeNotesHiddenBefore, note.createdAt, now)
+		&& !isPast(note.user.makeNotesFollowersOnlyBefore, note.createdAt, now)
 		&& note.cw == null
 		&& !(note.files ?? []).some(f => f.isSensitive)
 		&& !note.channel?.isSensitive
@@ -226,7 +238,19 @@ export function laneFreeAt(prev: Pick<Caption, 'start' | 'width' | 'speed'> | un
 	return Math.max(entered, gone - (layout.width - gap) / speed);
 }
 
-/** 流すものと溜めるものを持つ。時刻は呼ぶ側が渡す（ミリ秒。戻らない時計） */
+/** レーンが空くのを待っているもの。nodes は、初めて出そうとしたときに作って持っておく */
+type Waiting = { note: Note; nodes: mfm.MfmNode[] | null };
+
+/** 合うものだけを残す。減らなければ元の配列を返すので、変わったかどうかが分かる */
+function keepOnly<T>(items: T[], ok: (item: T) => boolean): T[] {
+	const rest = items.filter(ok);
+	return rest.length === items.length ? items : rest;
+}
+
+/**
+ * 流すものと溜めるものを持つ。時刻は呼ぶ側が渡す（ミリ秒。戻らない時計）。
+ * flying と listed は、変わったときだけ新しい配列になる
+ */
 export class LiveFlow {
 	/** false なら流さずに、新しい順の一覧にする */
 	public moving: boolean;
@@ -238,10 +262,8 @@ export class LiveFlow {
 	/** 「ほか N 件」から、古いものを捨てたか */
 	public dropped = false;
 	public layout: LiveLayout | null = null;
-	/** 1 つでも受け取ったか */
-	public received = false;
 
-	private pending: Note[] = [];
+	private pending: Waiting[] = [];
 	private seen = new Set<string>();
 	private lanes: (Caption | undefined)[] = [];
 	private clock = 0;
@@ -264,12 +286,11 @@ export class LiveFlow {
 		if (this.seen.has(note.id)) return;
 		this.seen.add(note.id);
 		if (this.seen.size > MAX_SEEN) this.seen.delete(this.seen.values().next().value!);
-		this.received = true;
 		if (this.paused) {
 			this.keep(note);
 			return;
 		}
-		this.pending.push(note);
+		this.pending.push({ note, nodes: null });
 		this.trimPending();
 	}
 
@@ -304,6 +325,7 @@ export class LiveFlow {
 		if (caption == null || this.layout == null || width <= 0) return;
 		caption.width = width;
 		caption.duration = (this.layout.width + width) / caption.speed;
+		this.flying = [...this.flying];
 	}
 
 	/** あとから画像が出て幅が広がったとき。同じレーンの次の字幕を待たせる */
@@ -314,21 +336,25 @@ export class LiveFlow {
 
 	/** 左の端を抜けた */
 	public finish(id: string): void {
-		this.flying = this.flying.filter(c => c.note.id !== id);
+		this.flying = keepOnly(this.flying, c => c.note.id !== id);
 	}
 
 	/** 消されたノートを、どこからも除く */
 	public remove(id: string): void {
-		const rest = (notes: Note[]) => notes.filter(n => n.id !== id);
-		this.finish(id);
-		this.pending = rest(this.pending);
-		this.listed = rest(this.listed);
-		this.overflow = rest(this.overflow);
+		this.retain(n => n.id !== id);
+	}
+
+	/** 合わないノートを、どこからも除く */
+	public retain(ok: (note: Note) => boolean): void {
+		this.flying = keepOnly(this.flying, c => ok(c.note));
+		this.pending = keepOnly(this.pending, w => ok(w.note));
+		this.listed = keepOnly(this.listed, ok);
+		this.overflow = keepOnly(this.overflow, ok);
 	}
 
 	/** 流れている途中のものを、待っている列の先頭に戻す */
 	public recall(): void {
-		this.pending.unshift(...this.flying.map(c => c.note));
+		this.pending.unshift(...this.flying.map(({ note, nodes }) => ({ note, nodes })));
 		this.flying = [];
 		this.lanes = [];
 		this.launchedAt = -Infinity;
@@ -352,7 +378,6 @@ export class LiveFlow {
 		this.lanes = [];
 		this.seen.clear();
 		this.dropped = false;
-		this.received = false;
 		this.launchedAt = -Infinity;
 		this.listedAt = -Infinity;
 	}
@@ -373,14 +398,14 @@ export class LiveFlow {
 	}
 
 	private trimPending(): void {
-		while (this.pending.length > MAX_PENDING) this.keep(this.pending.shift()!);
+		while (this.pending.length > MAX_PENDING) this.keep(this.pending.shift()!.note);
 	}
 
 	private tickFlow(): boolean {
 		// ふだんは animationend で消える。届かなかったときのために、少し待ってここでも消す
-		const before = this.flying.length;
-		this.flying = this.flying.filter(c => this.clock < c.start + c.duration + 1000);
-		const expired = this.flying.length !== before;
+		const before = this.flying;
+		this.flying = keepOnly(this.flying, c => this.clock < c.start + c.duration + 1000);
+		const expired = this.flying !== before;
 		return this.launch() || expired;
 	}
 
@@ -388,8 +413,9 @@ export class LiveFlow {
 		const layout = this.layout;
 		if (layout == null || this.pending.length === 0 || this.flying.length >= MAX_FLYING || this.clock - this.launchedAt < LAUNCH_GAP) return false;
 
-		const note = this.pending[0];
-		const nodes = captionNodes(note.text);
+		const next = this.pending[0];
+		const { note } = next;
+		const nodes = next.nodes ??= captionNodes(note.text);
 		// 名前と余白の分を足しておく
 		const width = (estimateEm(nodes) + 8) * layout.fontSize;
 		const speed = speedOf(width, layout);
@@ -416,7 +442,7 @@ export class LiveFlow {
 
 	private tickList(): boolean {
 		if (this.pending.length === 0 || this.clock - this.listedAt < LIST_GAP) return false;
-		const all = [...this.pending.reverse(), ...this.listed].sort((a, b) => a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0);
+		const all = [...this.pending.reverse().map(w => w.note), ...this.listed].sort((a, b) => a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0);
 		this.pending = [];
 		this.listed = all.slice(0, MAX_FLYING);
 		for (const note of all.slice(MAX_FLYING)) this.keep(note);

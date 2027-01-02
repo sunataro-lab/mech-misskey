@@ -43,7 +43,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div :class="$style.body">
 						<div :class="$style.words" class="_selectable">{{ item.words }}</div>
 						<div :class="$style.meta">
-							<span v-if="item.hard" :class="$style.hard"><i class="ti ti-eye-off"></i> {{ i18n.ts._mech._timedMute.hard }}</span>
+							<span v-if="item.hard" :class="$style.hard"><i class="ti ti-eye-off"></i> {{ i18n.ts.hardWordMute }}</span>
 							<span>{{ remainingText(item) }}</span>
 							<MkTime :time="item.until" mode="absolute"/>
 						</div>
@@ -64,7 +64,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div :class="$style.body">
 						<div :class="$style.words" class="_selectable">{{ item.words }}</div>
 						<div :class="$style.meta">
-							<span v-if="item.hard" :class="$style.hard"><i class="ti ti-eye-off"></i> {{ i18n.ts._mech._timedMute.hard }}</span>
+							<span v-if="item.hard" :class="$style.hard"><i class="ti ti-eye-off"></i> {{ i18n.ts.hardWordMute }}</span>
 							<MkTime :time="item.until" mode="absolute"/>
 						</div>
 					</div>

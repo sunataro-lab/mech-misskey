@@ -10,6 +10,7 @@ import { cleanup, fireEvent, render } from '@testing-library/vue';
 import { computed, defineComponent, h, nextTick, reactive, ref } from 'vue';
 import locales from 'i18n';
 import type * as Misskey from 'misskey-js';
+import type { RestoredQuiz } from '@/utility/mech-quiz-make.js';
 import { components } from '@/components/index.js';
 import { directives } from '@/directives/index.js';
 import MkNote from '@/components/MkNote.vue';
@@ -20,6 +21,8 @@ import MkMechQuizDialog from '@/components/MkMechQuizDialog.vue';
 import MechQuizPage from '@/pages/mech-quiz.vue';
 import { noteEvents, useNoteCapture } from '@/composables/use-note-capture.js';
 import { encodeQuiz, quizLink } from '@/utility/mech-quiz.js';
+import { setTimedMutes } from '@/utility/mech-timed-mute.js';
+import { formatDateTimeString } from '@/utility/format-time-string.js';
 import { Nirax } from '@/lib/nirax.js';
 import { updateI18n } from '@/i18n.js';
 import { store } from '@/store.js';
@@ -48,7 +51,7 @@ vi.mock('@@/js/use-lowres-time.js', async importOriginal => ({ ...await importOr
 const MIN = 60 * 1000;
 const names = ['title', 'question', 'choices', 'correct', 'explanation', 'linkLabel', 'answer', 'showAnswer', 'right', 'wrong', 'opened', 'mutedExplanation', 'showExplanation', 'insert', 'notice',
 	'noQuestion', 'tooLong', 'tooManyLines', 'collapsed', 'emptyChoice', 'sameChoice', 'noCorrect', 'longExplanation', 'badDeadline', 'pageWarning', 'pageHint', 'errorEmpty', 'errorTooLong', 'errorVersion', 'errorBroken'];
-const withNumber = ['correctChoice', 'charsLeft', 'linesLeft', 'markCorrect', 'removeChoice', 'longChoice'];
+const withNumber = ['correctChoice', 'charsLeft', 'linesLeft', 'markCorrect', 'removeChoice', 'longChoice', 'tooManyChoices'];
 
 beforeEach(() => {
 	const base = locales['en-US'] as any;
@@ -57,6 +60,7 @@ beforeEach(() => {
 	login.on = true;
 	me.mutedWords = [];
 	me.hardMutedWords = [];
+	setTimedMutes([]);
 	api.mockImplementation(async () => []);
 });
 afterEach(() => {
@@ -191,6 +195,17 @@ describe('ノートの中の正解と解説', () => {
 		expect(container.textContent).toContain('a secret');
 		unmount();
 		expect(answer({ voted: [1], explanation: 'a secret', userId: 'me' }).container.textContent).toContain('a secret');
+	});
+
+	test.each([false, true])('期限つきワードミュートに当たる解説も隠す。期限が過ぎたものでは隠さない（完全に隠す: %s）', hard => {
+		const mute = (until: number) => setTimedMutes([{ id: 'a', words: 'secret', hard, until }]);
+		mute(Date.now() + MIN);
+		const { container, unmount } = answer({ voted: [1], explanation: 'a secret' });
+		expect(container.textContent).not.toContain('a secret');
+		expect(container.textContent).toContain('<mutedExplanation>');
+		unmount();
+		mute(Date.now() - MIN);
+		expect(answer({ voted: [1], explanation: 'a secret' }).container.textContent).toContain('a secret');
 	});
 });
 
@@ -354,8 +369,8 @@ describe('答えのページ', () => {
 });
 
 describe('作る画面', () => {
-	const open = (initialText = '') => {
-		const view = render(MkMechQuizDialog, { props: { initialText }, global: { directives, components, stubs: {
+	const open = (initialText = '', restored?: RestoredQuiz) => {
+		const view = render(MkMechQuizDialog, { props: { initialText, restored }, global: { directives, components, stubs: {
 			MkModalWindow: { emits: ['close', 'esc', 'closed'], template: '<div><button data-close @click="$emit(\'close\')"/><slot name="header"/><slot/><slot name="footer"/></div>', methods: { close(this: { $emit: (name: string) => void }) { this.$emit('closed'); } } },
 			MkSelect: { props: ['modelValue', 'items'], emits: ['update:modelValue'], template: '<select :value="modelValue" @change="$emit(\'update:modelValue\', $event.target.value)"><option v-for="x in items" :key="x.value" :value="x.value"/></select>' },
 		} } } as never);
@@ -447,5 +462,73 @@ describe('作る画面', () => {
 		await settle();
 		expect(confirm).toHaveBeenCalledTimes(2);
 		expect(emitted('closed')).toHaveLength(1);
+	});
+
+	const restored = (o: Partial<RestoredQuiz> = {}): RestoredQuiz => ({ choices: ['a', 'b', 'c'], correct: 2, expiresAt: null, expiredAfter: null, ...o });
+	const made = `Q\n${quizLink({ correct: 2, explanation: 'why' }, '<linkLabel>')}`;
+
+	test('選択肢の行に、番号の名前が付く', async () => {
+		const { root, button } = open();
+		const rows = () => [...root.querySelectorAll('[role="group"]')];
+		expect(rows().map(x => x.getAttribute('aria-label'))).toEqual(['Choice 1', 'Choice 2']);
+		await fireEvent.click(button('Add'));
+		expect(rows()[2].getAttribute('aria-label')).toBe('Choice 3');
+		expect(rows()[2].querySelectorAll('input, button')).toHaveLength(3);
+	});
+
+	test.each([
+		['無期限', {}, { expiresAt: null, expiredAfter: null }],
+		['日時指定', { expiresAt: new Date(2099, 4, 6, 7, 8).getTime() }, { expiresAt: new Date(2099, 4, 6, 7, 8).getTime(), expiredAfter: null }],
+		['経過指定', { expiredAfter: 90 * MIN }, { expiresAt: null, expiredAfter: 90 * MIN }],
+	])('作ったクイズを開き直すと、そのまま同じものを渡せる: %s', async (_, o, deadline) => {
+		const { areas, inputs, radios, button, problem, emitted } = open(made, restored(o));
+		expect([...areas()].map(x => x.value)).toEqual(['Q', 'why']);
+		expect(inputs().map(x => x.value)).toEqual(['a', 'b', 'c']);
+		expect(radios().map(x => x.checked)).toEqual([false, false, true]);
+		expect(problem()).toBe('');
+		await fireEvent.click(button('<insert>'));
+		expect(emitted('done')).toEqual([[{ text: made, poll: { choices: ['a', 'b', 'c'], multiple: false, ...deadline } }]]);
+	});
+
+	test('開き直した期限は、日時ならその日時、経過なら割り切れる大きい単位で出す', () => {
+		const at = new Date(2099, 4, 6, 7, 8);
+		const first = open(made, restored({ expiresAt: at.getTime() }));
+		expect(first.root.querySelector<HTMLInputElement>('input[type="date"]')!.value).toBe(formatDateTimeString(at, 'yyyy-MM-dd'));
+		expect(first.root.querySelector<HTMLInputElement>('input[type="time"]')!.value).toBe('07:08');
+		cleanup();
+		for (const [ms, n, unit] of [[2 * 24 * 60 * MIN, '2', 'day'], [36 * 60 * MIN, '36', 'hour'], [90 * MIN, '90', 'minute'], [61000, '61', 'second']] as const) {
+			const { root, unmount } = open(made, restored({ expiredAfter: ms }));
+			expect(root.querySelector<HTMLInputElement>('input[type="number"]')!.value).toBe(n);
+			expect(root.querySelectorAll('select')[1].value).toBe(unit);
+			unmount();
+		}
+	});
+
+	test('正解が分からない、選択肢が 1 つしかない・多すぎるときは、直すところを知らせる', () => {
+		const show = (o: Partial<RestoredQuiz>) => {
+			const view = open(made, restored(o));
+			const seen = [view.inputs().length, view.problem()];
+			view.unmount();
+			return seen;
+		};
+		expect(show({ correct: null })).toEqual([3, '<noCorrect>']);
+		expect(show({ choices: ['a'], correct: 0 })).toEqual([2, '<emptyChoice>']);
+		expect(show({ choices: ['a', 'b', 'c', 'd', 'e', 'f', 'g'] })).toEqual([7, '<tooManyChoices 6>']);
+	});
+
+	test('開き直しただけなら、確かめずに閉じる。選択肢や正解を変えたら確かめる', async () => {
+		const close = async (change?: (view: ReturnType<typeof open>) => unknown) => {
+			confirm.mockClear();
+			const view = open(made, restored({ expiredAfter: 90 * MIN }));
+			await change?.(view);
+			await fireEvent.click(view.root.querySelector('[data-close]')!);
+			await settle();
+			view.unmount();
+			return confirm.mock.calls.length;
+		};
+		expect(await close()).toBe(0);
+		expect(await close(view => fireEvent.click(view.button('Add')))).toBe(0);
+		expect(await close(view => fireEvent.click(view.radios()[0]))).toBe(1);
+		expect(await close(view => fireEvent.click(view.button('<removeChoice 1>')))).toBe(1);
 	});
 });

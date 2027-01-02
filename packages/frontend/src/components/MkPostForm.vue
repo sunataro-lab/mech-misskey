@@ -978,7 +978,14 @@ async function post(ev?: PointerEvent, mechSend?: ThreadSend) {
 		}
 	}
 
-	if (mechTools.value != null && !(await mechTools.value.confirmPost())) return; // Mech-Misskey: 古くなった図の画像の確認
+	// Mech-Misskey: 下書きから開き直したクイズも確かめる。読めなければ、確かめずに進む
+	if (!props.mock && mechTools.value == null && text.value.includes('/mech-quiz#')) {
+		if (loadingMechTools) return;
+		loadingMechTools = true;
+		await loadMechTools();
+		loadingMechTools = false;
+	}
+	if (mechTools.value != null && !(await mechTools.value.confirmPost())) return; // Mech-Misskey: 古くなった図の画像と、クイズの正解のずれの確認
 	if (!props.mock && !(await confirmMechCaptions(files.value, uploader.items.value))) return; // Mech-Misskey: キャプションの確認（設定でオンのときだけ）
 
 	if (scheduledAt.value != null) {
@@ -1070,14 +1077,14 @@ async function post(ev?: PointerEvent, mechSend?: ThreadSend) {
 	}
 
 	posting.value = true;
-	(mechSend != null ? mechSend(postData, token) : misskeyApi('notes/create', postData, token)).then((res) => {
+	(mechSend != null ? mechSend(postData, token, deleteDraft) : misskeyApi('notes/create', postData, token)).then((res) => {
 		if (props.freezeAfterPosted) {
 			posted.value = true;
 		} else {
 			clear();
 		}
 
-		globalEvents.emit('notePosted', res.createdNote);
+		if (res != null) globalEvents.emit('notePosted', res.createdNote); // Mech-Misskey: 続けて投稿は、1 つごとに知らせ済み
 
 		nextTick(() => {
 			deleteDraft();
@@ -1090,7 +1097,7 @@ async function post(ev?: PointerEvent, mechSend?: ThreadSend) {
 			posting.value = false;
 			postAccount.value = null;
 
-			incNotesCount();
+			if (res != null) incNotesCount();
 			if (notesCount === 1) {
 				claimAchievement('notes1');
 			}
@@ -1138,7 +1145,7 @@ async function post(ev?: PointerEvent, mechSend?: ThreadSend) {
 		});
 	}).catch(err => {
 		posting.value = false;
-		if (err == null && mechSend != null) return; // Mech-Misskey: 続けて投稿を、1 つも出さずにやめた
+		if (err == null && mechSend != null) return saveDraft(); // Mech-Misskey: 続けて投稿を、1 つも出さずにやめた（出した分を全部消したときも）
 		os.alert({
 			type: 'error',
 			text: err.message + '\n' + (err as any).id,
@@ -1232,16 +1239,10 @@ const mechTools = shallowRef<MechPostTools | null>(null);
 
 let loadingMechTools = false;
 
-async function showMechTools(ev: PointerEvent) {
-	if (props.mock || loadingMechTools) return;
-	const anchor = ev.currentTarget ?? ev.target;
-	loadingMechTools = true;
+async function loadMechTools(): Promise<MechPostTools | null> {
+	if (mechTools.value != null) return mechTools.value;
 	const loaded = await import('@/utility/mech-post-tools.js').catch(() => null);
-	loadingMechTools = false;
-	if (loaded == null) {
-		os.alert({ type: 'error', text: i18n.ts.cannotLoad });
-		return;
-	}
+	if (loaded == null) return null;
 	mechTools.value ??= loaded.createMechPostTools({
 		textarea: textareaEl, text, cw, useCw, files, poll,
 		pending: () => uploader.items.value.length,
@@ -1255,7 +1256,20 @@ async function showMechTools(ev: PointerEvent) {
 		}),
 		post: send => post(undefined, send),
 	});
-	mechTools.value.showMenu(anchor);
+	return mechTools.value;
+}
+
+async function showMechTools(ev: PointerEvent) {
+	if (props.mock || loadingMechTools) return;
+	const anchor = ev.currentTarget ?? ev.target;
+	loadingMechTools = true;
+	const tools = await loadMechTools();
+	loadingMechTools = false;
+	if (tools == null) {
+		os.alert({ type: 'error', text: i18n.ts.cannotLoad });
+		return;
+	}
+	tools.showMenu(anchor);
 }
 
 function showActions(ev: PointerEvent) {

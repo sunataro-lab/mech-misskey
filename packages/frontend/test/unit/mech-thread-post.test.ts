@@ -12,7 +12,7 @@ import type { Thread, ThreadDecision, ThreadOutcome, ThreadRunOptions } from '@/
 type Posted = { id: string; userId: string; text: string | null; replyId: string | null; renoteId: string | null; channelId: string | null; at: number };
 type Reply = 'ok' | 'lost-posted' | 'lost-late' | 'lost' | 'hang-posted' | 'html' | 'internal-posted' | { code: string };
 
-/** 投稿と返信の一覧だけを持つサーバー。返事の返し方を 1 件ずつ決められる */
+/** 投稿と返信の一覧だけを持つサーバー。返事の返し方を 1 件ずつ決められる。本物と同じく、後から出したものほど id が大きい */
 const server = {
 	notes: [] as Posted[],
 	plan: [] as Reply[],
@@ -189,17 +189,17 @@ describe('返事が届かなかったとき', () => {
 		}
 	});
 
-	test('出ていなければ、数秒あけて 2 回見てから、自分のノートを添えて聞く。自動では出し直さない', async () => {
+	test('出ていなければ、数秒あけて 2 回見てから、本人に聞く。自動では出し直さない', async () => {
 		for (const at of [0, 1]) {
 			Object.assign(server, { notes: [], requests: [], nextId: 0, plan: [...Array(at).fill('ok'), 'lost'] });
 			window.localStorage.removeItem(KEY);
 			const t = thread();
 			const outcome = await run(t);
 			expect(outcome).toMatchObject({ type: 'unknown' });
-			expect((outcome as unknown as { notes: Posted[] }).notes.map(n => n.text)).toEqual(['a'].slice(0, at));
+			expect((outcome as unknown as { notes: Posted[] }).notes).toEqual([]);
 			expect(creates()).toHaveLength(at + 1);
 			const looks = server.requests.slice(server.requests.findIndex(r => r.endpoint === 'notes/create' && r.body.text === (at === 0 ? 'a' : 'b')) + 1);
-			expect(looks.map(r => r.endpoint)).toEqual(at === 0 ? ['users/notes', 'users/notes', 'users/notes'] : ['notes/replies', 'notes/replies', 'users/notes']);
+			expect(looks.map(r => r.endpoint)).toEqual(at === 0 ? ['users/notes', 'users/notes'] : ['notes/replies', 'notes/replies']);
 			expect(looks[1].at - looks[0].at).toBeGreaterThanOrEqual(3000);
 			expect(loadThread('me')!.sending).toMatchObject({ text: at === 0 ? 'a' : 'b' });
 			expect(await run(t, {}, { type: 'resend' })).toEqual({ type: 'done' });
@@ -218,21 +218,68 @@ describe('返事が届かなかったとき', () => {
 	});
 
 	test('前から同じ本文のノートがあっても、それを 1 つ目と取り違えない', async () => {
-		server.notes = [{ id: 'old', userId: 'me', text: 'a', replyId: null, renoteId: null, channelId: null, at: 0 }];
+		server.notes = [{ id: 'm-old', userId: 'me', text: 'a', replyId: null, renoteId: null, channelId: null, at: 0 }];
 		server.plan = ['lost'];
 		expect(await run(thread())).toMatchObject({ type: 'unknown' });
 		Object.assign(server, { requests: [], plan: ['lost-posted'] });
 		window.localStorage.removeItem(KEY);
 		expect(await run(thread())).toEqual({ type: 'done' });
-		expect(server.notes.filter(n => n.text === 'b')[0].replyId).not.toBe('old');
+		expect(server.notes.filter(n => n.text === 'b')[0].replyId).not.toBe('m-old');
 	});
 
-	test('送る前に自分のノートを読めなかったら、1 つ目は見つけても決めずに聞く', async () => {
+	describe('本人に見せる候補', () => {
+		const note = (id: string, extra: Partial<Posted> = {}): Posted => ({ id, userId: 'me', text: `text of ${id}`, replyId: null, renoteId: null, channelId: null, at: 0, ...extra });
+		/** 送った 1 つの応答が無くなり、そのあとに notes が増えている */
+		const candidates = async (t: Thread, notes: Posted[]) => {
+			const outcome = run(t, { onLooking: looking => { if (looking) server.notes.push(...notes); } });
+			expect(await outcome).toMatchObject({ type: 'unknown' });
+			return ((await outcome) as unknown as { notes: Posted[] }).notes.map(n => n.id);
+		};
+
+		test('2 つ目からは、直前に出したノートへの、自分の返信だけ。出したものとして持っているものは入れない', async () => {
+			server.plan = ['ok', 'ok', 'lost'];
+			const t = thread();
+			expect(await candidates(t, [note('n8'), note('n7', { replyId: 'n1' }), note('n6', { replyId: 'n2' }), note('n5', { replyId: 'n2', userId: 'other' }), note('n2', { replyId: 'n2' })])).toEqual(['n6']);
+			expect(t.noteIds).toEqual(['n1', 'n2']);
+		});
+
+		test('返信の一覧に、ほかのノートへの返信が混じっていても入れない', async () => {
+			server.plan = ['ok', 'lost'];
+			const list = vi.spyOn(window, 'fetch').mockImplementation((async (input: string, init: { body: string }) =>
+				input.endsWith('notes/replies') ? Response.json([note('n9', { replyId: 'n1' }), note('n8', { replyId: 'x' }), note('n7')]) : await respond(input, init)) as never);
+			const outcome = await run(thread());
+			list.mockImplementation(respond as never);
+			expect((outcome as unknown as { notes: Posted[] }).notes.map(n => n.id)).toEqual(['n9']);
+		});
+
+		test('1 つ目は、送る前に見たどれよりも新しく、返信先・引用元・チャンネルが同じものだけ', async () => {
+			const targets = { replyId: 'r', renoteId: 'q', channelId: 'c' };
+			server.plan = ['lost'];
+			server.notes = [note('m1', targets), note('m3', targets)];
+			expect(await candidates(thread({ base: { ...base, ...targets } }), [
+				note('n9', targets),
+				note('n8', { ...targets, replyId: null }), note('n7', { ...targets, renoteId: null }), note('n6', { ...targets, channelId: null }),
+				// 送る前の一覧からは漏れていた、古いノート
+				note('m2', targets),
+				note('n5', { ...targets, userId: 'other' }),
+			])).toEqual(['n9']);
+		});
+	});
+
+	test('送る前に自分のノートを読めなかったら、後で見分けられないので、1 つ目を送らない。読めるようになれば出せる', async () => {
 		server.lookFails = true;
-		server.plan = ['lost-posted'];
-		const looking = vi.fn(() => { server.lookFails = false; });
-		expect(await run(thread(), { onLooking: looking })).toMatchObject({ type: 'unknown', notes: [{ text: 'a' }] });
-		expect(creates()).toHaveLength(1);
+		const t = thread();
+		expect(await run(t)).toEqual({ type: 'cannotLook' });
+		expect(creates()).toEqual([]);
+		expect(t.sending).toBeNull();
+		server.lookFails = false;
+		expect(await run(t)).toEqual({ type: 'done' });
+		expect(texts()).toEqual(['a', 'b', 'c']);
+	});
+
+	test('送ったあとで読めなかったら、候補なしとは言わない', async () => {
+		server.plan = ['ok', 'lost-posted'];
+		expect(await run(thread(), { onLooking: () => { server.lookFails = true; } })).toEqual({ type: 'unknown', notes: null });
 	});
 
 	test('返信先の違う同じ本文や、ほかの人の返信は、自分の 1 つと見ない', async () => {
@@ -269,6 +316,80 @@ describe('返事が届かなかったとき', () => {
 	});
 });
 
+describe('送る途中の思わぬ失敗', () => {
+	beforeEach(() => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+	});
+	afterEach(() => {
+		vi.mocked(console.error).mockRestore();
+	});
+
+	test.each([null, undefined, 1, 'x', []].map(x => [JSON.stringify(x) ?? 'undefined', x] as const))('プラグインが %s を返したら、その 1 つは断られた扱い。直せば続きから出せる', async (_, value) => {
+		for (const at of [0, 1]) {
+			Object.assign(server, { notes: [], requests: [], nextId: 0 });
+			window.localStorage.removeItem(KEY);
+			plugin.handlers = [{ handler: data => (data.text as string) === 'abc'[at] ? value : data }];
+			const t = thread();
+			expect(await run(t)).toEqual({ type: 'refused', error: null });
+			expect(creates()).toHaveLength(at);
+			expect(t).toMatchObject({ sending: null, noteIds: ['n1'].slice(0, at) });
+			plugin.handlers = [];
+			expect(await run(t)).toEqual({ type: 'done' });
+			expect(texts()).toEqual(['a', 'b', 'c']);
+		}
+	});
+
+	test('プラグインが本文を文字でないものにしても、止まった理由が返る', async () => {
+		plugin.handlers = [{ handler: data => ({ ...data, text: 5 }) }];
+		server.plan = [{ code: 'INVALID_PARAM' }];
+		expect(await run(thread())).toMatchObject({ type: 'refused', error: { code: 'INVALID_PARAM' } });
+	});
+
+	test('例外は投げずに、理由として返す。送りかけなら、出ているか分からない扱い', async () => {
+		const broken = new Error('broken');
+		expect(await run(thread(), { shouldStop: () => { throw broken; } })).toEqual({ type: 'failed', error: broken });
+		server.plan = ['ok', 'lost'];
+		const t = thread();
+		expect(await run(t, { onLooking: () => { throw broken; } })).toEqual({ type: 'unknown', notes: null });
+		expect(t).toMatchObject({ noteIds: ['n1'], sending: { text: 'b' } });
+	});
+
+	test('出したこと・消したことの知らせが失敗しても、数え間違えずに続ける', async () => {
+		const fail = () => { throw new Error('listener'); };
+		const t = thread();
+		expect(await run(t, { onPosted: fail })).toEqual({ type: 'done' });
+		expect(texts()).toEqual(['a', 'b', 'c']);
+		const removed = deleteThreadNotes(t.noteIds, undefined, fail);
+		await vi.runAllTimersAsync();
+		expect(await removed).toEqual({ left: [], error: null });
+	});
+});
+
+describe('番号の分母', () => {
+	test('出したあとで残りを減らしても変えない。続きから読み直しても同じ', async () => {
+		server.plan = ['ok', { code: 'X' }];
+		const t = thread({ parts: ['a', 'b', 'c', 'd'], numbered: true });
+		await run(t);
+		t.parts = ['a', 'c', 'd'];
+		saveEditedThread(t);
+		expect(await run(loadThread('me')!)).toEqual({ type: 'done' });
+		expect(texts()).toEqual(['a\n1/4', 'c\n2/4', 'd\n3/4']);
+	});
+
+	test('1 つも出していなければ、減らした数に合わせる。全部消して出し直すときも同じ', async () => {
+		server.plan = ['ok', { code: 'X' }];
+		const t = thread({ parts: ['a', 'b', 'c', 'd'], numbered: true });
+		await run(t);
+		const rewound = rewindThread(t, { token: undefined, stored: true, onPosted: () => {}, onLooking: () => {}, shouldStop: () => false }, () => {});
+		await vi.runAllTimersAsync();
+		expect(await rewound).toEqual({ left: [], error: null });
+		t.parts = ['a', 'c', 'd'];
+		saveEditedThread(t);
+		expect(await run(t)).toEqual({ type: 'done' });
+		expect(texts()).toEqual(['a\n1/3', 'c\n2/3', 'd\n3/3']);
+	});
+});
+
 describe('タブとアカウント', () => {
 	test('残りは、置いたアカウントだけに出る', async () => {
 		server.plan = ['ok', { code: 'X' }];
@@ -286,6 +407,21 @@ describe('タブとアカウント', () => {
 			window.localStorage.setItem(KEY, broken);
 			expect(loadThread('me')).toBeNull();
 		}
+	});
+
+	test('本文と出した id のほかは、形が違っても捨てず、広く届かない側の値にして読む', () => {
+		const t = { ...thread(), noteIds: ['n1'] };
+		const read = (x: object) => {
+			window.localStorage.setItem(KEY, JSON.stringify({ ...t, ...x }));
+			return loadThread('me')!;
+		};
+		expect(read({ tags: 5, numbered: 'no', following: 'all', total: '3', sending: 'x' })).toMatchObject({ tags: null, numbered: true, following: 'home', total: 3, sending: { text: null, seen: null } });
+		expect(read({ tags: 'x', numbered: false, following: 'same', total: 5, sending: { text: 'b', seen: ['m'] } })).toMatchObject({ tags: 'x', numbered: false, following: 'same', total: 5, sending: { text: 'b', seen: ['m'] } });
+		for (const total of [2, 99, 3.5, null]) expect(read({ total }).total).toBe(3);
+		const broken = { text: 1, fileIds: [1], replyId: 1, renoteId: {}, channelId: [], poll: { choices: 'x' }, cw: 1, localOnly: 'x', visibility: 'all', visibleUserIds: 'u', reactionAcceptance: 'x' };
+		expect(JSON.parse(JSON.stringify(read({ base: broken }).base))).toEqual({ text: null, poll: null, cw: null, localOnly: true, visibility: 'specified', reactionAcceptance: null });
+		const whole = { ...base, fileIds: ['f'], replyId: 'r', renoteId: 'q', channelId: 'c', poll: { choices: ['x', 'y'], multiple: false, expiresAt: null, expiredAfter: null }, cw: 'w', visibility: 'followers', visibleUserIds: ['u'], reactionAcceptance: 'likeOnly' };
+		expect(read({ base: whole }).base).toEqual(whole);
 	});
 
 	test('同時に動くのは片方だけ', async () => {

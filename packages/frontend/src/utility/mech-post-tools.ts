@@ -6,7 +6,7 @@
 // 投稿欄の「工学の道具」（Mech-Misskey で追加。2026.12.0-mech.9）。
 // 本家の MkPostForm.vue からは、ボタンを押したときに読み込む。投稿欄の中身は PostFormAccess でだけ触る
 
-import { computed, nextTick, ref, toRaw } from 'vue';
+import { computed, nextTick, ref, toRaw, watch } from 'vue';
 import type { ComputedRef, Ref } from 'vue';
 import type * as Misskey from 'misskey-js';
 import type { CollectedFigure } from '@/utility/mech-figure-list.js';
@@ -15,7 +15,10 @@ import type { NotePostData } from '@/utility/mech-post-data.js';
 import type { Thread } from '@/utility/mech-thread-post.js';
 import type { ThreadSend } from '@/components/MkMechThreadDialog.vue';
 import type { PollEditorModelValue } from '@/components/MkPollEditor.vue';
+import type { InsertedQuiz } from '@/utility/mech-quiz-make.js';
 import { isFigureAttached, noteFigures, planRedo } from '@/utility/mech-figure-attach.js';
+import { quizPostProblem, rememberQuiz, restoreQuiz } from '@/utility/mech-quiz-make.js';
+import { lastQuizLink } from '@/utility/mech-quiz.js';
 import { clearThread, loadThread } from '@/utility/mech-thread-post.js';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
@@ -55,7 +58,7 @@ export type MechPostTools = {
 	stale: ComputedRef<Misskey.entities.DriveFile[]>;
 	/** 古くなった画像を、いまの本文から作り直す。全部済んだら true */
 	redo: () => Promise<boolean>;
-	/** 投稿してよければ true。古くなった画像があるときだけ聞く */
+	/** 投稿してよければ true。古くなった画像があるときと、クイズがアンケートと合わないときだけ聞く */
 	confirmPost: () => Promise<boolean>;
 };
 
@@ -211,7 +214,7 @@ export function createMechPostTools(form: PostFormAccess): MechPostTools {
 		return true;
 	}
 
-	async function confirmPost(): Promise<boolean> {
+	async function confirmFigures(): Promise<boolean> {
 		const n = staleFigures().length;
 		if (n === 0) return true;
 		const { canceled, result } = await os.actions({
@@ -231,6 +234,10 @@ export function createMechPostTools(form: PostFormAccess): MechPostTools {
 		});
 		if (canceled || result === 'cancel') return false;
 		return result === 'post' ? true : await redo();
+	}
+
+	async function confirmPost(): Promise<boolean> {
+		return await confirmFigures() && await confirmQuiz();
 	}
 
 	//#region 続けて投稿とクイズ
@@ -278,8 +285,9 @@ export function createMechPostTools(form: PostFormAccess): MechPostTools {
 	async function openThread(): Promise<void> {
 		const problem = form.settings().scheduled ? i18n.ts._mech._thread.scheduled
 			: form.text.value.trim() === '' ? i18n.ts._mech._thread.empty
-				: !form.settings().ready ? i18n.ts._mech._thread.notReady
-					: null;
+				: lastQuizLink(form.text.value) != null ? i18n.ts._mech._thread.quiz
+					: !form.settings().ready ? i18n.ts._mech._thread.notReady
+						: null;
 		if (problem != null) {
 			await os.alert({ type: 'info', title: i18n.ts._mech._thread.title, text: problem });
 			return;
@@ -309,19 +317,53 @@ export function createMechPostTools(form: PostFormAccess): MechPostTools {
 		await openThreadDialog(null);
 	}
 
+	/** 最後に入れたクイズ。下書きから開き直した投稿欄では null のまま */
+	let insertedQuiz: InsertedQuiz | null = null;
+
+	// 投稿などで投稿欄が空になったら、次のクイズと比べないように忘れる
+	watch(() => form.text.value === '' && form.poll.value == null, empty => {
+		if (empty) insertedQuiz = null;
+	});
+
+	/** アンケートを直したために、クイズの正解がずれるか、クイズにならないときに聞く */
+	async function confirmQuiz(): Promise<boolean> {
+		const problem = quizPostProblem(form.text.value, form.poll.value, insertedQuiz);
+		if (problem == null) return true;
+		const reason = problem.type === 'noPoll' ? i18n.ts._mech._quiz.postNoPoll
+			: problem.type === 'multiple' ? i18n.ts._mech._quiz.postMultiple
+				: problem.type === 'noChoice' ? i18n.tsx._mech._quiz.postNoChoice({ n: problem.n })
+					: i18n.tsx._mech._quiz.postChanged({ n: problem.n, choice: problem.choice });
+		const { canceled, result } = await os.actions({
+			type: 'warning',
+			text: `${reason}\n${i18n.ts._mech._quiz.postFix}`,
+			actions: [{
+				value: 'post',
+				text: i18n.ts._mech._captionPrompt.post,
+			}, {
+				value: 'cancel',
+				text: i18n.ts.cancel,
+				primary: true,
+			}],
+		});
+		return !canceled && result === 'post';
+	}
+
 	async function openQuiz(): Promise<void> {
-		if (form.poll.value != null) {
+		const restored = restoreQuiz(form.text.value, form.poll.value, insertedQuiz);
+		if (form.poll.value != null && restored == null) {
 			const { canceled } = await os.confirm({ type: 'warning', text: i18n.ts._mech._thread.replacePoll });
 			if (canceled) return;
 		}
 		let after: (() => void) | null = null;
 		const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkMechQuizDialog.vue').then(x => x.default), {
 			initialText: form.text.value,
+			restored: restored ?? undefined,
 		}, {
 			done: ({ text, poll }) => {
 				after ??= () => {
+					insertedQuiz = rememberQuiz({ text, poll });
 					form.text.value = text;
-					// 投票の編集は開いたときの値しか読まないので、いったん消す
+					// アンケートの編集は開いたときの値しか読まないので、いったん消す
 					form.poll.value = null;
 					nextTick(() => {
 						form.poll.value = poll;

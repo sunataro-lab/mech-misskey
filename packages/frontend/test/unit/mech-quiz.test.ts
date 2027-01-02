@@ -12,7 +12,7 @@ import { shouldCollapsed } from '@@/js/collapsed.js';
 import type * as Misskey from 'misskey-js';
 import type { QuizDraft } from '@/utility/mech-quiz-make.js';
 import { decodeQuiz, encodeQuiz, noteQuiz, quizLink } from '@/utility/mech-quiz.js';
-import { buildQuiz, explanationRoom, quizProblem, quizRoom, splitQuizText } from '@/utility/mech-quiz-make.js';
+import { buildQuiz, explanationRoom, quizPostProblem, quizProblem, quizRoom, rememberQuiz, restoreQuiz, splitQuizText } from '@/utility/mech-quiz-make.js';
 import { extractUrlFromMfm } from '@/utility/extract-url-from-mfm.js';
 
 const LABEL = '答えと解説';
@@ -196,5 +196,67 @@ describe('作る画面の判定', () => {
 		expect(splitQuizText('書きかけ\n')).toEqual({ question: '書きかけ', explanation: '' });
 		expect(splitQuizText(`問題\n2 行目\n${link(1, '解説')}\n`)).toEqual({ question: '問題\n2 行目', explanation: '解説' });
 		expect(splitQuizText(`${link(1, '解説')} のうしろ`)).toEqual({ question: `${link(1, '解説')} のうしろ`, explanation: '' });
+	});
+});
+
+describe('投稿フォームに入れたあと', () => {
+	const poll = (choices: string[], multiple = false) => ({ choices, multiple, expiresAt: null, expiredAfter: 60000 });
+	const text = `問題\n${link(1, '解説')}`;
+	const abc = () => poll(['a', 'b', 'c']);
+	const inserted = () => rememberQuiz({ text, poll: abc() });
+
+	test('覚えた形は、渡した配列をあとで書き換えても変わらない', () => {
+		const p = abc();
+		const memory = rememberQuiz({ text, poll: p });
+		p.choices[1] = 'x';
+		expect(memory).toEqual({ data: link(1, '解説').split('#')[1].slice(0, -1), choices: ['a', 'b', 'c'] });
+		expect(rememberQuiz({ text: 'リンクなし', poll: p })).toBeNull();
+	});
+
+	test('入れたままなら知らせない。うしろにハッシュタグを足しても、問題を直しても、選択肢の前後に空白が付いても同じ', () => {
+		expect(quizPostProblem(text, abc(), inserted())).toBeNull();
+		expect(quizPostProblem(`直した${text} #クイズ`, abc(), inserted())).toBeNull();
+		expect(quizPostProblem(text, poll(['a', 'b ', 'c']), inserted())).toBeNull();
+	});
+
+	test.each([
+		['前を消した', ['b', 'c'], 'c'],
+		['並びを変えた', ['b', 'a', 'c'], 'a'],
+		['正解の文を変えた', ['a', 'B', 'c'], 'B'],
+		['うしろに足した', ['a', 'b', 'c', 'd'], 'b'],
+	])('選択肢が違えば、いま正解になるものを知らせる: %s', (_, choices, choice) => {
+		expect(quizPostProblem(text, poll(choices), inserted())).toEqual({ type: 'changed', n: 2, choice });
+	});
+
+	test('入れたときの形が分からなくても、アンケート無し・番号の外れ・複数回答可は分かる', () => {
+		for (const memory of [inserted(), null]) {
+			expect(quizPostProblem(text, null, memory)).toEqual({ type: 'noPoll' });
+			expect(quizPostProblem(text, poll(['a']), memory)).toEqual({ type: 'noChoice', n: 2 });
+			expect(quizPostProblem(text, poll(['a', 'b', 'c'], true), memory)).toEqual({ type: 'multiple' });
+		}
+		expect(quizPostProblem(text, poll(['x', 'y']), null)).toBeNull();
+	});
+
+	test('読めるリンクが無い本文や、別のクイズに貼り替えた本文では、選択肢を比べない', () => {
+		expect(quizPostProblem('問題', poll(['x'], true), inserted())).toBeNull();
+		expect(quizPostProblem(`?[${LABEL}](${url}/mech-quiz#9)`, null, inserted())).toBeNull();
+		expect(quizPostProblem(`問題\n${link(0, '')}`, poll(['x', 'y']), inserted())).toBeNull();
+	});
+
+	test('開き直すときの選択肢・正解・期限', () => {
+		expect(restoreQuiz(text, abc(), null)).toEqual({ choices: ['a', 'b', 'c'], correct: 1, expiresAt: null, expiredAfter: 60000 });
+		// 入れたときの形が分かれば、正解は同じ選択肢を追う。分からなければ番号のまま
+		expect(restoreQuiz(text, poll(['b', 'c']), inserted())?.correct).toBe(0);
+		expect(restoreQuiz(text, poll(['b', 'c']), null)?.correct).toBe(1);
+		// 正解が分からないときは、選び直してもらう
+		expect(restoreQuiz(text, poll(['a', 'c']), inserted())?.correct).toBeNull();
+		expect(restoreQuiz(text, poll(['a']), null)?.correct).toBeNull();
+	});
+
+	test('クイズとして開き直せないもの', () => {
+		expect(restoreQuiz(text, null, inserted())).toBeNull();
+		expect(restoreQuiz('問題', abc(), inserted())).toBeNull();
+		expect(restoreQuiz(`${text} のうしろ`, abc(), inserted())).toBeNull();
+		expect(restoreQuiz(`問題\n?[${LABEL}](${url}/mech-quiz#9)`, abc(), null)).toBeNull();
 	});
 });
