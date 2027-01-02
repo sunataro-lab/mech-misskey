@@ -29649,5 +29649,35 @@ export interface Locale extends ILocale {
              */
             "showMark": string;
         };
+        "_steam": {
+            /**
+             * 蒸気機関の日
+             */
+            "title": string;
+            /**
+             * 蒸気の圧力
+             */
+            "pressure": string;
+            /**
+             * 今日のタイムラインは蒸気で動いています。圧力がなくなると、新しいノートが止まります
+             */
+            "running": string;
+            /**
+             * 圧力がなくなり、新しいノートが止まりました。石炭をくべると流れます
+             */
+            "halted": string;
+            /**
+             * 投稿しました。石炭をくべるとタイムラインに流れます
+             */
+            "posted": string;
+            /**
+             * 石炭をくべる
+             */
+            "shovel": string;
+            /**
+             * 今日は普通に使う
+             */
+            "turnOff": string;
+        };
     };
 }

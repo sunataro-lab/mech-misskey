@@ -14,7 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 
 	<div v-else ref="rootEl">
-		<div v-if="paginator.queuedAheadItemsCount.value > 0" :class="$style.new">
+		<div v-if="paginator.queuedAheadItemsCount.value > 0 && !hold" :class="$style.new">
 			<div :class="$style.newBg1"></div>
 			<div :class="$style.newBg2"></div>
 			<button class="_button" :class="$style.newButton" @click="releaseQueue()"><i class="ti ti-circle-arrow-up"></i> {{ i18n.ts.newNote }}</button>
@@ -91,6 +91,7 @@ const props = withDefaults(defineProps<{
 	withReplies?: boolean;
 	withSensitive?: boolean;
 	onlyFiles?: boolean;
+	hold?: boolean; // Mech-Misskey: 新着を出さずに溜めておく（蒸気機関の日。タイムラインのページだけが渡す）
 }>(), {
 	withRenotes: true,
 	withReplies: false,
@@ -98,6 +99,7 @@ const props = withDefaults(defineProps<{
 	onlyFiles: false,
 	sound: false,
 	customSound: null,
+	hold: false,
 });
 
 provide('inTimeline', true);
@@ -206,7 +208,7 @@ function isTop() {
 let scrollContainer: HTMLElement | null = null;
 
 function onScrollContainerScroll() {
-	if (isTop()) {
+	if (isTop() && !props.hold) {
 		paginator.releaseQueue();
 	}
 }
@@ -240,6 +242,13 @@ watch(visibility, () => {
 	}
 });
 
+// Mech-Misskey: 溜めるのをやめたら、先頭を見ているときはそのまま出す
+watch(() => props.hold, () => {
+	if (!props.hold && !isPausingUpdate && isTop()) {
+		paginator.releaseQueue();
+	}
+});
+
 let adInsertionCounter = 0;
 
 const MIN_POLLING_INTERVAL = 1000 * 10;
@@ -253,7 +262,7 @@ if (!store.s.realtimeMode) {
 	// TODO: 先頭のノートの作成日時が1日以上前であれば流速が遅いTLと見做してインターバルを通常より延ばす
 	useInterval(async () => {
 		paginator.fetchNewer({
-			toQueue: !isTop() || isPausingUpdate,
+			toQueue: !isTop() || isPausingUpdate || props.hold,
 		});
 	}, POLLING_INTERVAL, {
 		immediate: false,
@@ -262,7 +271,7 @@ if (!store.s.realtimeMode) {
 
 	useGlobalEvent('notePosted', (note) => {
 		paginator.fetchNewer({
-			toQueue: !isTop() || isPausingUpdate,
+			toQueue: !isTop() || isPausingUpdate || props.hold,
 		});
 	});
 }
@@ -278,6 +287,7 @@ useGlobalEvent('noteRemovedFromAntenna', (antennaId, noteId) => {
 });
 
 function releaseQueue() {
+	if (props.hold) return;
 	paginator.releaseQueue();
 	scrollToTop(rootEl.value!);
 }
@@ -289,13 +299,13 @@ function prepend(note: Misskey.entities.Note & MisskeyEntity) {
 		note._shouldInsertAd_ = true;
 	}
 
-	if (isTop() && !isPausingUpdate) {
+	if (isTop() && !isPausingUpdate && !props.hold) {
 		paginator.prepend(note);
 	} else {
 		paginator.enqueue(note);
 	}
 
-	if (props.sound) {
+	if (props.sound && !props.hold) {
 		if (props.customSound) {
 			sound.playMisskeySfxFile(props.customSound);
 		} else {

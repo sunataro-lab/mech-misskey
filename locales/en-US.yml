@@ -7690,3 +7690,11 @@ _mech:
     moderatorDeleteConfirm: "Delete the status of this user?"
     showList: "Show statuses above the timeline"
     showMark: "Mark avatars of people who have a status"
+  _steam:
+    title: "Steam engine day"
+    pressure: "Steam pressure"
+    running: "Today the timeline runs on steam. New notes stop when the pressure is gone"
+    halted: "The pressure is gone and new notes have stopped. Shovel coal to get them moving"
+    posted: "Your note was posted. Shovel coal to see it in the timeline"
+    shovel: "Shovel coal"
+    turnOff: "Use the normal timeline today"
