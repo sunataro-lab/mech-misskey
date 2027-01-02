@@ -26,6 +26,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:author="note.user"
 			:emojiUrls="note.emojis"
 		/>
+		<MkMechQuizAnswer v-if="quiz" :note="note" :choices="note.poll.choices" :quiz="quiz"/>
 	</details>
 	<MkA v-if="note.hasPoll && note.poll == null" :to="`/notes/${note.id}`">({{ i18n.ts.poll }})</MkA>
 	<button v-if="isLong && collapsed" :class="$style.fade" class="_button" @click="collapsed = false">
@@ -45,6 +46,7 @@ import MkMediaList from '@/components/MkMediaList.vue';
 import MkPoll from '@/components/MkPoll.vue';
 import { i18n } from '@/i18n.js';
 import { DI } from '@/di.js';
+import { MkMechQuizAnswer, noteQuiz } from '@/utility/mech-quiz.js';
 
 const props = defineProps<{
 	note: Misskey.entities.Note;
@@ -56,6 +58,9 @@ provide(DI.mfmNoteCreatedAt, computed(() => props.note.createdAt));
 const isLong = shouldCollapsed(props.note, []);
 
 const collapsed = ref(isLong);
+
+// Mech-Misskey: クイズの正解と解説。投票と答えのリンクがあるノートにだけ出す
+const quiz = noteQuiz(props.note);
 </script>
 
 <style lang="scss" module>

@@ -746,6 +746,12 @@ export const ROUTE_DEF = [{
 	component: page(() => import('@/pages/mech-latest.vue')),
 	loginRequired: true,
 }, {
+	// Mech-Misskey: クイズの答え（中身はアドレスの # のうしろだけ。サーバーには送らない）
+	path: '/mech-quiz',
+	component: page(() => import('@/pages/mech-quiz.vue')),
+	hash: 'data',
+	loginRequired: false,
+}, {
 	path: '/reversi',
 	component: page(() => import('@/pages/reversi/index.vue')),
 	loginRequired: false,

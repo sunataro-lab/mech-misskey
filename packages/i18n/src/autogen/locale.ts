@@ -29909,5 +29909,151 @@ export interface Locale extends ILocale {
              */
             "limit": ParameterizedString<"n">;
         };
+        "_quiz": {
+            /**
+             * クイズ
+             */
+            "title": string;
+            /**
+             * 問題
+             */
+            "question": string;
+            /**
+             * 選択肢と正解
+             */
+            "choices": string;
+            /**
+             * 正解
+             */
+            "correct": string;
+            /**
+             * 解説（任意）
+             */
+            "explanation": string;
+            /**
+             * 答えと解説
+             */
+            "linkLabel": string;
+            /**
+             * クイズの答え
+             */
+            "answer": string;
+            /**
+             * 答えを見る
+             */
+            "showAnswer": string;
+            /**
+             * 正解です
+             */
+            "right": string;
+            /**
+             * 不正解です
+             */
+            "wrong": string;
+            /**
+             * 答えを表示しました
+             */
+            "opened": string;
+            /**
+             * 正解: {n} 番目の選択肢
+             */
+            "correctChoice": ParameterizedString<"n">;
+            /**
+             * 解説に、ミュートしているワードが含まれています
+             */
+            "mutedExplanation": string;
+            /**
+             * 解説を見る
+             */
+            "showExplanation": string;
+            /**
+             * 残り {n} 文字
+             */
+            "charsLeft": ParameterizedString<"n">;
+            /**
+             * 残り {n} 行
+             */
+            "linesLeft": ParameterizedString<"n">;
+            /**
+             * 選択肢 {n} を正解にする
+             */
+            "markCorrect": ParameterizedString<"n">;
+            /**
+             * 選択肢 {n} を削除
+             */
+            "removeChoice": ParameterizedString<"n">;
+            /**
+             * 投稿欄に入れる
+             */
+            "insert": string;
+            /**
+             * 正解と解説は、リンクの中身を調べれば選ぶ前でも見えます。ノートを消しても、リンクを控えた人は見られます
+             */
+            "notice": string;
+            /**
+             * 問題を入力してください
+             */
+            "noQuestion": string;
+            /**
+             * 長すぎて選択肢が折りたたまれます。問題か解説を短くしてください
+             */
+            "tooLong": string;
+            /**
+             * 行が多すぎて選択肢が折りたたまれます。問題の改行を減らしてください
+             */
+            "tooManyLines": string;
+            /**
+             * 選択肢が折りたたまれます。問題の拡大表示や URL を減らしてください
+             */
+            "collapsed": string;
+            /**
+             * 空の選択肢があります
+             */
+            "emptyChoice": string;
+            /**
+             * 選択肢は {n} 文字までです
+             */
+            "longChoice": ParameterizedString<"n">;
+            /**
+             * 同じ選択肢があります
+             */
+            "sameChoice": string;
+            /**
+             * 正解を選んでください
+             */
+            "noCorrect": string;
+            /**
+             * 解説が長すぎます
+             */
+            "longExplanation": string;
+            /**
+             * 期限が正しくないか、過ぎています
+             */
+            "badDeadline": string;
+            /**
+             * リンクを作った人が書いた文です。このサーバーからのお知らせではありません
+             */
+            "pageWarning": string;
+            /**
+             * 問題と選択肢は、リンクのあったノートにあります
+             */
+            "pageHint": string;
+            /**
+             * リンクに答えが入っていません
+             */
+            "errorEmpty": string;
+            /**
+             * リンクが長すぎるため、表示できません
+             */
+            "errorTooLong": string;
+            /**
+             * このリンクの形式には対応していません
+             */
+            "errorVersion": string;
+            /**
+             * リンクが壊れているため、表示できません
+             */
+            "errorBroken": string;
+        };
     };
 }

@@ -36,6 +36,8 @@ import { pleaseLogin } from '@/utility/please-login.js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
+import { noteEvents } from '@/composables/use-note-capture.js';
+import { $i } from '@/i.js';
 import { useLowresTime } from '@@/js/use-lowres-time.js';
 
 const props = defineProps<{
@@ -103,6 +105,8 @@ const vote = async (id: number) => {
 		noteId: props.noteId,
 		choice: id,
 	});
+	// Mech-Misskey: 古いノートやリアルタイムの更新を切った画面にはサーバーから届かないので、選んだことをここで知らせる
+	if ($i) noteEvents.emit(`pollVoted:${props.noteId}`, { userId: $i.id, choice: id });
 	if (!showResult.value) showResult.value = !props.multiple;
 };
 </script>

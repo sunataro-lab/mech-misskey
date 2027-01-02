@@ -265,6 +265,9 @@ export function useNoteCapture(props: {
 	}
 
 	function onPollVoted(ctx: { userId: Misskey.entities.User['id']; choice: number; }): void {
+		// Mech-Misskey: 自分の票は画面とサーバーの両方から届くので、投票済みの選択肢には足さない
+		if ($i && ctx.userId === $i.id && $note.pollChoices[ctx.choice]?.isVoted) return;
+
 		const newPollVotedKey = `${ctx.userId}:${ctx.choice}`;
 		if (newPollVotedKey === latestPollVotedKey) return;
 		latestPollVotedKey = newPollVotedKey;
