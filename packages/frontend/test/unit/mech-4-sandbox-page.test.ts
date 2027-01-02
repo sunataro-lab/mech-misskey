@@ -102,9 +102,9 @@ describe('工房のページ', () => {
 		assert.notInclude(r.container.textContent ?? '', 'computed on this screen');
 	});
 
-	test('MECH GAMES のページに、ゲーム 4 つと MECH PUZZLE の入口が 1 つずつ並ぶ', () => {
+	test('MECH GAMES のページに、ゲーム 5 つと MECH PUZZLE の入口が 1 つずつ並ぶ', () => {
 		const r = render(XGames, { global: { directives, components } });
-		for (const path of ['/mech-glider', '/mech-orbit', '/mech-lander', '/mech-drag', '/mech-puzzle']) {
+		for (const path of ['/mech-glider', '/mech-rocket', '/mech-orbit', '/mech-lander', '/mech-drag', '/mech-puzzle']) {
 			assert.equal(r.container.querySelectorAll(`a[href="${path}"]`).length, 1, path);
 		}
 		assert.include(r.container.textContent ?? '', 'MECH LANDER');

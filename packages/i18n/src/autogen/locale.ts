@@ -29649,5 +29649,571 @@ export interface Locale extends ILocale {
              */
             "showMark": string;
         };
+        "_modelRocket": {
+            /**
+             * MECH ROCKET
+             */
+            "title": string;
+            /**
+             * モデルロケットの形とエンジンを選んで打ち上げ、高度やお題の条件をねらいます
+             */
+            "description": string;
+            /**
+             * 実際の打ち上げの判断には使えません。遊びのための目安の計算です
+             */
+            "notForReal": string;
+            /**
+             * リンクの機体を開いています。直すと自分の機体として保存します。直すまでは記録を残しません
+             */
+            "sharedDesign": string;
+            /**
+             * このリンクの機体は読めませんでした。自分の機体を表示しています
+             */
+            "badLink": string;
+            /**
+             * 自分の機体に戻す
+             */
+            "backToMine": string;
+            /**
+             * 前の自分の機体を残してあります
+             */
+            "kept": string;
+            /**
+             * 前の自分の機体と入れ替える
+             */
+            "restoreKept": string;
+            /**
+             * お題
+             */
+            "missions": string;
+            /**
+             * 自由に飛ばす
+             */
+            "free": string;
+            /**
+             * 高度の記録は、エンジンの級ごとに残します
+             */
+            "freeNote": string;
+            /**
+             * クリア
+             */
+            "solved": string;
+            /**
+             * ★ クリア
+             */
+            "starred": string;
+            /**
+             * 条件を満たしていません
+             */
+            "missed": string;
+            /**
+             * 満たしている
+             */
+            "ruleOk": string;
+            /**
+             * 満たしていない
+             */
+            "ruleBad": string;
+            "_mission": {
+                /**
+                 * 100 m ちょうど
+                 */
+                "exact": string;
+                /**
+                 * 安定 1.5 倍で高く
+                 */
+                "margin": string;
+                /**
+                 * 小さいエンジンで高く
+                 */
+                "small": string;
+                /**
+                 * 重い荷物
+                 */
+                "payload": string;
+                /**
+                 * ねらった所に着地
+                 */
+                "landing": string;
+                /**
+                 * 頂点で開傘
+                 */
+                "eject": string;
+            };
+            "_rule": {
+                /**
+                 * エンジンは {v}
+                 */
+                "engine": ParameterizedString<"v">;
+                /**
+                 * 打ち上げる瞬間の安定の余裕が {v} 口径以上
+                 */
+                "marginMin": ParameterizedString<"v">;
+                /**
+                 * 打ち上げる瞬間の安定の余裕が {min} 口径以上 {max} 口径以下
+                 */
+                "marginRange": ParameterizedString<"min" | "max">;
+                /**
+                 * 最高高度が {v} m 以上
+                 */
+                "heightMin": ParameterizedString<"v">;
+                /**
+                 * 最高高度と {v} m の差が {d} m 以内
+                 */
+                "heightNear": ParameterizedString<"v" | "d">;
+                /**
+                 * 着地点とランチャーから {v} m の旗の差が {d} m 以内
+                 */
+                "landNear": ParameterizedString<"v" | "d">;
+                /**
+                 * パラシュートが開くときの速さが {v} m/s 以下
+                 */
+                "ejectMax": ParameterizedString<"v">;
+                /**
+                 * 胴の外径が {v} mm 以上
+                 */
+                "diameterMin": ParameterizedString<"v">;
+                /**
+                 * 先端のおもりが {v} g 以上
+                 */
+                "ballastMin": ParameterizedString<"v">;
+                /**
+                 * ランチャーの傾きが {v}° 以上
+                 */
+                "tiltMin": ParameterizedString<"v">;
+                /**
+                 * 抗力係数は見積もりを使う
+                 */
+                "cdEstimate": string;
+                /**
+                 * 地面に着く前にパラシュートを開く
+                 */
+                "safe": string;
+            };
+            /**
+             * ランチャーに立てたモデルロケット
+             */
+            "stageFig": string;
+            /**
+             * 飛んだ跡。最高高度 {h} m、着地点までの距離 {x} m
+             */
+            "flightFig": ParameterizedString<"h" | "x">;
+            /**
+             * 打ち上げる
+             */
+            "launch": string;
+            /**
+             * もう一度
+             */
+            "again": string;
+            /**
+             * 結果を見る
+             */
+            "skip": string;
+            /**
+             * ノートで共有
+             */
+            "share": string;
+            /**
+             * 最高記録！
+             */
+            "newBest": string;
+            /**
+             * 最高高度 {h} m
+             */
+            "resultHeight": ParameterizedString<"h">;
+            /**
+             * リンクの機体のままなので、記録を残していません
+             */
+            "noRecordShared": string;
+            /**
+             * 抗力係数を自分で決めているので、記録を残していません
+             */
+            "noRecordCd": string;
+            /**
+             * この値では計算できません
+             */
+            "cannotBuild": string;
+            /**
+             * 推力が足りず、ランチャーを離れられませんでした。軽くしてください
+             */
+            "noLiftoff": string;
+            /**
+             * 圧力中心が重心と同じ位置か、それより前にあるので、まっすぐ飛べません。フィンを大きくするか、先端におもりを入れてください。高度は出しません
+             */
+            "tumble": string;
+            /**
+             * パラシュートが開く前に地面にぶつかりました。延時を短くするか、もっと高く上げてください
+             */
+            "crashed": string;
+            /**
+             * 最高点より前にパラシュートが開き、高度が下がりました。延時を長くすると高く上がります
+             */
+            "early": string;
+            /**
+             * 機体
+             */
+            "figure": string;
+            /**
+             * 横から見た機体。全長 {l} mm、打ち上げる瞬間の重心は先端から {cg} mm、圧力中心は {cp} mm
+             */
+            "figureLabel": ParameterizedString<"l" | "cg" | "cp">;
+            /**
+             * 重心（打ち上げる瞬間）
+             */
+            "legendCg": string;
+            /**
+             * 重心（燃え尽きたあと）
+             */
+            "legendBurnout": string;
+            /**
+             * 圧力中心
+             */
+            "legendCp": string;
+            /**
+             * 元に戻す
+             */
+            "undo": string;
+            /**
+             * 最初の形に戻す
+             */
+            "reset": string;
+            /**
+             * 安定の余裕（打ち上げる瞬間）
+             */
+            "margin": string;
+            /**
+             * 安定の余裕（燃え尽きたあと）
+             */
+            "marginBurnout": string;
+            /**
+             * {v} 口径
+             */
+            "caliber": ParameterizedString<"v">;
+            "_stability": {
+                /**
+                 * 不安定
+                 */
+                "unstable": string;
+                /**
+                 * 足りない
+                 */
+                "low": string;
+                /**
+                 * 目安の範囲
+                 */
+                "good": string;
+                /**
+                 * 大きい
+                 */
+                "high": string;
+            };
+            /**
+             * 安定の余裕は、圧力中心と重心の距離を胴の外径で割った値です。1〜2 口径がよく使われる目安です。足りないと打ち上げのあとに首を振り、大きすぎると、風があるときに風上へ曲がりやすくなります。推進薬は後ろにあるので、燃えると重心が前へ動いて余裕が増えます
+             */
+            "marginNote": string;
+            /**
+             * 重心（先端から）
+             */
+            "cg": string;
+            /**
+             * 圧力中心（先端から）
+             */
+            "cp": string;
+            /**
+             * 重さ（打ち上げる瞬間）
+             */
+            "mass": string;
+            /**
+             * 重さ（燃え尽きたあと）
+             */
+            "massBurnout": string;
+            /**
+             * 抗力係数
+             */
+            "cd": string;
+            "_section": {
+                /**
+                 * エンジンと打ち上げ
+                 */
+                "engine": string;
+                /**
+                 * フィン
+                 */
+                "fins": string;
+                /**
+                 * 先端と胴
+                 */
+                "nose": string;
+            };
+            /**
+             * 先端の形
+             */
+            "noseShape": string;
+            "_nose": {
+                /**
+                 * オジャイブ
+                 */
+                "ogive": string;
+                /**
+                 * 円すい
+                 */
+                "cone": string;
+                /**
+                 * 放物線
+                 */
+                "parabola": string;
+            };
+            /**
+             * フィンの枚数
+             */
+            "finCount": string;
+            /**
+             * {n} 枚
+             */
+            "finCountValue": ParameterizedString<"n">;
+            /**
+             * エンジンの級
+             */
+            "engineClass": string;
+            /**
+             * エンジン {v}
+             */
+            "engineName": ParameterizedString<"v">;
+            /**
+             * 力積 {i} N·s、平均推力 {f} N、最大推力 {p} N、燃焼時間 {t} s、推進薬 {m} g
+             */
+            "engineFacts": ParameterizedString<"i" | "f" | "p" | "t" | "m">;
+            "_param": {
+                /**
+                 * 胴の外径
+                 */
+                "diameter": string;
+                /**
+                 * 胴の長さ
+                 */
+                "bodyLength": string;
+                /**
+                 * 先端の長さ
+                 */
+                "noseLength": string;
+                /**
+                 * 付け根の長さ
+                 */
+                "finRoot": string;
+                /**
+                 * 端の長さ
+                 */
+                "finTip": string;
+                /**
+                 * 幅
+                 */
+                "finSpan": string;
+                /**
+                 * 端の前縁の後退
+                 */
+                "finSweep": string;
+                /**
+                 * 先端のおもり
+                 */
+                "ballast": string;
+                /**
+                 * パラシュートが開くまでの延時
+                 */
+                "delay": string;
+                /**
+                 * ランチャーの傾き
+                 */
+                "tilt": string;
+            };
+            "_paramNote": {
+                /**
+                 * 増やすと重心が前に動きますが、重くなります
+                 */
+                "ballast": string;
+                /**
+                 * エンジンが燃え尽きてからの時間です。最高点で開くのが理想です
+                 */
+                "delay": string;
+                /**
+                 * 胴の表面からフィンの端までの長さです
+                 */
+                "finSpan": string;
+            };
+            /**
+             * 空気抵抗
+             */
+            "drag": string;
+            /**
+             * 抗力係数を形から見積もる
+             */
+            "cdAuto": string;
+            /**
+             * オフにすると自分で決められます。その場合は、お題と記録の対象になりません
+             */
+            "cdAutoNote": string;
+            /**
+             * 見積もり
+             */
+            "cdEstimate": string;
+            "_drag": {
+                /**
+                 * 表面の摩擦
+                 */
+                "friction": string;
+                /**
+                 * 胴の底
+                 */
+                "base": string;
+                /**
+                 * フィンの後縁
+                 */
+                "fins": string;
+                /**
+                 * 先端と胴のつなぎ目
+                 */
+                "nose": string;
+                /**
+                 * ランチラグ
+                 */
+                "lug": string;
+            };
+            /**
+             * 最高高度
+             */
+            "apogee": string;
+            /**
+             * {v}（{t} 秒）
+             */
+            "atTime": ParameterizedString<"v" | "t">;
+            /**
+             * 最高速度
+             */
+            "maxSpeed": string;
+            /**
+             * 着地点までの距離
+             */
+            "landing": string;
+            /**
+             * 着地の速さ
+             */
+            "landingSpeed": string;
+            /**
+             * ランチャーを離れる速さ
+             */
+            "railSpeed": string;
+            /**
+             * パラシュートが開くときの速さ
+             */
+            "ejection": string;
+            /**
+             * ランチャーを離れる速さが小さく、実際の機体では向きが乱れやすい状態です。軽くすると速くなります
+             */
+            "slowRail": string;
+            /**
+             * 高度 [m]
+             */
+            "heightAxis": string;
+            /**
+             * 速さ [m/s]
+             */
+            "speedAxis": string;
+            /**
+             * 高度の線。{t} 秒で最高高度 {h} m
+             */
+            "heightFig": ParameterizedString<"t" | "h">;
+            /**
+             * 速さの線。最高 {v} m/s
+             */
+            "speedFig": ParameterizedString<"v">;
+            /**
+             * 色の付いた範囲はエンジンが燃えている間です。降りる途中までを表示しています
+             */
+            "plotNote": string;
+            /**
+             * 最高の記録
+             */
+            "bests": string;
+            /**
+             * まだ記録がありません
+             */
+            "noRecord": string;
+            /**
+             * この機体を開く
+             */
+            "openBest": string;
+            /**
+             * 遊び方
+             */
+            "howToPlay": string;
+            /**
+             * お題を選ぶか、自由に飛ばすを選びます
+             */
+            "howToPlay1": string;
+            /**
+             * エンジン・フィン・先端と胴の値を決めます。安定の余裕が 1〜2 口径になるように、フィンの大きさと先端のおもりを合わせます
+             */
+            "howToPlay2": string;
+            /**
+             * 打ち上げて、高度とパラシュートが開いた時刻を見ます。開くのが早すぎると高度が下がります
+             */
+            "howToPlay3": string;
+            /**
+             * 条件をすべて満たすとクリア、★ の条件も満たすと ★ が付きます
+             */
+            "howToPlay4": string;
+            /**
+             * 計算のしかた
+             */
+            "modelTitle": string;
+            /**
+             * 高度は目安です。空気抵抗の見積もり方で、上下に 1〜1.5 割ずれます
+             */
+            "modelAccuracy": string;
+            /**
+             * 圧力中心は Barrowman の方法で求めています。音速より十分遅く、進む向きと機体の向きがほぼ同じときの値です
+             */
+            "modelCp": string;
+            /**
+             * 風のない 2 次元の運動を、空気の密度に標準大気を使って解いています。機体はいつも進む向きを向くとし、姿勢の動きは計算していません。首を振る動きは絵だけのものです。パラシュートは一瞬で開くとしています
+             */
+            "modelFlight": string;
+            /**
+             * エンジンの力積は、A・B・C の範囲の上限です。推力は点火直後に {peak} N まで上がり、あとは {flat} N で一定とし、推進薬の重さは比推力を {isp} 秒とみて求めています。推力の形と比推力はこのゲームのための仮の値で、実際の製品とは違います
+             */
+            "modelEngine": ParameterizedString<"peak" | "flat" | "isp">;
+            /**
+             * 胴は紙、先端とフィンはバルサ（フィンの厚さ {t} mm）、パラシュートは直径 {d} mm とし、部品の重さも仮の値です
+             */
+            "modelMass": ParameterizedString<"t" | "d">;
+            /**
+             * 実際に打ち上げるとき
+             */
+            "realTitle": string;
+            /**
+             * 日本では、火薬の総量が 20 g 以下で、ほかの基準も満たすものが模型ロケットとして扱われます
+             */
+            "realLaw": string;
+            /**
+             * 通商産業省告示第 578 号（PDF）
+             */
+            "realLawLink": string;
+            /**
+             * 日本モデルロケット協会は、打ち上げには従事者資格が必要だとしています。資格や安全の決まりは、協会で確かめてください
+             */
+            "realLicense": string;
+            /**
+             * 日本モデルロケット協会の従事者資格
+             */
+            "realLicenseLink": string;
+            /**
+             * モデルロケットが {h} m まで上がりました（エンジン {e}、安定の余裕 {m} 口径）
+             */
+            "shareText": ParameterizedString<"h" | "e" | "m">;
+            /**
+             * お題「{t}」をクリア {s}
+             */
+            "shareMission": ParameterizedString<"t" | "s">;
+        };
     };
 }

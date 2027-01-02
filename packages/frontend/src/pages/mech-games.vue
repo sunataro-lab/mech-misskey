@@ -24,6 +24,7 @@ import { i18n } from '@/i18n.js';
 
 const GAMES = [
 	{ to: '/mech-glider', icon: 'ti ti-plane-tilt', title: i18n.ts._mech._glider.title, description: i18n.ts._mech._lab.gliderDesc },
+	{ to: '/mech-rocket', icon: 'ti ti-rocket', title: i18n.ts._mech._modelRocket.title, description: i18n.ts._mech._modelRocket.description },
 	{ to: '/mech-orbit', icon: 'ti ti-rocket', title: i18n.ts._mech._orbitGame.title, description: i18n.ts._mech._lab.orbitDesc },
 	{ to: '/mech-lander', icon: 'ti ti-parachute', title: i18n.ts._mech._landerGame.title, description: i18n.ts._mech._landerGame.description },
 	{ to: '/mech-drag', icon: 'ti ti-manual-gearbox', title: i18n.ts._mech._drag._game.title, description: i18n.ts._mech._lab.dragDesc },

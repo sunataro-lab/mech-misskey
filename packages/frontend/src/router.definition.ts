@@ -604,6 +604,14 @@ export const ROUTE_DEF = [{
 	},
 	loginRequired: false,
 }, {
+	// Mech-Misskey: モデルロケットのゲーム（?r=… は共有された設計。計算は画面だけ。記録の共有はノートで、ログインしているときだけ）
+	path: '/mech-rocket',
+	component: page(() => import('@/pages/mech-rocket.vue')),
+	query: {
+		r: 'r',
+	},
+	loginRequired: false,
+}, {
 	// Mech-Misskey: もくもく部屋（作業中の人の一覧とタイマー。Redis だけに置く）
 	path: '/mech-mokumoku',
 	component: page(() => import('@/pages/mech-mokumoku.vue')),
