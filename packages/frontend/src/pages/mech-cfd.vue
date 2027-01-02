@@ -404,7 +404,8 @@ const streamlines = ref(false);
 const particles = ref(!reduceMotion);
 
 const sceneLabel = computed(() => i18n.tsx._mech._cfdLab.scene({
-	kind: i18n.ts._mech._cfdLab.kinds[info.value?.kind ?? kind.value],
+	// このページは描いた絵（sketch）を流さない
+	kind: i18n.ts._mech._cfdLab.kinds[(info.value?.kind ?? kind.value) as CfdKind],
 	value: i18n.ts._mech._cfdLab.showKinds[show.value],
 }));
 

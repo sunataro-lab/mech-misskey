@@ -25,6 +25,7 @@ import type { CfdInfo, CfdSnapshot } from '@/utility/cfd-cases.js';
 import { speed, vorticity } from '@/utility/cfd-analysis.js';
 import {
 	DIVERGING_MID,
+	SOLID_COLOR,
 	SPEED_RANGE,
 	VORT_RANGE,
 	createParticles,
@@ -225,6 +226,32 @@ function buildBase(): void {
 		ctx.globalAlpha = props.show === 'speed' ? 0.9 : 0.45;
 		ctx.lineWidth = 0.8;
 		ctx.stroke();
+		ctx.restore();
+	}
+
+	// 描いた絵（格子の階段の上に、描いたとおりの線と形を重ねる）
+	if (info.shapes != null) {
+		ctx.save();
+		ctx.strokeStyle = `rgb(${SOLID_COLOR.join(',')})`;
+		ctx.fillStyle = ctx.strokeStyle;
+		ctx.lineJoin = 'round';
+		ctx.lineCap = 'round';
+		for (const { radius, points } of info.shapes) {
+			ctx.beginPath();
+			points.forEach(([gx, gy], i) => {
+				const [x, y] = toPx(gx, gy);
+				if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+			});
+			if (radius === 0) {
+				ctx.closePath();
+				ctx.fill();
+			} else {
+				// 1 点だけの線も、丸い点として描かれるように閉じる
+				if (points.length === 1) ctx.closePath();
+				ctx.lineWidth = 2 * radius * cssW / nx;
+				ctx.stroke();
+			}
+		}
 		ctx.restore();
 	}
 

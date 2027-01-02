@@ -10,16 +10,27 @@
 // 約 0.1 秒ごとに速さの場（Float32Array）を移して送る。30 秒（CFD_MAX_MS）を超えたら自分で止める（それまでの結果は画面に残る）
 
 import { CFD_MAX_MS, createCfdRun, parseCfd, cfdSource } from '@/utility/cfd-cases.js';
-import type { CfdInput, CfdSnapshot } from '@/utility/cfd-cases.js';
+import type { CfdInput, CfdRun, CfdSnapshot } from '@/utility/cfd-cases.js';
+import { createSketchRun, validSketchFlow } from '@/utility/cfd-sketch.js';
+import type { SketchFlowInput } from '@/utility/cfd-sketch-plan.js';
 
 function send(type: 'info' | 'frame', snapshot: CfdSnapshot, extra: Record<string, unknown> = {}) {
 	self.postMessage({ type, snapshot, ...extra }, { transfer: [snapshot.ux.buffer, snapshot.uy.buffer] });
 }
 
-onmessage = (event: MessageEvent<CfdInput>) => {
-	// 画面から来たものも、原文に戻して読み直す（範囲の外の値を通さない）
-	const input = event.data != null && typeof event.data === 'object' ? parseCfd(cfdSource(event.data)) : null;
-	const run = input != null ? createCfdRun(input) : null;
+/** 画面から来たものも確かめ直す（題材は原文に戻して読み直す。範囲の外の値を通さない） */
+function createRun(data: CfdInput | SketchFlowInput | null): CfdRun | null {
+	if (data == null || typeof data !== 'object') return null;
+	if (data.kind === 'sketch') {
+		const sketch = validSketchFlow(data);
+		return sketch != null ? createSketchRun(sketch) : null;
+	}
+	const input = parseCfd(cfdSource(data));
+	return input != null ? createCfdRun(input) : null;
+}
+
+onmessage = (event: MessageEvent<CfdInput | SketchFlowInput>) => {
+	const run = createRun(event.data);
 	if (run == null) {
 		self.postMessage({ type: 'done', result: 'invalid' });
 		return;

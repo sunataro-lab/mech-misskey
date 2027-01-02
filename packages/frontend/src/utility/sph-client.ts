@@ -16,6 +16,7 @@ import type { ImpactInfo, ImpactInput, ImpactSnapshot } from '@/utility/sph-impa
 import type { ImpactFrame } from '@/utility/sph-impact-common.js';
 import CfdSolver from '@/workers/cfd-solver?worker';
 import type { CfdInfo, CfdInput, CfdSnapshot } from '@/utility/cfd-cases.js';
+import type { SketchFlowInput } from '@/utility/cfd-sketch-plan.js';
 
 /** 終わり方: end（決めた時刻・水位に着いた）、diverged（計算が壊れた）、timeout（時間の上限）、cancelled（止めた）、replaced（ほかの計算を始めた）、invalid（読めない）、failed（Worker が落ちた）、unsupported（Worker が無いので流さない。衝突と CFD） */
 export type SphEnd = 'end' | 'diverged' | 'timeout' | 'cancelled' | 'replaced' | 'invalid' | 'failed' | 'unsupported';
@@ -151,6 +152,6 @@ export function startImpact(input: ImpactInput, maxMs: number, handlers: Handler
 }
 
 /** 格子法の CFD（2026.12.0-mech.6）。押してから始める。Worker が無ければ流さない。maxMs は CFD_MAX_MS（SPH の塊に CFD の芯を入れないよう、呼ぶ側から渡す） */
-export function startCfd(input: CfdInput, maxMs: number, handlers: Handlers<CfdInfo, CfdSnapshot>): SphJob {
+export function startCfd(input: CfdInput | SketchFlowInput, maxMs: number, handlers: Handlers<CfdInfo, CfdSnapshot>): SphJob {
 	return startJob(input, () => new CfdSolver(), null, maxMs, handlers);
 }

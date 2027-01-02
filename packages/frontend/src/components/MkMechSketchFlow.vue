@@ -1,0 +1,368 @@
+<!--
+SPDX-FileCopyrightText: syuilo and misskey-project
+SPDX-License-Identifier: AGPL-3.0-only
+-->
+
+<!-- 描いた絵のまわりの流れ（/mech-sketch。Mech-Misskey で追加）。「流す」を押すと、板が流れの図に替わる -->
+<template>
+<div class="_panel" :class="$style.panel">
+	<div v-if="badLink" :class="$style.warn"><i class="ti ti-alert-triangle"></i> {{ i18n.ts._mech._sketch.badLink }}</div>
+	<div :class="$style.note">{{ i18n.ts._mech._sketch.flowIntro }}</div>
+
+	<template v-if="!showFlow">
+		<div :class="$style.row" role="group" :aria-label="i18n.ts._mech._sketch.tool">
+			<MkButton v-for="w in TOOLS" :key="w" small :primary="tool === w" :aria-pressed="tool === w" @keydown.enter.stop @click="tool = w"><i :class="w === 0 ? 'ti ti-shape' : 'ti ti-pencil'"></i> {{ i18n.ts._mech._sketch.pens[PEN_NAMES[w]] }}</MkButton>
+		</div>
+		<MkMechSketchBoard :label="i18n.ts._mech._sketch.flowBoard" @draft="draft = $event" @stroke="addStroke">
+			<g :class="$style.ink">
+				<path v-for="(s, i) in strokes" :key="i" :d="pathOf(s.points, s.width === 0)" :class="s.width === 0 ? $style.fill : null" :stroke-width="s.width"/>
+				<path v-if="draft != null" :d="pathOf(draft, tool === 0)" :class="tool === 0 ? $style.fillDraft : null" :stroke-width="tool === 0 ? 1 : tool"/>
+			</g>
+			<path :class="$style.wind" d="M4 12h22m-5 -4l5 4l-5 4M4 168h22m-5 -4l5 4l-5 4"/>
+		</MkMechSketchBoard>
+		<div :class="$style.note">{{ i18n.ts._mech._sketch.keyHint }}</div>
+		<div :class="$style.row">
+			<MkButton small :disabled="past.length === 0" @keydown.enter.stop @click="undo"><i class="ti ti-arrow-back-up"></i> {{ i18n.ts._mech._sketch.undo }}</MkButton>
+			<MkButton small :disabled="strokes.length === 0" @keydown.enter.stop @click="replace([])"><i class="ti ti-trash"></i> {{ i18n.ts._mech._sketch.clear }}</MkButton>
+		</div>
+		<div :class="$style.row" role="group" :aria-label="i18n.ts._mech._sketch.samples">
+			<span :class="$style.rowLabel">{{ i18n.ts._mech._sketch.samples }}</span>
+			<MkButton v-for="k in FLOW_SAMPLES" :key="k" small @keydown.enter.stop @click="replace(flowSample(k))">{{ i18n.ts._mech._sketch.flowSample[k] }}</MkButton>
+		</div>
+	</template>
+
+	<template v-else>
+		<!-- 画面の外に出たら止めるので、見ている入れ物を useCfdRun に渡す -->
+		<div v-show="state !== 'diverged'" ref="boxEl" :class="$style.view">
+			<MkCfdView v-if="info != null && snapshot != null" :info="info" :snapshot="snapshot" :show="show" :particles="!reduceMotion" :running="running" :maxHeight="420" :ariaLabel="sceneLabel"/>
+		</div>
+		<div :class="$style.row">
+			<MkSelect v-model="show" :items="SHOW_ITEMS" small>
+				<template #label>{{ i18n.ts._mech._cfdLab.show }}</template>
+			</MkSelect>
+			<MkButton small @keydown.enter.stop @click="backToBoard"><i class="ti ti-pencil"></i> {{ i18n.ts._mech._sketch.backToBoard }}</MkButton>
+		</div>
+	</template>
+
+	<div :class="$style.row">
+		<MkSelect v-model="re" :items="RE_ITEMS" small :disabled="running">
+			<template #label>{{ i18n.ts._mech._sketch.re }}</template>
+		</MkSelect>
+		<MkSelect v-model="grid" :items="GRID_ITEMS" small :disabled="running">
+			<template #label>{{ i18n.ts._mech._sketch.grid }}</template>
+		</MkSelect>
+	</div>
+	<div :class="$style.note">{{ i18n.ts._mech._sketch.reNote }}</div>
+
+	<div :class="$style.row">
+		<MkButton v-if="!running" primary :disabled="strokes.length === 0" @keydown.enter.stop @click="run"><i class="ti ti-player-play"></i> {{ i18n.ts._mech._sph.run }}</MkButton>
+		<MkButton v-else danger @keydown.enter.stop @click="stop"><i class="ti ti-player-stop"></i> {{ i18n.ts._mech._sph.stop }}</MkButton>
+		<MkButton v-if="showFlow && state === 'diverged' && slower != null" primary @keydown.enter.stop @click="runSlower"><i class="ti ti-player-track-prev"></i> {{ i18n.tsx._mech._sketch.runSlower({ re: slower }) }}</MkButton>
+		<span v-if="running && snapshot != null && info != null" :class="$style.note">{{ i18n.tsx._mech._sketch.progress({ p: Math.floor(100 * snapshot.step / info.steps) }) }}</span>
+	</div>
+	<!-- 読み上げで知らせる入れ物は常に置き、中の文だけを出し入れする -->
+	<div role="status" :class="$style.status">{{ message }}</div>
+	<div :class="$style.note">{{ i18n.ts._mech._sketch.flowNote }}</div>
+
+	<div :class="$style.share">
+		<div :class="$style.subtitle" role="heading" aria-level="2"><i class="ti ti-share"></i> {{ i18n.ts.share }}</div>
+		<div v-if="strokes.length > 0 && link == null" :class="$style.warn">{{ i18n.ts._mech._sketch.linkTooLong }}</div>
+		<MkSwitch v-if="$i != null" v-model="withImage" :disabled="!canImage">
+			<template #label>{{ i18n.ts._mech._sketch.withImage }}</template>
+			<template #caption>{{ i18n.ts._mech._sketch.withImageNote }}</template>
+		</MkSwitch>
+		<div :class="$style.row">
+			<MkButton small :disabled="link == null" @keydown.enter.stop @click="copyLink"><i class="ti ti-link"></i> {{ i18n.ts.copyLink }}</MkButton>
+			<MkButton v-if="$i != null" small primary :disabled="link == null || sharing || running" @keydown.enter.stop @click="share"><i class="ti ti-share"></i> {{ i18n.ts.shareWithNote }}</MkButton>
+		</div>
+	</div>
+</div>
+</template>
+
+<script lang="ts" setup>
+import { computed, onDeactivated, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import { url } from '@@/js/config.js';
+import MkButton from '@/components/MkButton.vue';
+import MkCfdView from '@/components/MkCfdView.vue';
+import MkMechSketchBoard from '@/components/MkMechSketchBoard.vue';
+import MkSelect from '@/components/MkSelect.vue';
+import MkSwitch from '@/components/MkSwitch.vue';
+import { SKETCH_RES } from '@/utility/cfd-sketch-plan.js';
+import type { SketchFlowInput, SketchGrid, SketchRe } from '@/utility/cfd-sketch-plan.js';
+import { useCfdRun } from '@/utility/cfd-run.js';
+import { PEN_WIDTHS, SKETCH_MAX_POINTS, SKETCH_MAX_STROKES, countPoints, toStroke } from '@/utility/sketch.js';
+import type { Pt, Stroke } from '@/utility/sketch.js';
+import { decodeSketch, encodeSketch } from '@/utility/sketch-link.js';
+import { FLOW_SAMPLES, flowSample } from '@/utility/sketch-samples.js';
+import { sphStateText } from '@/utility/sph-text.js';
+import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
+import { deviceKind } from '@/utility/device-kind.js';
+import { uploadFile } from '@/utility/drive.js';
+import { prefer } from '@/preferences.js';
+import { $i } from '@/i.js';
+import { i18n } from '@/i18n.js';
+import * as os from '@/os.js';
+
+const props = defineProps<{
+	/** 共有された絵（utility/sketch-link.ts の文字） */
+	link?: string;
+}>();
+
+const TOOLS: Stroke['width'][] = [...PEN_WIDTHS, 0];
+const PEN_NAMES = { 4: 'thin', 8: 'medium', 14: 'thick', 0: 'fill' } as const;
+const RE_ITEMS = SKETCH_RES.map(value => ({ value, label: String(value) }));
+const GRID_ITEMS = [
+	{ value: 'normal' as const, label: i18n.ts._mech._sketch.grids.normal },
+	{ value: 'fine' as const, label: i18n.ts._mech._sketch.grids.fine },
+];
+const SHOW_ITEMS = [
+	{ value: 'vort' as const, label: i18n.ts._mech._cfdLab.showKinds.vort },
+	{ value: 'speed' as const, label: i18n.ts._mech._cfdLab.showKinds.speed },
+];
+/** 元に戻せる回数 */
+const UNDO_MAX = 50;
+
+const reduceMotion = !prefer.s.animation || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** 共有された絵で開いたときの、絵と条件 */
+const opened = props.link != null ? decodeSketch(props.link) : null;
+
+const tool = ref<Stroke['width']>(8);
+const strokes = shallowRef<Stroke[]>(opened?.strokes ?? []);
+const past = shallowRef<Stroke[][]>([]);
+const draft = shallowRef<Pt[] | null>(null);
+const re = ref<SketchRe>(opened?.re ?? 100);
+const grid = ref<SketchGrid>(deviceKind === 'desktop' ? 'fine' : 'normal');
+const show = ref<'vort' | 'speed'>('vort');
+const showFlow = ref(false);
+const badLink = ref(props.link != null && opened == null);
+/** 描けなかった理由など */
+const notice = ref('');
+
+//#region 絵
+
+function pathOf(points: readonly Pt[], closed: boolean): string {
+	// 1 点だけの線も丸い点として見えるよう、長さ 0 の線を足す
+	const d = `M${points.map(p => `${p[0]} ${p[1]}`).join('L')}`;
+	return closed ? `${d}Z` : points.length === 1 ? `${d}h0` : d;
+}
+
+function replace(next: Stroke[]) {
+	past.value = [...past.value, strokes.value].slice(-UNDO_MAX);
+	strokes.value = next;
+	notice.value = '';
+}
+
+function undo() {
+	const prev = past.value.at(-1);
+	if (prev == null) return;
+	past.value = past.value.slice(0, -1);
+	strokes.value = prev;
+	notice.value = '';
+}
+
+function addStroke(raw: Pt[]) {
+	const s = toStroke(raw, tool.value);
+	if (s == null) {
+		notice.value = i18n.ts._mech._sketch.fillTooSmall;
+		return;
+	}
+	const next = [...strokes.value, s];
+	if (next.length > SKETCH_MAX_STROKES || countPoints(next) > SKETCH_MAX_POINTS) {
+		notice.value = i18n.ts._mech._sketch.tooManyLines;
+		return;
+	}
+	replace(next);
+}
+
+watch(() => props.link, v => {
+	if (v == null) return;
+	const setup = decodeSketch(v);
+	badLink.value = setup == null;
+	if (setup == null) return;
+	backToBoard();
+	replace(setup.strokes);
+	re.value = setup.re;
+});
+
+//#endregion
+
+//#region 計算
+
+const boxEl = useTemplateRef('boxEl');
+const { info, snapshot, state, prepare, start, stop } = useCfdRun(boxEl, (): SketchFlowInput | null => strokes.value.length > 0 ? { kind: 'sketch', strokes: strokes.value, re: re.value, grid: grid.value } : null);
+const running = computed(() => state.value === 'running');
+
+function run() {
+	if (running.value || strokes.value.length === 0) return;
+	notice.value = '';
+	draft.value = null;
+	prepare();
+	if (info.value == null) {
+		notice.value = i18n.ts._mech._sketch.vanished;
+		return;
+	}
+	showFlow.value = true;
+	start();
+}
+
+function backToBoard() {
+	stop();
+	showFlow.value = false;
+}
+
+/** ひとつ遅い流れ（レイノルズ数）。無ければ null */
+const slower = computed(() => {
+	const i = SKETCH_RES.indexOf(info.value?.re as SketchRe);
+	return i > 0 ? SKETCH_RES[i - 1] : null;
+});
+
+function runSlower() {
+	if (slower.value == null) return;
+	re.value = slower.value;
+	run();
+}
+
+const message = computed(() => {
+	if (notice.value !== '') return notice.value;
+	if (!showFlow.value) return '';
+	if (state.value === 'diverged') return slower.value != null ? i18n.ts._mech._sketch.diverged : i18n.ts._mech._sketch.divergedSlowest;
+	return sphStateText(state.value) ?? '';
+});
+
+const sceneLabel = computed(() => i18n.tsx._mech._sketch.flowScene({ re: info.value?.re ?? re.value, what: i18n.ts._mech._cfdLab.showKinds[show.value] }));
+
+onDeactivated(stop);
+
+//#endregion
+
+//#region 共有
+
+const link = computed(() => encodeSketch({ strokes: strokes.value, re: re.value }));
+const linkUrl = computed(() => `${url}/mech-sketch?s=${link.value}`);
+const withImage = ref(false);
+const sharing = ref(false);
+/** 流れの図が出ているときだけ、画像を付けられる */
+const canImage = computed(() => showFlow.value && !running.value && state.value !== 'diverged' && (snapshot.value?.step ?? 0) > 0);
+
+function copyLink() {
+	if (link.value != null) copyToClipboard(linkUrl.value);
+}
+
+async function flowImage(): Promise<Blob | null> {
+	const from = boxEl.value?.querySelector('canvas');
+	if (from == null || from.width === 0) return null;
+	// 図の外は透けているので、板の色を敷く
+	const canvas = window.document.createElement('canvas');
+	canvas.width = from.width;
+	canvas.height = from.height;
+	const ctx = canvas.getContext('2d');
+	if (ctx == null) return null;
+	ctx.fillStyle = getComputedStyle(from).getPropertyValue('--MI_THEME-panel').trim() || '#fff';
+	ctx.fillRect(0, 0, canvas.width, canvas.height);
+	ctx.drawImage(from, 0, 0);
+	const { encodeFigurePng } = await import('@/utility/mech-figure-image.js');
+	const png = await encodeFigurePng(canvas);
+	return 'blob' in png ? png.blob : null;
+}
+
+async function share() {
+	if (link.value == null || sharing.value) return;
+	sharing.value = true;
+	const initialText = `${i18n.ts._mech._sketch.flowShareText}\n${linkUrl.value}\n#MechSketch`;
+	try {
+		if (!withImage.value || !canImage.value) {
+			os.post({ initialText, instant: true });
+			return;
+		}
+		const blob = await flowImage();
+		if (blob == null) {
+			os.alert({ type: 'error', text: i18n.ts._mech._sketch.imageFailed });
+			return;
+		}
+		const file = await uploadFile(blob, { name: 'mech-sketch.png' }).filePromise;
+		os.post({ initialText, initialFiles: [file], instant: true });
+	} catch {
+		// アップロードの失敗は uploadFile が知らせる
+	} finally {
+		sharing.value = false;
+	}
+}
+
+//#endregion
+</script>
+
+<style lang="scss" module>
+.panel {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 12px 14px;
+}
+
+.row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+
+.rowLabel,
+.note {
+	font-size: 85%;
+	opacity: 0.8;
+}
+
+.ink {
+	fill: none;
+	stroke: currentColor;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.fill {
+	fill: currentColor;
+	stroke: none;
+}
+
+.fillDraft {
+	fill: currentColor;
+	fill-opacity: 0.3;
+}
+
+.wind {
+	fill: none;
+	stroke: var(--MI_THEME-accent);
+	stroke-width: 1.5;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	pointer-events: none;
+}
+
+.view {
+	display: flex;
+	justify-content: center;
+	width: 100%;
+}
+
+.status {
+	font-size: 90%;
+}
+
+.warn {
+	color: var(--MI_THEME-warn);
+	font-size: 90%;
+}
+
+.share {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding-top: 8px;
+	border-top: solid 0.5px var(--MI_THEME-divider);
+}
+
+.subtitle {
+	font-weight: bold;
+}
+</style>

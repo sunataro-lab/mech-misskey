@@ -316,7 +316,8 @@ export function buildGeometry(input: CfdInput, plan: CfdPlan, withWalls = true):
 // ---- 進め方 ----
 
 export type CfdInfo = {
-	kind: CfdKind;
+	/** sketch は描いた絵（cfd-sketch.ts）。流路の題材と同じに扱う */
+	kind: CfdKind | 'sketch';
 	re: number;
 	code: string;
 	aoa: number;
@@ -332,6 +333,8 @@ export type CfdInfo = {
 	steps: number;
 	solid: Uint8Array;
 	outline: number[] | null;
+	/** 描いた絵の線と形（格子の座標。radius が 0 なら塗りつぶし）。ほかの題材には無い */
+	shapes?: { radius: number; points: [number, number][] }[];
 };
 
 export type CfdSnapshot = {
@@ -393,15 +396,19 @@ export function createCfdRun(input: CfdInput): CfdRun | null {
 	if (!p.ok) return null;
 	const plan = p.plan;
 	const geo = buildGeometry(input, plan);
-	const info = infoOf(input, plan, geo);
+	return createFlowRun(plan, infoOf(input, plan, geo), geo.q);
+}
+
+/** 決めた格子と形で流す。題材の形を作るところから先は、描いた絵の風洞（cfd-sketch.ts）も同じ */
+export function createFlowRun(plan: CfdPlan, info: CfdInfo, q: Float32Array | null): CfdRun {
 	const solver: LbmSolver = createLbm({
 		nx: plan.nx,
 		ny: plan.ny,
 		nu: plan.nu,
 		U: plan.U,
-		mode: input.kind === 'cavity' ? 'cavity' : 'channel',
-		solid: geo.solid,
-		q: geo.q,
+		mode: info.kind === 'cavity' ? 'cavity' : 'channel',
+		solid: info.solid,
+		q,
 	});
 	const histEvery = Math.max(1, Math.round(plan.stepsPerT / HIST_PER_TSTAR));
 	const force = 0.5 * plan.U * plan.U * plan.L;
@@ -422,7 +429,7 @@ export function createCfdRun(input: CfdInput): CfdRun | null {
 					diverged = true;
 					return 'diverged';
 				}
-				if (input.kind !== 'cavity' && solver.step % histEvery === 0) {
+				if (info.kind !== 'cavity' && solver.step % histEvery === 0) {
 					pending.t.push(solver.step / plan.stepsPerT);
 					pending.cd.push(s.fx / force);
 					pending.cl.push(s.fy / force);

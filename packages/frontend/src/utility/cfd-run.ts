@@ -11,11 +11,13 @@ import { onUnmounted, ref, shallowRef, watch } from 'vue';
 import type { Ref, ShallowRef } from 'vue';
 import { CFD_MAX_MS, prepareCfd } from '@/utility/cfd-cases.js';
 import type { CfdInfo, CfdInput, CfdSnapshot } from '@/utility/cfd-cases.js';
+import { prepareSketch } from '@/utility/cfd-sketch.js';
+import type { SketchFlowInput } from '@/utility/cfd-sketch-plan.js';
 import { startCfd } from '@/utility/sph-client.js';
 import type { SphJob } from '@/utility/sph-client.js';
 import type { SphState } from '@/utility/sph-run.js';
 
-export function useCfdRun(el: Readonly<Ref<Element | null | undefined>>, req: () => CfdInput | null, onFrame?: (s: CfdSnapshot) => void): {
+export function useCfdRun(el: Readonly<Ref<Element | null | undefined>>, req: () => CfdInput | SketchFlowInput | null, onFrame?: (s: CfdSnapshot) => void): {
 	info: ShallowRef<CfdInfo | null>;
 	snapshot: ShallowRef<CfdSnapshot | null>;
 	state: Ref<SphState>;
@@ -43,7 +45,7 @@ export function useCfdRun(el: Readonly<Ref<Element | null | undefined>>, req: ()
 		finish('cancelled');
 		state.value = 'idle';
 		const input = req();
-		const p = input != null ? prepareCfd(input) : null;
+		const p = input == null ? null : input.kind === 'sketch' ? prepareSketch(input) : prepareCfd(input);
 		info.value = p?.info ?? null;
 		snapshot.value = p?.snapshot ?? null;
 	}

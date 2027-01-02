@@ -30450,6 +30450,136 @@ export interface Locale extends ILocale {
                  */
                 "outline": string;
             };
+            /**
+             * 風洞
+             */
+            "tabFlow": string;
+            "pens": {
+                /**
+                 * 細い線
+                 */
+                "thin": string;
+                /**
+                 * 普通の線
+                 */
+                "medium": string;
+                /**
+                 * 太い線
+                 */
+                "thick": string;
+                /**
+                 * 塗りつぶし
+                 */
+                "fill": string;
+            };
+            "flowSample": {
+                /**
+                 * 円
+                 */
+                "circle": string;
+                /**
+                 * 星
+                 */
+                "star": string;
+                /**
+                 * 魚
+                 */
+                "fish": string;
+                /**
+                 * 車
+                 */
+                "car": string;
+            };
+            /**
+             * 絵を描いて「流す」を押すと、左から右への流れの中に絵を置いて、まわりの流れと渦を計算します
+             */
+            "flowIntro": string;
+            /**
+             * 風洞に入れる絵を描く板。風は左から右へ吹く
+             */
+            "flowBoard": string;
+            /**
+             * レイノルズ数
+             */
+            "re": string;
+            /**
+             * 格子の細かさ
+             */
+            "grid": string;
+            "grids": {
+                /**
+                 * 普通
+                 */
+                "normal": string;
+                /**
+                 * 細かい
+                 */
+                "fine": string;
+            };
+            /**
+             * レイノルズ数が大きいほど、うしろに渦ができやすくなります。格子を細かくすると、計算に 4 倍以上の時間がかかります
+             */
+            "reNote": string;
+            /**
+             * {p}%
+             */
+            "progress": ParameterizedString<"p">;
+            /**
+             * レイノルズ数 {re} で流す
+             */
+            "runSlower": ParameterizedString<"re">;
+            /**
+             * この絵では計算が続けられませんでした。もっと遅い流れ（小さいレイノルズ数）で試してください
+             */
+            "diverged": string;
+            /**
+             * この絵では計算が続けられませんでした。とがった所や細い線を減らしてください
+             */
+            "divergedSlowest": string;
+            /**
+             * 絵が細かすぎて、格子に残りません。大きく描いてください
+             */
+            "vanished": string;
+            /**
+             * 囲んだ所が小さすぎて、塗りつぶせません
+             */
+            "fillTooSmall": string;
+            /**
+             * 線か点が多すぎるので、これ以上は描けません。線は 20 本、点は 400 個までです
+             */
+            "tooManyLines": string;
+            /**
+             * 描いた絵のまわりの流れ（レイノルズ数 {re}）。{what}で色を付ける
+             */
+            "flowScene": ParameterizedString<"re" | "what">;
+            /**
+             * 流れの見え方を楽しむものです。絵は流れに合う大きさに直し、細い線は格子に残るように太らせるので、抗力や揚力の値は出しません。渦ができない絵もあります。計算は格子ボルツマン法で、30 秒で止まります
+             */
+            "flowNote": string;
+            /**
+             * このリンクの絵は読めませんでした
+             */
+            "badLink": string;
+            /**
+             * 絵が細かくてリンクに入りません。線を減らしてください
+             */
+            "linkTooLong": string;
+            /**
+             * 流れの画像も付ける
+             */
+            "withImage": string;
+            /**
+             * 流したあとに付けられます。画像はドライブに保存します（500 KB まで）
+             */
+            "withImageNote": string;
+            /**
+             * 画像を作れませんでした。画像なしで共有してください
+             */
+            "imageFailed": string;
+            /**
+             * 描いた絵を風洞に入れました。リンクを開くと、同じ絵を流せます
+             */
+            "flowShareText": string;
         };
     };
 }
