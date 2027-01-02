@@ -202,7 +202,7 @@ function drawChute(ctx: CanvasRenderingContext2D, x: number, y: number, ratio: n
 	ctx.stroke();
 }
 
-/** 首を振る大きさ [rad]。安定の余裕が 1 口径より小さいほど大きく、時間とともに収まる（絵だけ。計算の結果ではない） */
+/** 首を振る大きさ [rad]。静安定の余裕が 1 口径より小さいほど大きく、時間とともに収まる（絵だけ。計算の結果ではない） */
 export function wobble(margin: number, t: number): number {
 	if (margin >= 1 || t <= 0) return 0;
 	if (margin <= 0) return t * 9;

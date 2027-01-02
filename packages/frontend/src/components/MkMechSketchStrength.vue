@@ -35,7 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</template>
 
 	<template v-else>
-		<div ref="sceneEl">
+		<div ref="sceneEl" :class="$style.scene">
 			<MkCaeView :model="result.model" :mesh="result.mesh" :field="result.field" :scalar="result.scalar" qualitative :ariaLabel="i18n.ts._mech._sketch.strengthScene"/>
 		</div>
 		<div :class="$style.row">
@@ -60,7 +60,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 	<div :class="$style.row">
 		<!-- 始めると「止める」に替わる。ボタンを作り直すと焦点が消えるので、同じボタンの中身だけを替える -->
-		<MkButton :primary="!solving" :danger="solving" :disabled="problem != null && !solving" @keydown.enter.stop @click="toggleSolve">
+		<MkButton :primary="!solving" :danger="solving" :disabled="problem != null && !solving" @keydown.enter.stop="(ev: KeyboardEvent) => { if (ev.repeat) ev.preventDefault(); }" @click="toggleSolve">
 			<template v-if="solving"><i class="ti ti-player-stop"></i> {{ i18n.ts._mech._sph.stop }}</template>
 			<template v-else><i class="ti ti-player-play"></i> {{ i18n.ts._mech._sketch.test }}</template>
 		</MkButton>
@@ -79,6 +79,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 </div>
 </template>
+
+<script lang="ts">
+/** 描いた形の控え。ページを離れて作り直されたあとも残す（読み込み直すと消える） */
+let shelf: Part | null = null;
+</script>
 
 <script lang="ts" setup>
 import { computed, nextTick, onDeactivated, onUnmounted, reactive, ref, shallowRef, useTemplateRef, watch } from 'vue';
@@ -122,12 +127,16 @@ const UNDO_MAX = 50;
 const router = useRouter();
 
 const tool = ref<Tool>('outline');
-const part = shallowRef<Part>(emptyPart());
+const part = shallowRef<Part>(shelf ?? emptyPart());
 const past = shallowRef<Part[]>([]);
 const draft = shallowRef<Pt[] | null>(null);
 const settings = reactive<PartSettings>({ ...DEFAULT_SETTINGS });
 /** 描けなかった理由など */
 const notice = ref('');
+
+watch(part, v => {
+	shelf = v;
+});
 
 //#region 形
 
@@ -277,9 +286,10 @@ async function solve() {
 }
 
 function toggleSolve(ev: MouseEvent) {
-	if (!solving.value) void solve();
-	// 続けて 2 回押したときに、始めてすぐ止めない
-	else if (ev.detail < 2) job.value?.cancel();
+	// 続けて 2 回押したときに、始めてすぐ止めたり、止めてすぐ始めたりしない
+	if (ev.detail >= 2) return;
+	if (solving.value) job.value?.cancel();
+	else void solve();
 }
 
 /** 結果の図から板に戻る。押したボタンは消えるので、焦点を板に移す */
@@ -385,6 +395,11 @@ async function share() {
 .note {
 	font-size: 85%;
 	opacity: 0.8;
+}
+
+.scene {
+	/* 画面の外から動かしたとき、上に貼り付いたヘッダーに隠れないように */
+	scroll-margin: calc(var(--MI-stickyTop, 0px) + 8px) 0 calc(var(--MI-stickyBottom, 0px) + 8px);
 }
 
 .lead {

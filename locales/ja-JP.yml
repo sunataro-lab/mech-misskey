@@ -4267,6 +4267,7 @@ _mech:
     heatBcLimit: "熱の条件を付けられませんでした。熱の条件は {max} 個までです"
     saveTooSmall: "値が小さすぎるので、ファイルにすると開けなくなります。次の欄を {min} mm 以上にしてください: {names}"
     saveInvalid: "範囲の外の値があるので、ファイルにすると開けなくなります。欄の値を確かめてください"
+    handoffConfirm: "今の形と条件を捨てて、渡された形を開きますか？"
   _caeFile:
     view: "開いて解く"
     close: "閉じる"

@@ -368,6 +368,8 @@ function initial(): { model: CaeModel; analysis: CaeAnalysis } {
 
 const start = initial();
 const model = ref<CaeModel>(start.model);
+/** 開いたときのままの形。直していなければ、別の形を受け取っても確認しない */
+let untouched = JSON.stringify(start.model);
 const analysis = ref<CaeAnalysis>(start.analysis);
 const selected = ref<CaeTarget | null>(null);
 const volFracPercent = ref(50);
@@ -967,15 +969,20 @@ function loadText(text: string): void {
 
 function openModel(next: CaeModel): void {
 	model.value = next;
+	untouched = JSON.stringify(next);
 	if (matOpen.value) openMatDraft();
 	selected.value = null;
 	resetFields();
 }
 
 // ページは KeepAlive で残るので、別の形を受け渡して開き直したときは、ここで受け取る
-onActivated(() => {
+onActivated(async () => {
 	const next = takeHandoff();
 	if (next == null) return;
+	if (JSON.stringify(model.value) !== untouched) {
+		const { canceled } = await os.confirm({ type: 'warning', text: i18n.ts._mech._caeEditor.handoffConfirm });
+		if (canceled) return;
+	}
 	analysis.value = 'static';
 	openModel(next);
 });

@@ -50,6 +50,6 @@ onActivated(() => {
 
 definePage(() => ({
 	title: i18n.ts._mech._modelRocket.title,
-	icon: 'ti ti-parachute',
+	icon: 'ti ti-arrow-big-up-lines',
 }));
 </script>

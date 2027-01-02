@@ -190,7 +190,7 @@ describe('開いて打ち上げる', () => {
 describe('お題と記録', () => {
 	test('条件を満たすと印が付き、端末に残る。抗力係数を自分で決めると残さない', async () => {
 		const problems = watchConsole();
-		miLocalStorage.setItem(KEYS.design, link({ tilt: 24 }, 4));
+		miLocalStorage.setItem(KEYS.design, link({ tilt: 27, delay: 7 }, 4));
 		const r = render(MkMechModelRocketGame, { global, props: {} });
 		await fireEvent.click(button(r.container, t().launch));
 		expect(status(r.container)).toContain(t().starred);
@@ -198,7 +198,7 @@ describe('お題と記録', () => {
 		expect(JSON.parse(miLocalStorage.getItem(KEYS.star)!)).toEqual(['landing']);
 		cleanup();
 		for (const k of Object.values(KEYS)) miLocalStorage.removeItem(k);
-		miLocalStorage.setItem(KEYS.design, link({ tilt: 24, cd: 0.64 }, 4));
+		miLocalStorage.setItem(KEYS.design, link({ tilt: 27, delay: 7, cd: 0.64 }, 4));
 		const q = render(MkMechModelRocketGame, { global, props: {} });
 		await fireEvent.click(button(q.container, t().launch));
 		expect(status(q.container)).toContain(t().missed);
@@ -274,12 +274,12 @@ describe('リンクと元に戻す', () => {
 	test('共有は、文と、打ち上げた設計の完全な URL', async () => {
 		account.me = { id: 'me' };
 		const post = vi.spyOn(os, 'post').mockImplementation(async () => {});
-		const r = render(MkMechModelRocketGame, { global, props: { link: link({ tilt: 24 }, 4) } });
+		const r = render(MkMechModelRocketGame, { global, props: { link: link({ tilt: 27, delay: 7 }, 4) } });
 		await fireEvent.click(button(r.container, t().launch));
 		await fireEvent.click(button(r.container, t().share));
 		const text = (post.mock.calls[0][0] as { initialText: string }).initialText;
 		const found = text.match(/\n(https?:\/\/[^/\s]+)\/mech-rocket\?r=([A-Za-z0-9_-]+)\n/);
-		expect(decodeRocket(found?.[2])).toEqual({ design: { ...DEFAULT_ROCKET, tilt: 24 }, mission: 4 });
+		expect(decodeRocket(found?.[2])).toEqual({ design: { ...DEFAULT_ROCKET, tilt: 27, delay: 7 }, mission: 4 });
 		expect(text).toContain(t()._mission.landing);
 	});
 });

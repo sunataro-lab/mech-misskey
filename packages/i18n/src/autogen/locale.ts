@@ -15999,6 +15999,10 @@ export interface Locale extends ILocale {
              * 範囲の外の値があるので、ファイルにすると開けなくなります。欄の値を確かめてください
              */
             "saveInvalid": string;
+            /**
+             * 今の形と条件を捨てて、渡された形を開きますか？
+             */
+            "handoffConfirm": string;
         };
         "_caeFile": {
             /**

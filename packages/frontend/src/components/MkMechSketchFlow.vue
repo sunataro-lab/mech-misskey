@@ -56,7 +56,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 	<div ref="runRowEl" :class="$style.row">
 		<!-- 始めると「止める」に替わる。ボタンを作り直すと焦点が消えるので、同じボタンの中身だけを替える -->
-		<MkButton :primary="!running" :danger="running" :disabled="strokes.length === 0 && !running" @keydown.enter.stop @click="toggleRun">
+		<MkButton :primary="!running" :danger="running" :disabled="strokes.length === 0 && !running" @keydown.enter.stop="(ev: KeyboardEvent) => { if (ev.repeat) ev.preventDefault(); }" @click="toggleRun">
 			<template v-if="running"><i class="ti ti-player-stop"></i> {{ i18n.ts._mech._sph.stop }}</template>
 			<template v-else><i class="ti ti-player-play"></i> {{ i18n.ts._mech._sph.run }}</template>
 		</MkButton>
@@ -70,7 +70,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div :class="$style.share">
 		<div :class="$style.subtitle" role="heading" aria-level="2"><i class="ti ti-share"></i> {{ i18n.ts.share }}</div>
 		<div v-if="strokes.length > 0 && link == null" :class="$style.warn">{{ i18n.ts._mech._sketch.linkTooLong }}</div>
-		<MkSwitch v-if="$i != null" v-model="withImage" :disabled="!canImage">
+		<MkSwitch v-if="$i != null" :modelValue="withImage && canImage" :disabled="!canImage" @update:modelValue="v => withImage = v">
 			<template #label>{{ i18n.ts._mech._sketch.withImage }}</template>
 			<template #caption>{{ i18n.ts._mech._sketch.withImageNote }}</template>
 		</MkSwitch>
@@ -81,6 +81,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 </div>
 </template>
+
+<script lang="ts">
+/** 描いた絵の控え。ページを離れて作り直されたあとも残す（読み込み直すと消える） */
+const shelf: { strokes: Stroke[]; re: SketchRe } = { strokes: [], re: 100 };
+</script>
 
 <script lang="ts" setup>
 import { computed, nextTick, onDeactivated, ref, shallowRef, useTemplateRef, watch } from 'vue';
@@ -138,16 +143,21 @@ const opened = props.link != null ? decodeSketch(props.link) : null;
 let linked: string | null | undefined = props.link == null ? undefined : opened == null ? null : encodeSketch(opened);
 
 const tool = ref<Stroke['width']>(8);
-const strokes = shallowRef<Stroke[]>(opened?.strokes ?? []);
+const strokes = shallowRef<Stroke[]>(opened?.strokes ?? (props.link == null ? shelf.strokes : []));
 const past = shallowRef<Stroke[][]>([]);
 const draft = shallowRef<Pt[] | null>(null);
-const re = ref<SketchRe>(opened?.re ?? 100);
+const re = ref<SketchRe>(opened?.re ?? (props.link == null ? shelf.re : 100));
 const grid = ref<SketchGrid>(deviceKind === 'desktop' ? 'fine' : 'normal');
 const show = ref<'vort' | 'speed'>('vort');
 const showFlow = ref(false);
 const badLink = ref(props.link != null && opened == null);
 /** 描けなかった理由など */
 const notice = ref('');
+
+watch([strokes, re], () => {
+	shelf.strokes = strokes.value;
+	shelf.re = re.value;
+});
 
 //#region 絵
 
@@ -239,9 +249,10 @@ function halt() {
 }
 
 function toggleRun(ev: MouseEvent) {
-	if (!running.value) void run();
-	// 続けて 2 回押したときに、始めてすぐ止めない
-	else if (ev.detail < 2) halt();
+	// 続けて 2 回押したときに、始めてすぐ止めたり、止めてすぐ始めたりしない
+	if (ev.detail >= 2) return;
+	if (running.value) halt();
+	else void run();
 }
 
 function backToBoard() {
@@ -401,6 +412,8 @@ async function share() {
 	display: flex;
 	justify-content: center;
 	width: 100%;
+	/* 画面の外から動かしたとき、上に貼り付いたヘッダーに隠れないように */
+	scroll-margin: calc(var(--MI-stickyTop, 0px) + 8px) 0 calc(var(--MI-stickyBottom, 0px) + 8px);
 }
 
 .status {

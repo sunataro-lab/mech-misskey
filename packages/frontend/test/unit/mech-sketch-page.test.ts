@@ -27,7 +27,7 @@ import 'intersection-observer';
 const mocks = vi.hoisted(() => ({
 	me: null as { id: string } | null,
 	png: null as { blob: Blob } | Error | null,
-	uploadFile: vi.fn(), post: vi.fn(), alert: vi.fn(), push: vi.fn(), copy: vi.fn(),
+	uploadFile: vi.fn(), post: vi.fn(), alert: vi.fn(), push: vi.fn(), copy: vi.fn(), confirm: vi.fn(),
 	cae: [] as { req: unknown; settle: (r: unknown) => void; cancelled: number }[],
 	cfd: [] as { input: unknown; on: { onInfo: (i: unknown, s: unknown) => void; onFrame: (s: unknown) => void }; settle: (r: string) => void; cancelled: number }[],
 }));
@@ -60,7 +60,7 @@ vi.mock('@/utility/mech-figure-image.js', () => ({
 	},
 }));
 vi.mock('@/utility/copy-to-clipboard.js', () => ({ copyToClipboard: mocks.copy }));
-vi.mock('@/os.js', async importOriginal => ({ ...await importOriginal<object>(), post: mocks.post, alert: mocks.alert }));
+vi.mock('@/os.js', async importOriginal => ({ ...await importOriginal<object>(), post: mocks.post, alert: mocks.alert, confirm: mocks.confirm }));
 vi.mock('@/router.js', async importOriginal => {
 	const original = await importOriginal<{ useRouter: () => object }>();
 	return { ...original, useRouter: () => ({ push: mocks.push, useListener: () => {}, currentRoute: { value: null } }) };
@@ -80,7 +80,7 @@ beforeEach(() => {
 	mocks.me = null;
 	mocks.cae.length = 0;
 	mocks.cfd.length = 0;
-	for (const f of [mocks.uploadFile, mocks.post, mocks.alert, mocks.push, mocks.copy]) f.mockReset();
+	for (const f of [mocks.uploadFile, mocks.post, mocks.alert, mocks.push, mocks.copy, mocks.confirm]) f.mockReset();
 	window.sessionStorage.clear();
 	Element.prototype.scrollIntoView = vi.fn();
 	warnings = [];
@@ -96,7 +96,15 @@ beforeEach(() => {
 	vi.spyOn(SVGElement.prototype, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: BOARD_W, height: BOARD_H, right: BOARD_W, bottom: BOARD_H, x: 0, y: 0, toJSON: () => ({}) });
 });
 
-afterEach(() => {
+afterEach(async () => {
+	cleanup();
+	// 描いた絵はページを離れても残るので、次の試験の前に消す
+	const r = render(XSketch, { global });
+	for (const tab of [T.tabStrength, T.tabFlow]) {
+		await fireEvent.click(button(r.container, tab));
+		await flush();
+		if (!button(r.container, T.clear).disabled) await fireEvent.click(button(r.container, T.clear));
+	}
 	cleanup();
 	vi.restoreAllMocks();
 	expect(warnings).toEqual([]);
@@ -229,6 +237,13 @@ describe('強度', () => {
 		expect(status(r.container)).toBe(T.problems.noHold);
 	});
 
+	test('ページが作り直されても、描いた形が残る', async () => {
+		const a = await drawn();
+		a.unmount();
+		const b = render(XSketch, { global });
+		expect(button(b.container, T.test).disabled).toBe(false);
+	});
+
 	test('キーボードだけで輪郭を描ける', async () => {
 		const r = render(XSketch, { global });
 		const el = board(r.container);
@@ -283,6 +298,22 @@ describe('強度', () => {
 		await flush();
 		expect(thickness()).toBe('9');
 		expect(window.sessionStorage.getItem(CAE_HANDOFF_KEY)).toBeNull();
+		// 直した形があれば、確かめてから替える
+		const again = async (canceled: boolean) => {
+			mocks.confirm.mockResolvedValue({ canceled });
+			await r.rerender({ on: false });
+			put(11);
+			await r.rerender({ on: true });
+			await flush();
+		};
+		const input = [...r.container.querySelectorAll('input')].find(e => e.value === '9')!;
+		await fireEvent.update(input, '33');
+		await vi.waitFor(() => expect(thickness()).toBe('33'));
+		await again(true);
+		expect(mocks.confirm).toHaveBeenCalledTimes(1);
+		expect(thickness()).toBe('33');
+		await again(false);
+		expect(thickness()).toBe('11');
 	});
 
 	test('CAE へ渡す。ログインしていれば、ファイルを付けてノートで共有する', async () => {
@@ -388,6 +419,25 @@ describe('風洞', () => {
 		expect(r.emitted().leaveLink).toHaveLength(1);
 		await draw(r.container, [[40, 90], [100, 120]]);
 		expect(r.emitted().leaveLink).toHaveLength(1);
+	});
+
+	test('直したあとにページが作り直されても、描いた絵が残る。リンクを開けばリンクの絵になる', async () => {
+		mocks.me = { id: 'me' };
+		const a = await opened();
+		await draw(a.container, [[40, 40], [100, 120]]);
+		a.unmount();
+		const shared = async (props: object) => {
+			const r = render(XSketch, { props, global });
+			if (!('s' in props)) await fireEvent.click(button(r.container, T.tabFlow));
+			await flush();
+			await fireEvent.click(button(r.container, i18n.ts.shareWithNote));
+			await flush();
+			const text = mocks.post.mock.lastCall![0].initialText as string;
+			r.unmount();
+			return decodeSketch(/\?s=(\S+)/.exec(text)![1]);
+		};
+		expect((await shared({}))!.strokes).toEqual([...flowSample('fish'), { width: 8, points: [[40, 40], [100, 120]] }]);
+		expect((await shared({ s: encodeSketch({ strokes: flowSample('car'), re: 50 }) }))!.strokes).toEqual(flowSample('car'));
 	});
 
 	test('読めないリンクの知らせは、自分で描くと消える', async () => {

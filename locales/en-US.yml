@@ -4151,6 +4151,7 @@ _mech:
     heatBcLimit: "The thermal condition was not applied. Up to {max} thermal conditions"
     saveTooSmall: "These values are too small, so the file could not be opened again. Set them to {min} mm or more: {names}"
     saveInvalid: "Some values are out of range, so the file could not be opened again. Check the values in the fields"
+    handoffConfirm: "Discard the current shape and conditions and open the new shape?"
   _caeFile:
     view: "Open and solve"
     close: "Close"
@@ -7702,7 +7703,7 @@ _mech:
     restoreKept: "Swap with my previous rocket"
     missions: "Challenges"
     free: "Free flight"
-    freeNote: "Your best altitude is saved for each engine type"
+    freeNote: "Your best altitude is saved for each engine class"
     solved: "Cleared"
     starred: "★ Cleared"
     missed: "Goal not met"
@@ -7710,7 +7711,7 @@ _mech:
     ruleBad: "Not met"
     _mission:
       exact: "Exactly 100 m"
-      margin: "High at 1.5 calibers"
+      margin: "High with a 1.5 cal static margin"
       small: "High on a small engine"
       payload: "Heavy payload"
       landing: "Land on target"
@@ -7775,7 +7776,7 @@ _mech:
       parabola: "Parabola"
     finCount: "Number of fins"
     finCountValue: "{n} fins"
-    engineClass: "Engine type"
+    engineClass: "Engine class"
     engineName: "{v} engine"
     engineFacts: "Total impulse {i} N·s, average thrust {f} N, peak thrust {p} N, burn time {t} s, propellant {m} g"
     _param:

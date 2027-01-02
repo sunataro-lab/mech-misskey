@@ -55,7 +55,7 @@ export type RocketFlight = {
 	railExit: FlightPoint | null;
 	burnout: FlightPoint | null;
 	ejection: FlightPoint | null;
-	/** 頂点より前にパラシュートが開いた */
+	/** 頂点より前にパラシュートが開き、開かなければあと 1 m 以上上がれた（抗力は無しとした目安） */
 	early: boolean;
 	landing: FlightPoint;
 	/** パラシュートが開く前に地面に着いた */

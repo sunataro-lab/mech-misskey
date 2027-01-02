@@ -10,7 +10,7 @@ import { ENGINE_CLASSES } from '@/utility/model-rocket.js';
 import { decodeRocket } from '@/utility/model-rocket-link.js';
 import { ROCKET_MISSIONS } from '@/utility/model-rocket-missions.js';
 
-/** エンジンの級ごとの最高高度 [m] と、その設計（model-rocket-link.ts の文字） */
+/** エンジンの型ごとの最高高度 [m] と、その設計（model-rocket-link.ts の文字） */
 export type RocketBest = { value: number; rocket: string };
 export type RocketBests = Partial<Record<EngineClass, RocketBest>>;
 

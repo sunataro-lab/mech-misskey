@@ -40,7 +40,7 @@ export const ROCKET_MISSIONS: readonly RocketMission[] = [
 	{ key: 'margin', rules: [{ kind: 'heightMin', min: 270 }, { kind: 'marginRange', min: 1.4, max: 1.6 }, { kind: 'engine', engine: 'B' }, ...COMMON], star: { kind: 'heightMin', min: 310 } },
 	{ key: 'small', rules: [{ kind: 'heightMin', min: 130 }, { kind: 'marginMin', min: 1 }, { kind: 'engine', engine: 'A' }, ...COMMON], star: { kind: 'heightMin', min: 150 } },
 	{ key: 'payload', rules: [{ kind: 'heightMin', min: 200 }, { kind: 'diameterMin', min: 40 }, { kind: 'ballastMin', min: 50 }, { kind: 'marginMin', min: 1 }, { kind: 'engine', engine: 'C' }, ...COMMON], star: { kind: 'heightMin', min: 240 } },
-	{ key: 'landing', rules: [{ kind: 'landNear', target: 150, within: 5 }, { kind: 'tiltMin', min: 15 }, { kind: 'marginMin', min: 1 }, ...COMMON], star: { kind: 'landNear', target: 150, within: 1 } },
+	{ key: 'landing', rules: [{ kind: 'landNear', target: 200, within: 5 }, { kind: 'tiltMin', min: 15 }, { kind: 'marginMin', min: 1 }, { kind: 'engine', engine: 'B' }, ...COMMON], star: { kind: 'landNear', target: 200, within: 1 } },
 	{ key: 'eject', rules: [{ kind: 'ejectMax', max: 5 }, { kind: 'heightMin', min: 300 }, { kind: 'marginMin', min: 1 }, { kind: 'engine', engine: 'C' }, ...COMMON], star: { kind: 'ejectMax', max: 1 } },
 ];
 

@@ -27,7 +27,7 @@ const ANSWERS: Record<RocketMission['key'], Partial<RocketDesign>> = {
 	margin: { tilt: 0, diameter: 20, bodyLength: 180, noseLength: 40, finRoot: 25, finTip: 15, finSpan: 29, finSweep: 30, delay: 6 },
 	small: { engine: 'A', tilt: 0, diameter: 20, bodyLength: 160, noseLength: 30, finRoot: 20, finTip: 10, finSpan: 25, finSweep: 20, delay: 5 },
 	payload: { engine: 'C', tilt: 0, diameter: 40, ballast: 50, bodyLength: 150, noseLength: 40, finRoot: 25, finTip: 12, finSpan: 35, finSweep: 25, delay: 5 },
-	landing: { tilt: 24 },
+	landing: { tilt: 27, delay: 7 },
 	eject: { engine: 'C', tilt: 0, ballast: 20, bodyLength: 400, delay: 6 },
 };
 
@@ -48,6 +48,13 @@ describe('お題', () => {
 		// 刻みを半分にしても合格のまま
 		expect(judgeMission(mission, launch(ANSWERS[key], ROCKET_FLIGHT.dt / 2)).star).toBe(true);
 		expect(judgeMission(mission, launch())).toMatchObject({ solved: false, star: false });
+	});
+
+	test('着地のお題は、初めの機体の傾きかエンジンだけを変えても解けない', () => {
+		const mission = ROCKET_MISSIONS.find(m => m.key === 'landing')!;
+		for (const engine of ENGINE_CLASSES) {
+			for (let tilt = 0; tilt <= ROCKET_PARAMS.tilt.max; tilt++) expect(judgeMission(mission, launch({ engine, tilt })).solved, `${engine} ${tilt}`).toBe(false);
+		}
 	});
 
 	test('抗力係数を自分で決めた打ち上げと、まっすぐ飛ばない機体は合格にしない', () => {

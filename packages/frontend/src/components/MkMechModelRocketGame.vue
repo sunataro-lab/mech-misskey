@@ -45,7 +45,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<div :class="$style.buttons">
 			<!-- 打ち上げると「結果を見る」に替わる。ボタンを作り直すと焦点が消えるので、同じボタンの中身だけを替える -->
-			<MkButton :primary="!playing" :gradate="!playing" large rounded type="button" :disabled="build == null && !playing" @keydown.enter.stop @click="launchOrSkip">
+			<MkButton :primary="!playing" :gradate="!playing" large rounded type="button" :disabled="build == null && !playing" @keydown.enter.stop="(ev: KeyboardEvent) => { if (ev.repeat) ev.preventDefault(); }" @click="launchOrSkip">
 				<template v-if="playing"><i class="ti ti-player-skip-forward"></i> {{ i18n.ts._mech._modelRocket.skip }}</template>
 				<template v-else><i class="ti ti-rocket"></i> {{ shown == null ? i18n.ts._mech._modelRocket.launch : i18n.ts._mech._modelRocket.again }}</template>
 			</MkButton>
@@ -289,7 +289,7 @@ function undo() {
 }
 
 function chooseMission(m: number | null) {
-	if (playing.value) return;
+	if (playing.value || m === mission.value) return;
 	mission.value = m;
 	clearFlight();
 	save();
@@ -337,6 +337,8 @@ function remember(key: typeof SOLVED_KEY | typeof STAR_KEY, name: string): strin
 function openBest(rocket: string) {
 	const setup = decodeRocket(rocket);
 	if (setup == null || playing.value) return;
+	// いまの機体のままなら、結果を古いものにしない
+	if (sameRocket(setup.design, design.value) && setup.mission === mission.value) return;
 	if (!sameRocket(setup.design, design.value)) {
 		pushUndo();
 		settle();
@@ -433,9 +435,10 @@ function frame(at: number) {
 }
 
 function launchOrSkip(ev: MouseEvent) {
-	if (!playing.value) launch();
-	// 続けて 2 回押したときに、始めてすぐ結果に進まない
-	else if (ev.detail < 2) skip();
+	// 続けて 2 回押したときに、始めてすぐ結果に進んだり、結果のあとすぐ打ち上げたりしない
+	if (ev.detail >= 2) return;
+	if (playing.value) skip();
+	else launch();
 }
 
 function skip() {
