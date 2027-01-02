@@ -123,6 +123,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						:emojiUrls="appearNote.emojis"
 						:class="$style.poll"
 					/>
+					<MkMechQuizAnswer v-if="quiz" :note="appearNote" :choices="$appearNote.pollChoices" :quiz="quiz"/>
 					<div v-if="isEnabledUrlPreview">
 						<MkUrlPreview v-for="url in urls" :key="url" :url="url" :compact="true" :detail="true" style="margin-top: 6px;"/>
 					</div>
@@ -253,6 +254,7 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import number from '@/filters/number.js';
 import { DI } from '@/di.js';
 import type { Keymap } from '@/utility/hotkey.js';
+import { MkMechQuizAnswer, noteQuiz } from '@/utility/mech-quiz.js';
 
 // コンポーネント外部の依存関係
 import MkNoteSub from '@/components/MkNoteSub.vue';
@@ -331,6 +333,9 @@ const {
 provide(DI.mfmEmojiReactCallback, reactViaMfmEmoji);
 // Mech-Misskey: $[sandglass.posted …] の数え始め（mech.2）
 provide(DI.mfmNoteCreatedAt, computed(() => toValue(appearNote).createdAt));
+
+// Mech-Misskey: クイズの正解と解説。投票と答えのリンクがあるノートにだけ出す
+const quiz = noteQuiz(appearNote);
 
 // MkNoteDetailed固有
 const tab = ref(props.initialTab);

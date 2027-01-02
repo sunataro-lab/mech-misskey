@@ -14,6 +14,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<XMechHitokotoList v-if="isHitokotoListShown"/>
 		<!-- Mech-Misskey: 留守のあいだのまとめ -->
 		<XMechCatchup v-if="mechCatchup != null" :summary="mechCatchup"/>
+		<!-- Mech-Misskey: 蒸気機関の日（4 月 1 日だけ） -->
+		<XMechSteam v-if="isSteamShown" @off="turnOffSteam"/>
 		<MkStreamingNotesTimeline
 			ref="tlComponent"
 			:key="src + withRenotes + withReplies + onlyFiles + withSensitive"
@@ -25,6 +27,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:withSensitive="withSensitive"
 			:onlyFiles="onlyFiles"
 			:sound="true"
+			:hold="isSteamShown && steamHalted"
 		/>
 	</div>
 </PageWithHeader>
@@ -51,12 +54,17 @@ import { availableBasicTimelines, hasWithReplies, isAvailableBasicTimeline, isBa
 import { prefer } from '@/preferences.js';
 import { useMechCatchup } from '@/composables/use-mech-catchup.js';
 import { isHitokotoListShown } from '@/utility/mech-hitokoto.js';
+import { useMechSteam } from '@/composables/use-mech-steam.js';
+import { steamHalted } from '@/utility/mech-steam.js';
 
 // Mech-Misskey: 留守のあいだのまとめ。出すものがあるときだけ部品を読む
 const XMechCatchup = defineAsyncComponent(() => import('@/components/MkMechCatchup.vue'));
 const mechCatchup = useMechCatchup();
 // Mech-Misskey: 24 時間のひとこと
 const XMechHitokotoList = defineAsyncComponent(() => import('@/components/MkMechHitokotoList.vue'));
+// Mech-Misskey: 蒸気機関の日。部品は出す日だけ読む
+const XMechSteam = defineAsyncComponent(() => import('@/components/MkMechSteam.vue'));
+const { shown: isSteamShown, turnOff: turnOffSteam } = useMechSteam();
 
 const tlComponent = useTemplateRef('tlComponent');
 
@@ -258,6 +266,9 @@ const headerActions = computed<PageHeaderItem[]>(() => {
 				text: i18n.ts.showFixedPostForm,
 				ref: showFixedPostForm,
 			});
+
+			// Mech-Misskey: ひとり 1 件のタイムライン
+			if ($i) menuItems.push({ type: 'divider' }, { type: 'link', icon: 'ti ti-user-star', text: i18n.ts._mech._latest.menu, to: '/mech-latest' });
 
 			os.popupMenu(menuItems, ev.currentTarget ?? ev.target);
 		},

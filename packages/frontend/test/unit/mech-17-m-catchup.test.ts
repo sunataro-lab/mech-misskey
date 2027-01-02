@@ -181,6 +181,8 @@ describe('見張り', () => {
 	let c: typeof Catchup;
 	let visibility: 'visible' | 'hidden' = 'visible';
 	let registry: number | null = null;
+	/** 期限つきワードミュートで足される語 */
+	let timed: { soft: string[][]; hard: string[][] } = { soft: [], hard: [] };
 	/** サーバーで消えたか、見えなくなったノート */
 	let gone: string[] = [];
 	const me = { ...user('me'), mutedWords: [['muted']], hardMutedWords: [['hard']] } as never;
@@ -203,6 +205,7 @@ describe('見張り', () => {
 		visibility = 'visible';
 		registry = null;
 		gone = [];
+		timed = { soft: [], hard: [] };
 		vi.spyOn(window.document, 'visibilityState', 'get').mockImplementation(() => visibility);
 		api.mockReset();
 		api.mockImplementation(async (endpoint: string, params: any) => {
@@ -221,6 +224,7 @@ describe('見張り', () => {
 				default: throw new Error(`unexpected: ${endpoint}`);
 			}
 		});
+		vi.doMock('@/utility/mech-timed-mute.js', () => ({ mutedWordsWithTimed: (base: string[][], kind: 'soft' | 'hard') => [...base, ...timed[kind]] }));
 		vi.doMock('@/utility/misskey-api.js', () => ({ misskeyApi: api }));
 		vi.doMock('@/i.js', () => ({ $i: { id: 'me' } }));
 		c = await import('@/utility/mech-catchup.js');
@@ -230,6 +234,7 @@ describe('見張り', () => {
 		vi.clearAllTimers();
 		vi.useRealTimers();
 		vi.restoreAllMocks();
+		vi.doUnmock('@/utility/mech-timed-mute.js');
 		vi.doUnmock('@/utility/misskey-api.js');
 		vi.doUnmock('@/i.js');
 		localStorage.clear();
@@ -265,6 +270,18 @@ describe('見張り', () => {
 		expect(api.mock.calls.length).toBeLessThanOrEqual(10);
 		// ほかのアカウントの記録は変えない
 		expect(JSON.parse(localStorage.getItem('miux:mechLastSeen')!).other).toEqual({ seen: 1 });
+	});
+
+	test.each(['soft', 'hard'] as const)('期限つきワードミュート（%s）の語のノートも選ばない', async kind => {
+		setSeen(NOW - 4 * DAY);
+		timed[kind] = [['timed']];
+		const works = api.getMockImplementation()!;
+		api.mockImplementation(async (endpoint: string, params: any) => endpoint === 'notes/timeline' && params.untilId == null
+			? [note(NOW - HOUR), note(NOW - 2 * HOUR, { text: 'timed', reactions: { '👍': 9 } })]
+			: works(endpoint, params));
+		c.startCatchup(me);
+		await settle();
+		expect(c.summary.value!.notes.map(n => n.note.text)).toEqual(['hello']);
 	});
 
 	test('ほかの端末で使っていたら出さない', async () => {

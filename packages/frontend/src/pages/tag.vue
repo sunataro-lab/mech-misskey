@@ -30,10 +30,13 @@ import { store } from '@/store.js';
 import * as os from '@/os.js';
 import { genEmbedCode } from '@/utility/get-embed-code.js';
 import { Paginator } from '@/utility/paginator.js';
+import { useRouter } from '@/router.js';
 
 const props = defineProps<{
 	tag: string;
 }>();
+
+const router = useRouter();
 
 const paginator = markRaw(new Paginator('notes/search-by-tag', {
 	limit: 10,
@@ -60,6 +63,12 @@ const headerActions = computed<PageHeaderItem[]>(() => [{
 			icon: 'ti ti-code',
 			action: () => {
 				genEmbedCode('tags', props.tag);
+			},
+		}, { // Mech-Misskey: 実況モード（タグのノートを字幕のように流すページ）
+			text: i18n.ts._mech._live.title,
+			icon: 'ti ti-broadcast',
+			action: () => {
+				router.pushByPath(`/mech-live?tag=${encodeURIComponent(props.tag)}`);
 			},
 		}], ev.currentTarget ?? ev.target);
 	},

@@ -14,7 +14,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 
 	<div v-else ref="rootEl">
-		<div v-if="paginator.queuedAheadItemsCount.value > 0" :class="$style.new">
+		<!-- Mech-Misskey: 溜めている間（hold）は出さない -->
+		<div v-if="paginator.queuedAheadItemsCount.value > 0 && !hold" :class="$style.new">
 			<div :class="$style.newBg1"></div>
 			<div :class="$style.newBg2"></div>
 			<button class="_button" :class="$style.newButton" @click="releaseQueue()"><i class="ti ti-circle-arrow-up"></i> {{ i18n.ts.newNote }}</button>
@@ -91,6 +92,7 @@ const props = withDefaults(defineProps<{
 	withReplies?: boolean;
 	withSensitive?: boolean;
 	onlyFiles?: boolean;
+	hold?: boolean; // Mech-Misskey: 新着を出さずに溜めておく（蒸気機関の日。タイムラインのページだけが渡す）
 }>(), {
 	withRenotes: true,
 	withReplies: false,
@@ -98,6 +100,7 @@ const props = withDefaults(defineProps<{
 	onlyFiles: false,
 	sound: false,
 	customSound: null,
+	hold: false, // Mech-Misskey
 });
 
 provide('inTimeline', true);
@@ -206,7 +209,7 @@ function isTop() {
 let scrollContainer: HTMLElement | null = null;
 
 function onScrollContainerScroll() {
-	if (isTop()) {
+	if (isTop() && !props.hold) { // Mech-Misskey: hold
 		paginator.releaseQueue();
 	}
 }
@@ -240,6 +243,18 @@ watch(visibility, () => {
 	}
 });
 
+// Mech-Misskey: 溜めるのをやめたら、先頭を見ているときはそのまま出す
+watch(() => props.hold, () => {
+	if (!props.hold && !isPausingUpdate && isTop()) {
+		paginator.releaseQueue();
+	}
+});
+
+// Mech-Misskey: 読み込んでいる間に hold が変わることがあるので、溜めるかどうかは応答が来たときに決める
+function holdable({ toQueue }: { toQueue: boolean }) {
+	return { get toQueue() { return toQueue || props.hold; } };
+}
+
 let adInsertionCounter = 0;
 
 const MIN_POLLING_INTERVAL = 1000 * 10;
@@ -252,18 +267,18 @@ const POLLING_INTERVAL =
 if (!store.s.realtimeMode) {
 	// TODO: 先頭のノートの作成日時が1日以上前であれば流速が遅いTLと見做してインターバルを通常より延ばす
 	useInterval(async () => {
-		paginator.fetchNewer({
+		paginator.fetchNewer(holdable({ // Mech-Misskey: holdable で包む
 			toQueue: !isTop() || isPausingUpdate,
-		});
+		}));
 	}, POLLING_INTERVAL, {
 		immediate: false,
 		afterMounted: true,
 	});
 
 	useGlobalEvent('notePosted', (note) => {
-		paginator.fetchNewer({
+		paginator.fetchNewer(holdable({ // Mech-Misskey: holdable で包む
 			toQueue: !isTop() || isPausingUpdate,
-		});
+		}));
 	});
 }
 
@@ -278,6 +293,7 @@ useGlobalEvent('noteRemovedFromAntenna', (antennaId, noteId) => {
 });
 
 function releaseQueue() {
+	if (props.hold) return; // Mech-Misskey: hold
 	paginator.releaseQueue();
 	scrollToTop(rootEl.value!);
 }
@@ -289,13 +305,13 @@ function prepend(note: Misskey.entities.Note & MisskeyEntity) {
 		note._shouldInsertAd_ = true;
 	}
 
-	if (isTop() && !isPausingUpdate) {
+	if (isTop() && !isPausingUpdate && !props.hold) { // Mech-Misskey: hold
 		paginator.prepend(note);
 	} else {
 		paginator.enqueue(note);
 	}
 
-	if (props.sound) {
+	if (props.sound && !props.hold) { // Mech-Misskey: hold
 		if (props.customSound) {
 			sound.playMisskeySfxFile(props.customSound);
 		} else {

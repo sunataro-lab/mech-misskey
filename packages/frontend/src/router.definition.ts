@@ -744,6 +744,30 @@ export const ROUTE_DEF = [{
 	},
 	loginRequired: false,
 }, {
+	// Mech-Misskey: フォローの整理（一覧は開いている間だけ持つ）
+	path: '/mech-following',
+	component: page(() => import('@/pages/mech-following.vue')),
+	loginRequired: true,
+}, {
+	// Mech-Misskey: ひとり 1 件のタイムライン（ホームのノートから画面で選ぶ）
+	path: '/mech-latest',
+	component: page(() => import('@/pages/mech-latest.vue')),
+	loginRequired: true,
+}, {
+	// Mech-Misskey: クイズの答え（中身はアドレスの # のうしろだけ。サーバーには送らない）
+	path: '/mech-quiz',
+	component: page(() => import('@/pages/mech-quiz.vue')),
+	hash: 'data',
+	loginRequired: false,
+}, {
+	// Mech-Misskey: 実況モード（?tag=…。タグの付いたノートを字幕のように流す）
+	path: '/mech-live',
+	component: page(() => import('@/pages/mech-live.vue')),
+	query: {
+		tag: 'tag',
+	},
+	loginRequired: false,
+}, {
 	// Mech-Misskey: 描いて試すページ（描いた形の強度試験と、描いた絵の風洞。?s=… は共有された風洞の絵。計算は押してから画面の Web Worker で。共有はリンクかノートで）
 	path: '/mech-sketch',
 	component: page(() => import('@/pages/mech-sketch.vue')),

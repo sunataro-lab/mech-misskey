@@ -29657,6 +29657,740 @@ export interface Locale extends ILocale {
              */
             "showMark": string;
         };
+        "_steam": {
+            /**
+             * 蒸気機関の日
+             */
+            "title": string;
+            /**
+             * 蒸気の圧力
+             */
+            "pressure": string;
+            /**
+             * 4 月 1 日だけの遊びです。圧力がなくなると新しいノートが止まるので、ときどき石炭をくべてください
+             */
+            "running": string;
+            /**
+             * 圧力がなくなり、新しいノートが止まっています。石炭をくべると、たまったノートが流れます
+             */
+            "halted": string;
+            /**
+             * 投稿しました。石炭をくべるとタイムラインに流れます
+             */
+            "posted": string;
+            /**
+             * 石炭をくべる
+             */
+            "shovel": string;
+            /**
+             * 今日はこの端末で使わない
+             */
+            "turnOff": string;
+        };
+        "_timedMute": {
+            /**
+             * 期限つきワードミュート
+             */
+            "title": string;
+            /**
+             * 期限を過ぎると、自動でミュートが解除されます。このサーバーのWebの画面だけで有効です。ほかのアプリと、プッシュ通知の文には反映されません。すでに表示されているノートには、リロードするまで反映されないことがあります。
+             */
+            "description": string;
+            /**
+             * スペースで区切るとAND指定になります。1 件 {n} 文字まで。
+             */
+            "wordsCaption": ParameterizedString<"n">;
+            /**
+             * ハードワードミュートにする
+             */
+            "hard": string;
+            /**
+             * オフのときは、ノートを最小化します。オンにすると、ノートは完全に表示されなくなります。オンでも通知は届きますが、通知に出るノートの文は隠れます。
+             */
+            "hardCaption": string;
+            /**
+             * ミュート中のワード
+             */
+            "active": string;
+            /**
+             * 期限が切れてから 7 日間表示されます。
+             */
+            "expiredCaption": string;
+            /**
+             * 延長
+             */
+            "extend": string;
+            /**
+             * 今の期限から延長
+             */
+            "extendFromCurrent": string;
+            /**
+             * もう一度使う
+             */
+            "reuse": string;
+            /**
+             * 現在より後の日時を指定してください。
+             */
+            "mustBeFuture": string;
+            /**
+             * {n} 文字以内で入力してください。
+             */
+            "tooLong": ParameterizedString<"n">;
+            /**
+             * 期限つきワードミュートは {n} 件までです。
+             */
+            "tooMany": ParameterizedString<"n">;
+            /**
+             * 同じワードがすでにあります。期限を変えるときは、一覧の「延長」から変更してください。
+             */
+            "exists": string;
+            /**
+             * このワードは、ほかの端末ですでに削除されています。
+             */
+            "gone": string;
+            /**
+             * 保存されている設定を読み取れませんでした。ほかのワードが消えるのを防ぐため、変更は保存されません。
+             */
+            "broken": string;
+            /**
+             * 新しいバージョンで保存された設定のため、変更できません。リロードしてからもう一度お試しください。
+             */
+            "newer": string;
+            /**
+             * ほかの端末での変更と重なり、保存できませんでした。もう一度お試しください。
+             */
+            "lost": string;
+            /**
+             * 保存しましたが、結果を確認できませんでした。リロードして一覧を確認してください。
+             */
+            "unverified": string;
+            /**
+             * サーバーと通信できませんでした。しばらく時間を置いてから再度お試しください。
+             */
+            "failed": string;
+        };
+        "_following": {
+            /**
+             * フォローの整理
+             */
+            "title": string;
+            /**
+             * フォローしている人を、最後のノートが古い順などで並べて見直せます。読み込んだ一覧は保存しません。
+             */
+            "description": string;
+            /**
+             * 読み込む
+             */
+            "start": string;
+            /**
+             * ここまでで見る
+             */
+            "stopHere": string;
+            /**
+             * 続きを読み込む
+             */
+            "resume": string;
+            /**
+             * 最初から読み込む
+             */
+            "restart": string;
+            /**
+             * {total} 人のうち {n} 人を読み込みました
+             */
+            "progress": ParameterizedString<"total" | "n">;
+            /**
+             * フォローしている {n} 人を読み込みました
+             */
+            "loaded": ParameterizedString<"n">;
+            /**
+             * {n} 人まで読み込みました。それより前にフォローした人は、まだ含まれていません
+             */
+            "partial": ParameterizedString<"n">;
+            /**
+             * 上限の {n} 人まで読み込みました。それより前にフォローした人は表示できません
+             */
+            "capped": ParameterizedString<"n">;
+            /**
+             * 途中で読み込めなくなりました。読み込めた人だけを表示しています。
+             */
+            "failed": string;
+            /**
+             * 読み込めませんでした。
+             */
+            "failedFirst": string;
+            /**
+             * 最後のノート
+             */
+            "lastNote": string;
+            /**
+             * フォローした日
+             */
+            "followedAt": string;
+            /**
+             * 最後のノートが古い順
+             */
+            "sortOldest": string;
+            /**
+             * 最後のノートが新しい順
+             */
+            "sortNewest": string;
+            /**
+             * フォローした日が古い順
+             */
+            "sortFollowed": string;
+            /**
+             * {n} 日より前
+             */
+            "olderThan": ParameterizedString<"n">;
+            /**
+             * フォローされていない人だけを表示
+             */
+            "notFollowedOnly": string;
+            /**
+             * 最後のノートは、このサーバーに届いた日時です。リノートも含みます。リモートユーザーは、実際の日時と違うことがあります。
+             */
+            "scope": string;
+            /**
+             * ノートあり（{n} 人）
+             */
+            "dated": ParameterizedString<"n">;
+            /**
+             * 届いたノートがありません（{n} 人）
+             */
+            "undated": ParameterizedString<"n">;
+            /**
+             * フォローは承認制です
+             */
+            "locked": string;
+            /**
+             * もう一度フォローするには、相手の承認が必要です。
+             */
+            "lockedConfirm": string;
+            /**
+             * {name}のフォローを解除
+             */
+            "unfollowUser": ParameterizedString<"name">;
+            /**
+             * 解除済み
+             */
+            "unfollowed": string;
+            /**
+             * 1 時間に解除できる人数の上限に達しました。{n} 分ほど待ってから、もう一度お試しください。
+             */
+            "limited": ParameterizedString<"n">;
+            /**
+             * フォローを解除できませんでした。時間をおいて、もう一度お試しください。
+             */
+            "unfollowFailed": string;
+        };
+        "_latest": {
+            /**
+             * ひとり 1 件の TL
+             */
+            "title": string;
+            /**
+             * ひとり 1 件の TL
+             */
+            "menu": string;
+            /**
+             * ホームのノートから、1 人につき 1 件だけを表示します。自動では更新されません。
+             */
+            "description": string;
+            /**
+             * 読み込み中: {n} 件
+             */
+            "progress": ParameterizedString<"n">;
+            /**
+             * 直近 {n} 件から {m} 人
+             */
+            "summary": ParameterizedString<"n" | "m">;
+            /**
+             * 続きを読み込む
+             */
+            "readMore": string;
+            /**
+             * 読み込めませんでした。
+             */
+            "failed": string;
+            /**
+             * 読み込めるのは {n} 件までです
+             */
+            "limit": ParameterizedString<"n">;
+        };
+        "_quiz": {
+            /**
+             * クイズ
+             */
+            "title": string;
+            /**
+             * 問題
+             */
+            "question": string;
+            /**
+             * 選択肢と正解
+             */
+            "choices": string;
+            /**
+             * 正解
+             */
+            "correct": string;
+            /**
+             * 解説（任意）
+             */
+            "explanation": string;
+            /**
+             * 答えと解説
+             */
+            "linkLabel": string;
+            /**
+             * クイズの答え
+             */
+            "answer": string;
+            /**
+             * 答えを見る
+             */
+            "showAnswer": string;
+            /**
+             * 正解です
+             */
+            "right": string;
+            /**
+             * 不正解です
+             */
+            "wrong": string;
+            /**
+             * 答えを表示しました
+             */
+            "opened": string;
+            /**
+             * 正解: {n} 番目の選択肢
+             */
+            "correctChoice": ParameterizedString<"n">;
+            /**
+             * 解説に、ミュートしているワードが含まれています
+             */
+            "mutedExplanation": string;
+            /**
+             * 解説を見る
+             */
+            "showExplanation": string;
+            /**
+             * 残り {n} 文字
+             */
+            "charsLeft": ParameterizedString<"n">;
+            /**
+             * 残り {n} 行
+             */
+            "linesLeft": ParameterizedString<"n">;
+            /**
+             * 選択肢 {n} を正解にする
+             */
+            "markCorrect": ParameterizedString<"n">;
+            /**
+             * 選択肢 {n} を削除
+             */
+            "removeChoice": ParameterizedString<"n">;
+            /**
+             * 投稿フォームに入れる
+             */
+            "insert": string;
+            /**
+             * 正解と解説は、リンクの中身を調べれば選ぶ前でも見えます。ノートを消しても、リンクを保存した人は、答えのページを開けます。選択肢を変えるときは、もう一度「クイズ」を開いてください
+             */
+            "notice": string;
+            /**
+             * 問題を入力してください
+             */
+            "noQuestion": string;
+            /**
+             * 長すぎて選択肢が折りたたまれます。問題か解説を短くしてください
+             */
+            "tooLong": string;
+            /**
+             * 行が多すぎて選択肢が折りたたまれます。問題の改行を減らしてください
+             */
+            "tooManyLines": string;
+            /**
+             * 選択肢が折りたたまれます。問題の拡大表示や URL を減らしてください
+             */
+            "collapsed": string;
+            /**
+             * 空の選択肢があります
+             */
+            "emptyChoice": string;
+            /**
+             * 選択肢は {n} 文字までです
+             */
+            "longChoice": ParameterizedString<"n">;
+            /**
+             * 同じ選択肢があります
+             */
+            "sameChoice": string;
+            /**
+             * 正解を選んでください
+             */
+            "noCorrect": string;
+            /**
+             * 解説が長すぎます
+             */
+            "longExplanation": string;
+            /**
+             * 期限が正しくないか、過ぎています
+             */
+            "badDeadline": string;
+            /**
+             * リンクを作った人が書いた文です。このサーバーからのお知らせではありません
+             */
+            "pageWarning": string;
+            /**
+             * 問題と選択肢は、リンクのあったノートにあります
+             */
+            "pageHint": string;
+            /**
+             * リンクに答えが入っていません
+             */
+            "errorEmpty": string;
+            /**
+             * リンクが長すぎるため、表示できません
+             */
+            "errorTooLong": string;
+            /**
+             * このリンクの形式には対応していません
+             */
+            "errorVersion": string;
+            /**
+             * リンクが壊れているため、表示できません
+             */
+            "errorBroken": string;
+            /**
+             * 選択肢は {n} 個までです
+             */
+            "tooManyChoices": ParameterizedString<"n">;
+            /**
+             * アンケートがないため、クイズとして表示されません
+             */
+            "postNoPoll": string;
+            /**
+             * アンケートが複数回答可になっているため、選んでも正解かどうかが表示されません
+             */
+            "postMultiple": string;
+            /**
+             * 正解は {n} 番目の選択肢ですが、アンケートにその選択肢がないため、クイズとして表示されません
+             */
+            "postNoChoice": ParameterizedString<"n">;
+            /**
+             * アンケートの選択肢が、クイズを入れたときから変わっています。このまま投稿すると、正解は {n} 番目の「{choice}」になります
+             */
+            "postChanged": ParameterizedString<"n" | "choice">;
+            /**
+             * 直すときは、「工学の道具」の「クイズ」をもう一度開いてください
+             */
+            "postFix": string;
+        };
+        "_live": {
+            /**
+             * 実況モード
+             */
+            "title": string;
+            /**
+             * ハッシュタグの付いたノートを、字幕のように流します
+             */
+            "description": string;
+            /**
+             * ハッシュタグ
+             */
+            "tag": string;
+            /**
+             * 例: 実況
+             */
+            "tagPlaceholder": string;
+            /**
+             * 流れているノート
+             */
+            "stage": string;
+            /**
+             * 新しいノートを待っています
+             */
+            "waiting": string;
+            /**
+             * 流れるのは、このサーバーに届いたノートだけです
+             */
+            "onlyArrived": string;
+            /**
+             * 公開範囲が「パブリック」と「ホーム」のノートだけを流します。内容を隠したノート、センシティブなファイルがあるノート、ワードミュートに当たるノート、「コンテンツの表示にログインを必須にする」をオンにしている人のノートは流しません
+             */
+            "onlyPublic": string;
+            /**
+             * リアルタイムモードがオフでも、このページを開いている間はサーバーに接続します
+             */
+            "connects": string;
+            /**
+             * アニメーションを減らす設定のため、流さずに一覧で表示しています
+             */
+            "reduced": string;
+            /**
+             * 一時停止
+             */
+            "pause": string;
+            /**
+             * 再開
+             */
+            "resume": string;
+            /**
+             * ほか {n} 件
+             */
+            "others": ParameterizedString<"n">;
+            /**
+             * 流れなかったノート
+             */
+            "othersTitle": string;
+            /**
+             * 黒
+             */
+            "black": string;
+            /**
+             * 緑
+             */
+            "green": string;
+            /**
+             * 全画面
+             */
+            "fullscreen": string;
+            /**
+             * 全画面を終了
+             */
+            "exitFullscreen": string;
+            /**
+             * #{tag} を付けて投稿
+             */
+            "post": ParameterizedString<"tag">;
+            /**
+             * ハッシュタグを変更
+             */
+            "changeTag": string;
+            /**
+             * 最近のノートを読み込めませんでした
+             */
+            "loadFailed": string;
+            /**
+             * サーバーとの接続が切れました。つながると再開します
+             */
+            "disconnected": string;
+            /**
+             * 投稿者が過去のノートを非公開やフォロワーのみにしている場合、対象のノートは流しません
+             */
+            "restrictedPast": string;
+            /**
+             * 全画面にしている間も、自分への通知は画面に表示されます
+             */
+            "notifications": string;
+        };
+        "_thread": {
+            /**
+             * 続けて投稿
+             */
+            "title": string;
+            /**
+             * 続きから投稿
+             */
+            "resume": string;
+            /**
+             * 残り {n} 件
+             */
+            "resumeCaption": ParameterizedString<"n">;
+            /**
+             * 1 件の長さ
+             */
+            "size": string;
+            /**
+             * {n} 文字
+             */
+            "chars": ParameterizedString<"n">;
+            /**
+             * 段落や文の終わりで分けます。本文に「---」だけの行を入れると、そこで必ず分かれます
+             */
+            "splitHint": string;
+            /**
+             * 「1/5」のような番号を付ける
+             */
+            "numbered": string;
+            /**
+             * 2 件目からの公開範囲
+             */
+            "following": string;
+            /**
+             * 1 件目と同じ
+             */
+            "followingSame": string;
+            /**
+             * すべてパブリックにすると、ローカルタイムラインが自分の投稿で埋まります
+             */
+            "followingCaption": string;
+            /**
+             * 添付ファイルとアンケートは、1 件目に付きます
+             */
+            "firstOnly": string;
+            /**
+             * 一覧では折りたたまれます
+             */
+            "folded": string;
+            /**
+             * 投稿済み
+             */
+            "posted": string;
+            /**
+             * {n} 件を投稿
+             */
+            "submit": ParameterizedString<"n">;
+            /**
+             * {max} 件に収まりません。1 件を長くするか、本文を短くしてください
+             */
+            "tooMany": ParameterizedString<"max">;
+            /**
+             * {max} 文字を超えているものがあります。短くしてください
+             */
+            "tooLong": ParameterizedString<"max">;
+            /**
+             * 1 件に収まっています。そのまま普通に投稿してください
+             */
+            "single": string;
+            /**
+             * 投稿する文がありません
+             */
+            "nothingLeft": string;
+            /**
+             * ここで編集した内容は破棄されます。分け直しますか？
+             */
+            "resplitConfirm": string;
+            /**
+             * {n} / {total} 件目を投稿しています
+             */
+            "progress": ParameterizedString<"n" | "total">;
+            /**
+             * サーバーの応答がないため、投稿されたかを確認しています
+             */
+            "looking": string;
+            /**
+             * {n} 件を投稿したところで止まっています。残りの {left} 件はこの端末に保存していて、あとからでも「工学の道具」の「続きから投稿」で投稿できます
+             */
+            "stopped": ParameterizedString<"n" | "left">;
+            /**
+             * まだ 1 件も投稿していません
+             */
+            "nothingPosted": string;
+            /**
+             * 残りをこの端末に保存できませんでした。この画面を閉じると、残りは消えます
+             */
+            "notStored": string;
+            /**
+             * 投稿できませんでした: {message}
+             */
+            "refused": ParameterizedString<"message">;
+            /**
+             * 別のタブで「続けて投稿」の投稿中です。終わってから、もう一度お試しください
+             */
+            "busy": string;
+            /**
+             * 残りが別のタブで投稿されたか、破棄されました。この画面を閉じて、もう一度開いてください
+             */
+            "moved": string;
+            /**
+             * サーバーの応答がなく、{n} 件目が投稿されたか分かりません。下のノートの中にあれば選んでください。なければ、もう一度投稿できます
+             */
+            "unknown": ParameterizedString<"n">;
+            /**
+             * 自分のノートを読み込めませんでした。通信を確認してください
+             */
+            "cannotLook": string;
+            /**
+             * これが {n} 件目
+             */
+            "isThis": ParameterizedString<"n">;
+            /**
+             * もう一度確認
+             */
+            "lookAgain": string;
+            /**
+             * 投稿されていないので、もう一度投稿
+             */
+            "notPosted": string;
+            /**
+             * {n} 件を投稿しました
+             */
+            "done": ParameterizedString<"n">;
+            /**
+             * 投稿した {n} 件をすべて削除
+             */
+            "deleteAll": ParameterizedString<"n">;
+            /**
+             * 投稿した {n} 件のノートを削除しますか？
+             */
+            "deleteConfirm": ParameterizedString<"n">;
+            /**
+             * 削除しています（残り {n} 件）
+             */
+            "deleting": ParameterizedString<"n">;
+            /**
+             * すべて削除しました
+             */
+            "deleted": string;
+            /**
+             * {n} 件を削除できませんでした
+             */
+            "deleteFailed": ParameterizedString<"n">;
+            /**
+             * 残りを破棄
+             */
+            "discardRest": string;
+            /**
+             * 残りの {n} 件を破棄しますか？投稿したノートは消えません
+             */
+            "discardConfirm": ParameterizedString<"n">;
+            /**
+             * 前に続けて投稿した残りが {n} 件あります
+             */
+            "existing": ParameterizedString<"n">;
+            /**
+             * 残りを破棄して新しく投稿
+             */
+            "startNew": string;
+            /**
+             * 予約投稿では、続けて投稿を使えません。予約をやめてから、もう一度選んでください
+             */
+            "scheduled": string;
+            /**
+             * 先に本文を書いてください
+             */
+            "empty": string;
+            /**
+             * 注釈・添付ファイル・アンケートのどれかに、投稿できないところがあります。直してから、もう一度選んでください
+             */
+            "notReady": string;
+            /**
+             * 投稿したときのアカウントにログインしていません
+             */
+            "noToken": string;
+            /**
+             * 今のアンケートは、クイズの選択肢に置き換わります。続けますか？
+             */
+            "replacePoll": string;
+            /**
+             * サーバーの応答がなく、{n} 件目にあたるノートも見つかりませんでした。「もう一度確認」でも見つからなければ、もう一度投稿できます
+             */
+            "notFound": ParameterizedString<"n">;
+            /**
+             * プラグインが {n} 件目の内容を返さなかったため、投稿できませんでした
+             */
+            "pluginBlocked": ParameterizedString<"n">;
+            /**
+             * 空なので投稿しません
+             */
+            "skipped": string;
+            /**
+             * クイズは、分けると選択肢と答えが別のノートになるため、続けて投稿できません。1 件で投稿してください
+             */
+            "quiz": string;
+        };
         "_modelRocket": {
             /**
              * MECH ROCKET

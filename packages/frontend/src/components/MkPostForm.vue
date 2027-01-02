@@ -129,6 +129,8 @@ import type { MenuItem } from '@/types/menu.js';
 import type { PollEditorModelValue } from '@/components/MkPollEditor.vue';
 import type { UploaderItem } from '@/composables/use-uploader.js';
 import type { MechPostTools } from '@/utility/mech-post-tools.js';
+import type { ThreadSend } from '@/components/MkMechThreadDialog.vue';
+import type { NotePostData } from '@/utility/mech-post-data.js';
 import MkNotePreview from '@/components/MkNotePreview.vue';
 import XPostFormAttaches from '@/components/MkPostFormAttaches.vue';
 import XTextCounter from '@/components/MkPostForm.TextCounter.vue';
@@ -147,10 +149,10 @@ import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
 import { ensureSignin, notesCount, incNotesCount } from '@/i.js';
 import { getAccounts, getAccountMenu } from '@/accounts.js';
-import { deepClone } from '@/utility/clone.js';
 import MkRippleEffect from '@/components/MkRippleEffect.vue';
 import { miLocalStorage } from '@/local-storage.js';
 import { withFieldHashtags } from '@/utility/mech-community.js';
+import { interruptNotePost, withPostHashtags } from '@/utility/mech-post-data.js';
 import { confirmMechCaptions } from '@/utility/mech-caption-prompt.js';
 import { claimAchievement } from '@/utility/achievements.js';
 import { emojiPicker } from '@/utility/emoji-picker.js';
@@ -313,7 +315,9 @@ const cwTextLength = computed((): number => {
 
 const maxCwTextLength = 100;
 
-const canPost = computed((): boolean => {
+// Mech-Misskey: 続けて投稿は長さの上限を超えた本文も分けて出すので、長さの条件だけを外に出している
+const canPost = computed((): boolean => canPostAnyLength.value && textLength.value <= maxTextLength.value);
+const canPostAnyLength = computed((): boolean => {
 	return !props.mock && !posting.value && !posted.value && !uploader.uploading.value && (uploader.items.value.length === 0 || uploader.readyForUpload.value) &&
 		(
 			1 <= textLength.value ||
@@ -323,7 +327,6 @@ const canPost = computed((): boolean => {
 			renoteTargetNote.value != null ||
 			quoteId.value != null
 		) &&
-		(textLength.value <= maxTextLength.value) &&
 		(
 			useCw.value ?
 				(
@@ -961,7 +964,7 @@ async function uploadFiles() {
 	}
 }
 
-async function post(ev?: PointerEvent) {
+async function post(ev?: PointerEvent, mechSend?: ThreadSend) {
 	if (ev != null) {
 		const el = (ev.currentTarget ?? ev.target) as HTMLElement | null;
 
@@ -975,7 +978,14 @@ async function post(ev?: PointerEvent) {
 		}
 	}
 
-	if (mechTools.value != null && !(await mechTools.value.confirmPost())) return; // Mech-Misskey: 古くなった図の画像の確認
+	// Mech-Misskey: 下書きから開き直したクイズも確かめる。読めなければ、確かめずに進む
+	if (!props.mock && mechTools.value == null && text.value.includes('/mech-quiz#')) {
+		if (loadingMechTools) return;
+		loadingMechTools = true;
+		await loadMechTools();
+		loadingMechTools = false;
+	}
+	if (mechTools.value != null && !(await mechTools.value.confirmPost())) return; // Mech-Misskey: 古くなった図の画像と、クイズの正解のずれの確認
 	if (!props.mock && !(await confirmMechCaptions(files.value, uploader.items.value))) return; // Mech-Misskey: キャプションの確認（設定でオンのときだけ）
 
 	if (scheduledAt.value != null) {
@@ -1032,7 +1042,7 @@ async function post(ev?: PointerEvent) {
 		}
 	}
 
-	let postData = {
+	let postData: NotePostData = {
 		text: text.value === '' ? null : text.value,
 		fileIds: files.value.length > 0 ? files.value.map(f => f.id) : undefined,
 		replyId: replyTargetNote.value ? replyTargetNote.value.id : undefined,
@@ -1046,32 +1056,9 @@ async function post(ev?: PointerEvent) {
 		reactionAcceptance: reactionAcceptance.value,
 	};
 
-	if (withHashtags.value && hashtags.value && hashtags.value.trim() !== '') {
-		const hashtags_ = hashtags.value.trim().split(' ').map(x => x.startsWith('#') ? x : '#' + x).join(' ');
-		if (!postData.text) {
-			postData.text = hashtags_;
-		} else {
-			const postTextLines = postData.text.split('\n');
-			if (postTextLines[postTextLines.length - 1].trim() === '') {
-				postTextLines[postTextLines.length - 1] += hashtags_;
-			} else {
-				postTextLines[postTextLines.length - 1] += ' ' + hashtags_;
-			}
-			postData.text = postTextLines.join('\n');
-		}
-	}
-
-	// plugin
-	const notePostInterruptors = getPluginHandlers('note_post_interruptor');
-	if (notePostInterruptors.length > 0) {
-		for (const interruptor of notePostInterruptors) {
-			try {
-				postData = await interruptor.handler(deepClone(postData)) as typeof postData;
-			} catch (err) {
-				console.error(err);
-			}
-		}
-	}
+	// Mech-Misskey: ハッシュタグの欄とプラグインは、続けて投稿も同じ関数を使う。続けて投稿では、プラグインを 1 つごとに通す
+	if (withHashtags.value) postData.text = withPostHashtags(postData.text, hashtags.value);
+	if (mechSend == null) postData = await interruptNotePost(postData);
 
 	let token: string | undefined = undefined;
 
@@ -1090,14 +1077,14 @@ async function post(ev?: PointerEvent) {
 	}
 
 	posting.value = true;
-	misskeyApi('notes/create', postData, token).then((res) => {
+	(mechSend != null ? mechSend(postData, token, deleteDraft) : misskeyApi('notes/create', postData, token)).then((res) => {
 		if (props.freezeAfterPosted) {
 			posted.value = true;
 		} else {
 			clear();
 		}
 
-		globalEvents.emit('notePosted', res.createdNote);
+		if (res != null) globalEvents.emit('notePosted', res.createdNote); // Mech-Misskey: 続けて投稿は、1 つごとに知らせ済み
 
 		nextTick(() => {
 			deleteDraft();
@@ -1110,7 +1097,7 @@ async function post(ev?: PointerEvent) {
 			posting.value = false;
 			postAccount.value = null;
 
-			incNotesCount();
+			if (res != null) incNotesCount();
 			if (notesCount === 1) {
 				claimAchievement('notes1');
 			}
@@ -1158,6 +1145,7 @@ async function post(ev?: PointerEvent) {
 		});
 	}).catch(err => {
 		posting.value = false;
+		if (err == null && mechSend != null) return saveDraft(); // Mech-Misskey: 続けて投稿を、1 つも出さずにやめた（出した分を全部消したときも）
 		os.alert({
 			type: 'error',
 			text: err.message + '\n' + (err as any).id,
@@ -1251,18 +1239,37 @@ const mechTools = shallowRef<MechPostTools | null>(null);
 
 let loadingMechTools = false;
 
+async function loadMechTools(): Promise<MechPostTools | null> {
+	if (mechTools.value != null) return mechTools.value;
+	const loaded = await import('@/utility/mech-post-tools.js').catch(() => null);
+	if (loaded == null) return null;
+	mechTools.value ??= loaded.createMechPostTools({
+		textarea: textareaEl, text, cw, useCw, files, poll,
+		pending: () => uploader.items.value.length,
+		settings: () => ({
+			ready: canPostAnyLength.value,
+			scheduled: scheduledAt.value != null,
+			visibility: visibility.value,
+			inChannel: targetChannel.value != null,
+			tags: withHashtags.value ? hashtags.value : null,
+			accountId: postAccount.value?.id ?? null,
+		}),
+		post: send => post(undefined, send),
+	});
+	return mechTools.value;
+}
+
 async function showMechTools(ev: PointerEvent) {
 	if (props.mock || loadingMechTools) return;
 	const anchor = ev.currentTarget ?? ev.target;
 	loadingMechTools = true;
-	const loaded = await import('@/utility/mech-post-tools.js').catch(() => null);
+	const tools = await loadMechTools();
 	loadingMechTools = false;
-	if (loaded == null) {
+	if (tools == null) {
 		os.alert({ type: 'error', text: i18n.ts.cannotLoad });
 		return;
 	}
-	mechTools.value ??= loaded.createMechPostTools({ textarea: textareaEl, text, cw, useCw, files, pending: () => uploader.items.value.length });
-	mechTools.value.showMenu(anchor);
+	tools.showMenu(anchor);
 }
 
 function showActions(ev: PointerEvent) {
