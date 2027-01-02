@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <!-- 機体を横から見た図と、重心・圧力中心の位置（/mech-rocket。Mech-Misskey で追加）。寸法は比のとおり -->
 <template>
 <div>
-	<svg :class="$style.root" :viewBox="`0 0 ${WIDTH} ${height}`" role="img" :aria-label="label">
+	<svg :class="$style.root" :viewBox="`0 0 ${WIDTH} ${HEIGHT}`" role="img" :aria-label="label">
 		<path v-for="(p, i) in backFins" :key="`b${i}`" :d="p" :class="$style.fin"/>
 		<path :d="bodyPath" :class="$style.body"/>
 		<path :d="nosePath" :class="$style.nose"/>
@@ -41,7 +41,8 @@ const props = defineProps<{
 
 const WIDTH = 400;
 const MARGIN = 10;
-const MAX_HEIGHT = 200;
+/** 図の高さ。値を変えても図の下の欄が動かないように、いつも同じにする */
+const HEIGHT = 130;
 const ENGINE_LENGTH = ENGINE_ASSUMPTION.length * 1000;
 const ENGINE_RADIUS = ENGINE_ASSUMPTION.diameter * 500;
 
@@ -54,9 +55,8 @@ const radius = computed(() => props.design.diameter / 2);
 const finSides = computed(() => props.design.finCount === 4 ? [1, -1] : [1, -0.5]);
 const upper = computed(() => radius.value + props.design.finSpan);
 const lower = computed(() => Math.max(radius.value, upper.value * -finSides.value[1]));
-const scale = computed(() => Math.min((WIDTH - MARGIN * 2) / overall.value, (MAX_HEIGHT - MARGIN * 2) / (upper.value + lower.value)));
-const cy = computed(() => MARGIN + upper.value * scale.value);
-const height = computed(() => Math.max(50, Math.ceil(cy.value + Math.max(lower.value * scale.value, 9) + MARGIN)));
+const scale = computed(() => Math.min((WIDTH - MARGIN * 2) / overall.value, (HEIGHT - MARGIN * 2) / (upper.value + lower.value)));
+const cy = computed(() => HEIGHT / 2 + (upper.value - lower.value) / 2 * scale.value);
 
 /** 先端から v [mm] の所 */
 function x(v: number): number {

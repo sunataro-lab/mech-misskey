@@ -92,8 +92,15 @@ describe('開いて打ち上げる', () => {
 		// 同じ機体でもう一度打ち上げても、最高記録とは出さない
 		await fireEvent.click(button(r.container, t().again));
 		expect(r.container.textContent).not.toContain(t().newBest);
-		// 設計を直すと、結果は消える
+		// 設計を直しても結果は残し（消すとスライダーの位置が動く）、直す前のものだと書く
+		expect(r.container.textContent).toContain(t().resultNow);
+		const before = status(r.container);
 		await fireEvent.click(button(r.container, `${t()._param.ballast} +`));
+		expect(status(r.container)).toBe(before);
+		expect(r.container.textContent).toContain(t().resultBefore);
+		expect(r.container.textContent).not.toContain(t().resultNow);
+		// お題を替えると消える
+		await fireEvent.click(button(r.container, `1. ${t()._mission.exact}`));
 		expect(status(r.container)).toBe('');
 		expect(saved()?.design.ballast).toBe(1);
 		expect(problems).toEqual([]);
@@ -126,6 +133,23 @@ describe('開いて打ち上げる', () => {
 		expect(cancel).toHaveBeenCalled();
 		frames.at(-1)!(3000);
 		expect(frames).toHaveLength(left);
+	});
+
+	test('打ち上げると「結果を見る」に替わっても、焦点は同じボタンに残る。2 回続けて押しても、すぐには終わらない', async () => {
+		setAnimation(true);
+		vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 1);
+		vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {});
+		const r = render(MkMechModelRocketGame, { global, props: {} });
+		const b = button(r.container, t().launch);
+		b.focus();
+		await fireEvent.click(b, { detail: 1 });
+		expect(button(r.container, t().skip)).toBe(b);
+		expect(window.document.activeElement).toBe(b);
+		await fireEvent.click(b, { detail: 2 });
+		expect(status(r.container)).toBe('');
+		await fireEvent.click(b, { detail: 1 });
+		expect(status(r.container)).not.toBe('');
+		expect(window.document.activeElement).toBe(b);
 	});
 
 	test('コマ送りは、着地まで進むと自分で終わる', async () => {
@@ -166,7 +190,7 @@ describe('開いて打ち上げる', () => {
 describe('お題と記録', () => {
 	test('条件を満たすと印が付き、端末に残る。抗力係数を自分で決めると残さない', async () => {
 		const problems = watchConsole();
-		miLocalStorage.setItem(KEYS.design, link({ tilt: 18, delay: 4 }, 4));
+		miLocalStorage.setItem(KEYS.design, link({ tilt: 24 }, 4));
 		const r = render(MkMechModelRocketGame, { global, props: {} });
 		await fireEvent.click(button(r.container, t().launch));
 		expect(status(r.container)).toContain(t().starred);
@@ -174,7 +198,7 @@ describe('お題と記録', () => {
 		expect(JSON.parse(miLocalStorage.getItem(KEYS.star)!)).toEqual(['landing']);
 		cleanup();
 		for (const k of Object.values(KEYS)) miLocalStorage.removeItem(k);
-		miLocalStorage.setItem(KEYS.design, link({ tilt: 18, delay: 4, cd: 0.64 }, 4));
+		miLocalStorage.setItem(KEYS.design, link({ tilt: 24, cd: 0.64 }, 4));
 		const q = render(MkMechModelRocketGame, { global, props: {} });
 		await fireEvent.click(button(q.container, t().launch));
 		expect(status(q.container)).toContain(t().missed);
@@ -250,19 +274,19 @@ describe('リンクと元に戻す', () => {
 	test('共有は、文と、打ち上げた設計の完全な URL', async () => {
 		account.me = { id: 'me' };
 		const post = vi.spyOn(os, 'post').mockImplementation(async () => {});
-		const r = render(MkMechModelRocketGame, { global, props: { link: link({ tilt: 18, delay: 4 }, 4) } });
+		const r = render(MkMechModelRocketGame, { global, props: { link: link({ tilt: 24 }, 4) } });
 		await fireEvent.click(button(r.container, t().launch));
 		await fireEvent.click(button(r.container, t().share));
 		const text = (post.mock.calls[0][0] as { initialText: string }).initialText;
 		const found = text.match(/\n(https?:\/\/[^/\s]+)\/mech-rocket\?r=([A-Za-z0-9_-]+)\n/);
-		expect(decodeRocket(found?.[2])).toEqual({ design: { ...DEFAULT_ROCKET, tilt: 18, delay: 4 }, mission: 4 });
+		expect(decodeRocket(found?.[2])).toEqual({ design: { ...DEFAULT_ROCKET, tilt: 24 }, mission: 4 });
 		expect(text).toContain(t()._mission.landing);
 	});
 });
 
 describe('絵', () => {
 	test('軌跡の全体と目標が、画面の中に入る（スマホの幅でも）', () => {
-		for (const p of [{}, { engine: 'C', tilt: 30 }, { engine: 'A', ballast: 200 }] as Partial<RocketDesign>[]) {
+		for (const p of [{}, { engine: 'C', tilt: 29 }, { engine: 'A', ballast: 200 }] as Partial<RocketDesign>[]) {
 			const b = buildRocket({ ...DEFAULT_ROCKET, ...p });
 			const flight = flyRocket(b as Exclude<typeof b, string>)!;
 			for (const [w, h, ratio] of [[280, 280, 1], [560, 560, 2], [780, 488, 1]]) {

@@ -29695,7 +29695,7 @@ export interface Locale extends ILocale {
              */
             "free": string;
             /**
-             * 高度の記録は、エンジンの級ごとに残します
+             * 高度の記録は、エンジンの型ごとに残します
              */
             "freeNote": string;
             /**
@@ -29724,7 +29724,7 @@ export interface Locale extends ILocale {
                  */
                 "exact": string;
                 /**
-                 * 安定 1.5 倍で高く
+                 * 静安定の余裕 1.5 口径で高く
                  */
                 "margin": string;
                 /**
@@ -29750,11 +29750,11 @@ export interface Locale extends ILocale {
                  */
                 "engine": ParameterizedString<"v">;
                 /**
-                 * 打ち上げる瞬間の安定の余裕が {v} 口径以上
+                 * 打ち上げる瞬間の静安定の余裕が {v} 口径以上
                  */
                 "marginMin": ParameterizedString<"v">;
                 /**
-                 * 打ち上げる瞬間の安定の余裕が {min} 口径以上 {max} 口径以下
+                 * 打ち上げる瞬間の静安定の余裕が {min} 口径以上 {max} 口径以下
                  */
                 "marginRange": ParameterizedString<"min" | "max">;
                 /**
@@ -29883,11 +29883,11 @@ export interface Locale extends ILocale {
              */
             "reset": string;
             /**
-             * 安定の余裕（打ち上げる瞬間）
+             * 静安定の余裕（打ち上げる瞬間）
              */
             "margin": string;
             /**
-             * 安定の余裕（燃え尽きたあと）
+             * 静安定の余裕（燃え尽きたあと）
              */
             "marginBurnout": string;
             /**
@@ -29913,7 +29913,7 @@ export interface Locale extends ILocale {
                 "high": string;
             };
             /**
-             * 安定の余裕は、圧力中心と重心の距離を胴の外径で割った値です。1〜2 口径がよく使われる目安です。足りないと打ち上げのあとに首を振り、大きすぎると、風があるときに風上へ曲がりやすくなります。推進薬は後ろにあるので、燃えると重心が前へ動いて余裕が増えます
+             * 静安定の余裕は、圧力中心と重心の距離を胴の外径で割った値です。1〜2 口径がよく使われる目安です。足りないと打ち上げのあとに首を振り、大きすぎると、風があるときに風上へ曲がりやすくなります。推進薬は後ろにあるので、燃えると重心が前へ動いて余裕が増えます
              */
             "marginNote": string;
             /**
@@ -29977,7 +29977,7 @@ export interface Locale extends ILocale {
              */
             "finCountValue": ParameterizedString<"n">;
             /**
-             * エンジンの級
+             * エンジンの型
              */
             "engineClass": string;
             /**
@@ -30155,7 +30155,7 @@ export interface Locale extends ILocale {
              */
             "howToPlay1": string;
             /**
-             * エンジン・フィン・先端と胴の値を決めます。安定の余裕が 1〜2 口径になるように、フィンの大きさと先端のおもりを合わせます
+             * エンジン・フィン・先端と胴の値を決めます。静安定の余裕が 1〜2 口径になるように、フィンの大きさと先端のおもりを合わせます
              */
             "howToPlay2": string;
             /**
@@ -30171,7 +30171,7 @@ export interface Locale extends ILocale {
              */
             "modelTitle": string;
             /**
-             * 高度は目安です。空気抵抗の見積もり方で、上下に 1〜1.5 割ずれます
+             * 高度は目安です。空気抵抗の見積もり方で、上下に 1〜1.5 割ずれます。フィンの縁は丸めてあるとみています
              */
             "modelAccuracy": string;
             /**
@@ -30211,13 +30211,21 @@ export interface Locale extends ILocale {
              */
             "realLicenseLink": string;
             /**
-             * モデルロケットが {h} m まで上がりました（エンジン {e}、安定の余裕 {m} 口径）
+             * モデルロケットが {h} m まで上がりました（エンジン {e}、静安定の余裕 {m} 口径）
              */
             "shareText": ParameterizedString<"h" | "e" | "m">;
             /**
              * お題「{t}」をクリア {s}
              */
             "shareMission": ParameterizedString<"t" | "s">;
+            /**
+             * 打ち上げの結果
+             */
+            "resultNow": string;
+            /**
+             * 直す前の機体の結果
+             */
+            "resultBefore": string;
         };
         "_sketch": {
             /**

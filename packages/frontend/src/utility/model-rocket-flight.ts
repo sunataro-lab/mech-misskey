@@ -191,6 +191,8 @@ export function flyRocket(b: FlightInput, options: FlightOptions = {}): RocketFl
 	let railExit: FlightPoint | null = null;
 	let burnout: FlightPoint | null = null;
 	let ejection: FlightPoint | null = null;
+	/** 開傘したときの上向きの速さ [m/s] */
+	let ejectVy = 0;
 	let maxSpeed = 0;
 	let crashed = false;
 	let liftoff = true;
@@ -259,6 +261,7 @@ export function flyRocket(b: FlightInput, options: FlightOptions = {}): RocketFl
 		if (!chute && !onRail && t >= ejectAt) {
 			chute = true;
 			ejection = point();
+			ejectVy = s[3];
 			push();
 		} else if (t - lastSample >= (chute && t > (ejection?.t ?? 0) + 1 ? ROCKET_FLIGHT.chuteSample : ROCKET_FLIGHT.sample) - 1e-9) {
 			push();
@@ -274,7 +277,8 @@ export function flyRocket(b: FlightInput, options: FlightOptions = {}): RocketFl
 	return {
 		status: !liftoff ? 'noLiftoff' : unstable ? 'tumble' : 'ok',
 		samples, apogee, railExit, burnout, ejection,
-		early: ejection != null && ejection.t < apogee.t,
+		// 開かなければあと何 m 上がったか（抗力は無しとした目安）。1 m 未満なら、頂点で開いたとみる
+		early: ejection != null && ejection.t < apogee.t && ejectVy > 0 && ejectVy ** 2 / (2 * G0) >= 1,
 		landing, crashed, maxSpeed,
 		maxMach: maxSpeed / SEA_SOUND,
 	};

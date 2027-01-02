@@ -31,22 +31,27 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 	<!-- role=status は常にある要素に付ける -->
 	<div class="_panel _gaps_m" :class="$style.panel">
+		<!-- 値を直しても、前の結果は薄くして残す（消すと下のスライダーの位置が動いて、つかめなくなる） -->
+		<div v-if="shown != null" :class="[$style.note, $style.resultTitle]">{{ stale ? i18n.ts._mech._modelRocket.resultBefore : i18n.ts._mech._modelRocket.resultNow }}</div>
 		<div role="status">
-			<div v-if="launched != null && !playing" :key="launched.id" :class="$style.result">
-				<div v-if="launched.newBest" :class="$style.newBest">{{ i18n.ts._mech._modelRocket.newBest }}</div>
-				<div v-if="launched.flight.status === 'ok'" :class="$style.resultMain">{{ i18n.tsx._mech._modelRocket.resultHeight({ h: launched.flight.apogee.y.toFixed(1) }) }}</div>
+			<div v-if="shown != null" :key="shown.id" :class="[$style.result, stale ? $style.stale : null]">
+				<div v-if="shown.newBest" :class="$style.newBest">{{ i18n.ts._mech._modelRocket.newBest }}</div>
+				<div v-if="shown.flight.status === 'ok'" :class="$style.resultMain">{{ i18n.tsx._mech._modelRocket.resultHeight({ h: shown.flight.apogee.y.toFixed(1) }) }}</div>
 				<div v-if="problemAfter !== ''" :class="$style.warn"><i class="ti ti-alert-triangle"></i> {{ problemAfter }}</div>
-				<div v-if="marks != null" :class="marks.solved ? $style.good : $style.warn">{{ verdict }}</div>
-				<div v-if="launched.shared || launched.design.cd != null" :class="$style.note">{{ launched.shared ? i18n.ts._mech._modelRocket.noRecordShared : i18n.ts._mech._modelRocket.noRecordCd }}</div>
+				<div v-if="shown.marks != null" :class="shown.marks.solved ? $style.good : $style.warn">{{ verdict }}</div>
+				<div v-if="shown.shared || shown.design.cd != null" :class="$style.note">{{ shown.shared ? i18n.ts._mech._modelRocket.noRecordShared : i18n.ts._mech._modelRocket.noRecordCd }}</div>
 			</div>
-			<div v-else-if="build == null" :class="$style.warn"><i class="ti ti-alert-triangle"></i> {{ i18n.ts._mech._modelRocket.cannotBuild }}</div>
+			<div v-if="build == null && !playing" :class="$style.warn"><i class="ti ti-alert-triangle"></i> {{ i18n.ts._mech._modelRocket.cannotBuild }}</div>
 		</div>
 		<div :class="$style.buttons">
-			<MkButton v-if="playing" large rounded type="button" @keydown.enter.stop @click="skip"><i class="ti ti-player-skip-forward"></i> {{ i18n.ts._mech._modelRocket.skip }}</MkButton>
-			<MkButton v-else primary gradate large rounded type="button" :disabled="build == null" @keydown.enter.stop @click="launch"><i class="ti ti-rocket"></i> {{ launched == null ? i18n.ts._mech._modelRocket.launch : i18n.ts._mech._modelRocket.again }}</MkButton>
-			<MkButton v-if="$i != null && launched != null && !playing && launched.flight.status === 'ok'" large rounded type="button" @keydown.enter.stop @click="share"><i class="ti ti-share"></i> {{ i18n.ts._mech._modelRocket.share }}</MkButton>
+			<!-- 打ち上げると「結果を見る」に替わる。ボタンを作り直すと焦点が消えるので、同じボタンの中身だけを替える -->
+			<MkButton :primary="!playing" :gradate="!playing" large rounded type="button" :disabled="build == null && !playing" @keydown.enter.stop @click="launchOrSkip">
+				<template v-if="playing"><i class="ti ti-player-skip-forward"></i> {{ i18n.ts._mech._modelRocket.skip }}</template>
+				<template v-else><i class="ti ti-rocket"></i> {{ shown == null ? i18n.ts._mech._modelRocket.launch : i18n.ts._mech._modelRocket.again }}</template>
+			</MkButton>
+			<MkButton v-if="$i != null && shown != null && shown.flight.status === 'ok'" large rounded type="button" :disabled="stale" @keydown.enter.stop @click="share"><i class="ti ti-share"></i> {{ i18n.ts._mech._modelRocket.share }}</MkButton>
 		</div>
-		<MkMechModelRocketResult v-if="launched != null && !playing" :build="launched.build" :flight="launched.flight"/>
+		<MkMechModelRocketResult v-if="shown != null" :class="stale ? $style.stale : null" :build="shown.build" :flight="shown.flight"/>
 	</div>
 
 	<div class="_panel _gaps_m" :class="$style.panel">
@@ -354,17 +359,24 @@ type Launched = {
 	shared: boolean;
 	newBest: boolean;
 };
+/** 絵に出ている打ち上げ。設計を直すと null */
 const launched = shallowRef<Launched | null>(null);
+/** 結果の欄に出す打ち上げ。設計を直しても、次に打ち上げるまで残す */
+const last = shallowRef<Launched | null>(null);
 /** 飛ぶ様子を見せている間 */
 const playing = ref(false);
 const playTime = ref(0);
 const now = computed<RocketSample | null>(() => launched.value == null ? null : rocketSampleAt(launched.value.flight.samples, playTime.value));
+/** 結果の欄の打ち上げ（飛んでいる間は出さない） */
+const shown = computed(() => playing.value ? null : last.value);
+/** 結果のあとに設計を直した */
+const stale = computed(() => shown.value != null && launched.value == null);
 const marks = computed(() => playing.value ? null : launched.value?.marks ?? null);
 
 let nextId = 1;
 let rafId: number | null = null;
 /** 再生を始めてから見せた時間 [s] と、前のコマの時刻 */
-let shown = 0;
+let playedFor = 0;
 let lastFrame: number | null = null;
 
 const stageEl = useTemplateRef('stageEl');
@@ -385,7 +397,7 @@ function launch() {
 		shared: linkState.value === 'shared', newBest: false,
 	};
 	playTime.value = 0;
-	shown = 0;
+	playedFor = 0;
 	lastFrame = null;
 	if (reduceMotion()) {
 		finish();
@@ -409,15 +421,21 @@ function frame(at: number) {
 	const f = launched.value;
 	if (f == null || !playing.value) return;
 	// 止めていたあとは、止めた所から続ける
-	if (lastFrame != null) shown += Math.max(0, at - lastFrame) / 1000;
+	if (lastFrame != null) playedFor += Math.max(0, at - lastFrame) / 1000;
 	lastFrame = at;
-	playTime.value = Math.min(f.flight.landing.t, flightTime(f.flight, shown));
+	playTime.value = Math.min(f.flight.landing.t, flightTime(f.flight, playedFor));
 	if (playTime.value >= f.flight.landing.t) {
 		finish();
 		return;
 	}
 	draw();
 	rafId = window.requestAnimationFrame(frame);
+}
+
+function launchOrSkip(ev: MouseEvent) {
+	if (!playing.value) launch();
+	// 続けて 2 回押したときに、始めてすぐ結果に進まない
+	else if (ev.detail < 2) skip();
 }
 
 function skip() {
@@ -439,6 +457,7 @@ function finish() {
 			launched.value = { ...f, newBest: true };
 		}
 	}
+	last.value = launched.value;
 	draw();
 }
 
@@ -447,6 +466,7 @@ function stopFlight() {
 	rafId = null;
 	playing.value = false;
 	launched.value = null;
+	last.value = null;
 }
 
 /** 飛んだ跡を消して、飛ぶ前の絵に戻す */
@@ -456,8 +476,13 @@ function clearFlight() {
 	draw();
 }
 
+// お題を替えたら、前のお題の判定は出さない
+watch(mission, () => {
+	last.value = null;
+});
+
 const problemAfter = computed(() => {
-	const f = launched.value?.flight;
+	const f = last.value?.flight;
 	if (f == null) return '';
 	if (f.status === 'noLiftoff') return i18n.ts._mech._modelRocket.noLiftoff;
 	if (f.status === 'tumble') return i18n.ts._mech._modelRocket.tumble;
@@ -465,7 +490,7 @@ const problemAfter = computed(() => {
 	return f.early ? i18n.ts._mech._modelRocket.early : '';
 });
 
-const verdict = computed(() => marks.value == null ? '' : marks.value.star ? `★ ${i18n.ts._mech._modelRocket.starred}` : marks.value.solved ? i18n.ts._mech._modelRocket.solved : i18n.ts._mech._modelRocket.missed);
+const verdict = computed(() => last.value?.marks == null ? '' : last.value.marks.star ? i18n.ts._mech._modelRocket.starred : last.value.marks.solved ? i18n.ts._mech._modelRocket.solved : i18n.ts._mech._modelRocket.missed);
 
 function share() {
 	const f = launched.value;
@@ -649,6 +674,14 @@ onUnmounted(() => {
 	font-variant-numeric: tabular-nums;
 }
 
+.resultTitle {
+	text-align: center;
+}
+
+.stale {
+	opacity: 0.5;
+}
+
 .newBest {
 	padding: 2px 14px;
 	border-radius: 999px;
@@ -698,12 +731,12 @@ onUnmounted(() => {
 }
 
 .good {
-	color: var(--MI_THEME-success);
+	color: color-mix(in srgb, var(--MI_THEME-success) 75%, var(--MI_THEME-fg));
 	font-weight: bold;
 }
 
 .warn {
-	color: var(--MI_THEME-warn);
+	color: color-mix(in srgb, var(--MI_THEME-warn) 75%, var(--MI_THEME-fg));
 }
 
 .note {

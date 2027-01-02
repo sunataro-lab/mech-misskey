@@ -220,7 +220,7 @@ describe('おかしな入力', () => {
 		expect(snapRocket(DEFAULT_ROCKET)).toEqual(DEFAULT_ROCKET);
 		expect(snapValue(24.91, ROCKET_PARAMS.diameter)).toBe(25);
 		expect(snapValue(NaN, ROCKET_PARAMS.diameter)).toBe(20);
-		expect(snapRocket({ ...DEFAULT_ROCKET, ballast: -5, tilt: 99, cd: 9 })).toMatchObject({ ballast: 0, tilt: 30, cd: 1.5 });
+		expect(snapRocket({ ...DEFAULT_ROCKET, ballast: -5, tilt: 99, cd: 9 })).toMatchObject({ ballast: 0, tilt: 29, cd: 1.5 });
 	});
 
 	test('安定の段階は、画面の 2 桁と同じ丸めで分ける', () => {

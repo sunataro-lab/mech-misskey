@@ -27,7 +27,7 @@ const ANSWERS: Record<RocketMission['key'], Partial<RocketDesign>> = {
 	margin: { tilt: 0, diameter: 20, bodyLength: 180, noseLength: 40, finRoot: 25, finTip: 15, finSpan: 29, finSweep: 30, delay: 6 },
 	small: { engine: 'A', tilt: 0, diameter: 20, bodyLength: 160, noseLength: 30, finRoot: 20, finTip: 10, finSpan: 25, finSweep: 20, delay: 5 },
 	payload: { engine: 'C', tilt: 0, diameter: 40, ballast: 50, bodyLength: 150, noseLength: 40, finRoot: 25, finTip: 12, finSpan: 35, finSweep: 25, delay: 5 },
-	landing: { tilt: 18, delay: 4 },
+	landing: { tilt: 24 },
 	eject: { engine: 'C', tilt: 0, ballast: 20, bodyLength: 400, delay: 6 },
 };
 

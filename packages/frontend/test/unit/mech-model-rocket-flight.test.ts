@@ -90,7 +90,7 @@ describe('推力', () => {
 
 describe('刻み', () => {
 	test('半分にしても、高さ・時刻・着地の位置が変わらない', () => {
-		for (const p of [{}, { engine: 'A' }, { engine: 'C', tilt: 20, delay: 2 }, { engine: 'C', diameter: 20, bodyLength: 150, cd: 0.2, tilt: 30 }, { ballast: 200 }] as Partial<RocketDesign>[]) {
+		for (const p of [{}, { engine: 'A' }, { engine: 'C', tilt: 20, delay: 2 }, { engine: 'C', diameter: 20, bodyLength: 150, cd: 0.2, tilt: 29 }, { ballast: 200 }] as Partial<RocketDesign>[]) {
 			const b = buildRocket({ ...DEFAULT_ROCKET, ...p });
 			if (typeof b === 'string') throw new Error(b);
 			const coarse = flyRocket(b)!;
@@ -139,6 +139,15 @@ describe('打ち上げの種類', () => {
 		expect(c(1).early).toBe(true);
 		expect(c(1).apogee.y).toBeLessThan(late.apogee.y - 50);
 		expect(c(1).ejection!.t).toBeCloseTo(ENGINES.C.burnTime + 1, 9);
+	});
+
+	test('早すぎると言うのは、あと 1 m 以上上がれたときだけ', () => {
+		// 初めの機体は、頂点の 0.2 秒ほど前に開く。高さの差は 0.2 m ほど
+		const f = launch();
+		expect(f.ejection!.t).toBeLessThan(f.apogee.t);
+		expect(f.apogee.y - f.ejection!.y).toBeLessThan(1);
+		expect(f.early).toBe(false);
+		expect(launch({ delay: 4 }).early).toBe(true);
 	});
 
 	test('延時が長すぎると、開く前に地面に着く', () => {

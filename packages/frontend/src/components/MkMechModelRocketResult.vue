@@ -100,7 +100,7 @@ const plots = computed(() => {
 }
 
 .warn {
-	color: var(--MI_THEME-warn);
+	color: color-mix(in srgb, var(--MI_THEME-warn) 75%, var(--MI_THEME-fg));
 }
 
 .note {

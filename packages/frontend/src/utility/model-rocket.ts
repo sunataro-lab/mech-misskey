@@ -78,8 +78,8 @@ export const ROCKET_PARAMS: Record<RocketParamKey, ParamRange> = {
 	finSweep: { min: 0, max: 100, step: 1 },
 	ballast: { min: 0, max: 200, step: 1 },
 	delay: { min: 1, max: 10, step: 1 },
-	// 日本モデルロケット協会の自主消費基準で、ランチロッドの角度は垂直から 30° 以内（https://jar.or.jp/license/consumptionstd/ 、2027-01-02 に確認）
-	tilt: { min: 0, max: 30, step: 1 },
+	// 日本モデルロケット協会の自主消費基準に、ランチロッドは「垂直より30度以上広角にならないように」とあるので、30° は入れない（https://jar.or.jp/license/consumptionstd/ 、2027-01-02 に確認）
+	tilt: { min: 0, max: 29, step: 1 },
 };
 export const ROCKET_PARAM_KEYS = Object.keys(ROCKET_PARAMS) as RocketParamKey[];
 
@@ -433,6 +433,9 @@ export function buildRocket(d: RocketDesign): RocketBuild | RocketProblem {
 	const cn = NOSE_CN + cnFins;
 	const cp = (NOSE_CN * (1 - nose.volume) * noseLength + cnFins * (finFront + finCp(fin))) / cn;
 
+	// 横倒しで風を受けるフィンの枚数（重なりを入れた実効の値。上の文書の 3.5 節の表）
+	const finsAcross = fin.count === 3 ? 1.5 : 1.41;
+
 	const dragParts = estimateDrag({ shape: d.nose, diameter, bodyLength, noseLength, fin });
 	const cdEstimate = Object.values(dragParts).reduce((s, v) => s + v, 0);
 	return {
@@ -442,7 +445,7 @@ export function buildRocket(d: RocketDesign): RocketBuild | RocketProblem {
 		dragParts, cdEstimate, cd: d.cd ?? cdEstimate,
 		engine, delay: d.delay, tilt: d.tilt * DEG,
 		// 回りながら落ちる下段の抗力の実測に合わせた係数（フィン 1.42、胴 0.56。上の文書の 3.5 節、式の中の係数だけを使う）
-		tumbleArea: 0.56 * diameter * length + 1.42 * fin.span * (fin.root + fin.tip) / 2 * fin.count / 2,
+		tumbleArea: 0.56 * diameter * length + 1.42 * fin.span * (fin.root + fin.tip) / 2 * finsAcross,
 	};
 }
 
