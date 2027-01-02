@@ -49,6 +49,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</MkFolder>
 			</SearchMarker>
 
+			<!-- Mech-Misskey: 期限つきワードミュート -->
+			<SearchMarker
+				:label="i18n.ts._mech._timedMute.title"
+				:keywords="['note', 'word', 'mute', 'hide', 'period', 'expire', 'timed']"
+			>
+				<MkFolder>
+					<template #icon><i class="ti ti-hourglass"></i></template>
+					<template #label>{{ i18n.ts._mech._timedMute.title }}</template>
+
+					<MkMechTimedMute/>
+				</MkFolder>
+			</SearchMarker>
+
 			<SearchMarker
 				:label="i18n.ts.emojiMute"
 				:keywords="['emoji', 'mute', 'hide']"
@@ -193,6 +206,7 @@ import MkFeatureBanner from '@/components/MkFeatureBanner.vue';
 import { Paginator } from '@/utility/paginator.js';
 import { suggestReload } from '@/utility/reload-suggest.js';
 import { discardHitokoto } from '@/utility/mech-hitokoto.js';
+import MkMechTimedMute from '@/components/MkMechTimedMute.vue';
 
 const $i = ensureSignin();
 

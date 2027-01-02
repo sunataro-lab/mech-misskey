@@ -54,6 +54,7 @@ import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
 import { userPage } from '@@/js/user.js';
 import { checkWordMute } from '@/utility/check-word-mute.js';
+import { mutedWordsWithTimed } from '@/utility/mech-timed-mute.js';
 
 const props = withDefaults(defineProps<{
 	note: Misskey.entities.Note | null;
@@ -65,7 +66,8 @@ const props = withDefaults(defineProps<{
 	depth: 1,
 });
 
-const muted = ref(props.note && $i ? checkWordMute(props.note, $i, $i.mutedWords) : false);
+// Mech-Misskey: 期限つきワードミュートの分も渡す
+const muted = ref(props.note && $i ? checkWordMute(props.note, $i, mutedWordsWithTimed($i.mutedWords, 'both')) : false);
 
 const showContent = ref(false);
 const replies = ref<Misskey.entities.Note[]>([]);

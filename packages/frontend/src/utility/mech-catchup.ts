@@ -15,6 +15,7 @@ import { $i } from '@/i.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { checkNoteWordMute } from '@/utility/check-word-mute.js';
+import { mutedWordsWithTimed } from '@/utility/mech-timed-mute.js';
 import { checkMuted } from '@/utility/emoji-mute.js';
 
 type Note = Misskey.entities.Note;
@@ -376,7 +377,8 @@ async function refresh(cached: CatchupSummary, isMuted: (note: Note) => boolean)
 async function collect(user: Me, absence: { from: number; until: number }): Promise<CatchupSummary | null> {
 	const range = absenceRange(absence);
 	const isMuted = (note: Note) =>
-		checkNoteWordMute(note, user, user.mutedWords) !== false || checkNoteWordMute(note, user, user.hardMutedWords) !== false;
+		checkNoteWordMute(note, user, mutedWordsWithTimed(user.mutedWords, 'soft')) !== false
+		|| checkNoteWordMute(note, user, mutedWordsWithTimed(user.hardMutedWords, 'hard')) !== false;
 	const cached = readCache(user.id, absence.until);
 	if (cached != null) {
 		const rest = await refresh(cached, isMuted);

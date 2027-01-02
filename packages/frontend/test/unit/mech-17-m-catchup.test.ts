@@ -221,6 +221,7 @@ describe('見張り', () => {
 				default: throw new Error(`unexpected: ${endpoint}`);
 			}
 		});
+		vi.doMock('@/utility/mech-timed-mute.js', () => ({ mutedWordsWithTimed: (base: unknown) => base }));
 		vi.doMock('@/utility/misskey-api.js', () => ({ misskeyApi: api }));
 		vi.doMock('@/i.js', () => ({ $i: { id: 'me' } }));
 		c = await import('@/utility/mech-catchup.js');
@@ -230,6 +231,7 @@ describe('見張り', () => {
 		vi.clearAllTimers();
 		vi.useRealTimers();
 		vi.restoreAllMocks();
+		vi.doUnmock('@/utility/mech-timed-mute.js');
 		vi.doUnmock('@/utility/misskey-api.js');
 		vi.doUnmock('@/i.js');
 		localStorage.clear();

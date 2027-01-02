@@ -187,6 +187,7 @@ import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { ensureSignin } from '@/i.js';
 import { checkWordMute } from '@/utility/check-word-mute.js';
+import { mutedWordsWithTimed } from '@/utility/mech-timed-mute.js';
 import { getSmallIconUrl } from '@/utility/small-icon.js';
 
 const $i = ensureSignin();
@@ -220,7 +221,8 @@ const exportEntityName = {
 // NOTE: ハードワードミュートに該当する場合はバックエンド側で通知が作成されない
 function noteSummary(note: Misskey.entities.Note | null | undefined): string {
 	return getNoteSummary(note, {
-		isMuted: (n) => checkWordMute(n, $i, $i.mutedWords) !== false,
+		// Mech-Misskey: 期限つきワードミュートの分も渡す。完全に隠す分も、通知は届くので、ここで本文を隠す
+		isMuted: (n) => checkWordMute(n, $i, mutedWordsWithTimed($i.mutedWords, 'both')) !== false,
 	});
 }
 
