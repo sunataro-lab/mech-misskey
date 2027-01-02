@@ -637,6 +637,25 @@ describe('ページ', () => {
 		expect(window.document.body.textContent).not.toContain('SECRET');
 	});
 
+	test('映している間に隠す期限が来たノートは、止めていても 1 分ほどで消える。空になったら「200+」も消える', async () => {
+		const at = Date.UTC(2027, 0, 1);
+		const clock = vi.spyOn(Date, 'now').mockReturnValue(at);
+		const soon = () => by({ makeNotesHiddenBefore: -60 }, { text: 'SECRET', createdAt: new Date(at).toISOString() });
+		found = [soon()];
+		await open();
+		await pass(400);
+		await fireEvent.click(act('pause'));
+		for (let i = 0; i < 205; i++) openChannels()[0].receive!(soon());
+		await pass(TICK);
+		expect(captions()).toHaveLength(1);
+		expect(act('others').textContent).toContain('200+');
+		clock.mockReturnValue(at + 60_000);
+		await pass(61_000);
+		expect(captions()).toHaveLength(0);
+		expect(window.document.body.textContent).not.toContain('SECRET');
+		expect(window.document.body.textContent).not.toContain('200+');
+	});
+
 	test('裏に回っている間に隠す期限が来たノートは、戻っても出ない', async () => {
 		const at = Date.UTC(2027, 0, 1);
 		const clock = vi.spyOn(Date, 'now').mockReturnValue(at);
@@ -661,6 +680,9 @@ describe('ページ', () => {
 		await fireEvent.animationEnd(captions()[0]);
 		expect(captions()).toHaveLength(0);
 		expect(waiting()).toBe(true);
+		// 背景を抜くための色では、映り込まないように出さない
+		await fireEvent.click([...window.document.querySelectorAll('button')].find(x => x.textContent === i18n.ts._mech._live.green)!);
+		expect(waiting()).toBe(false);
 	});
 
 	test('変わらない間は、流す所を描き直さない', async () => {

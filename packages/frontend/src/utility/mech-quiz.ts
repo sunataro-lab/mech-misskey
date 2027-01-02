@@ -15,6 +15,8 @@ export type QuizAnswer = {
 	/** 正解の選択肢（0 始まり） */
 	correct: number;
 	explanation: string;
+	/** 作ったときの選択肢の照合用の文字（quizCheck）。アンケートを直したために正解がずれたことに、投稿の前に気づくため */
+	check?: string;
 };
 
 /** リンクの中身が読めない理由 */
@@ -28,11 +30,24 @@ export const QUIZ_MAX_EXPLANATION = 100;
 /** リンクの # のうしろの長さの上限 */
 const MAX_DATA = 600;
 
+/** 照合用の文字が無いことを表す。長さはそろえる */
+const NO_CHECK = '---';
+
 const PAGE = `${local}/mech-quiz#`;
 const LINK = new RegExp(`\\?\\[[^\\[\\]\\n]{1,100}\\]\\(${PAGE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^\\s()]*)\\)`, 'g');
 
+/** 選択肢と並びから作る 3 文字。正解は読み取れない */
+export function quizCheck(choices: string[]): string {
+	// FNV-1a
+	let hash = 0x811c9dc5;
+	const source = choices.map(x => x.trim()).join('\n');
+	for (let i = 0; i < source.length; i++) hash = Math.imul(hash ^ source.charCodeAt(i), 0x01000193) >>> 0;
+	return ((hash ^ hash >>> 15) & 0x7fff).toString(32).padStart(3, '0');
+}
+
 /** 番号が範囲の外か、解説が長すぎるときは null */
-export function encodeQuiz({ correct, explanation }: QuizAnswer): string | null {
+export function encodeQuiz({ correct, explanation, check = NO_CHECK }: QuizAnswer): string | null {
+	if (check.length !== NO_CHECK.length) return null;
 	if (!Number.isInteger(correct) || correct < 0 || correct >= QUIZ_MAX_CHOICES || explanation.length > QUIZ_MAX_EXPLANATION) return null;
 	let bytes = '';
 	// 対になっていないサロゲートもそのまま通す
@@ -40,7 +55,7 @@ export function encodeQuiz({ correct, explanation }: QuizAnswer): string | null 
 		const unit = explanation.charCodeAt(i);
 		bytes += String.fromCharCode(unit >> 8, unit & 0xff);
 	}
-	return VERSION + correct + window.btoa(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+	return VERSION + correct + check + window.btoa(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
 export function decodeQuiz(data: string | null | undefined): { quiz: QuizAnswer; error: null } | { quiz: null; error: QuizLinkError } {
@@ -52,7 +67,7 @@ export function decodeQuiz(data: string | null | undefined): { quiz: QuizAnswer;
 
 	let bytes: string;
 	try {
-		bytes = window.atob(data.slice(2).replace(/-/g, '+').replace(/_/g, '/'));
+		bytes = window.atob(data.slice(2 + NO_CHECK.length).replace(/-/g, '+').replace(/_/g, '/'));
 	} catch {
 		return fail('broken');
 	}
@@ -62,7 +77,8 @@ export function decodeQuiz(data: string | null | undefined): { quiz: QuizAnswer;
 	}
 	if (explanation.length > QUIZ_MAX_EXPLANATION) return fail('tooLong');
 
-	const quiz = { correct: data.length < 2 ? NaN : Number(data[1]), explanation };
+	const check = data.slice(2, 2 + NO_CHECK.length);
+	const quiz = { correct: data.length < 2 ? NaN : Number(data[1]), explanation, ...(check === NO_CHECK ? {} : { check }) };
 	// 番号の外れ、半端なバイトや余ったビットは、作り直した文字と合わないことで分かる
 	return encodeQuiz(quiz) === data ? { quiz, error: null } : fail('broken');
 }

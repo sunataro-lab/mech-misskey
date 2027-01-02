@@ -281,7 +281,7 @@ let deleteFormDraft: (() => void) | null = null;
 function onPosted(note: Misskey.entities.Note) {
 	noteIds.value = [...noteIds.value, note.id];
 	// 途中でタブが落ちても、出した文が下書きから戻って二重に出ないようにする。残りは端末に置いてある
-	if (noteIds.value.length === 1) deleteFormDraft?.();
+	if (noteIds.value.length === 1 && options.stored) deleteFormDraft?.();
 	globalEvents.emit('notePosted', note);
 	incNotesCount();
 	if (notesCount === 1) claimAchievement('notes1');
@@ -457,6 +457,9 @@ function close() {
 		// 1 つも出していなければ、本文は投稿欄に残っている
 		returnEdited();
 		if (current != null && loadThread(current.accountId)?.id === current.id) clearThread(current.accountId);
+	} else if (current != null && phase.value === 'stopped' && edited.value && sendable.value.length <= posted.value) {
+		// 残りを全部空にした。出すものはもう無い
+		clearThread(current.accountId);
 	} else {
 		applyEdits();
 	}

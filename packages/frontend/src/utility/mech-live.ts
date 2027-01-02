@@ -350,6 +350,7 @@ export class LiveFlow {
 		this.pending = keepOnly(this.pending, w => ok(w.note));
 		this.listed = keepOnly(this.listed, ok);
 		this.overflow = keepOnly(this.overflow, ok);
+		if (this.overflow.length === 0) this.dropped = false;
 	}
 
 	/** 流れている途中のものを、待っている列の先頭に戻す */

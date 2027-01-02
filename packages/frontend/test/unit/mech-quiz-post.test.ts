@@ -13,7 +13,7 @@ import type { PollEditorModelValue } from '@/components/MkPollEditor.vue';
 import type { PostFormProps } from '@/types/post-form.js';
 import { components } from '@/components/index.js';
 import { directives } from '@/directives/index.js';
-import { quizLink } from '@/utility/mech-quiz.js';
+import { quizCheck, quizLink } from '@/utility/mech-quiz.js';
 import { i18n, updateI18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
 import { popups } from '@/os.js';
@@ -40,9 +40,9 @@ const { default: MkPostForm } = await import('@/components/MkPostForm.vue');
 const settle = () => new Promise(resolve => window.setTimeout(resolve, 20));
 const waitFor = (f: () => void) => vi.waitFor(f, { timeout: 10_000 });
 const props = () => popups.value.at(-1)!.props as Record<string, unknown>;
-const link = (correct: number, explanation = '') => quizLink({ correct, explanation }, 'answer')!;
-const poll = (choices: string[], o: Partial<PollEditorModelValue> = {}): PollEditorModelValue => ({ choices, multiple: false, expiresAt: null, expiredAfter: null, ...o });
 const SPEEDS = ['Mach 1', 'Mach 2', 'Mach 3'];
+const link = (correct: number, choices = SPEEDS) => quizLink({ correct, explanation: '', check: quizCheck(choices) }, 'answer')!;
+const poll = (choices: string[], o: Partial<PollEditorModelValue> = {}): PollEditorModelValue => ({ choices, multiple: false, expiresAt: null, expiredAfter: null, ...o });
 
 async function open(o: Partial<PostFormProps> = {}) {
 	render(MkPostForm, { props: { instant: true, ...o } as never, global: { components, directives: { ...directives, panel: {} }, stubs: { MkNoteSimple: true } } });
@@ -74,7 +74,7 @@ async function openQuiz() {
 }
 
 async function insertQuiz(correct = 1, choices = SPEEDS) {
-	await (await openQuiz()).close({ text: `How fast?\n${link(correct)}`, poll: poll([...choices]) });
+	await (await openQuiz()).close({ text: `How fast?\n${link(correct, choices)}`, poll: poll([...choices]) });
 	// アンケートの編集は、初めて出すときに読み込まれる
 	await waitFor(() => expect(choiceInputs().map(x => x.value)).toEqual(choices));
 }
@@ -184,6 +184,16 @@ describe('投稿の前の確認', () => {
 		await waitFor(() => expect(creates).toHaveLength(1));
 	}, 30_000);
 
+	test('下書きから開き直して選択肢を消しても、正解のずれに気づく', async () => {
+		window.localStorage.setItem('drafts', JSON.stringify({ 'note:me': { data: { text: `How fast?\n${link(1)}`, useCw: false, cw: null, visibility: 'public', localOnly: false, files: [], poll: poll([...SPEEDS]), quoteId: null, reactionAcceptance: null, scheduledAt: null } } }));
+		await open({ instant: false });
+		await waitFor(() => expect(choiceInputs().map(x => x.value)).toEqual(SPEEDS));
+		await removeChoice(0);
+		await submit();
+		await waitFor(() => expect(props()).toMatchObject({ text: `<changed 2 Mach 3>\n${FIX}` }));
+		expect(creates).toHaveLength(0);
+	}, 30_000);
+
 	test('答えのリンクがある本文は、続けて投稿で分けない', async () => {
 		await open();
 		await insertQuiz(1);
@@ -200,7 +210,7 @@ describe('もう一度「クイズ」を開く', () => {
 		const { given, close } = await openQuiz();
 		expect(given).toEqual({ initialText: `How fast?\n${link(1)}`, restored: { choices: ['Mach 2', 'Mach 3'], correct: 0, expiresAt: null, expiredAfter: null } });
 		// 入れ直せば、もう聞かない
-		await close({ text: `How fast?\n${link(0)}`, poll: poll(['Mach 2', 'Mach 3']) });
+		await close({ text: `How fast?\n${link(0, ['Mach 2', 'Mach 3'])}`, poll: poll(['Mach 2', 'Mach 3']) });
 		await submit();
 		await waitFor(() => expect(creates).toHaveLength(1));
 		expect(popups.value).toHaveLength(0);

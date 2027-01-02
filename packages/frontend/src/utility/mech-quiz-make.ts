@@ -9,8 +9,9 @@ import * as mfm from 'mfm-js';
 import { shouldCollapsed } from '@@/js/collapsed.js';
 import type * as Misskey from 'misskey-js';
 import type { PollEditorModelValue } from '@/components/MkPollEditor.vue';
+import type { QuizAnswer } from '@/utility/mech-quiz.js';
 import { extractUrlFromMfm } from '@/utility/extract-url-from-mfm.js';
-import { QUIZ_MAX_CHOICES, QUIZ_MAX_EXPLANATION, decodeQuiz, lastQuizLink, quizLink } from '@/utility/mech-quiz.js';
+import { QUIZ_MAX_CHOICES, QUIZ_MAX_EXPLANATION, decodeQuiz, lastQuizLink, quizCheck, quizLink } from '@/utility/mech-quiz.js';
 
 export const QUIZ_MIN_CHOICES = 2;
 /** 選択肢 1 つの長さの上限。サーバーと同じく、コードポイントで数える */
@@ -38,7 +39,7 @@ export type QuizProblem =
 function composeText(draft: QuizDraft, label: string): string {
 	const explanation = draft.explanation.trim().slice(0, QUIZ_MAX_EXPLANATION);
 	// 番号は何番でも 1 字なので、正解を選ぶ前でも長さは同じ
-	return `${draft.question.trim()}\n${quizLink({ correct: draft.correct ?? 0, explanation }, label)}`;
+	return `${draft.question.trim()}\n${quizLink({ correct: draft.correct ?? 0, explanation, check: quizCheck(draft.choices) }, label)}`;
 }
 
 /** 折りたたまれるまでの残り。超えていれば負 */
@@ -115,20 +116,25 @@ export function rememberQuiz({ text, poll }: { text: string; poll: PollEditorMod
 	return link == null ? null : { data: link.data, choices: [...poll.choices] };
 }
 
+/** 選択肢が、クイズを作ったときのままか。照合用の文字の無いリンクでは分からないので、そのままとみなす */
+function isSameChoices(quiz: QuizAnswer, choices: string[]): boolean {
+	return quiz.check == null || quiz.check === quizCheck(choices);
+}
+
 export type RestoredQuiz = Pick<QuizDraft, 'choices' | 'correct' | 'expiresAt' | 'expiredAfter'>;
 
 /**
  * 投稿欄にあるクイズの、選択肢・正解・期限。答えのリンクで終わる本文とアンケートがそろっていなければ null。
- * 入れたときの形が分かれば、並びが変わっていても同じ選択肢を正解にする。その選択肢がもう無ければ、選び直してもらう
+ * 選択肢が作ったときと違うときは、入れたときの形が分かれば同じ選択肢を正解にし、分からなければ選び直してもらう
  */
 export function restoreQuiz(text: string, poll: PollEditorModelValue | null, inserted: InsertedQuiz | null): RestoredQuiz | null {
 	const data = closingLink(text.trim())?.data;
 	const { quiz } = decodeQuiz(data);
 	if (poll == null || quiz == null) return null;
 	const choices = [...poll.choices];
-	const correct = inserted != null && inserted.data === data
-		? choices.findIndex(x => x.trim() === inserted.choices[quiz.correct])
-		: quiz.correct;
+	const correct = isSameChoices(quiz, choices) ? quiz.correct
+		: inserted != null && inserted.data === data ? choices.findIndex(x => x.trim() === inserted.choices[quiz.correct])
+			: -1;
 	return {
 		choices,
 		correct: correct >= 0 && correct < choices.length ? correct : null,
@@ -142,20 +148,16 @@ export type QuizPostProblem =
 	| { type: 'multiple' }
 	/** 正解の番号（1 始まり）に当たる選択肢が無い */
 	| { type: 'noChoice'; n: number }
-	/** 入れたときと選択肢が違う。n と choice は、このまま投稿したときに正解になるもの */
+	/** 作ったときと選択肢が違う。n と choice は、このまま投稿したときに正解になるもの */
 	| { type: 'changed'; n: number; choice: string };
 
-/** 投稿の前に知らせること。本文に読める答えのリンクが無いか、問題が無ければ null。inserted が無ければ、選択肢の違いは見ない */
-export function quizPostProblem(text: string, poll: PollEditorModelValue | null, inserted: InsertedQuiz | null): QuizPostProblem | null {
-	const data = lastQuizLink(text)?.data;
-	const { quiz } = decodeQuiz(data);
+/** 投稿の前に知らせること。本文に読める答えのリンクが無いか、問題が無ければ null */
+export function quizPostProblem(text: string, poll: PollEditorModelValue | null): QuizPostProblem | null {
+	const { quiz } = decodeQuiz(lastQuizLink(text)?.data);
 	if (quiz == null) return null;
 	if (poll == null) return { type: 'noPoll' };
 	const n = quiz.correct + 1;
 	if (n > poll.choices.length) return { type: 'noChoice', n };
 	if (poll.multiple) return { type: 'multiple' };
-	// 別のクイズを貼り付けたときは、比べるものが無い
-	if (inserted == null || inserted.data !== data) return null;
-	const same = poll.choices.length === inserted.choices.length && poll.choices.every((x, i) => x.trim() === inserted.choices[i]);
-	return same ? null : { type: 'changed', n, choice: poll.choices[quiz.correct] };
+	return isSameChoices(quiz, poll.choices) ? null : { type: 'changed', n, choice: poll.choices[quiz.correct] };
 }

@@ -30059,7 +30059,7 @@ export interface Locale extends ILocale {
              */
             "tooManyChoices": ParameterizedString<"n">;
             /**
-             * アンケートが無いため、クイズとして表示されません
+             * アンケートがないため、クイズとして表示されません
              */
             "postNoPoll": string;
             /**
@@ -30067,7 +30067,7 @@ export interface Locale extends ILocale {
              */
             "postMultiple": string;
             /**
-             * 正解は {n} 番目の選択肢ですが、アンケートにその選択肢が無いため、クイズとして表示されません
+             * 正解は {n} 番目の選択肢ですが、アンケートにその選択肢がないため、クイズとして表示されません
              */
             "postNoChoice": ParameterizedString<"n">;
             /**

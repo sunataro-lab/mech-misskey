@@ -11,20 +11,21 @@ import { url } from '@@/js/config.js';
 import { shouldCollapsed } from '@@/js/collapsed.js';
 import type * as Misskey from 'misskey-js';
 import type { QuizDraft } from '@/utility/mech-quiz-make.js';
-import { decodeQuiz, encodeQuiz, noteQuiz, quizLink } from '@/utility/mech-quiz.js';
+import { decodeQuiz, encodeQuiz, noteQuiz, quizCheck, quizLink } from '@/utility/mech-quiz.js';
 import { buildQuiz, explanationRoom, quizPostProblem, quizProblem, quizRoom, rememberQuiz, restoreQuiz, splitQuizText } from '@/utility/mech-quiz-make.js';
 import { extractUrlFromMfm } from '@/utility/extract-url-from-mfm.js';
 
 const LABEL = '答えと解説';
-const link = (correct: number, explanation: string) => quizLink({ correct, explanation }, LABEL)!;
+const link = (correct: number, explanation: string, choices?: string[]) => quizLink({ correct, explanation, ...(choices == null ? {} : { check: quizCheck(choices) }) }, LABEL)!;
 
 describe('リンクの中身', () => {
-	test('版・番号・解説の順。解説は上位のバイトから並べた UTF-16 の base64url', () => {
-		expect(encodeQuiz({ correct: 2, explanation: 'A' })).toBe('12AEE'); // 00 41
-		expect(encodeQuiz({ correct: 0, explanation: 'あ' })).toBe('10MEI'); // 30 42
-		expect(encodeQuiz({ correct: 5, explanation: '' })).toBe('15');
+	test('版・番号・照合用の 3 文字・解説の順。解説は上位のバイトから並べた UTF-16 の base64url', () => {
+		expect(encodeQuiz({ correct: 2, explanation: 'A' })).toBe('12---AEE'); // 00 41
+		expect(encodeQuiz({ correct: 0, explanation: 'あ' })).toBe('10---MEI'); // 30 42
+		expect(encodeQuiz({ correct: 5, explanation: '' })).toBe('15---');
+		expect(encodeQuiz({ correct: 2, explanation: 'A', check: 'abc' })).toBe('12abcAEE');
 		// 全部のビットが立つと、ふつうの base64 では + と / が出る
-		expect(encodeQuiz({ correct: 0, explanation: '\ufbff\uffff' })).toBe('10-____w'); // fb ff ff ff
+		expect(encodeQuiz({ correct: 0, explanation: '\ufbff\uffff' })).toBe('10----____w'); // fb ff ff ff
 	});
 
 	test.each([
@@ -42,6 +43,16 @@ describe('リンクの中身', () => {
 		}
 	});
 
+	test('照合用の文字は、選択肢の文・数・並びで変わり、前後の空白では変わらない', () => {
+		const check = quizCheck(['a', 'b', 'c']);
+		expect(check).toMatch(/^[0-9a-v]{3}$/);
+		expect(quizCheck([' a', 'b ', 'c'])).toBe(check);
+		for (const other of [['b', 'a', 'c'], ['a', 'b'], ['a', 'b', 'c', 'd'], ['a', 'B', 'c'], ['ab', 'c']]) expect(quizCheck(other)).not.toBe(check);
+		const data = encodeQuiz({ correct: 1, explanation: '解説', check })!;
+		expect(decodeQuiz(data)).toEqual({ quiz: { correct: 1, explanation: '解説', check }, error: null });
+		expect(encodeQuiz({ correct: 1, explanation: '', check: 'toolong' })).toBeNull();
+	});
+
 	test('作れない番号と長さ', () => {
 		for (const correct of [-1, 6, 1.5, NaN]) expect(encodeQuiz({ correct, explanation: '' })).toBeNull();
 		expect(encodeQuiz({ correct: 0, explanation: 'a'.repeat(101) })).toBeNull();
@@ -50,19 +61,21 @@ describe('リンクの中身', () => {
 	test.each([
 		[undefined, 'empty'],
 		['', 'empty'],
-		['2' + '0MEI', 'version'],
+		['20---MEI', 'version'],
 		['1', 'broken'], // 番号が無い
-		['1xMEI', 'broken'],
-		['16MEI', 'broken'], // 7 番目は無い
-		['10ME', 'broken'], // 1 バイトしかない
-		['10MEIA', 'broken'], // 3 バイト
-		['10M', 'broken'], // base64 として半端
-		['10MEJ', 'broken'], // 余ったビットが立っている
-		['10MEI=', 'broken'],
-		['10%E3%81%82', 'broken'],
-		['10あ', 'broken'],
-		['10' + 'AEEA'.repeat(67) + 'AA', 'tooLong'], // 101 字
-		['10' + 'A'.repeat(599), 'tooLong'],
+		['10', 'broken'], // 照合用の文字が無い
+		['10ab', 'broken'],
+		['1x---MEI', 'broken'],
+		['16---MEI', 'broken'], // 7 番目は無い
+		['10---ME', 'broken'], // 1 バイトしかない
+		['10---MEIA', 'broken'], // 3 バイト
+		['10---M', 'broken'], // base64 として半端
+		['10---MEJ', 'broken'], // 余ったビットが立っている
+		['10---MEI=', 'broken'],
+		['10---%E3%81%82', 'broken'],
+		['10---あ', 'broken'],
+		['10---' + 'AEEA'.repeat(67) + 'AA', 'tooLong'], // 101 字
+		['10---' + 'A'.repeat(596), 'tooLong'],
 	])('読めない: %s', (data, error) => {
 		expect(decodeQuiz(data)).toEqual({ quiz: null, error });
 	});
@@ -87,7 +100,7 @@ describe('ノートから見つける', () => {
 	});
 
 	test('ほかのサーバーや、似ているだけのアドレスは読まない', () => {
-		const other = (address: string) => `?[${LABEL}](${address}10MEI)`;
+		const other = (address: string) => `?[${LABEL}](${address}10---MEI)`;
 		expect(find(other(`${url}/mech-quiz#`))).not.toBeNull();
 		for (const address of ['https://example.com/mech-quiz#', `${url}.example.com/mech-quiz#`, `https://example.com/?${url}/mech-quiz#`, `${url}/mech-quiz?a#`, `${url}/mech-quiz/#`, `${url}/mech-quizzes#`, '/mech-quiz#']) {
 			expect(find(other(address)), address).toBeNull();
@@ -131,7 +144,7 @@ describe('作る画面の判定', () => {
 		expect(problem({})).toBeNull();
 		const draft = { ...base, question: '  鉄の密度は？\n', choices: [' 7.87 ', '2.70'], correct: 1, explanation: ' 解説\n', expiredAfter: 60000 };
 		expect(buildQuiz(draft, LABEL)).toEqual({
-			text: `鉄の密度は？\n${link(1, '解説')}`,
+			text: `鉄の密度は？\n${link(1, '解説', ['7.87', '2.70'])}`,
 			poll: { choices: ['7.87', '2.70'], multiple: false, expiresAt: null, expiredAfter: 60000 },
 		});
 	});
@@ -201,7 +214,7 @@ describe('作る画面の判定', () => {
 
 describe('投稿フォームに入れたあと', () => {
 	const poll = (choices: string[], multiple = false) => ({ choices, multiple, expiresAt: null, expiredAfter: 60000 });
-	const text = `問題\n${link(1, '解説')}`;
+	const text = `問題\n${link(1, '解説', ['a', 'b', 'c'])}`;
 	const abc = () => poll(['a', 'b', 'c']);
 	const inserted = () => rememberQuiz({ text, poll: abc() });
 
@@ -209,14 +222,14 @@ describe('投稿フォームに入れたあと', () => {
 		const p = abc();
 		const memory = rememberQuiz({ text, poll: p });
 		p.choices[1] = 'x';
-		expect(memory).toEqual({ data: link(1, '解説').split('#')[1].slice(0, -1), choices: ['a', 'b', 'c'] });
+		expect(memory).toEqual({ data: link(1, '解説', ['a', 'b', 'c']).split('#')[1].slice(0, -1), choices: ['a', 'b', 'c'] });
 		expect(rememberQuiz({ text: 'リンクなし', poll: p })).toBeNull();
 	});
 
 	test('入れたままなら知らせない。うしろにハッシュタグを足しても、問題を直しても、選択肢の前後に空白が付いても同じ', () => {
-		expect(quizPostProblem(text, abc(), inserted())).toBeNull();
-		expect(quizPostProblem(`直した${text} #クイズ`, abc(), inserted())).toBeNull();
-		expect(quizPostProblem(text, poll(['a', 'b ', 'c']), inserted())).toBeNull();
+		expect(quizPostProblem(text, abc())).toBeNull();
+		expect(quizPostProblem(`直した${text} #クイズ`, abc())).toBeNull();
+		expect(quizPostProblem(text, poll(['a', 'b ', 'c']))).toBeNull();
 	});
 
 	test.each([
@@ -225,29 +238,27 @@ describe('投稿フォームに入れたあと', () => {
 		['正解の文を変えた', ['a', 'B', 'c'], 'B'],
 		['うしろに足した', ['a', 'b', 'c', 'd'], 'b'],
 	])('選択肢が違えば、いま正解になるものを知らせる: %s', (_, choices, choice) => {
-		expect(quizPostProblem(text, poll(choices), inserted())).toEqual({ type: 'changed', n: 2, choice });
+		expect(quizPostProblem(text, poll(choices))).toEqual({ type: 'changed', n: 2, choice });
 	});
 
-	test('入れたときの形が分からなくても、アンケート無し・番号の外れ・複数回答可は分かる', () => {
-		for (const memory of [inserted(), null]) {
-			expect(quizPostProblem(text, null, memory)).toEqual({ type: 'noPoll' });
-			expect(quizPostProblem(text, poll(['a']), memory)).toEqual({ type: 'noChoice', n: 2 });
-			expect(quizPostProblem(text, poll(['a', 'b', 'c'], true), memory)).toEqual({ type: 'multiple' });
-		}
-		expect(quizPostProblem(text, poll(['x', 'y']), null)).toBeNull();
+	test('アンケート無し・番号の外れ・複数回答可', () => {
+		expect(quizPostProblem(text, null)).toEqual({ type: 'noPoll' });
+		expect(quizPostProblem(text, poll(['a']))).toEqual({ type: 'noChoice', n: 2 });
+		expect(quizPostProblem(text, poll(['a', 'b', 'c'], true))).toEqual({ type: 'multiple' });
 	});
 
-	test('読めるリンクが無い本文や、別のクイズに貼り替えた本文では、選択肢を比べない', () => {
-		expect(quizPostProblem('問題', poll(['x'], true), inserted())).toBeNull();
-		expect(quizPostProblem(`?[${LABEL}](${url}/mech-quiz#9)`, null, inserted())).toBeNull();
-		expect(quizPostProblem(`問題\n${link(0, '')}`, poll(['x', 'y']), inserted())).toBeNull();
+	test('読めるリンクが無い本文や、照合用の文字が無いリンクでは、選択肢を比べない', () => {
+		expect(quizPostProblem('問題', poll(['x'], true))).toBeNull();
+		expect(quizPostProblem(`?[${LABEL}](${url}/mech-quiz#9)`, null)).toBeNull();
+		expect(quizPostProblem(`問題\n${link(0, '')}`, poll(['x', 'y']))).toBeNull();
 	});
 
 	test('開き直すときの選択肢・正解・期限', () => {
 		expect(restoreQuiz(text, abc(), null)).toEqual({ choices: ['a', 'b', 'c'], correct: 1, expiresAt: null, expiredAfter: 60000 });
-		// 入れたときの形が分かれば、正解は同じ選択肢を追う。分からなければ番号のまま
+		// 入れたときの形が分かれば、正解は同じ選択肢を追う。分からなければ選び直してもらう
 		expect(restoreQuiz(text, poll(['b', 'c']), inserted())?.correct).toBe(0);
-		expect(restoreQuiz(text, poll(['b', 'c']), null)?.correct).toBe(1);
+		expect(restoreQuiz(text, poll(['b', 'c']), null)?.correct).toBeNull();
+		expect(restoreQuiz(`問題\n${link(1, '')}`, poll(['b', 'c']), null)?.correct).toBe(1);
 		// 正解が分からないときは、選び直してもらう
 		expect(restoreQuiz(text, poll(['a', 'c']), inserted())?.correct).toBeNull();
 		expect(restoreQuiz(text, poll(['a']), null)?.correct).toBeNull();

@@ -16,6 +16,7 @@ import { globalEvents } from '@/events.js';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
 import { popups } from '@/os.js';
+import { miLocalStorage } from '@/local-storage.js';
 import { prefer } from '@/preferences.js';
 import { store } from '@/store.js';
 
@@ -507,6 +508,39 @@ describe('止まったとき', () => {
 		await open({ instant: false });
 		expect(formText()).toBe('');
 		expect(stored()).toMatchObject({ noteIds: ['n1'], parts: ['first', 'second', 'changed'] });
+	}, 30_000);
+
+	test('残りを端末に置けなかったときは、下書きを消さない', async () => {
+		server.refuse = [2];
+		await open({ instant: false });
+		await fireEvent.update(window.document.querySelector<HTMLTextAreaElement>('[data-testid=post-form-text]')!, TEXT);
+		await settle();
+		const original = miLocalStorage.setItemAsJson;
+		const broken = vi.spyOn(miLocalStorage, 'setItemAsJson').mockImplementation((key, value) => {
+			if (key.startsWith('miux:mechThread:')) throw new Error('full');
+			original(key, value);
+		});
+		try {
+			await choose(ts.title);
+			await press(tsx.submit({ n: 3 }));
+			await waitFor(() => expect(status()).toContain(ts.notStored));
+			expect(server.creates).toHaveLength(1);
+			expect(draft()).toBe(TEXT);
+		} finally {
+			broken.mockRestore();
+		}
+	}, 30_000);
+
+	test('残りを全部空にして閉じたら、捨てた文は「続きから投稿」に残らない', async () => {
+		server.refuse = [3];
+		await open({ initialText: TEXT });
+		await choose(ts.title);
+		await press(tsx.submit({ n: 3 }));
+		await waitFor(() => expect(status()).toContain(tsx.stopped({ n: 2, left: 1 })));
+		await fireEvent.update(areas()[0], '');
+		await closeDialog();
+		await waitFor(() => expect(posted).toBe(1));
+		expect(stored()).toBeNull();
 	}, 30_000);
 
 	test('1 件目が断られたとき・出した分を全部消してやめたときは、下書きが残る', async () => {

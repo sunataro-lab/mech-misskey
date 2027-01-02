@@ -20,7 +20,7 @@ import MkMechQuizAnswer from '@/components/MkMechQuizAnswer.vue';
 import MkMechQuizDialog from '@/components/MkMechQuizDialog.vue';
 import MechQuizPage from '@/pages/mech-quiz.vue';
 import { noteEvents, useNoteCapture } from '@/composables/use-note-capture.js';
-import { encodeQuiz, quizLink } from '@/utility/mech-quiz.js';
+import { encodeQuiz, quizCheck, quizLink } from '@/utility/mech-quiz.js';
 import { setTimedMutes } from '@/utility/mech-timed-mute.js';
 import { formatDateTimeString } from '@/utility/format-time-string.js';
 import { Nirax } from '@/lib/nirax.js';
@@ -404,7 +404,7 @@ describe('作る画面', () => {
 		await fireEvent.click(button('<insert>'));
 		await fireEvent.click(button('<insert>'));
 		expect(emitted('done')).toEqual([[{
-			text: `Q?\n${quizLink({ correct: 1, explanation: 'why' }, '<linkLabel>')}`,
+			text: `Q?\n${quizLink({ correct: 1, explanation: 'why', check: quizCheck(['same', 'other']) }, '<linkLabel>')}`,
 			poll: { choices: ['same', 'other'], multiple: false, expiresAt: null, expiredAfter: null },
 		}]]);
 		expect(emitted('closed')).toHaveLength(1);
@@ -465,7 +465,7 @@ describe('作る画面', () => {
 	});
 
 	const restored = (o: Partial<RestoredQuiz> = {}): RestoredQuiz => ({ choices: ['a', 'b', 'c'], correct: 2, expiresAt: null, expiredAfter: null, ...o });
-	const made = `Q\n${quizLink({ correct: 2, explanation: 'why' }, '<linkLabel>')}`;
+	const made = `Q\n${quizLink({ correct: 2, explanation: 'why', check: quizCheck(['a', 'b', 'c']) }, '<linkLabel>')}`;
 
 	test('選択肢の行に、番号の名前が付く', async () => {
 		const { root, button } = open();

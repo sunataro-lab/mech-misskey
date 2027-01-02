@@ -317,7 +317,7 @@ export function createMechPostTools(form: PostFormAccess): MechPostTools {
 		await openThreadDialog(null);
 	}
 
-	/** 最後に入れたクイズ。下書きから開き直した投稿欄では null のまま */
+	/** 最後に入れたクイズ。もう一度開いたときに、並びを変えたあとでも正解の選択肢を追うため。下書きから開き直した投稿欄では null のまま */
 	let insertedQuiz: InsertedQuiz | null = null;
 
 	// 投稿などで投稿欄が空になったら、次のクイズと比べないように忘れる
@@ -327,7 +327,7 @@ export function createMechPostTools(form: PostFormAccess): MechPostTools {
 
 	/** アンケートを直したために、クイズの正解がずれるか、クイズにならないときに聞く */
 	async function confirmQuiz(): Promise<boolean> {
-		const problem = quizPostProblem(form.text.value, form.poll.value, insertedQuiz);
+		const problem = quizPostProblem(form.text.value, form.poll.value);
 		if (problem == null) return true;
 		const reason = problem.type === 'noPoll' ? i18n.ts._mech._quiz.postNoPoll
 			: problem.type === 'multiple' ? i18n.ts._mech._quiz.postMultiple

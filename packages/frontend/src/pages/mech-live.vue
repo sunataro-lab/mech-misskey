@@ -158,6 +158,7 @@ const overflowCount = ref(0);
 const overflowDropped = ref(false);
 /** 流れているものも、待っているものも無いか */
 const idle = ref(true);
+const flown = ref(false);
 const others = shallowRef<Misskey.entities.Note[]>([]);
 const othersShown = ref(OTHERS_PAGE);
 
@@ -168,7 +169,8 @@ const loadFailed = ref(false);
 const disconnected = ref(false);
 
 const overflowText = computed(() => overflowDropped.value ? `${MAX_OVERFLOW}+` : overflowCount.value.toString());
-const stageMessage = computed(() => !idle.value ? null : loading.value ? i18n.ts.loading : i18n.ts._mech._live.waiting);
+/** 黒と緑は背景を抜くための色なので、1 件でも流したあとは何も出さない */
+const stageMessage = computed(() => !idle.value || (flown.value && background.value !== 'theme') ? null : loading.value ? i18n.ts.loading : i18n.ts._mech._live.waiting);
 
 /** 画面に映す。受け取るたびではなく、決まった間隔で呼ぶ。同じ値を入れても描き直さない */
 function sync(): void {
@@ -178,6 +180,7 @@ function sync(): void {
 	overflowCount.value = flow.overflow.length;
 	overflowDropped.value = flow.dropped;
 	idle.value = flow.flying.length === 0 && flow.pendingCount === 0;
+	if (flow.flying.length > 0) flown.value = true;
 }
 
 function backgroundName(b: typeof BACKGROUNDS[number]): string {
@@ -205,6 +208,7 @@ function receive(note: Misskey.entities.Note): void {
 
 /** 溜めている間に、隠す期限が来たものやミュートに当たるようになったものを除く */
 function recheck(): void {
+	recheckedAt = window.performance.now();
 	flow.retain(canFlow);
 	others.value = others.value.filter(canFlow);
 }
@@ -238,8 +242,14 @@ let connection: Misskey.IChannelConnection<Misskey.Channels['hashtag']> | null =
 let stream: Misskey.IStream | null = null;
 let timer: number | null = null;
 
+/** 画面に残っているものを見直す間隔 */
+const RECHECK = 60 * 1000;
+let recheckedAt = 0;
+
 function tick(): void {
-	flow.tick(window.performance.now());
+	const now = window.performance.now();
+	if (now - recheckedAt >= RECHECK) recheck();
+	flow.tick(now);
 	sync();
 }
 
@@ -295,6 +305,7 @@ watch(visibility, update, { flush: 'sync' });
 watch(tag, () => {
 	disconnect();
 	flow.reset();
+	flown.value = false;
 	others.value = [];
 	loadFailed.value = false;
 	sync();
