@@ -30145,5 +30145,195 @@ export interface Locale extends ILocale {
              */
             "disconnected": string;
         };
+        "_thread": {
+            /**
+             * 続けて投稿
+             */
+            "title": string;
+            /**
+             * 続きから投稿
+             */
+            "resume": string;
+            /**
+             * 残り {n} 件
+             */
+            "resumeCaption": ParameterizedString<"n">;
+            /**
+             * 1 件の長さ
+             */
+            "size": string;
+            /**
+             * {n} 文字
+             */
+            "chars": ParameterizedString<"n">;
+            /**
+             * 段落や文の終わりで分けます。本文に「---」だけの行を入れると、そこで必ず分かれます
+             */
+            "splitHint": string;
+            /**
+             * 「1/5」のような番号を付ける
+             */
+            "numbered": string;
+            /**
+             * 2 件目からの公開範囲
+             */
+            "following": string;
+            /**
+             * 1 件目と同じ
+             */
+            "followingSame": string;
+            /**
+             * すべてパブリックにすると、ローカルタイムラインが自分の投稿で埋まります
+             */
+            "followingCaption": string;
+            /**
+             * 添付ファイルとアンケートは、1 件目に付きます
+             */
+            "firstOnly": string;
+            /**
+             * 一覧では折りたたまれます
+             */
+            "folded": string;
+            /**
+             * 投稿済み
+             */
+            "posted": string;
+            /**
+             * {n} 件を投稿
+             */
+            "submit": ParameterizedString<"n">;
+            /**
+             * {max} 件に収まりません。1 件を長くするか、本文を短くしてください
+             */
+            "tooMany": ParameterizedString<"max">;
+            /**
+             * {max} 文字を超えているものがあります。短くしてください
+             */
+            "tooLong": ParameterizedString<"max">;
+            /**
+             * 1 件に収まっています。そのまま普通に投稿してください
+             */
+            "single": string;
+            /**
+             * 投稿する文がありません
+             */
+            "nothingLeft": string;
+            /**
+             * ここで編集した内容は破棄されます。分け直しますか？
+             */
+            "resplitConfirm": string;
+            /**
+             * {n} / {total} 件目を投稿しています
+             */
+            "progress": ParameterizedString<"n" | "total">;
+            /**
+             * 返事が届かなかったので、投稿されたかを確認しています
+             */
+            "looking": string;
+            /**
+             * {n} 件を投稿したところで止まっています。残りの {left} 件はこの端末に保存していて、あとからでも「工学の道具」の「続きから投稿」で投稿できます
+             */
+            "stopped": ParameterizedString<"n" | "left">;
+            /**
+             * まだ 1 件も投稿していません
+             */
+            "nothingPosted": string;
+            /**
+             * 残りをこの端末に保存できませんでした。この画面を閉じると、残りは消えます
+             */
+            "notStored": string;
+            /**
+             * 投稿できませんでした: {message}
+             */
+            "refused": ParameterizedString<"message">;
+            /**
+             * 別のタブで続けて投稿をしています。終わってから、もう一度試してください
+             */
+            "busy": string;
+            /**
+             * 残りが別のタブで投稿されたか、破棄されました。この画面を閉じて、もう一度開いてください
+             */
+            "moved": string;
+            /**
+             * 返事が届かず、{n} 件目が投稿されたか分かりません。下の自分のノートにあれば選んでください。無ければ、もう一度投稿できます
+             */
+            "unknown": ParameterizedString<"n">;
+            /**
+             * 自分のノートを読み込めませんでした。通信を確認してください
+             */
+            "cannotLook": string;
+            /**
+             * これが {n} 件目
+             */
+            "isThis": ParameterizedString<"n">;
+            /**
+             * もう一度確認
+             */
+            "lookAgain": string;
+            /**
+             * 投稿されていないので、もう一度投稿
+             */
+            "notPosted": string;
+            /**
+             * {n} 件を投稿しました
+             */
+            "done": ParameterizedString<"n">;
+            /**
+             * 投稿した {n} 件をすべて削除
+             */
+            "deleteAll": ParameterizedString<"n">;
+            /**
+             * 投稿した {n} 件のノートを削除しますか？
+             */
+            "deleteConfirm": ParameterizedString<"n">;
+            /**
+             * 削除しています（残り {n} 件）
+             */
+            "deleting": ParameterizedString<"n">;
+            /**
+             * すべて削除しました
+             */
+            "deleted": string;
+            /**
+             * {n} 件を削除できませんでした
+             */
+            "deleteFailed": ParameterizedString<"n">;
+            /**
+             * 残りを破棄
+             */
+            "discardRest": string;
+            /**
+             * 残りの {n} 件を破棄しますか？投稿したノートは消えません
+             */
+            "discardConfirm": ParameterizedString<"n">;
+            /**
+             * 前に続けて投稿した残りが {n} 件あります
+             */
+            "existing": ParameterizedString<"n">;
+            /**
+             * 残りを破棄して新しく投稿
+             */
+            "startNew": string;
+            /**
+             * 予約投稿では、続けて投稿を使えません。予約をやめてから、もう一度選んでください
+             */
+            "scheduled": string;
+            /**
+             * 先に本文を書いてください
+             */
+            "empty": string;
+            /**
+             * 注釈・添付ファイル・アンケートのどれかに、投稿できないところがあります。直してから、もう一度選んでください
+             */
+            "notReady": string;
+            /**
+             * 投稿したときのアカウントにログインしていません
+             */
+            "noToken": string;
+            /**
+             * 今のアンケートは、クイズの選択肢に置き換わります。続けますか？
+             */
+            "replacePoll": string;
+        };
     };
 }

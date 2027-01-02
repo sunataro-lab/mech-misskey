@@ -11,9 +11,17 @@ import type { ComputedRef, Ref } from 'vue';
 import type * as Misskey from 'misskey-js';
 import type { CollectedFigure } from '@/utility/mech-figure-list.js';
 import type { StaleFigure } from '@/utility/mech-figure-attach.js';
+import type { NotePostData } from '@/utility/mech-post-data.js';
+import type { Thread } from '@/utility/mech-thread-post.js';
+import type { ThreadSend } from '@/components/MkMechThreadDialog.vue';
+import type { PollEditorModelValue } from '@/components/MkPollEditor.vue';
 import { isFigureAttached, noteFigures, planRedo } from '@/utility/mech-figure-attach.js';
+import { clearThread, loadThread } from '@/utility/mech-thread-post.js';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
+import { $i } from '@/i.js';
+import { getAccounts } from '@/accounts.js';
+import { instance } from '@/instance.js';
 
 export type PostFormAccess = {
 	textarea: Readonly<Ref<HTMLTextAreaElement | null>>;
@@ -23,6 +31,22 @@ export type PostFormAccess = {
 	files: Ref<Misskey.entities.DriveFile[]>;
 	/** まだ上げていない添付の数 */
 	pending: () => number;
+	/** クイズが書き込む */
+	poll: Ref<PollEditorModelValue | null>;
+	/** 続けて投稿が読む、いまの投稿欄の設定 */
+	settings: () => {
+		/** 長さのほかは、このまま投稿できる */
+		ready: boolean;
+		scheduled: boolean;
+		visibility: NotePostData['visibility'];
+		inChannel: boolean;
+		/** ハッシュタグの欄。使っていなければ null */
+		tags: string | null;
+		/** 投稿するアカウント。選んでいなければ null */
+		accountId: string | null;
+	};
+	/** 普通の投稿と同じ確認・アップロード・後始末を通し、送る所だけを send に替える */
+	post: (send: ThreadSend) => Promise<void>;
 };
 
 export type MechPostTools = {
@@ -209,8 +233,122 @@ export function createMechPostTools(form: PostFormAccess): MechPostTools {
 		return result === 'post' ? true : await redo();
 	}
 
+	//#region 続けて投稿とクイズ
+
+	function accountId(): string {
+		return form.settings().accountId ?? $i?.id ?? '';
+	}
+
+	async function openThreadDialog(rest: Thread | null, token?: string): Promise<void> {
+		const { visibility, inChannel, tags } = form.settings();
+		const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkMechThreadDialog.vue').then(x => x.default), {
+			accountId: accountId(),
+			maxLength: instance.maxNoteTextLength,
+			draft: rest != null ? null : {
+				text: form.text.value,
+				visibility,
+				inChannel,
+				hasCw: form.useCw.value,
+				hasAttachments: form.files.value.length + form.pending() > 0 || form.poll.value != null,
+				tags,
+			},
+			submit: rest != null ? null : form.post,
+			rest,
+			token,
+		}, {
+			edited: text => {
+				form.text.value = text;
+			},
+			closed: () => dispose(),
+		});
+	}
+
+	async function resumeThread(rest: Thread): Promise<void> {
+		let token: string | undefined;
+		if (rest.accountId !== $i?.id) {
+			token = (await getAccounts()).find(x => x.id === rest.accountId)?.token ?? undefined;
+			if (token == null) {
+				await os.alert({ type: 'error', text: i18n.ts._mech._thread.noToken });
+				return;
+			}
+		}
+		await openThreadDialog(rest, token);
+	}
+
+	async function openThread(): Promise<void> {
+		const problem = form.settings().scheduled ? i18n.ts._mech._thread.scheduled
+			: form.text.value.trim() === '' ? i18n.ts._mech._thread.empty
+				: !form.settings().ready ? i18n.ts._mech._thread.notReady
+					: null;
+		if (problem != null) {
+			await os.alert({ type: 'info', title: i18n.ts._mech._thread.title, text: problem });
+			return;
+		}
+		const rest = loadThread(accountId());
+		if (rest != null) {
+			const { canceled, result } = await os.actions({
+				type: 'question',
+				text: i18n.tsx._mech._thread.existing({ n: rest.parts.length - rest.noteIds.length }),
+				actions: [{
+					value: 'resume',
+					text: i18n.ts._mech._thread.resume,
+					primary: true,
+				}, {
+					value: 'discard',
+					text: i18n.ts._mech._thread.startNew,
+					danger: true,
+				}, {
+					value: 'cancel',
+					text: i18n.ts.cancel,
+				}],
+			});
+			if (canceled || result === 'cancel') return;
+			if (result === 'resume') return await resumeThread(rest);
+			clearThread(rest.accountId);
+		}
+		await openThreadDialog(null);
+	}
+
+	async function openQuiz(): Promise<void> {
+		if (form.poll.value != null) {
+			const { canceled } = await os.confirm({ type: 'warning', text: i18n.ts._mech._thread.replacePoll });
+			if (canceled) return;
+		}
+		let after: (() => void) | null = null;
+		const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkMechQuizDialog.vue').then(x => x.default), {
+			initialText: form.text.value,
+		}, {
+			done: ({ text, poll }) => {
+				after ??= () => {
+					form.text.value = text;
+					// 投票の編集は開いたときの値しか読まないので、いったん消す
+					form.poll.value = null;
+					nextTick(() => {
+						form.poll.value = poll;
+					});
+				};
+			},
+			closed: () => {
+				dispose();
+				after?.();
+			},
+		});
+	}
+
+	//#endregion
+
 	function showMenu(anchor: HTMLElement | EventTarget | null): void {
-		os.popupMenu([{
+		const rest = loadThread(accountId());
+		os.popupMenu([...(rest == null ? [] : [{
+			icon: 'ti ti-player-play',
+			text: i18n.ts._mech._thread.resume,
+			caption: i18n.tsx._mech._thread.resumeCaption({ n: rest.parts.length - rest.noteIds.length }),
+			action: () => {
+				resumeThread(rest);
+			},
+		}, {
+			type: 'divider' as const,
+		}]), {
 			type: 'label',
 			text: i18n.ts._mech._postTools.title,
 		}, {
@@ -230,6 +368,20 @@ export function createMechPostTools(form: PostFormAccess): MechPostTools {
 			text: i18n.ts._mech._postTools.figure,
 			action: () => {
 				openAttach();
+			},
+		}, {
+			type: 'divider',
+		}, {
+			icon: 'ti ti-list-numbers',
+			text: i18n.ts._mech._thread.title,
+			action: () => {
+				openThread();
+			},
+		}, {
+			icon: 'ti ti-help-hexagon',
+			text: i18n.ts._mech._quiz.title,
+			action: () => {
+				openQuiz();
 			},
 		}, {
 			type: 'divider',

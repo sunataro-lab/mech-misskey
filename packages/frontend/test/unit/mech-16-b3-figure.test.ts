@@ -170,7 +170,7 @@ describe('添付の枚数と、作り直し', () => {
 
 	test('下書きから戻した添付には、古いかどうかを聞かない', async () => {
 		const files = ref([file('a', buildFigureAlt('歯車', '$[gear m2 z20 z99]', 'ja'))]);
-		const tools = createMechPostTools({ textarea: ref(null), text: ref(GEAR), cw: ref(null), useCw: ref(false), files, pending: () => 0 });
+		const tools = createMechPostTools({ textarea: ref(null), text: ref(GEAR), cw: ref(null), useCw: ref(false), files, pending: () => 0, poll: ref(null), settings: () => ({ ready: true, scheduled: false, visibility: 'public', inChannel: false, tags: null, accountId: null }), post: async () => {} });
 		await nextTick();
 		expect(tools.stale.value).toEqual([]);
 		expect(await tools.confirmPost()).toBe(true);

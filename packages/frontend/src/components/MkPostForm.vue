@@ -129,6 +129,8 @@ import type { MenuItem } from '@/types/menu.js';
 import type { PollEditorModelValue } from '@/components/MkPollEditor.vue';
 import type { UploaderItem } from '@/composables/use-uploader.js';
 import type { MechPostTools } from '@/utility/mech-post-tools.js';
+import type { ThreadSend } from '@/components/MkMechThreadDialog.vue';
+import type { NotePostData } from '@/utility/mech-post-data.js';
 import MkNotePreview from '@/components/MkNotePreview.vue';
 import XPostFormAttaches from '@/components/MkPostFormAttaches.vue';
 import XTextCounter from '@/components/MkPostForm.TextCounter.vue';
@@ -147,10 +149,10 @@ import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
 import { ensureSignin, notesCount, incNotesCount } from '@/i.js';
 import { getAccounts, getAccountMenu } from '@/accounts.js';
-import { deepClone } from '@/utility/clone.js';
 import MkRippleEffect from '@/components/MkRippleEffect.vue';
 import { miLocalStorage } from '@/local-storage.js';
 import { withFieldHashtags } from '@/utility/mech-community.js';
+import { interruptNotePost, withPostHashtags } from '@/utility/mech-post-data.js';
 import { confirmMechCaptions } from '@/utility/mech-caption-prompt.js';
 import { claimAchievement } from '@/utility/achievements.js';
 import { emojiPicker } from '@/utility/emoji-picker.js';
@@ -313,7 +315,9 @@ const cwTextLength = computed((): number => {
 
 const maxCwTextLength = 100;
 
-const canPost = computed((): boolean => {
+// Mech-Misskey: 続けて投稿は長さの上限を超えた本文も分けて出すので、長さの条件だけを外に出している
+const canPost = computed((): boolean => canPostAnyLength.value && textLength.value <= maxTextLength.value);
+const canPostAnyLength = computed((): boolean => {
 	return !props.mock && !posting.value && !posted.value && !uploader.uploading.value && (uploader.items.value.length === 0 || uploader.readyForUpload.value) &&
 		(
 			1 <= textLength.value ||
@@ -323,7 +327,6 @@ const canPost = computed((): boolean => {
 			renoteTargetNote.value != null ||
 			quoteId.value != null
 		) &&
-		(textLength.value <= maxTextLength.value) &&
 		(
 			useCw.value ?
 				(
@@ -961,7 +964,7 @@ async function uploadFiles() {
 	}
 }
 
-async function post(ev?: PointerEvent) {
+async function post(ev?: PointerEvent, mechSend?: ThreadSend) {
 	if (ev != null) {
 		const el = (ev.currentTarget ?? ev.target) as HTMLElement | null;
 
@@ -1032,7 +1035,7 @@ async function post(ev?: PointerEvent) {
 		}
 	}
 
-	let postData = {
+	let postData: NotePostData = {
 		text: text.value === '' ? null : text.value,
 		fileIds: files.value.length > 0 ? files.value.map(f => f.id) : undefined,
 		replyId: replyTargetNote.value ? replyTargetNote.value.id : undefined,
@@ -1046,32 +1049,9 @@ async function post(ev?: PointerEvent) {
 		reactionAcceptance: reactionAcceptance.value,
 	};
 
-	if (withHashtags.value && hashtags.value && hashtags.value.trim() !== '') {
-		const hashtags_ = hashtags.value.trim().split(' ').map(x => x.startsWith('#') ? x : '#' + x).join(' ');
-		if (!postData.text) {
-			postData.text = hashtags_;
-		} else {
-			const postTextLines = postData.text.split('\n');
-			if (postTextLines[postTextLines.length - 1].trim() === '') {
-				postTextLines[postTextLines.length - 1] += hashtags_;
-			} else {
-				postTextLines[postTextLines.length - 1] += ' ' + hashtags_;
-			}
-			postData.text = postTextLines.join('\n');
-		}
-	}
-
-	// plugin
-	const notePostInterruptors = getPluginHandlers('note_post_interruptor');
-	if (notePostInterruptors.length > 0) {
-		for (const interruptor of notePostInterruptors) {
-			try {
-				postData = await interruptor.handler(deepClone(postData)) as typeof postData;
-			} catch (err) {
-				console.error(err);
-			}
-		}
-	}
+	// Mech-Misskey: ハッシュタグの欄とプラグインは、続けて投稿も同じ関数を使う。続けて投稿では、プラグインを 1 つごとに通す
+	if (withHashtags.value) postData.text = withPostHashtags(postData.text, hashtags.value);
+	if (mechSend == null) postData = await interruptNotePost(postData);
 
 	let token: string | undefined = undefined;
 
@@ -1090,7 +1070,7 @@ async function post(ev?: PointerEvent) {
 	}
 
 	posting.value = true;
-	misskeyApi('notes/create', postData, token).then((res) => {
+	(mechSend != null ? mechSend(postData, token) : misskeyApi('notes/create', postData, token)).then((res) => {
 		if (props.freezeAfterPosted) {
 			posted.value = true;
 		} else {
@@ -1158,6 +1138,7 @@ async function post(ev?: PointerEvent) {
 		});
 	}).catch(err => {
 		posting.value = false;
+		if (err == null && mechSend != null) return; // Mech-Misskey: 続けて投稿を、1 つも出さずにやめた
 		os.alert({
 			type: 'error',
 			text: err.message + '\n' + (err as any).id,
@@ -1261,7 +1242,19 @@ async function showMechTools(ev: PointerEvent) {
 		os.alert({ type: 'error', text: i18n.ts.cannotLoad });
 		return;
 	}
-	mechTools.value ??= loaded.createMechPostTools({ textarea: textareaEl, text, cw, useCw, files, pending: () => uploader.items.value.length });
+	mechTools.value ??= loaded.createMechPostTools({
+		textarea: textareaEl, text, cw, useCw, files, poll,
+		pending: () => uploader.items.value.length,
+		settings: () => ({
+			ready: canPostAnyLength.value,
+			scheduled: scheduledAt.value != null,
+			visibility: visibility.value,
+			inChannel: targetChannel.value != null,
+			tags: withHashtags.value ? hashtags.value : null,
+			accountId: postAccount.value?.id ?? null,
+		}),
+		post: send => post(undefined, send),
+	});
 	mechTools.value.showMenu(anchor);
 }
 
