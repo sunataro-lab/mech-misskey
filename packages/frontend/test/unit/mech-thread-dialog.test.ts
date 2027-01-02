@@ -543,6 +543,33 @@ describe('止まったとき', () => {
 		expect(stored()).toBeNull();
 	}, 30_000);
 
+	test('別のタブが置いた残りは、空にして閉じても、破棄しても消さない', async () => {
+		server.refuse = [3];
+		await open({ initialText: TEXT });
+		await choose(ts.title);
+		await press(tsx.submit({ n: 3 }));
+		await waitFor(() => expect(status()).toContain(tsx.stopped({ n: 2, left: 1 })));
+		const mine = stored()!;
+		const others = { ...mine, id: 'others' };
+		const put = (rest: unknown) => window.localStorage.setItem('miux:mechThread:me', JSON.stringify(rest));
+		put(others);
+		await fireEvent.update(areas()[0], '');
+		await closeDialog();
+		await waitFor(() => expect(posted).toBe(1));
+		expect(stored()).toEqual(others);
+
+		for (const [after, left] of [[others, others], [mine, null]] as const) {
+			popups.value = [];
+			put(mine);
+			await choose(ts.resume);
+			put(after);
+			await press(ts.discardRest);
+			await answer('ok');
+			await settle();
+			expect(stored()).toEqual(left);
+		}
+	}, 30_000);
+
 	test('1 件目が断られたとき・出した分を全部消してやめたときは、下書きが残る', async () => {
 		server.refuse = [1, 3];
 		await open({ instant: false });

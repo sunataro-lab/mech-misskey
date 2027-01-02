@@ -353,10 +353,20 @@ export async function runThread(thread: Thread, options: ThreadRunOptions, decis
 	}
 }
 
+/** 端末の残りが、画面に出しているものと同じか。別のタブが置いたものや、進めたものなら false */
+function isStored(thread: Thread): boolean {
+	const stored = loadThread(thread.accountId);
+	return stored?.id === thread.id && stored.noteIds.length === thread.noteIds.length && (stored.sending == null) === (thread.sending == null);
+}
+
 /** 残りの本文を直したときに、端末の分も直す。別のタブが動かしているものには触らない */
 export function saveEditedThread(thread: Thread): void {
-	const stored = loadThread(thread.accountId);
-	if (stored?.id === thread.id && stored.noteIds.length === thread.noteIds.length && stored.sending == null) saveThread(thread);
+	if (isStored(thread)) saveThread(thread);
+}
+
+/** 残りを捨てる。別のタブが動かしているものには触らない */
+export function discardThread(thread: Thread): void {
+	if (isStored(thread)) clearThread(thread.accountId);
 }
 
 /** 途中で止まっているものの、出した分を消して、残りに戻す */

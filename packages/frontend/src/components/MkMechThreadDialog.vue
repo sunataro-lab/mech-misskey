@@ -138,7 +138,7 @@ import MkButton from '@/components/MkButton.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import MkRadios from '@/components/MkRadios.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
-import { clearThread, createThread, deleteThreadNotes, isRefusal, loadThread, rewindThread, runThread, saveEditedThread } from '@/utility/mech-thread-post.js';
+import { clearThread, createThread, deleteThreadNotes, discardThread, isRefusal, loadThread, rewindThread, runThread, saveEditedThread } from '@/utility/mech-thread-post.js';
 import { THREAD_MAX_NOTES, THREAD_SIZES, isFolded, joinThread, splitThread, threadNoteText } from '@/utility/mech-thread-split.js';
 import { claimAchievement } from '@/utility/achievements.js';
 import { globalEvents } from '@/events.js';
@@ -436,7 +436,7 @@ async function deleteAll() {
 async function discard() {
 	const { canceled } = await os.confirm({ type: 'warning', text: i18n.tsx._mech._thread.discardConfirm({ n: (thread.value?.parts.length ?? 0) - posted.value }) });
 	if (canceled) return;
-	clearThread(props.accountId);
+	if (thread.value != null) discardThread(thread.value);
 	thread.value = null;
 	dialog.value?.close();
 }
@@ -459,7 +459,7 @@ function close() {
 		if (current != null && loadThread(current.accountId)?.id === current.id) clearThread(current.accountId);
 	} else if (current != null && phase.value === 'stopped' && edited.value && sendable.value.length <= posted.value) {
 		// 残りを全部空にした。出すものはもう無い
-		clearThread(current.accountId);
+		discardThread(current);
 	} else {
 		applyEdits();
 	}
