@@ -752,6 +752,14 @@ export const ROUTE_DEF = [{
 	hash: 'data',
 	loginRequired: false,
 }, {
+	// Mech-Misskey: 実況モード（?tag=…。タグの付いたノートを字幕のように流す）
+	path: '/mech-live',
+	component: page(() => import('@/pages/mech-live.vue')),
+	query: {
+		tag: 'tag',
+	},
+	loginRequired: false,
+}, {
 	path: '/reversi',
 	component: page(() => import('@/pages/reversi/index.vue')),
 	loginRequired: false,

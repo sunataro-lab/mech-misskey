@@ -30055,5 +30055,95 @@ export interface Locale extends ILocale {
              */
             "errorBroken": string;
         };
+        "_live": {
+            /**
+             * 実況モード
+             */
+            "title": string;
+            /**
+             * ハッシュタグの付いたノートを、字幕のように流します
+             */
+            "description": string;
+            /**
+             * ハッシュタグ
+             */
+            "tag": string;
+            /**
+             * 例: 実況
+             */
+            "tagPlaceholder": string;
+            /**
+             * 流れているノート
+             */
+            "stage": string;
+            /**
+             * 新しいノートを待っています
+             */
+            "waiting": string;
+            /**
+             * 流れるのは、このサーバーに届いたノートだけです
+             */
+            "onlyArrived": string;
+            /**
+             * 公開範囲が「パブリック」と「ホーム」のノートだけを流します。内容を隠したノート、センシティブなファイルがあるノート、ワードミュートに当たるノートは流しません
+             */
+            "onlyPublic": string;
+            /**
+             * リアルタイムモードがオフでも、このページを開いている間はサーバーに接続します
+             */
+            "connects": string;
+            /**
+             * 動きを減らす設定なので、流さずに一覧で表示しています
+             */
+            "reduced": string;
+            /**
+             * 一時停止
+             */
+            "pause": string;
+            /**
+             * 再開
+             */
+            "resume": string;
+            /**
+             * ほか {n} 件
+             */
+            "others": ParameterizedString<"n">;
+            /**
+             * 流れなかったノート
+             */
+            "othersTitle": string;
+            /**
+             * 黒
+             */
+            "black": string;
+            /**
+             * 緑
+             */
+            "green": string;
+            /**
+             * 全画面
+             */
+            "fullscreen": string;
+            /**
+             * 全画面を終了
+             */
+            "exitFullscreen": string;
+            /**
+             * #{tag} を付けて投稿
+             */
+            "post": ParameterizedString<"tag">;
+            /**
+             * ハッシュタグを変更
+             */
+            "changeTag": string;
+            /**
+             * 最近のノートを読み込めませんでした
+             */
+            "loadFailed": string;
+            /**
+             * サーバーとの接続が切れました。つながると再開します
+             */
+            "disconnected": string;
+        };
     };
 }
