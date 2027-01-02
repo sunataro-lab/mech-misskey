@@ -29761,5 +29761,153 @@ export interface Locale extends ILocale {
              */
             "failed": string;
         };
+        "_following": {
+            /**
+             * フォローの整理
+             */
+            "title": string;
+            /**
+             * フォローしている人を、最後のノートが古い順などで並べて見直せます。読み込んだ一覧は保存しません。
+             */
+            "description": string;
+            /**
+             * 読み込む
+             */
+            "start": string;
+            /**
+             * ここまでで見る
+             */
+            "stopHere": string;
+            /**
+             * 続きを読み込む
+             */
+            "resume": string;
+            /**
+             * 最初から読み込む
+             */
+            "restart": string;
+            /**
+             * {total} 人のうち {n} 人を読み込みました
+             */
+            "progress": ParameterizedString<"total" | "n">;
+            /**
+             * フォローしている {n} 人を読み込みました
+             */
+            "loaded": ParameterizedString<"n">;
+            /**
+             * {n} 人まで読み込みました。それより前にフォローした人は、まだ含まれていません
+             */
+            "partial": ParameterizedString<"n">;
+            /**
+             * 上限の {n} 人まで読み込みました。それより前にフォローした人は表示できません
+             */
+            "capped": ParameterizedString<"n">;
+            /**
+             * 途中で読み込めなくなりました。読み込めた人だけを表示しています。
+             */
+            "failed": string;
+            /**
+             * 読み込めませんでした。
+             */
+            "failedFirst": string;
+            /**
+             * 最後のノート
+             */
+            "lastNote": string;
+            /**
+             * フォローした日
+             */
+            "followedAt": string;
+            /**
+             * 最後のノートが古い順
+             */
+            "sortOldest": string;
+            /**
+             * 最後のノートが新しい順
+             */
+            "sortNewest": string;
+            /**
+             * フォローした順
+             */
+            "sortFollowed": string;
+            /**
+             * {n} 日より前
+             */
+            "olderThan": ParameterizedString<"n">;
+            /**
+             * フォローされていない人だけを表示
+             */
+            "notFollowedOnly": string;
+            /**
+             * 最後のノートは、このサーバーに届いた日時です。リノートも含みます。リモートの人は、実際の日時と違うことがあります。
+             */
+            "scope": string;
+            /**
+             * ノートあり（{n} 人）
+             */
+            "dated": ParameterizedString<"n">;
+            /**
+             * 届いたノートがありません（{n} 人）
+             */
+            "undated": ParameterizedString<"n">;
+            /**
+             * フォローは承認制です
+             */
+            "locked": string;
+            /**
+             * もう一度フォローするには、相手の承認が必要です。
+             */
+            "lockedConfirm": string;
+            /**
+             * {name}のフォローを解除
+             */
+            "unfollowUser": ParameterizedString<"name">;
+            /**
+             * 解除済み
+             */
+            "unfollowed": string;
+            /**
+             * 1 時間に解除できる人数の上限に達しました。{n} 分ほど待ってから、もう一度お試しください。
+             */
+            "limited": ParameterizedString<"n">;
+            /**
+             * フォローを解除できませんでした。時間をおいて、もう一度お試しください。
+             */
+            "unfollowFailed": string;
+        };
+        "_latest": {
+            /**
+             * ひとり 1 件
+             */
+            "title": string;
+            /**
+             * ひとり 1 件のタイムライン
+             */
+            "menu": string;
+            /**
+             * ホームのノートから、1 人につき 1 件だけを表示します。自動では更新されません。
+             */
+            "description": string;
+            /**
+             * 読み込み中: {n} 件
+             */
+            "progress": ParameterizedString<"n">;
+            /**
+             * 直近 {n} 件から {m} 人
+             */
+            "summary": ParameterizedString<"n" | "m">;
+            /**
+             * もっと読む
+             */
+            "readMore": string;
+            /**
+             * 読み込めませんでした。
+             */
+            "failed": string;
+            /**
+             * 読み込めるのは {n} 件までです
+             */
+            "limit": ParameterizedString<"n">;
+        };
     };
 }

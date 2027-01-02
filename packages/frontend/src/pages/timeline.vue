@@ -267,6 +267,9 @@ const headerActions = computed<PageHeaderItem[]>(() => {
 				ref: showFixedPostForm,
 			});
 
+			// Mech-Misskey: ひとり 1 件のタイムライン
+			if ($i) menuItems.push({ type: 'divider' }, { type: 'link', icon: 'ti ti-user-star', text: i18n.ts._mech._latest.menu, to: '/mech-latest' });
+
 			os.popupMenu(menuItems, ev.currentTarget ?? ev.target);
 		},
 	}];

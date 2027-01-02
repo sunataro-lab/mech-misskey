@@ -151,6 +151,20 @@ export const navbarItemDef = reactive<{
 		icon: 'ti ti-tools',
 		to: '/mech-lab',
 	},
+	// Mech-Misskey: ひとり 1 件のタイムライン
+	mechLatest: {
+		title: i18n.ts._mech._latest.title,
+		icon: 'ti ti-user-star',
+		show: computed(() => $i != null),
+		to: '/mech-latest',
+	},
+	// Mech-Misskey: フォローの整理
+	mechFollowing: {
+		title: i18n.ts._mech._following.title,
+		icon: 'ti ti-users-minus',
+		show: computed(() => $i != null),
+		to: '/mech-following',
+	},
 	ui: {
 		title: i18n.ts.switchUi,
 		icon: 'ti ti-devices',

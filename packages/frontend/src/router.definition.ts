@@ -736,6 +736,16 @@ export const ROUTE_DEF = [{
 	},
 	loginRequired: false,
 }, {
+	// Mech-Misskey: フォローの整理（一覧は開いている間だけ持つ）
+	path: '/mech-following',
+	component: page(() => import('@/pages/mech-following.vue')),
+	loginRequired: true,
+}, {
+	// Mech-Misskey: ひとり 1 件のタイムライン（ホームのノートから画面で選ぶ）
+	path: '/mech-latest',
+	component: page(() => import('@/pages/mech-latest.vue')),
+	loginRequired: true,
+}, {
 	path: '/reversi',
 	component: page(() => import('@/pages/reversi/index.vue')),
 	loginRequired: false,
