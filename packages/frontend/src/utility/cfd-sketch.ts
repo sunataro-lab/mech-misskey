@@ -39,15 +39,16 @@ export function insideSketch(shapes: readonly GridStroke[]): (x: number, y: numb
 		const ys = points.map(p => p[1]);
 		return [Math.min(...xs) - radius, Math.min(...ys) - radius, Math.max(...xs) + radius, Math.max(...ys) + radius];
 	});
-	return (x, y) => shapes.some(({ radius, points }, k) => {
+	return (x, y) => shapes.some(({ radius, points, fill }, k) => {
 		const b = boxes[k];
 		if (x < b[0] || y < b[1] || x > b[2] || y > b[3]) return false;
-		if (radius === 0) return insideRing(x, y, points);
+		if (fill && insideRing(x, y, points)) return true;
 		if (points.length === 1) return Math.hypot(x - points[0][0], y - points[0][1]) <= radius;
 		for (let i = 1; i < points.length; i++) {
 			if (segmentDistance(x, y, points[i - 1][0], points[i - 1][1], points[i][0], points[i][1]) <= radius) return true;
 		}
-		return false;
+		const last = points[points.length - 1];
+		return fill && segmentDistance(x, y, last[0], last[1], points[0][0], points[0][1]) <= radius;
 	});
 }
 

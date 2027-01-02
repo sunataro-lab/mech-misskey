@@ -36,8 +36,8 @@ const MIN_RADIUS = 0.75;
 /** 終わりの t* = tU/L（計算の量の上限に収まるよう縮む） */
 export const SKETCH_T_END = 40;
 
-/** 格子の座標に直した線。radius が 0 なら塗りつぶした形 */
-export type GridStroke = { radius: number; points: Pt[] };
+/** 格子の座標に直した線。fill なら囲んだ中も塗りつぶす（縁にも radius の太さを付け、細い所がすき間から漏れないようにする） */
+export type GridStroke = { radius: number; points: Pt[]; fill: boolean };
 
 /** 絵を格子の座標に直す（y は上向き）。絵が無ければ null */
 export function placeSketch(strokes: readonly Stroke[], nx: number, ny: number): GridStroke[] | null {
@@ -52,7 +52,8 @@ export function placeSketch(strokes: readonly Stroke[], nx: number, ny: number):
 	const cy = (ny - 1) / 2 + ny / 64;
 	const mid = (box.y0 + box.y1) / 2;
 	return strokes.map(({ width, points }) => ({
-		radius: width === 0 ? 0 : Math.max(MIN_RADIUS, width * scale / 2),
+		fill: width === 0,
+		radius: Math.max(MIN_RADIUS, width * scale / 2),
 		points: points.map(([x, y]): Pt => [left + (x - box.x0) * scale, cy - (y - mid) * scale]),
 	}));
 }

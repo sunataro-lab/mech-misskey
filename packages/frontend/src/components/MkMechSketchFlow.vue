@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.row" role="group" :aria-label="i18n.ts._mech._sketch.tool">
 			<MkButton v-for="w in TOOLS" :key="w" small :primary="tool === w" :aria-pressed="tool === w" @keydown.enter.stop @click="tool = w"><i :class="w === 0 ? 'ti ti-shape' : 'ti ti-pencil'"></i> {{ i18n.ts._mech._sketch.pens[PEN_NAMES[w]] }}</MkButton>
 		</div>
-		<MkMechSketchBoard :label="i18n.ts._mech._sketch.flowBoard" @draft="draft = $event" @stroke="addStroke">
+		<MkMechSketchBoard ref="boardEl" :label="i18n.ts._mech._sketch.flowBoard" @draft="draft = $event" @stroke="addStroke">
 			<g :class="$style.ink">
 				<path v-for="(s, i) in strokes" :key="i" :d="pathOf(s.points, s.width === 0)" :class="s.width === 0 ? $style.fill : null" :stroke-width="s.width"/>
 				<path v-if="draft != null" :d="pathOf(draft, tool === 0)" :class="tool === 0 ? $style.fillDraft : null" :stroke-width="tool === 0 ? 1 : tool"/>
@@ -23,11 +23,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.note">{{ i18n.ts._mech._sketch.keyHint }}</div>
 		<div :class="$style.row">
 			<MkButton small :disabled="past.length === 0" @keydown.enter.stop @click="undo"><i class="ti ti-arrow-back-up"></i> {{ i18n.ts._mech._sketch.undo }}</MkButton>
-			<MkButton small :disabled="strokes.length === 0" @keydown.enter.stop @click="replace([])"><i class="ti ti-trash"></i> {{ i18n.ts._mech._sketch.clear }}</MkButton>
+			<MkButton small :disabled="strokes.length === 0" @keydown.enter.stop @click="edit([])"><i class="ti ti-trash"></i> {{ i18n.ts._mech._sketch.clear }}</MkButton>
 		</div>
 		<div :class="$style.row" role="group" :aria-label="i18n.ts._mech._sketch.samples">
 			<span :class="$style.rowLabel">{{ i18n.ts._mech._sketch.samples }}</span>
-			<MkButton v-for="k in FLOW_SAMPLES" :key="k" small @keydown.enter.stop @click="replace(flowSample(k))">{{ i18n.ts._mech._sketch.flowSample[k] }}</MkButton>
+			<MkButton v-for="k in FLOW_SAMPLES" :key="k" small @keydown.enter.stop @click="edit(flowSample(k))">{{ i18n.ts._mech._sketch.flowSample[k] }}</MkButton>
 		</div>
 	</template>
 
@@ -40,7 +40,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkSelect v-model="show" :items="SHOW_ITEMS" small>
 				<template #label>{{ i18n.ts._mech._cfdLab.show }}</template>
 			</MkSelect>
-			<MkButton small @keydown.enter.stop @click="backToBoard"><i class="ti ti-pencil"></i> {{ i18n.ts._mech._sketch.backToBoard }}</MkButton>
+			<MkButton small @keydown.enter.stop @click="editAgain"><i class="ti ti-pencil"></i> {{ i18n.ts._mech._sketch.backToBoard }}</MkButton>
 		</div>
 	</template>
 
@@ -54,9 +54,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 	<div :class="$style.note">{{ i18n.ts._mech._sketch.reNote }}</div>
 
-	<div :class="$style.row">
-		<MkButton v-if="!running" primary :disabled="strokes.length === 0" @keydown.enter.stop @click="run"><i class="ti ti-player-play"></i> {{ i18n.ts._mech._sph.run }}</MkButton>
-		<MkButton v-else danger @keydown.enter.stop @click="stop"><i class="ti ti-player-stop"></i> {{ i18n.ts._mech._sph.stop }}</MkButton>
+	<div ref="runRowEl" :class="$style.row">
+		<!-- 始めると「止める」に替わる。ボタンを作り直すと焦点が消えるので、同じボタンの中身だけを替える -->
+		<MkButton :primary="!running" :danger="running" :disabled="strokes.length === 0 && !running" @keydown.enter.stop @click="toggleRun">
+			<template v-if="running"><i class="ti ti-player-stop"></i> {{ i18n.ts._mech._sph.stop }}</template>
+			<template v-else><i class="ti ti-player-play"></i> {{ i18n.ts._mech._sph.run }}</template>
+		</MkButton>
 		<MkButton v-if="showFlow && state === 'diverged' && slower != null" primary @keydown.enter.stop @click="runSlower"><i class="ti ti-player-track-prev"></i> {{ i18n.tsx._mech._sketch.runSlower({ re: slower }) }}</MkButton>
 		<span v-if="running && snapshot != null && info != null" :class="$style.note">{{ i18n.tsx._mech._sketch.progress({ p: Math.floor(100 * snapshot.step / info.steps) }) }}</span>
 	</div>
@@ -80,7 +83,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, onDeactivated, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onDeactivated, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { url } from '@@/js/config.js';
 import MkButton from '@/components/MkButton.vue';
 import MkCfdView from '@/components/MkCfdView.vue';
@@ -108,6 +111,11 @@ const props = defineProps<{
 	link?: string;
 }>();
 
+const emit = defineEmits<{
+	/** リンクの絵か条件を直した（もうリンクのとおりではない） */
+	(ev: 'leaveLink'): void;
+}>();
+
 const TOOLS: Stroke['width'][] = [...PEN_WIDTHS, 0];
 const PEN_NAMES = { 4: 'thin', 8: 'medium', 14: 'thick', 0: 'fill' } as const;
 const RE_ITEMS = SKETCH_RES.map(value => ({ value, label: String(value) }));
@@ -126,6 +134,8 @@ const reduceMotion = !prefer.s.animation || window.matchMedia('(prefers-reduced-
 
 /** 共有された絵で開いたときの、絵と条件 */
 const opened = props.link != null ? decodeSketch(props.link) : null;
+/** 開いているリンクの絵の文字。リンクで開いていなければ undefined、読めないリンクなら null */
+let linked: string | null | undefined = props.link == null ? undefined : opened == null ? null : encodeSketch(opened);
 
 const tool = ref<Stroke['width']>(8);
 const strokes = shallowRef<Stroke[]>(opened?.strokes ?? []);
@@ -153,6 +163,12 @@ function replace(next: Stroke[]) {
 	notice.value = '';
 }
 
+/** 絵を自分で直す */
+function edit(next: Stroke[]) {
+	replace(next);
+	badLink.value = false;
+}
+
 function undo() {
 	const prev = past.value.at(-1);
 	if (prev == null) return;
@@ -172,12 +188,13 @@ function addStroke(raw: Pt[]) {
 		notice.value = i18n.ts._mech._sketch.tooManyLines;
 		return;
 	}
-	replace(next);
+	edit(next);
 }
 
 watch(() => props.link, v => {
 	if (v == null) return;
 	const setup = decodeSketch(v);
+	linked = setup == null ? null : encodeSketch(setup);
 	badLink.value = setup == null;
 	if (setup == null) return;
 	backToBoard();
@@ -193,7 +210,12 @@ const boxEl = useTemplateRef('boxEl');
 const { info, snapshot, state, prepare, start, stop } = useCfdRun(boxEl, (): SketchFlowInput | null => strokes.value.length > 0 ? { kind: 'sketch', strokes: strokes.value, re: re.value, grid: grid.value } : null);
 const running = computed(() => state.value === 'running');
 
-function run() {
+const boardEl = useTemplateRef('boardEl');
+const runRowEl = useTemplateRef('runRowEl');
+/** 押すたびに増やす番号。図を出すのを待つ間に、止めたか離れたかを見分ける */
+let turn = 0;
+
+async function run() {
 	if (running.value || strokes.value.length === 0) return;
 	notice.value = '';
 	draft.value = null;
@@ -202,13 +224,36 @@ function run() {
 		notice.value = i18n.ts._mech._sketch.vanished;
 		return;
 	}
+	const mine = ++turn;
 	showFlow.value = true;
+	await nextTick();
+	if (turn !== mine) return;
+	// 図が画面の外にあると、外に出たとみなされて止まるので、先に見える所へ動かす（ゆっくり動かすと間に合わない）
+	boxEl.value?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
 	start();
 }
 
-function backToBoard() {
+function halt() {
+	turn++;
 	stop();
+}
+
+function toggleRun(ev: MouseEvent) {
+	if (!running.value) void run();
+	// 続けて 2 回押したときに、始めてすぐ止めない
+	else if (ev.detail < 2) halt();
+}
+
+function backToBoard() {
+	halt();
 	showFlow.value = false;
+}
+
+/** 流れの図から板に戻る。押したボタンは消えるので、焦点を板に移す */
+async function editAgain() {
+	backToBoard();
+	await nextTick();
+	boardEl.value?.focus();
 }
 
 /** ひとつ遅い流れ（レイノルズ数）。無ければ null */
@@ -220,7 +265,9 @@ const slower = computed(() => {
 function runSlower() {
 	if (slower.value == null) return;
 	re.value = slower.value;
-	run();
+	// 押したボタンは消えるので、焦点を隣の「止める」に移す
+	runRowEl.value?.querySelector('button')?.focus();
+	void run();
 }
 
 const message = computed(() => {
@@ -232,7 +279,7 @@ const message = computed(() => {
 
 const sceneLabel = computed(() => i18n.tsx._mech._sketch.flowScene({ re: info.value?.re ?? re.value, what: i18n.ts._mech._cfdLab.showKinds[show.value] }));
 
-onDeactivated(stop);
+onDeactivated(halt);
 
 //#endregion
 
@@ -240,10 +287,16 @@ onDeactivated(stop);
 
 const link = computed(() => encodeSketch({ strokes: strokes.value, re: re.value }));
 const linkUrl = computed(() => `${url}/mech-sketch?s=${link.value}`);
+// リンクの絵を直したら、読み込み直しても戻らないように知らせる
+watch(link, v => {
+	if (linked === undefined || v === linked) return;
+	linked = undefined;
+	emit('leaveLink');
+});
 const withImage = ref(false);
 const sharing = ref(false);
-/** 流れの図が出ているときだけ、画像を付けられる */
-const canImage = computed(() => showFlow.value && !running.value && state.value !== 'diverged' && (snapshot.value?.step ?? 0) > 0);
+/** 流れの図が出ていて、いまの条件で流したものなら、画像を付けられる */
+const canImage = computed(() => showFlow.value && !running.value && state.value !== 'diverged' && info.value?.re === re.value && (snapshot.value?.step ?? 0) > 0);
 
 function copyLink() {
 	if (link.value != null) copyToClipboard(linkUrl.value);
@@ -261,9 +314,14 @@ async function flowImage(): Promise<Blob | null> {
 	ctx.fillStyle = getComputedStyle(from).getPropertyValue('--MI_THEME-panel').trim() || '#fff';
 	ctx.fillRect(0, 0, canvas.width, canvas.height);
 	ctx.drawImage(from, 0, 0);
-	const { encodeFigurePng } = await import('@/utility/mech-figure-image.js');
-	const png = await encodeFigurePng(canvas);
-	return 'blob' in png ? png.blob : null;
+	try {
+		const { encodeFigurePng } = await import('@/utility/mech-figure-image.js');
+		const png = await encodeFigurePng(canvas);
+		return 'blob' in png ? png.blob : null;
+	} catch {
+		// 部品を読み込めなかったときも、画像を作れなかったと知らせる
+		return null;
+	}
 }
 
 async function share() {
@@ -350,7 +408,7 @@ async function share() {
 }
 
 .warn {
-	color: var(--MI_THEME-warn);
+	color: color-mix(in srgb, var(--MI_THEME-warn) 75%, var(--MI_THEME-fg));
 	font-size: 90%;
 }
 

@@ -333,8 +333,8 @@ export type CfdInfo = {
 	steps: number;
 	solid: Uint8Array;
 	outline: number[] | null;
-	/** 描いた絵の線と形（格子の座標。radius が 0 なら塗りつぶし）。ほかの題材には無い */
-	shapes?: { radius: number; points: [number, number][] }[];
+	/** 描いた絵の線と形（格子の座標。fill なら中も塗りつぶす）。ほかの題材には無い */
+	shapes?: { radius: number; points: [number, number][]; fill: boolean }[];
 };
 
 export type CfdSnapshot = {

@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkButton v-for="t in TOOLS" :key="t.key" small :primary="tool === t.key" :aria-pressed="tool === t.key" :disabled="solving || (t.key !== 'outline' && part.outline.length === 0)" @keydown.enter.stop @click="tool = t.key"><i :class="t.icon"></i> {{ i18n.ts._mech._sketch.tools[t.key] }}</MkButton>
 		</div>
 		<div :class="$style.note">{{ i18n.ts._mech._sketch.toolNote[tool] }}</div>
-		<MkMechSketchBoard :label="i18n.ts._mech._sketch.strengthBoard" :disabled="solving" @draft="draft = $event" @stroke="onStroke">
+		<MkMechSketchBoard ref="boardEl" :label="i18n.ts._mech._sketch.strengthBoard" :disabled="solving" @draft="draft = $event" @stroke="onStroke">
 			<path v-if="part.outline.length > 0" :class="$style.shape" fill-rule="evenodd" :d="shapePath"/>
 			<g :class="$style.hold"><path v-for="t in part.holds" :key="`${t.kind}${t.i}`" :d="targetPath(part, t)"/></g>
 			<g :class="$style.push">
@@ -35,10 +35,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</template>
 
 	<template v-else>
-		<MkCaeView :model="result.model" :mesh="result.mesh" :field="result.field" :scalar="result.scalar" qualitative :ariaLabel="i18n.ts._mech._sketch.strengthScene"/>
-		<div :class="$style.lead">{{ i18n.ts._mech._sketch.redIsWeak }}</div>
+		<div ref="sceneEl">
+			<MkCaeView :model="result.model" :mesh="result.mesh" :field="result.field" :scalar="result.scalar" qualitative :ariaLabel="i18n.ts._mech._sketch.strengthScene"/>
+		</div>
 		<div :class="$style.row">
-			<MkButton small @keydown.enter.stop @click="result = null"><i class="ti ti-pencil"></i> {{ i18n.ts._mech._sketch.backToBoard }}</MkButton>
+			<MkButton small @keydown.enter.stop @click="backToBoard"><i class="ti ti-pencil"></i> {{ i18n.ts._mech._sketch.backToBoard }}</MkButton>
 		</div>
 	</template>
 
@@ -58,11 +59,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 
 	<div :class="$style.row">
-		<MkButton v-if="!solving" primary :disabled="problem != null" @keydown.enter.stop @click="solve"><i class="ti ti-player-play"></i> {{ i18n.ts._mech._sketch.test }}</MkButton>
-		<MkButton v-else danger @keydown.enter.stop @click="job?.cancel()"><i class="ti ti-player-stop"></i> {{ i18n.ts._mech._sph.stop }}</MkButton>
+		<!-- 始めると「止める」に替わる。ボタンを作り直すと焦点が消えるので、同じボタンの中身だけを替える -->
+		<MkButton :primary="!solving" :danger="solving" :disabled="problem != null && !solving" @keydown.enter.stop @click="toggleSolve">
+			<template v-if="solving"><i class="ti ti-player-stop"></i> {{ i18n.ts._mech._sph.stop }}</template>
+			<template v-else><i class="ti ti-player-play"></i> {{ i18n.ts._mech._sketch.test }}</template>
+		</MkButton>
 	</div>
 	<!-- 読み上げで知らせる入れ物は常に置き、中の文だけを出し入れする -->
-	<div role="status" :class="$style.status">{{ message }}</div>
+	<div role="status" :class="[$style.status, result != null && !solving ? $style.lead : null]">{{ message }}</div>
 	<div :class="$style.note">{{ i18n.ts._mech._sketch.strengthNote }}</div>
 
 	<div :class="$style.share">
@@ -77,7 +81,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, onDeactivated, onUnmounted, reactive, ref, shallowRef, watch } from 'vue';
+import { computed, nextTick, onDeactivated, onUnmounted, reactive, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import MkButton from '@/components/MkButton.vue';
 import MkCaeView from '@/components/MkCaeView.vue';
 import MkMechSketchBoard from '@/components/MkMechSketchBoard.vue';
@@ -248,11 +252,15 @@ const job = shallowRef<CaeJob | null>(null);
 const solving = computed(() => job.value != null);
 const error = ref<CaeErrorCode | null>(null);
 
+const boardEl = useTemplateRef('boardEl');
+const sceneEl = useTemplateRef('sceneEl');
+
 async function solve() {
 	const m = model.value;
 	if (m == null || problem.value != null || solving.value) return;
 	notice.value = '';
 	error.value = null;
+	draft.value = null;
 	const j = startCae({ analysis: 'static', model: m });
 	job.value = j;
 	const r = await j.promise;
@@ -262,11 +270,28 @@ async function solve() {
 		error.value = r.code;
 	} else if (r.analysis === 'static') {
 		result.value = { model: m, mesh: r.mesh, field: r.field, scalar: { values: r.field.mises, unit: '', range: [0, colorTop(r.field.mises)] } };
+		await nextTick();
+		// 板より図のほうが小さいと、画面の外に出ることがある
+		sceneEl.value?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
 	}
 }
 
-// 形や条件を変えたら、前の結果は合わない
+function toggleSolve(ev: MouseEvent) {
+	if (!solving.value) void solve();
+	// 続けて 2 回押したときに、始めてすぐ止めない
+	else if (ev.detail < 2) job.value?.cancel();
+}
+
+/** 結果の図から板に戻る。押したボタンは消えるので、焦点を板に移す */
+async function backToBoard() {
+	result.value = null;
+	await nextTick();
+	boardEl.value?.focus();
+}
+
+// 形や条件を変えたら、前の結果も、解いている途中の計算も合わない
 watch([part, settings], () => {
+	stopJob();
 	result.value = null;
 	error.value = null;
 });
@@ -297,7 +322,7 @@ const message = computed((): string => {
 		default: return i18n.ts._mech._cae.errors.failed;
 	}
 	switch (problem.value) {
-		case null: return '';
+		case null: return result.value != null ? i18n.ts._mech._sketch.redIsWeak : '';
 		case 'empty': return i18n.ts._mech._sketch.problems.empty;
 		case 'noHold': return i18n.ts._mech._sketch.problems.noHold;
 		case 'noPush': return i18n.ts._mech._sketch.problems.noPush;

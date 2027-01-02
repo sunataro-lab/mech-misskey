@@ -6,34 +6,37 @@ SPDX-License-Identifier: AGPL-3.0-only
 <!-- 指やマウスで描く板（/mech-sketch。Mech-Misskey で追加）。描いた点を板の座標で知らせるだけで、絵は slot に入れる -->
 <!-- キーボードでは、矢印で印を動かし、Space か Enter で描き始めと描き終わり、Esc で取り消し -->
 <template>
-<svg
-	ref="svgEl"
-	:class="[$style.board, disabled ? $style.disabled : null]"
-	:viewBox="`0 0 ${BOARD_W} ${BOARD_H}`"
-	role="application"
-	:aria-label="label"
-	:aria-roledescription="i18n.ts._mech._sketch.board"
-	:aria-disabled="disabled || undefined"
-	:tabindex="disabled ? undefined : 0"
-	@pointerdown="onDown"
-	@pointermove="onMove"
-	@pointerup="onUp"
-	@pointercancel="cancel"
-	@keydown="onKey"
-	@blur="cursorShown = false"
->
-	<title>{{ label }}</title>
-	<path :class="$style.grid" :d="GRID"/>
-	<slot></slot>
-	<g v-if="cursorShown && !disabled" :class="$style.cursor" aria-hidden="true">
-		<circle :cx="cursor[0]" :cy="cursor[1]" r="4" :class="draft != null ? $style.penDown : null"/>
-		<path :d="`M${cursor[0] - 8} ${cursor[1]}h16M${cursor[0]} ${cursor[1] - 8}v16`"/>
-	</g>
-</svg>
+<div>
+	<svg
+		ref="svgEl"
+		:class="[$style.board, disabled ? $style.disabled : null]"
+		:viewBox="`0 0 ${BOARD_W} ${BOARD_H}`"
+		role="application"
+		:aria-label="label"
+		:aria-roledescription="i18n.ts._mech._sketch.board"
+		:aria-disabled="disabled || undefined"
+		:tabindex="disabled ? undefined : 0"
+		@pointerdown="onDown"
+		@pointermove="onMove"
+		@pointerup="onUp"
+		@pointercancel="onCancel"
+		@keydown="onKey"
+		@blur="cursorShown = false"
+	>
+		<path :class="$style.grid" :d="GRID"/>
+		<slot></slot>
+		<g v-if="cursorShown && !disabled" :class="$style.cursor" aria-hidden="true">
+			<circle :cx="cursor[0]" :cy="cursor[1]" r="4" :class="draft != null ? $style.penDown : null"/>
+			<path :d="`M${cursor[0] - 8} ${cursor[1]}h16M${cursor[0]} ${cursor[1] - 8}v16`"/>
+		</g>
+	</svg>
+	<!-- キーボードで描いている人に、描き始めと描き終わりを読み上げで知らせる -->
+	<div :class="$style.srOnly" aria-live="polite">{{ announce }}</div>
+</div>
 </template>
 
 <script lang="ts" setup>
-import { onDeactivated, ref, shallowRef, useTemplateRef } from 'vue';
+import { onDeactivated, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { BOARD_H, BOARD_W, RAW_MAX_POINTS, clampToBoard } from '@/utility/sketch.js';
 import type { Pt } from '@/utility/sketch.js';
 import { i18n } from '@/i18n.js';
@@ -62,12 +65,15 @@ const svgEl = useTemplateRef('svgEl');
 const draft = shallowRef<Pt[] | null>(null);
 const cursor = ref<Pt>([BOARD_W / 2, BOARD_H / 2]);
 const cursorShown = ref(false);
+const announce = ref('');
 let pointer: number | null = null;
 
 function toBoard(ev: PointerEvent): Pt | null {
 	const rect = svgEl.value?.getBoundingClientRect();
 	if (rect == null || rect.width === 0 || rect.height === 0) return null;
-	return clampToBoard([(ev.clientX - rect.left) * BOARD_W / rect.width, (ev.clientY - rect.top) * BOARD_H / rect.height]);
+	// 箱の縦横比が板と違うと、板は箱の真ん中に収まり、まわりに余白ができる（SVG の preserveAspectRatio の既定）
+	const k = Math.min(rect.width / BOARD_W, rect.height / BOARD_H);
+	return clampToBoard([(ev.clientX - rect.left - (rect.width - BOARD_W * k) / 2) / k, (ev.clientY - rect.top - (rect.height - BOARD_H * k) / 2) / k]);
 }
 
 function update(points: Pt[] | null) {
@@ -90,6 +96,11 @@ function finish() {
 function cancel() {
 	pointer = null;
 	if (draft.value != null) update(null);
+}
+
+function onCancel(ev: PointerEvent) {
+	// 描いていない指が取り消されても、描いている線は残す
+	if (ev.pointerId === pointer) cancel();
 }
 
 function onDown(ev: PointerEvent) {
@@ -133,9 +144,19 @@ function onKey(ev: KeyboardEvent) {
 		extend([...cursor.value]);
 	} else if (ev.key === ' ' || ev.key === 'Enter') {
 		cursorShown.value = true;
-		if (ev.repeat) { /* 押しっぱなしでは切り替えない */ } else if (draft.value == null) update([[...cursor.value]]); else finish();
+		// 押しっぱなしでは切り替えない
+		if (!ev.repeat) {
+			if (draft.value == null) {
+				update([[...cursor.value]]);
+				announce.value = i18n.ts._mech._sketch.penDown;
+			} else {
+				finish();
+				announce.value = i18n.ts._mech._sketch.penUp;
+			}
+		}
 	} else if (ev.key === 'Escape' && draft.value != null) {
 		cancel();
+		announce.value = i18n.ts._mech._sketch.penCancelled;
 	} else {
 		return;
 	}
@@ -144,14 +165,25 @@ function onKey(ev: KeyboardEvent) {
 	ev.stopPropagation();
 }
 
+// 描いている途中で板が止まったら（計算を始めたときなど）、途中の線は捨てる
+watch(() => props.disabled, v => {
+	if (v) cancel();
+});
+
 onDeactivated(cancel);
+
+defineExpose({
+	focus: () => svgEl.value?.focus(),
+});
 </script>
 
 <style lang="scss" module>
 .board {
 	display: block;
 	width: 100%;
-	max-height: 60vh;
+	max-width: calc(60vh * 4 / 3);
+	margin: 0 auto;
+	aspect-ratio: 4 / 3;
 	border: solid 1px var(--MI_THEME-divider);
 	border-radius: 6px;
 	background: var(--MI_THEME-bg);
@@ -188,5 +220,14 @@ onDeactivated(cancel);
 
 .penDown {
 	fill: var(--MI_THEME-accent);
+}
+
+.srOnly {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
 }
 </style>

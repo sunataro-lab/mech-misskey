@@ -105,10 +105,26 @@ describe('風洞: 格子と条件', () => {
 				// 入口から離れ、うしろに流路の 4 割は残る
 				expect(Math.min(...xs)).toBeGreaterThan(0.1 * nx);
 				expect(Math.max(...xs)).toBeLessThan(0.6 * nx);
-				g.forEach((s, i) => expect(s.radius).toBeCloseTo(strokes[i].width === 0 ? 0 : Math.max(0.75, strokes[i].width * scale / 2), 9));
+				g.forEach((s, i) => expect(s.radius).toBeCloseTo(Math.max(0.75, strokes[i].width * scale / 2), 9));
 			}
 		}
 		expect(placeSketch([], 128, 64)).toBeNull();
+	});
+
+	test('塗りつぶした細い形にも、斜めのすき間ができない', () => {
+		// 幅 2 の斜めの帯（格子では 1 個より細い）
+		const g = placeSketch([line(0, [60, 30], [180, 150], [180, 153], [60, 33])], 128, 64)!;
+		expect(g[0]).toMatchObject({ fill: true, radius: 0.75 });
+		const inside = insideSketch(g);
+		const xs = g[0].points.map(p => p[0]);
+		// 縦にも横にも、隣の列と 2 個以上つながっている
+		let before: number[] | null = null;
+		for (let x = Math.ceil(Math.min(...xs)); x <= Math.floor(Math.max(...xs)); x++) {
+			const ys = Array.from({ length: 64 }, (_, y) => y).filter(y => inside(x, y));
+			expect(ys.length, String(x)).toBeGreaterThan(0);
+			if (before != null) expect(ys.some(y => before!.includes(y)), String(x)).toBe(true);
+			before = ys;
+		}
 	});
 
 	test('板の上は、流れの上になる', () => {
@@ -164,7 +180,7 @@ describe('風洞: 計算', () => {
 		const base = runAll(createCfdRun(input)!);
 		const info = createCfdRun(input)!.info;
 		// 円柱の題材と同じ位置・大きさの円を、塗りつぶしの 48 角形で描く
-		const shapes = [{ radius: 0, points: ring(4 * 8, (p.plan.ny - 1) / 2 + 0.5, 4, 48) }];
+		const shapes = [{ radius: 0, fill: true, points: ring(4 * 8, (p.plan.ny - 1) / 2 + 0.5, 4, 48) }];
 		const inside = insideSketch(shapes);
 		const { nx, ny } = p.plan;
 		const solid = new Uint8Array(nx * ny);

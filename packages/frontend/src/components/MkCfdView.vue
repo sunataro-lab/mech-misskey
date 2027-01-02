@@ -236,21 +236,17 @@ function buildBase(): void {
 		ctx.fillStyle = ctx.strokeStyle;
 		ctx.lineJoin = 'round';
 		ctx.lineCap = 'round';
-		for (const { radius, points } of info.shapes) {
+		for (const { radius, points, fill } of info.shapes) {
 			ctx.beginPath();
 			points.forEach(([gx, gy], i) => {
 				const [x, y] = toPx(gx, gy);
 				if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
 			});
-			if (radius === 0) {
-				ctx.closePath();
-				ctx.fill();
-			} else {
-				// 1 点だけの線も、丸い点として描かれるように閉じる
-				if (points.length === 1) ctx.closePath();
-				ctx.lineWidth = 2 * radius * cssW / nx;
-				ctx.stroke();
-			}
+			// 1 点だけの線も、丸い点として描かれるように閉じる
+			if (fill || points.length === 1) ctx.closePath();
+			if (fill) ctx.fill();
+			ctx.lineWidth = 2 * radius * cssW / nx;
+			ctx.stroke();
 		}
 		ctx.restore();
 	}

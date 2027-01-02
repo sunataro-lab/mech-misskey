@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkTab v-model="tab" :tabs="tabs"/>
 			<!-- タブを替えても、描いた絵を残す -->
 			<KeepAlive>
-				<MkMechSketchFlow v-if="tab === 'flow'" :link="s"/>
+				<MkMechSketchFlow v-if="tab === 'flow'" :link="link" @leaveLink="leaveLink"/>
 				<MkMechSketchStrength v-else/>
 			</KeepAlive>
 		</div>
@@ -20,11 +20,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, watch } from 'vue';
+import { computed, onActivated, ref, watch } from 'vue';
 import MkMechSketchFlow from '@/components/MkMechSketchFlow.vue';
 import MkMechSketchStrength from '@/components/MkMechSketchStrength.vue';
 import MkTab from '@/components/MkTab.vue';
 import { definePage } from '@/page.js';
+import { mainRouter, useRouter } from '@/router.js';
 import { i18n } from '@/i18n.js';
 
 const props = defineProps<{
@@ -40,8 +41,29 @@ const tabs = computed(() => [
 	{ key: 'flow' as const, icon: 'ti ti-wind', label: i18n.ts._mech._sketch.tabFlow },
 ]);
 
+const router = useRouter();
+/** 開いているリンクの絵。直したら外す */
+const link = ref(props.s);
+
+/** 直したあとに読み込み直すと、リンクの絵に戻ってしまうので、アドレスから絵を外す。ページを作り直さないように、ルーターは通さない */
+function leaveLink() {
+	link.value = undefined;
+	// ウィンドウで開いているときのアドレスは、下のページのもの
+	if (router === mainRouter && window.location.pathname === '/mech-sketch') window.history.replaceState(window.history.state, '', '/mech-sketch');
+}
+
+// 同じページのまま、別の絵のリンクを開いたとき
 watch(() => props.s, v => {
+	link.value = v;
 	if (v != null) tab.value = 'flow';
+});
+
+// 直したあとに残っていたページへ、同じリンクから開き直したとき
+onActivated(() => {
+	if (props.s != null && link.value == null) {
+		link.value = props.s;
+		tab.value = 'flow';
+	}
 });
 
 definePage(() => ({
