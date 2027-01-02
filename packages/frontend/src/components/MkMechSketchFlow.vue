@@ -88,7 +88,7 @@ const shelf: { strokes: Stroke[]; re: SketchRe } = { strokes: [], re: 100 };
 </script>
 
 <script lang="ts" setup>
-import { computed, nextTick, onDeactivated, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onActivated, onDeactivated, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { url } from '@@/js/config.js';
 import MkButton from '@/components/MkButton.vue';
 import MkCfdView from '@/components/MkCfdView.vue';
@@ -155,8 +155,19 @@ const badLink = ref(props.link != null && opened == null);
 const notice = ref('');
 
 watch([strokes, re], () => {
+	// 直していないリンクの絵では、自分の絵の控えを替えない
+	if (linked !== undefined && link.value === linked) return;
 	shelf.strokes = strokes.value;
 	shelf.re = re.value;
+});
+
+// 前に開いたページが残っていても、いちばん新しい絵を出す（「元に戻す」で、ここにあった絵に戻せる）
+onActivated(() => {
+	if (props.link != null || strokes.value === shelf.strokes) return;
+	const latest = { ...shelf };
+	backToBoard();
+	replace(latest.strokes);
+	re.value = latest.re;
 });
 
 //#region 絵

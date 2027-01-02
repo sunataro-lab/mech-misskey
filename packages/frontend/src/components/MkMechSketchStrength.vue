@@ -81,12 +81,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts">
-/** 描いた形の控え。ページを離れて作り直されたあとも残す（読み込み直すと消える） */
-let shelf: Part | null = null;
+/** 描いた形と条件の控え。ページを離れて作り直されたあとも残す（読み込み直すと消える） */
+const shelf: { part: Part; settings: PartSettings } = { part: emptyPart(), settings: { ...DEFAULT_SETTINGS } };
 </script>
 
 <script lang="ts" setup>
-import { computed, nextTick, onDeactivated, onUnmounted, reactive, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onActivated, onDeactivated, onUnmounted, reactive, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import MkButton from '@/components/MkButton.vue';
 import MkCaeView from '@/components/MkCaeView.vue';
 import MkMechSketchBoard from '@/components/MkMechSketchBoard.vue';
@@ -127,15 +127,25 @@ const UNDO_MAX = 50;
 const router = useRouter();
 
 const tool = ref<Tool>('outline');
-const part = shallowRef<Part>(shelf ?? emptyPart());
+const part = shallowRef<Part>(shelf.part);
 const past = shallowRef<Part[]>([]);
 const draft = shallowRef<Pt[] | null>(null);
-const settings = reactive<PartSettings>({ ...DEFAULT_SETTINGS });
+const settings = reactive<PartSettings>({ ...shelf.settings });
 /** 描けなかった理由など */
 const notice = ref('');
 
-watch(part, v => {
-	shelf = v;
+watch([part, settings], () => {
+	shelf.part = part.value;
+	shelf.settings = { ...settings };
+});
+
+// 前に開いたページが残っていても、いちばん新しい形を出す（「元に戻す」で、ここにあった形に戻せる）
+onActivated(() => {
+	if (part.value === shelf.part) return;
+	const latest = { ...shelf };
+	replace(latest.part);
+	Object.assign(settings, latest.settings);
+	notice.value = '';
 });
 
 //#region 形

@@ -239,9 +239,14 @@ describe('強度', () => {
 
 	test('ページが作り直されても、描いた形が残る', async () => {
 		const a = await drawn();
+		(await openSelect(a.container, T.size, '300 mm'))();
+		await flush();
 		a.unmount();
 		const b = render(XSketch, { global });
 		expect(button(b.container, T.test).disabled).toBe(false);
+		await fireEvent.click(button(b.container, T.openCae));
+		const m = validateCaeModel(JSON.parse(window.sessionStorage.getItem(CAE_HANDOFF_KEY)!))!;
+		expect(Math.max(...m.outline.map(p => p[0]))).toBeGreaterThan(200);
 	});
 
 	test('キーボードだけで輪郭を描ける', async () => {
@@ -438,6 +443,33 @@ describe('風洞', () => {
 		};
 		expect((await shared({}))!.strokes).toEqual([...flowSample('fish'), { width: 8, points: [[40, 40], [100, 120]] }]);
 		expect((await shared({ s: encodeSketch({ strokes: flowSample('car'), re: 50 }) }))!.strokes).toEqual(flowSample('car'));
+	});
+
+	test('前に開いたページが残っていても、リンクから直した絵が出る。直していないリンクの絵では替えない', async () => {
+		const s = encodeSketch({ strokes: flowSample('fish'), re: 200 })!;
+		const Host = defineComponent({
+			props: { at: { type: String, required: true } },
+			setup: p => () => h(KeepAlive, () => p.at === '' ? h('p') : h(XSketch, { key: p.at, ...(p.at === 'mine' ? {} : { s }) })),
+		});
+		const r = render(Host, { props: { at: 'mine' }, global });
+		const lines = () => r.container.querySelectorAll('svg[role="application"] g path').length;
+		const go = async (at: string) => {
+			await r.rerender({ at });
+			await flush();
+		};
+		await fireEvent.click(button(r.container, T.tabFlow));
+		await draw(r.container, [[40, 40], [100, 120]]);
+		expect(lines()).toBe(1);
+		await go('link');
+		await go('mine');
+		expect(lines()).toBe(1);
+		await go('link');
+		await draw(r.container, [[40, 90], [100, 120]]);
+		await go('');
+		await go('mine');
+		expect(lines()).toBe(flowSample('fish').length + 1);
+		await fireEvent.click(button(r.container, T.undo));
+		expect(lines()).toBe(1);
 	});
 
 	test('読めないリンクの知らせは、自分で描くと消える', async () => {
