@@ -30,6 +30,9 @@ vi.mock('@/stream.js', () => ({ useStream: () => ({ useChannel: () => channel })
 const { playMisskeySfx } = vi.hoisted(() => ({ playMisskeySfx: vi.fn() }));
 vi.mock('@/utility/sound.js', async importOriginal => ({ ...await importOriginal<object>(), playMisskeySfx }));
 
+/** タイムラインを入れる、スクロールする親 */
+let scroller: HTMLElement | null = null;
+
 beforeEach(() => {
 	resetSteam();
 	window.localStorage.removeItem('miux:mechSteamOffYear');
@@ -37,6 +40,9 @@ beforeEach(() => {
 afterEach(() => {
 	cleanup();
 	vi.useRealTimers();
+	vi.restoreAllMocks();
+	scroller?.remove();
+	scroller = null;
 	api.mockReset();
 	channel.on.mockReset();
 	playMisskeySfx.mockReset();
@@ -187,9 +193,14 @@ describe('タイムラインの止め方', () => {
 		store.s.realtimeMode = opts.realtime;
 		api.mockResolvedValueOnce(opts.first);
 		const hold = ref(false);
+		const el = scroller = window.document.createElement('div');
+		el.style.overflowY = 'auto';
+		window.document.body.append(el);
+		const visibility = vi.spyOn(window.document, 'visibilityState', 'get').mockReturnValue('visible');
 		const view = render(defineComponent({
 			setup: () => () => h(MkStreamingNotesTimeline, { src: 'home', sound: true, hold: hold.value }),
 		}), {
+			container: el,
 			global: {
 				directives,
 				stubs: {
@@ -200,71 +211,204 @@ describe('タイムラインの止め方', () => {
 			},
 		});
 		await vi.waitFor(() => expect(ids()).toHaveLength(opts.first.length));
+
 		function ids() {
 			return [...view.container.querySelectorAll('.note')].map(x => x.textContent);
 		}
+
 		const push = (n: Misskey.entities.Note) => (channel.on.mock.calls.find(x => x[0] === 'note')![1] as (x: Misskey.entities.Note) => void)(n);
 		const newNotes = () => view.container.querySelectorAll('button .ti-circle-arrow-up').length;
-		return { view, hold, ids, push, newNotes };
+		const scrollTo = async (top: number) => {
+			el.scrollTop = top;
+			el.dispatchEvent(new Event('scroll'));
+			await settle();
+		};
+		const setVisibility = async (state: 'visible' | 'hidden') => {
+			visibility.mockReturnValue(state);
+			window.document.dispatchEvent(new Event('visibilitychange'));
+			await settle();
+		};
+		const setHold = async (value: boolean) => {
+			hold.value = value;
+			await settle();
+		};
+		return { view, ids, push, newNotes, scrollTo, setVisibility, setHold };
+	}
+
+	/** 応答を受け取って画面に映るまで待つ */
+	async function settle() {
+		for (let i = 0; i < 10; i++) await nextTick();
+	}
+
+	/** 次の読み込みを、呼んだときに返すようにする */
+	function nextResponse() {
+		let resolve: (notes: Misskey.entities.Note[]) => void;
+		api.mockReturnValueOnce(new Promise(r => { resolve = r; }));
+		return async (...notes: Misskey.entities.Note[]) => {
+			resolve(notes);
+			await settle();
+		};
 	}
 
 	test('リアルタイム: 止めている間は出さず、音も鳴らさない。再開すると、抜けずに新しい順で出る', async () => {
 		const tl = await mount({ realtime: true, first: [note(1)] });
 		tl.push(note(2));
-		await nextTick();
+		await settle();
 		expect(tl.ids()).toEqual(['n0002', 'n0001']);
 		expect(playMisskeySfx).toHaveBeenCalledTimes(1);
-		tl.hold.value = true;
-		await nextTick();
+		await tl.setHold(true);
 		tl.push(note(3));
 		tl.push(note(4, 'me')); // 自分のノートも一緒に溜まる
 		tl.push(note(5));
-		await nextTick();
+		await settle();
 		expect(tl.ids()).toEqual(['n0002', 'n0001']);
 		expect(tl.newNotes()).toBe(0);
 		expect(playMisskeySfx).toHaveBeenCalledTimes(1);
-		// 先頭までスクロールしても、タブに戻っても漏れない
-		window.dispatchEvent(new Event('scroll'));
-		window.document.dispatchEvent(new Event('visibilitychange'));
-		await nextTick();
-		expect(tl.ids()).toEqual(['n0002', 'n0001']);
-		tl.hold.value = false;
-		await nextTick();
-		await nextTick();
+		await tl.setHold(false);
 		expect(tl.ids()).toEqual(['n0005', 'n0004', 'n0003', 'n0002', 'n0001']);
+	});
+
+	test('止めている間は、先頭までスクロールしても出ない。止めていなければ出る', async () => {
+		const tl = await mount({ realtime: true, first: [note(1)] });
+		await tl.scrollTo(300);
+		tl.push(note(2));
+		await settle();
+		expect(tl.ids()).toEqual(['n0001']);
+		expect(tl.newNotes()).toBe(1);
+		await tl.setHold(true);
+		expect(tl.newNotes()).toBe(0);
+		await tl.scrollTo(0);
+		expect(tl.ids()).toEqual(['n0001']);
+		await tl.setHold(false);
+		expect(tl.ids()).toEqual(['n0002', 'n0001']);
+
+		await tl.scrollTo(300);
+		tl.push(note(3));
+		await tl.scrollTo(0);
+		expect(tl.ids()).toEqual(['n0003', 'n0002', 'n0001']);
+	});
+
+	test('止めている間は、タブに戻っても出ない。止めていなければ出る', async () => {
+		const tl = await mount({ realtime: true, first: [note(1)] });
+		await tl.setHold(true);
+		await tl.setVisibility('hidden');
+		tl.push(note(2));
+		await tl.setVisibility('visible');
+		expect(tl.ids()).toEqual(['n0001']);
+		await tl.setHold(false);
+		expect(tl.ids()).toEqual(['n0002', 'n0001']);
+
+		await tl.setVisibility('hidden');
+		tl.push(note(3));
+		await settle();
+		expect(tl.ids()).toEqual(['n0002', 'n0001']);
+		await tl.setVisibility('visible');
+		expect(tl.ids()).toEqual(['n0003', 'n0002', 'n0001']);
+	});
+
+	test('下を読んでいる間に再開しても動かさず、ボタンを出す。タブを見ていない間なら、戻ったときに出す', async () => {
+		const tl = await mount({ realtime: true, first: [note(1)] });
+		await tl.scrollTo(300);
+		await tl.setHold(true);
+		tl.push(note(2));
+		await tl.setHold(false);
+		expect(tl.ids()).toEqual(['n0001']);
+		expect(tl.newNotes()).toBe(1);
+		await tl.scrollTo(0);
+		expect(tl.ids()).toEqual(['n0002', 'n0001']);
+
+		await tl.setHold(true);
+		tl.push(note(3));
+		await tl.setVisibility('hidden');
+		await tl.setHold(false);
+		expect(tl.ids()).toEqual(['n0002', 'n0001']);
+		await tl.setVisibility('visible');
+		expect(tl.ids()).toEqual(['n0003', 'n0002', 'n0001']);
 	});
 
 	test('100 件を超えて溜まっても、新しいものから出て、落ちない', async () => {
 		const tl = await mount({ realtime: true, first: [note(1)] });
-		tl.hold.value = true;
-		await nextTick();
+		await tl.setHold(true);
 		for (let i = 2; i <= 150; i++) tl.push(note(i));
-		tl.hold.value = false;
-		await nextTick();
-		await nextTick();
+		await tl.setHold(false);
 		expect(tl.ids()[0]).toBe('n0150');
 		expect(tl.ids()).toEqual([...tl.ids()].sort().reverse());
 	});
 
-	test('リアルタイムの更新を切っているとき: 投稿した直後の読み込みも溜め、再開で続きが抜けない', async () => {
-		const tl = await mount({ realtime: false, first: [note(1)] });
-		tl.hold.value = true;
-		await nextTick();
-		api.mockResolvedValueOnce([note(2), note(3, 'me')]);
-		globalEvents.emit('notePosted', note(3, 'me'));
-		await vi.waitFor(() => expect(api).toHaveBeenCalledTimes(2));
-		await nextTick();
-		expect(tl.ids()).toEqual(['n0001']);
-		// 次の読み込みは、溜めたものの続きから
-		api.mockResolvedValueOnce([note(4)]);
-		globalEvents.emit('notePosted', note(4));
-		await vi.waitFor(() => expect(api).toHaveBeenCalledTimes(3));
-		expect(api.mock.calls[2][1]).toMatchObject({ sinceId: 'n0003' });
-		await nextTick();
-		tl.hold.value = false;
-		await nextTick();
-		await nextTick();
-		expect(tl.ids()).toEqual(['n0004', 'n0003', 'n0002', 'n0001']);
+	describe('リアルタイムの更新を切っているとき', () => {
+		/** 読み込みが始まるきっかけ。定期の間隔は、いちばん長い設定で 22.5 秒 */
+		const triggers: [string, () => Promise<unknown>][] = [
+			['定期の読み込み', async () => {
+				const before = api.mock.calls.length;
+				while (api.mock.calls.length === before) await vi.advanceTimersByTimeAsync(SEC);
+			}],
+			['投稿した直後の読み込み', async () => globalEvents.emit('notePosted', note(99, 'me'))],
+		];
+
+		async function mountPolling() {
+			vi.useFakeTimers();
+			const tl = await mount({ realtime: false, first: [note(1)] });
+			expect(api).toHaveBeenCalledTimes(1);
+			return tl;
+		}
+
+		test.each(triggers)('%s も溜める。次は溜めたものの続きから読み、再開で抜けない', async (_, trigger) => {
+			const tl = await mountPolling();
+			await tl.setHold(true);
+			const first = nextResponse();
+			await trigger();
+			await first(note(2), note(3));
+			expect(tl.ids()).toEqual(['n0001']);
+			expect(tl.newNotes()).toBe(0);
+			const second = nextResponse();
+			await trigger();
+			expect(api.mock.calls[2][1]).toMatchObject({ sinceId: 'n0003' });
+			await second(note(4));
+			expect(tl.ids()).toEqual(['n0001']);
+			await tl.setHold(false);
+			expect(tl.ids()).toEqual(['n0004', 'n0003', 'n0002', 'n0001']);
+		});
+
+		test.each(triggers)('%s の途中で再開したら、その分も溜めたままにせずに出す', async (_, trigger) => {
+			const tl = await mountPolling();
+			await tl.setHold(true);
+			const first = nextResponse();
+			await trigger();
+			await first(note(2));
+			const second = nextResponse();
+			await trigger();
+			await tl.setHold(false);
+			expect(tl.ids()).toEqual(['n0002', 'n0001']);
+			await second(note(3), note(4));
+			expect(tl.ids()).toEqual(['n0004', 'n0003', 'n0002', 'n0001']);
+			expect(tl.newNotes()).toBe(0);
+		});
+
+		test.each(triggers)('%s の途中で止まったら、その分は出さない', async (_, trigger) => {
+			const tl = await mountPolling();
+			const respond = nextResponse();
+			await trigger();
+			await tl.setHold(true);
+			await respond(note(2));
+			expect(tl.ids()).toEqual(['n0001']);
+			await tl.setHold(false);
+			expect(tl.ids()).toEqual(['n0002', 'n0001']);
+		});
+
+		test.each(triggers)('%s: 止めていなければ、溜めるかは本家と同じく読み始めたときに決まる', async (_, trigger) => {
+			const tl = await mountPolling();
+			const atTop = nextResponse();
+			await trigger();
+			await tl.scrollTo(300);
+			await atTop(note(2));
+			expect(tl.ids()).toEqual(['n0002', 'n0001']);
+			const below = nextResponse();
+			await trigger();
+			await tl.scrollTo(0);
+			await below(note(3));
+			expect(tl.ids()).toEqual(['n0002', 'n0001']);
+			expect(tl.newNotes()).toBe(1);
+		});
 	});
 
 	test('指定しなければ、今までどおり', async () => {

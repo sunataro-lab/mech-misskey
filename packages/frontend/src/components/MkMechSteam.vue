@@ -6,8 +6,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 <!-- 蒸気機関の日（Mech-Misskey で追加）。4 月 1 日だけ、タイムラインの上に出す機関車と圧力計の帯 -->
 <template>
 <section class="_panel" :class="$style.root" :aria-label="i18n.ts._mech._steam.title">
-	<div :class="$style.body">
-		<svg :class="[$style.engine, { [$style.moving]: animated }]" viewBox="0 0 200 92" aria-hidden="true">
+	<div :class="[$style.body, { [$style.moving]: animated }]">
+		<svg :class="$style.engine" viewBox="0 0 200 92" aria-hidden="true">
 			<g :class="$style.smoke">
 				<circle cx="43" cy="18" r="5"/>
 				<circle cx="43" cy="18" r="5"/>
@@ -161,7 +161,6 @@ useInterval(() => tickSteam(), 1000, { immediate: false, afterMounted: true });
 
 .fire {
 	transform-origin: 138px 60px;
-	transition: transform 1s linear, opacity 0.3s;
 }
 
 .smoke {
@@ -170,6 +169,14 @@ useInterval(() => tickSteam(), 1000, { immediate: false, afterMounted: true });
 }
 
 .moving {
+	.fire {
+		transition: transform 1s linear, opacity 0.3s;
+	}
+
+	.needle {
+		transition: transform 0.6s ease-out;
+	}
+
 	.wheel {
 		animation: spin 2.4s linear infinite reverse;
 	}
@@ -230,7 +237,6 @@ useInterval(() => tickSteam(), 1000, { immediate: false, afterMounted: true });
 
 .needle {
 	transform-origin: 42px 42px;
-	transition: transform 0.6s ease-out;
 }
 
 .needleBody {
