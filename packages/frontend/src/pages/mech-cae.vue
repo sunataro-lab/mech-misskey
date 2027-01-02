@@ -313,7 +313,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, onActivated, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkSelect from '@/components/MkSelect.vue';
@@ -344,17 +344,21 @@ const FIXES = [null, 'x', 'y', 'xy'] as const;
 const HOLE_KEYS = ['x', 'y', 'r'] as const;
 const PLANES = ['stress', 'strain', 'axisym'] as const satisfies readonly CaePlane[];
 
-function initial(): { model: CaeModel; analysis: CaeAnalysis } {
-	if (props.open === 'handoff') {
-		try {
-			const raw = window.sessionStorage.getItem(CAE_HANDOFF_KEY);
-			window.sessionStorage.removeItem(CAE_HANDOFF_KEY);
-			const m = raw != null && raw.length <= CAE_LIMITS.fileBytes ? validateCaeModel(JSON.parse(raw)) : null;
-			if (m != null) return { model: m, analysis: 'static' };
-		} catch {
-			// 読めなければ既定の形
-		}
+/** ほかの画面が sessionStorage に置いたモデルを受け取る（1 回だけ）。無いか読めなければ null */
+function takeHandoff(): CaeModel | null {
+	if (props.open !== 'handoff') return null;
+	try {
+		const raw = window.sessionStorage.getItem(CAE_HANDOFF_KEY);
+		window.sessionStorage.removeItem(CAE_HANDOFF_KEY);
+		return raw != null && raw.length <= CAE_LIMITS.fileBytes ? validateCaeModel(JSON.parse(raw)) : null;
+	} catch {
+		return null;
 	}
+}
+
+function initial(): { model: CaeModel; analysis: CaeAnalysis } {
+	const m = takeHandoff();
+	if (m != null) return { model: m, analysis: 'static' };
 	if (props.mfm != null) {
 		const p = parseCaeMfm(props.mfm);
 		if (p != null) return { model: p.model, analysis: p.analysis };
@@ -958,11 +962,23 @@ function loadText(text: string): void {
 		os.alert({ type: 'error', text: newer ? i18n.ts._mech._caeFile.newer : i18n.ts._mech._caeFile.loadFailed });
 		return;
 	}
+	openModel(next);
+}
+
+function openModel(next: CaeModel): void {
 	model.value = next;
 	if (matOpen.value) openMatDraft();
 	selected.value = null;
 	resetFields();
 }
+
+// ページは KeepAlive で残るので、別の形を受け渡して開き直したときは、ここで受け取る
+onActivated(() => {
+	const next = takeHandoff();
+	if (next == null) return;
+	analysis.value = 'static';
+	openModel(next);
+});
 
 const sharing = ref(false);
 
